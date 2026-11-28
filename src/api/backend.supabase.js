@@ -201,6 +201,21 @@ function authError(error, status) {
   return apiError(s, { error: message, code }, message);
 }
 
+// Supabase couldn't send the email ("Error sending confirmation email", a
+// 500). On 25 November 2026 the email account's daily allowance ran out and
+// sign-ups failed with that; a sign-up whose email can't be sent isn't kept.
+export const CODE_NOT_SENT = "We couldn't send the email with your code just now. Try again in a little while, or use Continue with Google.";
+// Supabase's own log shows only "unexpected_failure"; its answer says
+// "Error sending ... email". A database problem also comes back as
+// "unexpected_failure", but says so, and keeps its own wording.
+function emailError(error, message) {
+  const text = String(error?.message || '');
+  const failedSend = /error sending/i.test(text)
+    || (Number(error?.status) >= 500 && error?.code === 'unexpected_failure' && !/database/i.test(text));
+  if (failedSend) return apiError(503, { error: message, code: 'email_not_sent' }, message);
+  return authError(error);
+}
+
 // A reset or invite link that can't be used (any more).
 const LINK_USED = 'This link has expired or was already used. Ask for a new one.';
 function linkError(error) {
@@ -323,7 +338,7 @@ export function createBackend() {
         password,
         options: { data: full_name ? { full_name } : undefined, emailRedirectTo: `${window.location.origin}/login` },
       });
-      if (error) throw authError(error);
+      if (error) throw emailError(error, CODE_NOT_SENT);
       // Supabase answers a repeat sign-up without saying so; this is how it shows.
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
         throw authError({ code: 'user_already_exists' }, 409);
@@ -350,7 +365,7 @@ export function createBackend() {
     },
     async resendOtp(email) {
       const { error } = await sb().auth.resend({ type: 'signup', email: String(email || '').trim() });
-      if (error) throw authError(error);
+      if (error) throw emailError(error, CODE_NOT_SENT);
     },
     async resetPasswordRequest(email) {
       // The email (tools/supabase/auth-emails.mjs) links to <this site>/reset-password

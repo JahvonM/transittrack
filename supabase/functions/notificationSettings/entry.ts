@@ -1,7 +1,7 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { secrets } from '../_shared/base44-compat.ts';
 import { sendPushToTokens } from '../_shared/fcm.ts';
-import { NOTIFICATION_TYPES, NOTIFICATION_KEYS, pushWithPolicy, emailWithPolicy } from '../_shared/notificationPolicy.ts';
+import { NOTIFICATION_TYPES, NOTIFICATION_KEYS, EMAIL_ALLOWANCE, emailAllowance, pushWithPolicy, emailWithPolicy } from '../_shared/notificationPolicy.ts';
 
 // Admin → Notifications: every email and phone alert the app sends, who is
 // eligible for each, and the admin's choices (switch a kind off, or leave
@@ -96,17 +96,18 @@ export default async function(req) {
     const body = await req.json().catch(() => ({}));
 
     if (body.action === 'overview') {
-      const [settingRows, everyone, recent] = await Promise.all([
+      const [settingRows, everyone, recent, allowance] = await Promise.all([
         db.NotificationSetting.list('-updated_date', 200).catch(() => []),
         directory(db),
         db.NotificationLog.list('-created_date', 150).catch(() => []),
+        emailAllowance(base44),
       ]);
       const settings = {};
       for (const row of settingRows) {
         if (!NOTIFICATION_KEYS.has(row.key) || settings[row.key]) continue;
         settings[row.key] = { enabled: row.enabled !== false, blocked_emails: (row.blocked_emails || []).map(norm), blocked_company_ids: row.blocked_company_ids || [], updated_by: sanitize(row.updated_by), updated_date: row.updated_date || null };
       }
-      return Response.json({ types: NOTIFICATION_TYPES, settings, people: everyone.people, companies: everyone.companies, recent: recent.map(logRow), me: norm(user.email) });
+      return Response.json({ types: NOTIFICATION_TYPES, settings, people: everyone.people, companies: everyone.companies, recent: recent.map(logRow), allowance, me: norm(user.email) });
     }
 
     if (body.action === 'save') {
@@ -136,6 +137,20 @@ export default async function(req) {
         summary: `${type.label} (${type.channel === 'email' ? 'email' : 'phone alert'}): ${body.enabled ? 'on' : 'off'}${blocked.length ? `, ${blocked.length} ${blocked.length === 1 ? 'person' : 'people'} left out` : ''}${blockedCompanies.length ? `, off for ${blockedCompanies.length} ${blockedCompanies.length === 1 ? 'company' : 'companies'}` : ''}`,
       }).catch(() => {});
       return Response.json({ ok: true, setting: { enabled: data.enabled, blocked_emails: blocked, blocked_company_ids: blockedCompanies, updated_by: data.updated_by, updated_date: row?.updated_date || new Date().toISOString() } });
+    }
+
+    // Whether the email account has a daily limit (see EMAIL_ALLOWANCE).
+    if (body.action === 'allowance') {
+      if (typeof body.limited !== 'boolean') fail(400, 'Say whether the email account has a daily limit');
+      const data = { key: EMAIL_ALLOWANCE.key, enabled: body.limited, blocked_emails: [], blocked_company_ids: [], updated_by: sanitize(user.full_name || user.email) };
+      const existing = (await db.NotificationSetting.filter({ key: EMAIL_ALLOWANCE.key }, '-updated_date', 5))[0];
+      const row = existing ? await db.NotificationSetting.update(existing.id, data) : await db.NotificationSetting.create(data);
+      await db.AuditLog.create({
+        actor_email: user.email || '', actor_name: user.full_name || user.email || '', actor_role: 'admin',
+        action: 'update', entity: 'NotificationSetting', record_id: row?.id || existing?.id || '', page: '/admin/notifications',
+        summary: body.limited ? `Daily email allowance: ${EMAIL_ALLOWANCE.perDay} a day (emails that can wait are held back near the limit)` : 'Daily email allowance: no daily limit',
+      }).catch(() => {});
+      return Response.json({ ok: true, allowance: await emailAllowance(base44) });
     }
 
     // A test to the admin's own inbox or phone, so they can see it arrives.

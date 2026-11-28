@@ -6,8 +6,8 @@ import { inlineShared, load, mock, request } from "../../../security-tests/helpe
 // Admin → Notifications: the shared check every email and phone alert passes
 // through, and the admin function behind the tab.
 function policy() {
-  const source = inlineShared("import { NOTIFICATION_TYPES, notificationPolicy, pushWithPolicy, emailWithPolicy } from '../../shared/notificationPolicy.ts';")
-    + "\nexport { NOTIFICATION_TYPES, notificationPolicy, pushWithPolicy, emailWithPolicy };";
+  const source = inlineShared("import { NOTIFICATION_TYPES, notificationPolicy, pushWithPolicy, emailWithPolicy, emailAllowance, utcDayStart } from '../../shared/notificationPolicy.ts';")
+    + "\nexport { NOTIFICATION_TYPES, notificationPolicy, pushWithPolicy, emailWithPolicy, emailAllowance, utcDayStart };";
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const exports = {};
   new Function("exports", js)(exports);
@@ -296,5 +296,90 @@ describe("myNotifications (passenger's own choices)", () => {
     ];
     const got = await mine(sdk, { action: "get" });
     expect(got.body.choices.map((c) => c.available)).toEqual([true, true, true, true, true, false, false, false]);
+  });
+});
+
+// The email account's daily allowance (Resend's free plan: 100 a day, from
+// midnight UTC, shared with Supabase's sign-up codes). On 25 November 2026 the
+// app's own emails used it up and sixteen people couldn't sign up.
+describe("daily email allowance", () => {
+  const sentToday = (sdk, n, at = new Date().toISOString()) => sdk.tables.NotificationLog.push({ id: "log-" + sdk.tables.NotificationLog.length, key: "signup_invite", channel: "email", sent: n, created_date: at });
+  const send = (out) => async (r) => { out.push(r.email); };
+
+  it("sends everything while the day's emails are well under the limit", async () => {
+    const sdk = setup();
+    sentToday(sdk, 59);
+    const out = [];
+    await P.emailWithPolicy(sdk, "account_created", [{ email: "ann@test.invalid" }, { email: "bob@test.invalid" }], send(out));
+    expect(out).toEqual(["ann@test.invalid", "bob@test.invalid"]);
+  });
+
+  it("holds back new-account alerts and welcome emails once 60 have gone today, and says why", async () => {
+    const sdk = setup();
+    sentToday(sdk, 40);
+    sentToday(sdk, 20);
+    const out = [];
+    const alert = await P.emailWithPolicy(sdk, "account_created", [{ email: "ann@test.invalid" }, { email: "bob@test.invalid" }], send(out));
+    const welcome = await P.emailWithPolicy(sdk, "welcome", [{ email: "new@test.invalid" }], send(out));
+    expect(out).toEqual([]);
+    expect(alert).toMatchObject({ sent: 0, failed: 0, skipped: 2, held: true });
+    expect(welcome).toMatchObject({ sent: 0, skipped: 1, held: true });
+    const logged = sdk.tables.NotificationLog.filter((r) => r.key === "account_created" || r.key === "welcome");
+    expect(logged.map((r) => r.status)).toEqual(["held", "held"]);
+    expect(logged[0].error).toMatch(/sign-up codes/);
+  });
+
+  it("still sends the emails people need, however many have gone", async () => {
+    const sdk = setup();
+    sentToday(sdk, 99);
+    const out = [];
+    for (const key of ["signup_invite", "password_changed", "card_update", "ride_changed", "booking_reply", "new_sign_in"]) {
+      await P.emailWithPolicy(sdk, key, [{ email: `${key}@test.invalid` }], send(out));
+    }
+    expect(out).toHaveLength(6);
+  });
+
+  it("counts from midnight UTC, when the email account's count starts again", async () => {
+    const sdk = setup();
+    sentToday(sdk, 90, new Date(P.utcDayStart() - 60_000).toISOString());
+    const out = [];
+    await P.emailWithPolicy(sdk, "welcome", [{ email: "new@test.invalid" }], send(out));
+    expect(out).toEqual(["new@test.invalid"]);
+    expect((await P.emailAllowance(sdk)).sent_today).toBe(1);
+  });
+
+  it("holds nothing back once the admin says the email account has no daily limit", async () => {
+    const sdk = setup();
+    sentToday(sdk, 500);
+    sdk.tables.NotificationSetting.push({ id: "s", key: "email_allowance", enabled: false, blocked_emails: [] });
+    const out = [];
+    await P.emailWithPolicy(sdk, "account_created", [{ email: "ann@test.invalid" }], send(out));
+    expect(out).toEqual(["ann@test.invalid"]);
+    expect(await P.emailAllowance(sdk)).toMatchObject({ limited: false, holding: false });
+  });
+
+  it("sends as usual when the day's count can't be read", async () => {
+    const sdk = setup();
+    sdk.asServiceRole.entities.NotificationLog.filter = async () => { throw new Error("down"); };
+    const out = [];
+    await P.emailWithPolicy(sdk, "welcome", [{ email: "new@test.invalid" }], send(out));
+    expect(out).toEqual(["new@test.invalid"]);
+  });
+
+  it("admins see today's count and can say there's no daily limit; it is saved and audited", async () => {
+    const { sdk, call } = adminSetup();
+    sdk.tables.NotificationLog.push({ id: "x", key: "welcome", channel: "email", sent: 61, created_date: new Date().toISOString() });
+    const { body } = await call({ action: "overview" });
+    expect(body.allowance).toEqual({ limited: true, per_day: 100, spare_from: 60, sent_today: 61, holding: true });
+    expect(body.settings.email_allowance).toBeUndefined();
+    expect((await call({ action: "allowance", limited: "no" })).status).toBe(400);
+    const off = await call({ action: "allowance", limited: false });
+    expect(off.body.allowance).toMatchObject({ limited: false, holding: false });
+    expect(sdk.tables.NotificationSetting).toEqual([expect.objectContaining({ key: "email_allowance", enabled: false })]);
+    expect(sdk.tables.AuditLog.at(-1).summary).toBe("Daily email allowance: no daily limit");
+    await call({ action: "allowance", limited: true });
+    expect(sdk.tables.NotificationSetting).toHaveLength(1);
+    expect(sdk.tables.NotificationSetting[0].enabled).toBe(true);
+    for (const role of ["company", "mechanic", "passenger"]) expect((await adminSetup(role).call({ action: "allowance", limited: false })).status).toBe(403);
   });
 });

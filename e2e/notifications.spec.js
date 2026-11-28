@@ -26,15 +26,16 @@ const RECENT=[
  {id:'l3',key:'crash_alert',channel:'email',title:'TransitTrack crash alert: Cannot read properties of null',status:'held',recipients:[],recipient_count:0,sent:0,failed:0,skipped:2,error:'',sent_at:ago(300)},
 ];
 
-async function admin(page){
- const calls=[];const state={settings:{crash_alert:{enabled:true,blocked_emails:['boss@test.local'],updated_by:'Ada Admin'}},recent:[...RECENT]};
+async function admin(page,{allowance}={}){
+ const calls=[];const state={settings:{crash_alert:{enabled:true,blocked_emails:['boss@test.local'],updated_by:'Ada Admin'}},recent:[...RECENT],allowance};
  await page.addInitScript(()=>{ localStorage.setItem('sb-localhost-auth-token',JSON.stringify({access_token:'mock-authenticated-session',refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:4102444800,user:{id:'test-user'}})); localStorage.setItem('tt-map-engine','basic'); });
  await page.route('https://api.mapbox.com/**',r=>r.fulfill({status:404,body:''}));
  await page.route('**/api/**',withAdminBatch(async route=>{
   const url=route.request().url();
   if(url.includes('/functions/v1/notificationSettings')) {
    const body=route.request().postDataJSON();calls.push(body);
-   if(body.action==='overview') return route.fulfill({json:{types:TYPES,settings:state.settings,people:PEOPLE,companies:[{id:'a',name:'Coyaba Transport'},{id:'b',name:'Spice Isle Buses'}],recent:state.recent,me:'admin@test.local'}});
+   if(body.action==='overview') return route.fulfill({json:{types:TYPES,settings:state.settings,people:PEOPLE,companies:[{id:'a',name:'Coyaba Transport'},{id:'b',name:'Spice Isle Buses'}],recent:state.recent,allowance:state.allowance,me:'admin@test.local'}});
+   if(body.action==='allowance'){ state.allowance={...state.allowance,limited:body.limited,holding:body.limited&&state.allowance.sent_today>=60}; return route.fulfill({json:{ok:true,allowance:state.allowance}}); }
    if(body.action==='save'){ state.settings[body.key]={enabled:body.enabled,blocked_emails:body.blocked_emails,blocked_company_ids:body.blocked_company_ids,updated_by:'Ada Admin'}; return route.fulfill({json:{ok:true,setting:state.settings[body.key]}}); }
    if(body.action==='test'){ state.recent.unshift({id:'t',key:'test',channel:'email',title:'TransitTrack test notification',status:'sent',recipients:['admin@test.local'],recipient_count:1,sent:1,failed:0,skipped:0,error:'',sent_at:new Date().toISOString()}); return route.fulfill({json:{ok:true,to:'admin@test.local'}}); }
    if(body.action==='recent') return route.fulfill({json:{recent:state.recent}});
@@ -81,6 +82,24 @@ test.describe('admin notifications',()=>{
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await expect.poll(()=>calls.filter(c=>c.action==='save').at(-1)).toMatchObject({key:'maintenance_due',enabled:false});
   await expect(kinds.getByRole('button',{name:/Maintenance due/})).toContainText('Off');
+ });
+
+ test('shows the day\'s email allowance, and says when emails that can wait are held back',async({page})=>{
+  const {calls}=await admin(page,{allowance:{limited:true,per_day:100,spare_from:60,sent_today:64,holding:true}});
+  await page.goto('/admin/notifications');
+  const panel=page.getByRole('region',{name:'Daily email allowance'});
+  await expect(panel).toContainText('sign-up codes come out of the same 100');
+  await expect(panel).toContainText('64 of 100 sent by the app today');
+  await expect(panel.getByText('Holding back new-account alerts and welcome emails')).toBeVisible();
+  await shot(page,'n-06-allowance');
+  // After moving to a paid plan with no daily limit.
+  await panel.getByRole('switch',{name:'My email account has a daily limit'}).click();
+  await expect.poll(()=>calls.find(c=>c.action==='allowance')).toEqual({action:'allowance',limited:false});
+  await expect(panel).toContainText('No daily limit: every email goes out.');
+  await expect(panel.getByText(/Holding back/)).toHaveCount(0);
+  await page.setViewportSize({width:390,height:844});
+  await expect(panel).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
  });
 
  test('sends a test email to the admin',async({page})=>{
