@@ -40,6 +40,7 @@ test("an iPad connects from the QR, and staff sign up with both codes shown", as
   expect(new URL(page.url()).hash).toBe("");
   await expect(page.getByText("Hotel A · Staff transport sign-up")).toBeVisible();
 
+  if (process.env.TT_SHOT) await page.screenshot({ path: `${process.env.TT_SHOT}-1-welcome.png` });
   await page.getByRole("button", { name: /Get your staff bus/ }).click();
   await page.getByLabel("Full name").fill("Ana Joseph");
   await page.getByLabel("Email address").fill("ana@test.invalid");
@@ -50,6 +51,7 @@ test("an iPad connects from the QR, and staff sign up with both codes shown", as
 
   await expect(page.getByText("K7QM-4P2X")).toBeVisible();
   await expect(page.getByText("JOIN12345678")).toBeVisible();
+  if (process.env.TT_SHOT) await page.screenshot({ path: `${process.env.TT_SHOT}-2-codes.png` });
   expect(s.registered).toMatchObject({ name: "Ana Joseph", email: "ana@test.invalid" });
   await page.getByRole("button", { name: /your pickup spot/ }).click();
   await expect(page.getByRole("heading", { name: "Where should the bus pick you up?" })).toBeVisible();
@@ -66,6 +68,7 @@ test("the admin puts the company code or a message on the iPad", async ({ page }
   await expect(page.getByRole("button", { name: /Get your staff bus/ })).toBeVisible();
   s.screen = { kind: "company_code", company_code: "JOIN12345678", at: "1" };
   await expect(page.getByRole("dialog", { name: "Message from the sign-up desk" })).toContainText("JOIN12345678");
+  if (process.env.TT_SHOT) await page.screenshot({ path: `${process.env.TT_SHOT}-3-company-code.png` });
   s.screen = { kind: "message", text: "Please see the desk", at: "2" };
   await expect(page.getByRole("dialog")).toContainText("Please see the desk");
   s.screen = { kind: "none", at: "3" };

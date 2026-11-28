@@ -167,6 +167,16 @@ export default function SignupKioskPanel({ hotelId }) {
       </div>
       {pairing && <PairQr code={pairing.pairing_code} expiresAt={pairing.expires_at} onClose={() => setPairing(null)} />}
       <KioskVideos hotelId={hotelId} />
+      <details className="rounded-xl border border-border p-3 text-body-sm">
+        <summary className="cursor-pointer font-semibold">Setting up an iPad, and locking it to the sign-up screen</summary>
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
+          <li>Plug the iPad in and connect it to Wi-Fi.</li>
+          <li>On the iPad, open the Camera and scan the QR from <b>Add an iPad</b>. The sign-up screen opens in Safari and connects.</li>
+          <li>Keep the screen on: Settings → Display &amp; Brightness → Auto-Lock → Never.</li>
+          <li>Lock it to this screen: Settings → Accessibility → Guided Access → turn it on and set a passcode.</li>
+          <li>Back on the sign-up screen, press the top (or home) button three times and tap <b>Start</b>. People can't leave the sign-up screen until you press it three times again and type the passcode.</li>
+        </ol>
+      </details>
       {kiosks === null ? <p className="text-body-sm text-muted-foreground">Loading…</p>
         : kiosks.length === 0 ? <p className="text-body-sm text-muted-foreground">No iPads yet. Add one, and staff can sign themselves up on it. What they type shows here as they type.</p>
         : <ul className="grid gap-3 lg:grid-cols-2">{kiosks.map((k) => <KioskCard key={k.id} kiosk={k} onScreen={onScreen} onRemove={onRemove} />)}</ul>}
