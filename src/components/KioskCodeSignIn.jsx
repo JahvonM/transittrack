@@ -21,7 +21,7 @@ export default function KioskCodeSignIn({ onSignedIn }) {
     setCode(fromQr); setOpen(true);
   }, []);
   if (!open) return (
-    <Button type="button" variant="ghost" className="w-full h-12 text-sm font-medium" onClick={() => setOpen(true)}>
+    <Button type="button" variant="ghost" className="w-full h-auto min-h-12 py-2 whitespace-normal text-center text-sm font-medium" onClick={() => setOpen(true)}>
       <KeyRound className="w-4 h-4 mr-2" aria-hidden="true" /> I have a code from the sign-up iPad
     </Button>
   );
