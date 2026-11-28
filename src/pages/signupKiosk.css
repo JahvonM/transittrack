@@ -1,0 +1,197 @@
+/* Sign-up day iPad (pages/SignupKiosk.jsx): the passenger app's sea look —
+   deep navy, the coast photo and the white van, Archivo with wide capitals
+   for titles, white pill buttons with navy text, sky-blue highlights.
+   Motion is short and explains what happened; none with reduced motion. */
+
+.sk-root {
+  --sk-bg: #0b1f2e;
+  --sk-surface: #102b40;
+  --sk-surface-2: #15344c;
+  --sk-line: rgba(242, 246, 249, .12);
+  --sk-text: #f2f6f9;
+  --sk-muted: #a9bccb;
+  --sk-tint: #9fd2f0;
+  --sk-tint-soft: rgba(159, 210, 240, .14);
+  --sk-danger: #ffb4a8;
+  --sk-ease: cubic-bezier(.2, .8, .2, 1);
+  min-height: 100dvh;
+  background: var(--sk-bg);
+  color: var(--sk-text);
+  font-family: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.sk-wide { font-stretch: 125%; text-transform: uppercase; letter-spacing: -.01em; line-height: .95; font-weight: 800; }
+
+/* Top bar: the name as on the website, the hotel, and the steps. */
+.sk-top { display: flex; align-items: center; gap: 16px; padding: 20px 32px; border-bottom: 1px solid var(--sk-line); }
+.sk-brand { font-size: 18px; }
+.sk-brand span { font-weight: 400; color: var(--sk-tint); }
+.sk-hotel { color: var(--sk-muted); font-size: 16px; }
+.sk-steps { margin-left: auto; display: flex; gap: 8px; list-style: none; padding: 0; }
+.sk-steps li { display: flex; align-items: center; gap: 8px; color: var(--sk-muted); font-size: 15px; }
+.sk-steps li + li::before { content: ""; width: 24px; height: 1px; background: var(--sk-line); }
+.sk-steps b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--sk-line); font-weight: 600; font-size: 14px; transition: background-color .3s var(--sk-ease), color .3s var(--sk-ease), border-color .3s var(--sk-ease); }
+.sk-steps [aria-current="step"] { color: var(--sk-text); }
+.sk-steps [aria-current="step"] b { background: var(--sk-text); color: var(--sk-bg); border-color: var(--sk-text); }
+.sk-steps .done b { background: var(--sk-tint-soft); color: var(--sk-tint); border-color: transparent; }
+
+.sk-main { width: min(720px, 100% - 64px); margin: 0 auto; padding: 40px 0 56px; }
+.sk-title { font-size: clamp(36px, 5.4vw, 52px); margin: 0 0 12px; }
+.sk-lead { font-size: 20px; line-height: 1.45; color: var(--sk-muted); margin: 0 0 32px; }
+
+/* Each step slides up into place. */
+.sk-enter { animation: sk-enter .42s var(--sk-ease) both; }
+@keyframes sk-enter { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+
+/* Welcome: the coast, the van driving in, one button. */
+.sk-welcome { position: relative; display: block; width: 100%; min-height: 100dvh; padding: 0; border: 0; text-align: left; color: inherit; cursor: pointer; overflow: hidden;
+  background: linear-gradient(90deg, rgba(6, 19, 29, .92) 0%, rgba(6, 19, 29, .62) 48%, rgba(6, 19, 29, .2) 100%), url('/images/boarding-coast.webp') center / cover no-repeat, var(--sk-bg); }
+.sk-welcome-copy { position: absolute; left: 56px; right: 56px; top: 18%; max-width: 620px; }
+.sk-welcome-copy .sk-title { font-size: clamp(56px, 9vw, 104px); margin-bottom: 20px; }
+.sk-welcome-lead { display: block; font-size: 22px; line-height: 1.45; color: #d7e4ee; margin: 0 0 36px; max-width: 30ch; }
+.sk-van { position: absolute; right: -4%; bottom: 7%; width: min(62%, 620px); filter: drop-shadow(0 24px 28px rgba(0, 0, 0, .45));
+  animation: sk-drive 1.4s var(--sk-ease) .2s both, sk-bob 3.6s ease-in-out 1.6s infinite; }
+@keyframes sk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes sk-drive { from { opacity: 0; transform: translateX(28%); } to { opacity: 1; transform: none; } }
+.sk-welcome-brand { position: absolute; left: 56px; top: 40px; font-size: 18px; }
+.sk-welcome-brand span { font-weight: 400; color: var(--sk-tint); }
+.sk-welcome-hotel { position: absolute; left: 56px; bottom: 40px; color: var(--sk-muted); font-size: 18px; }
+
+/* Buttons: white pills with navy text; a quiet outline for the second choice. */
+.sk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 0 32px; border-radius: 999px; font: inherit; font-size: 20px; font-weight: 600; cursor: pointer; border: 1px solid transparent;
+  transition: background-color .15s var(--sk-ease), transform .1s var(--sk-ease), opacity .15s; }
+.sk-btn:active { transform: scale(.98); }
+.sk-btn:disabled { opacity: .45; cursor: default; }
+.sk-btn-primary { background: var(--sk-text); color: var(--sk-bg); }
+.sk-btn-primary:hover:not(:disabled) { background: #fff; }
+.sk-btn-quiet { background: transparent; color: var(--sk-text); border-color: var(--sk-line); }
+.sk-btn-quiet:hover:not(:disabled) { background: var(--sk-tint-soft); }
+.sk-btn:focus-visible, .sk-input:focus-visible { outline: 3px solid var(--sk-tint); outline-offset: 3px; }
+.sk-actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 32px; }
+.sk-welcome .sk-btn { pointer-events: none; }
+
+/* Typing: big boxes on the navy. */
+.sk-field { display: grid; gap: 8px; margin-bottom: 20px; }
+.sk-field label { font-size: 17px; font-weight: 500; color: var(--sk-muted); }
+.sk-input { height: 68px; padding: 0 20px; border-radius: 14px; border: 1px solid var(--sk-line); background: var(--sk-surface); color: var(--sk-text); font: inherit; font-size: 22px;
+  transition: border-color .15s var(--sk-ease), background-color .15s var(--sk-ease); }
+.sk-input:focus { border-color: var(--sk-tint); background: var(--sk-surface-2); }
+.sk-error { color: var(--sk-danger); font-size: 18px; margin: 8px 0 0; }
+
+/* The codes: a boarding pass, torn along the dashes. */
+.sk-pass { border-radius: 20px; background: var(--sk-surface); border: 1px solid var(--sk-line); overflow: hidden; }
+.sk-pass > div { padding: 28px 32px; }
+.sk-pass > div + div { border-top: 2px dashed var(--sk-line); position: relative; }
+.sk-pass > div + div::before, .sk-pass > div + div::after { content: ""; position: absolute; top: -14px; width: 26px; height: 26px; border-radius: 50%; background: var(--sk-bg); }
+.sk-pass > div + div::before { left: -14px; }
+.sk-pass > div + div::after { right: -14px; }
+.sk-pass small { display: block; font-size: 16px; color: var(--sk-tint); font-weight: 600; }
+.sk-pass p { margin: 12px 0 0; font-size: 18px; line-height: 1.45; color: var(--sk-muted); }
+.sk-code { display: flex; flex-wrap: wrap; margin-top: 8px; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; font-weight: 700; letter-spacing: .08em; font-size: clamp(44px, 8vw, 72px); line-height: 1.05; }
+.sk-code.sk-code-sm { font-size: clamp(32px, 5.6vw, 48px); }
+.sk-code span { animation: sk-char .38s var(--sk-ease) both; }
+@keyframes sk-char { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* Pickup map. */
+.sk-map { border-radius: 16px; overflow: hidden; }
+.sk-map :is(button, input) { font-size: 18px; }
+
+/* Done: the tick draws itself. */
+.sk-done { display: grid; justify-items: center; text-align: center; gap: 20px; }
+.sk-tick { width: 112px; height: 112px; }
+.sk-tick circle { fill: none; stroke: var(--sk-tint); stroke-width: 4; stroke-dasharray: 302; stroke-dashoffset: 302; animation: sk-draw .7s var(--sk-ease) .1s forwards; }
+.sk-tick path { fill: none; stroke: var(--sk-text); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; stroke-dashoffset: 60; animation: sk-draw .45s var(--sk-ease) .7s forwards; }
+@keyframes sk-draw { to { stroke-dashoffset: 0; } }
+.sk-qr { padding: 12px; border-radius: 16px; background: #fff; }
+
+/* What the admin puts on the screen: over everything, fading in. */
+.sk-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 48px; text-align: center; background: rgba(6, 19, 29, .97); animation: sk-fade .3s var(--sk-ease) both; }
+.sk-overlay small { display: block; font-size: 22px; color: var(--sk-tint); font-weight: 600; }
+.sk-overlay .sk-code { justify-content: center; font-size: clamp(56px, 10vw, 112px); }
+.sk-overlay h2 { font-size: clamp(36px, 5.6vw, 56px); margin: 0; }
+.sk-overlay p { font-size: 22px; color: var(--sk-muted); margin: 20px auto 0; max-width: 32ch; }
+@keyframes sk-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Videos while nobody is using it. */
+.sk-video { position: fixed; inset: 0; z-index: 40; padding: 0; border: 0; background: #000; animation: sk-fade .6s var(--sk-ease) both; cursor: pointer; }
+.sk-video video { width: 100%; height: 100%; object-fit: contain; }
+.sk-video span { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); padding: 16px 28px; border-radius: 999px; background: var(--sk-text); color: var(--sk-bg); font-size: 20px; font-weight: 600; white-space: nowrap; }
+
+/* Welcome: the Start button breathes; the three steps arrive in turn. */
+.sk-pulse { position: relative; }
+.sk-pulse::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 0 rgba(242, 246, 249, .45); animation: sk-ring 2.4s ease-out 1.8s infinite; }
+@keyframes sk-ring { 0% { box-shadow: 0 0 0 0 rgba(242, 246, 249, .45); } 70%, 100% { box-shadow: 0 0 0 18px rgba(242, 246, 249, 0); } }
+.sk-how { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 40px; }
+.sk-how > span { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; color: #d7e4ee; animation: sk-enter .5s var(--sk-ease) both; }
+.sk-how b { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--sk-tint-soft); color: var(--sk-tint); font-size: 15px; }
+
+/* Call the desk. */
+.sk-help { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--sk-line); background: transparent; color: var(--sk-text); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; transition: background-color .2s var(--sk-ease); }
+.sk-help:hover { background: var(--sk-tint-soft); }
+.sk-help-on { background: #ffd479; color: #2a1d00; border-color: transparent; animation: sk-fade .3s var(--sk-ease) both; }
+.sk-help-on:hover { background: #ffdf96; }
+.sk-help-dot { width: 10px; height: 10px; border-radius: 50%; background: #2a1d00; animation: sk-blink 1.2s ease-in-out infinite; }
+@keyframes sk-blink { 50% { opacity: .25; } }
+.sk-help-corner { position: absolute; top: 28px; right: 32px; z-index: 5; background: rgba(6, 19, 29, .45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.sk-help-corner.sk-help-on { background: #ffd479; }
+.sk-top .sk-help { margin-left: auto; }
+.sk-top .sk-help + .sk-steps { margin-left: 16px; }
+.sk-brand, .sk-hotel, .sk-help, .sk-steps li { white-space: nowrap; }
+@media (max-width: 960px) {
+  .sk-top { gap: 12px; padding: 16px 24px; }
+  .sk-brand { font-size: 16px; }
+  .sk-hotel { display: none; }
+  .sk-steps li + li::before { width: 12px; }
+}
+
+/* Their rider card fills in as they type. */
+.sk-rider { display: flex; align-items: center; gap: 16px; padding: 16px 20px; margin-bottom: 28px; border-radius: 18px; background: linear-gradient(180deg, var(--sk-surface-2), var(--sk-surface)); border: 1px solid var(--sk-line); }
+.sk-rider b { display: block; font-size: 22px; font-weight: 600; }
+.sk-rider small { display: block; font-size: 16px; color: var(--sk-muted); margin-top: 2px; }
+.sk-rider-tag { margin-left: auto; padding: 6px 12px; border-radius: 999px; background: var(--sk-tint-soft); color: var(--sk-tint); font-size: 14px; font-weight: 600; }
+.sk-avatar { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--sk-bg); color: var(--sk-muted); font-size: 20px; font-weight: 700; }
+.sk-avatar-on { background: var(--sk-tint); color: var(--sk-bg); animation: sk-pop .35s var(--sk-ease) both; }
+@keyframes sk-pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); } 100% { transform: none; opacity: 1; } }
+.sk-pop { animation: sk-pop .45s var(--sk-ease) .3s both; }
+
+/* A tick in the box when it looks right; tap-to-finish chips. */
+.sk-input-wrap { position: relative; display: block; }
+.sk-input-wrap .sk-input { width: 100%; padding-right: 56px; }
+.sk-ok { position: absolute; right: 18px; top: 50%; width: 26px; height: 26px; margin-top: -13px; color: var(--sk-tint); animation: sk-pop .3s var(--sk-ease) both; }
+.sk-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.sk-chip { min-height: 48px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--sk-line); background: var(--sk-surface); color: var(--sk-text); font: inherit; font-size: 18px; cursor: pointer; animation: sk-enter .3s var(--sk-ease) both; transition: background-color .15s var(--sk-ease), transform .1s; }
+.sk-chip:active { transform: scale(.96); }
+.sk-chip:hover, .sk-chip-on { background: var(--sk-tint-soft); border-color: var(--sk-tint); }
+.sk-chip-fix { background: #ffd479; color: #2a1d00; border-color: transparent; font-weight: 600; }
+.sk-chip-fix:hover { background: #ffdf96; }
+
+/* The pass: the code beside a QR to sign in on the phone. */
+.sk-pass-row { display: flex; gap: 28px; align-items: center; }
+.sk-pass-row > div { flex: 1; min-width: 0; }
+.sk-scan { margin: 0; display: grid; justify-items: center; gap: 10px; flex: none; width: 196px; text-align: center; }
+.sk-scan .sk-qr { padding: 10px; }
+.sk-scan img { display: block; }
+.sk-pass-row .sk-code { flex-wrap: nowrap; white-space: nowrap; font-size: clamp(36px, 6.2vw, 64px); }
+.sk-scan figcaption { font-size: 15px; line-height: 1.35; color: var(--sk-muted); }
+
+/* Done: confetti, and a ring that runs down to the start. */
+.sk-done { position: relative; }
+.sk-confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+.sk-confetti i { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 2px; animation: sk-fall 2.6s cubic-bezier(.3, .6, .4, 1) both; }
+@keyframes sk-fall { from { transform: translateY(0) rotate(0); opacity: 1; } 85% { opacity: 1; } to { transform: translateY(105vh) rotate(var(--turn)); opacity: 0; } }
+.sk-countdown { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; color: var(--sk-muted); }
+.sk-countdown svg { width: 24px; height: 24px; transform: rotate(-90deg); }
+.sk-countdown circle { fill: none; stroke: var(--sk-tint); stroke-width: 3; stroke-dasharray: 101; stroke-dashoffset: 0; animation: sk-run linear both; }
+@keyframes sk-run { to { stroke-dashoffset: 101; } }
+
+@media (max-width: 700px) {
+  .sk-pass-row { flex-direction: column; align-items: flex-start; }
+  .sk-help-corner { top: 20px; right: 20px; }
+  .sk-top { padding: 16px 20px; flex-wrap: wrap; }
+  .sk-steps { margin-left: 0; width: 100%; }
+  .sk-main { width: calc(100% - 40px); }
+  .sk-welcome-copy, .sk-welcome-brand, .sk-welcome-hotel { left: 24px; right: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk-root *, .sk-root *::before, .sk-root *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+}
