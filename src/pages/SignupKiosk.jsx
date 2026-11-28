@@ -1,11 +1,9 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Loader2, Lock, MapPin, QrCode } from "lucide-react";
+import { ArrowRight, Loader2, Lock, MapPin } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { JoinQrImage } from "@/components/admin/signup/SignupDialogs";
 import { IDLE_MS, KIOSK_KEY, POLL_MS, VIDEO_AFTER_MS, VIDEO_LINKS_MS, liveDraft, readKiosk, screenChanged } from "@/lib/signupKiosk";
+import "./signupKiosk.css";
 
 const LocationPicker = lazy(() => import("@/components/directory/LocationPicker"));
 const QrScanner = lazy(() => import("@/components/kiosk/QrScanner"));
@@ -13,19 +11,40 @@ const QrScanner = lazy(() => import("@/components/kiosk/QrScanner"));
 // A sign-up day iPad (Admin → Sign-up day → Sign-up iPads). Staff sign
 // themselves up: their details, their two codes, their pickup spot. What they
 // type shows on the admin's screen as they type, and the admin decides what
-// the iPad shows (functions signupKiosk).
+// the iPad shows (functions signupKiosk). Looks like the passenger app
+// (signupKiosk.css).
 
 const errorText = (e, fallback) => e?.response?.data?.error || e?.message || fallback;
 const EMPTY = { name: "", email: "", phone: "", employee_id: "" };
+const STEPS = [["details", "Details"], ["codes", "Codes"], ["pickup", "Pickup"]];
+const ORDER = ["details", "codes", "pickup", "done"];
 
-function Shell({ hotel, children }) {
+function Brand({ className = "sk-brand" }) {
+  return <p className={`${className} sk-wide`}>McSween <span>Transport</span></p>;
+}
+
+function Top({ hotel, step }) {
+  const at = ORDER.indexOf(step);
   return (
-    <div className="min-h-[100dvh] bg-background text-foreground">
-      <header className="flex items-center gap-3 border-b border-border px-6 py-4">
-        {hotel?.logo_url && <img src={hotel.logo_url} alt="" className="h-10 w-10 rounded-lg object-cover" />}
-        <p className="text-title-sm font-semibold">{hotel?.name ? `${hotel.name} · Staff transport sign-up` : "Staff transport sign-up"}</p>
-      </header>
-      <main className="mx-auto w-full max-w-2xl px-6 py-8">{children}</main>
+    <header className="sk-top">
+      <Brand />
+      {hotel?.name && <p className="sk-hotel">{hotel.name}</p>}
+      {at >= 0 && (
+        <ol className="sk-steps" aria-label="Sign-up steps">
+          {STEPS.map(([id, label], i) => (
+            <li key={id} aria-current={id === step ? "step" : undefined} className={at > i ? "done" : undefined}><b aria-hidden="true">{i + 1}</b>{label}</li>
+          ))}
+        </ol>
+      )}
+    </header>
+  );
+}
+
+// A code that arrives a character at a time.
+function Code({ value, small = false }) {
+  return (
+    <div className={`sk-code${small ? " sk-code-sm" : ""}`} aria-label={value} role="text">
+      {[...String(value || "")].map((ch, i) => <span key={i} aria-hidden="true" style={{ animationDelay: `${120 + i * 45}ms` }}>{ch}</span>)}
     </div>
   );
 }
@@ -49,17 +68,20 @@ function Connect({ onPaired }) {
   useEffect(() => {
     const m = window.location.hash.match(/pair=([A-Z0-9]{12})/i);
     if (m) { try { window.history.replaceState(null, "", window.location.pathname); } catch { /* ignore */ } pair(m[1]); }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);  
   return (
-    <Shell>
-      <h1 className="text-display font-bold">Connect this iPad</h1>
-      <p className="mt-2 text-body text-muted-foreground">On the admin computer, open Sign-up day, choose Sign-up iPads, then Add an iPad. Scan the QR it shows.</p>
-      <div className="mt-6 overflow-hidden rounded-2xl border border-border">
-        <Suspense fallback={<div className="h-72 animate-pulse bg-muted" />}><QrScanner active={!busy} onDecode={pair} what="QR" /></Suspense>
-      </div>
-      {busy && <p className="mt-4 flex items-center gap-2" role="status"><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Connecting…</p>}
-      {error && <p className="mt-4 text-danger" role="alert">{error}</p>}
-    </Shell>
+    <div className="sk-root">
+      <Top />
+      <main className="sk-main sk-enter">
+        <h1 className="sk-title sk-wide">Connect this iPad</h1>
+        <p className="sk-lead">On the admin computer open Sign-up day, then Sign-up iPads, then Add an iPad. Scan the QR it shows</p>
+        <div className="sk-map">
+          <Suspense fallback={<div style={{ height: 320 }} />}><QrScanner active={!busy} onDecode={pair} what="QR" /></Suspense>
+        </div>
+        {busy && <p className="sk-lead" role="status" style={{ marginTop: 20 }}><Loader2 className="inline h-5 w-5 animate-spin" aria-hidden="true" /> Connecting</p>}
+        {error && <p className="sk-error" role="alert">{error}</p>}
+      </main>
+    </div>
   );
 }
 
@@ -67,24 +89,27 @@ function Connect({ onPaired }) {
 function AdminScreen({ screen, hotel }) {
   if (!screen || screen.kind === "none" || screen.kind === "start") return null;
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-background p-8 text-center" role="dialog" aria-modal="true" aria-label="Message from the sign-up desk">
+    <div className="sk-overlay" role="dialog" aria-modal="true" aria-label="Message from the sign-up desk" key={`${screen.kind}-${screen.at}`}>
       {screen.kind === "company_code" && (
         <div>
-          <p className="text-title text-muted-foreground">{hotel?.name || "Your company"} code</p>
-          <p className="mt-4 font-mono text-[clamp(40px,9vw,96px)] font-bold tracking-[0.15em]">{screen.company_code}</p>
-          {screen.text && <p className="mt-6 text-title-sm">{screen.text}</p>}
+          <small>{hotel?.name || "Your company"} code</small>
+          <Code value={screen.company_code} />
+          {screen.text && <p>{screen.text}</p>}
         </div>
       )}
       {screen.kind === "join_qr" && screen.company_code && (
-        <div className="grid justify-items-center gap-4">
-          <p className="text-headline font-semibold">Scan with your phone's camera</p>
-          <JoinQrImage code={screen.company_code} hotel={hotel?.name} className="h-80 w-80" />
-          <p className="text-title-sm text-muted-foreground">{screen.text || "It opens the app and joins you to your company."}</p>
+        <div style={{ display: "grid", justifyItems: "center", gap: 20 }}>
+          <h2 className="sk-wide">Scan with your phone</h2>
+          <div className="sk-qr"><JoinQrImage code={screen.company_code} hotel={hotel?.name} className="h-80 w-80" /></div>
+          <p>{screen.text || "It opens the app and joins you to your company"}</p>
         </div>
       )}
-      {screen.kind === "message" && <p className="max-w-xl text-display font-semibold">{screen.text || "Please see the sign-up desk."}</p>}
+      {screen.kind === "message" && <h2 className="sk-wide" style={{ maxWidth: "18ch" }}>{screen.text || "Please see the sign-up desk"}</h2>}
       {screen.kind === "lock" && (
-        <div className="grid justify-items-center gap-4"><Lock className="h-16 w-16 text-muted-foreground" aria-hidden="true" /><p className="text-display font-semibold">{screen.text || "Please wait. Someone will be with you shortly."}</p></div>
+        <div style={{ display: "grid", justifyItems: "center", gap: 20 }}>
+          <Lock className="h-14 w-14" aria-hidden="true" style={{ color: "var(--sk-tint)" }} />
+          <h2 className="sk-wide" style={{ maxWidth: "18ch" }}>{screen.text || "Please wait. Someone will be with you shortly"}</h2>
+        </div>
       )}
     </div>
   );
@@ -96,10 +121,9 @@ function IdleVideos({ videos, onTap }) {
   const [i, setI] = useState(0);
   const video = videos[i % videos.length];
   return (
-    <button type="button" onClick={onTap} className="fixed inset-0 z-40 bg-black" aria-label="Tap to sign up">
-      <video key={video.url} src={video.url} className="h-full w-full object-contain" autoPlay muted playsInline
-        onEnded={() => setI((n) => n + 1)} onError={() => setI((n) => n + 1)} />
-      <span className="absolute inset-x-0 bottom-8 mx-auto w-fit rounded-full bg-white/90 px-6 py-3 text-title-sm font-semibold text-black">Tap to sign up for your staff bus</span>
+    <button type="button" onClick={onTap} className="sk-video" aria-label="Tap to sign up">
+      <video key={video.url} src={video.url} autoPlay muted playsInline onEnded={() => setI((n) => n + 1)} onError={() => setI((n) => n + 1)} />
+      <span>Tap to sign up for your staff bus</span>
     </button>
   );
 }
@@ -190,98 +214,121 @@ export default function SignupKiosk() {
     finally { setBusy(false); }
   };
   const first = form.name.trim().split(/\s+/)[0] || "";
-
-  return (
-    <Shell hotel={hotel}>
+  const overlays = (
+    <>
       <AdminScreen screen={screen} hotel={hotel} />
       {idleVideo && step === "welcome" && videos.length > 0 && <IdleVideos videos={videos} onTap={() => { lastTouch.current = Date.now(); setIdleVideo(false); setStep("details"); }} />}
-      {step === "welcome" && (
-        <button type="button" onClick={() => setStep("details")} className="grid min-h-[60vh] w-full place-items-center rounded-3xl border-2 border-dashed border-border p-8 text-center">
-          <span>
-            <span className="block text-hero font-bold">Get your staff bus</span>
-            <span className="mt-3 block text-title text-muted-foreground">Tap here to sign up. It takes about two minutes.</span>
-          </span>
-        </button>
-      )}
+    </>
+  );
 
-      {step === "details" && (
-        <form onSubmit={register} className="space-y-5">
-          <h1 className="text-display font-bold">Your details</h1>
-          {[["name", "Full name", "text", "name"], ["email", "Email address", "email", "email"], ["phone", "Phone number", "tel", "tel"], ["employee_id", "Staff number (if you have one)", "text", "off"]].map(([k, label, type, auto]) => (
-            <div key={k} className="space-y-1.5">
-              <Label htmlFor={`kiosk-${k}`} className="text-title-sm">{label}</Label>
-              <Input id={`kiosk-${k}`} type={type} autoComplete={auto} value={form[k]} onChange={set(k)} className="h-14 text-title-sm" required={k === "name" || k === "email"} />
+  if (step === "welcome") return (
+    <div className="sk-root">
+      {overlays}
+      <button type="button" className="sk-welcome" onClick={() => setStep("details")}>
+        <Brand className="sk-welcome-brand" />
+        <span className="sk-welcome-copy sk-enter">
+          <span className="sk-title sk-wide" style={{ display: "block" }}>Get your staff bus</span>
+          <span className="sk-welcome-lead">Sign up for the bus to and from work. It takes about two minutes</span>
+          <span className="sk-btn sk-btn-primary">Start <ArrowRight className="h-6 w-6" aria-hidden="true" /></span>
+        </span>
+        <img className="sk-van" src="/images/mcsween-van-cut.webp" alt="" />
+        {hotel?.name && <span className="sk-welcome-hotel">{hotel.name} staff</span>}
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="sk-root">
+      {overlays}
+      <Top hotel={hotel} step={step} />
+      <main className="sk-main sk-enter" key={step}>
+        {step === "details" && (
+          <form onSubmit={register}>
+            <h1 className="sk-title sk-wide">Your details</h1>
+            <p className="sk-lead">So your company knows who is riding</p>
+            {[["name", "Full name", "text", "name"], ["email", "Email address", "email", "email"], ["phone", "Phone number", "tel", "tel"], ["employee_id", "Staff number, if you have one", "text", "off"]].map(([k, label, type, auto]) => (
+              <div key={k} className="sk-field">
+                <label htmlFor={`kiosk-${k}`}>{label}</label>
+                <input id={`kiosk-${k}`} className="sk-input" type={type} autoComplete={auto} value={form[k]} onChange={set(k)} required={k === "name" || k === "email"} />
+              </div>
+            ))}
+            {error && <p role="alert" className="sk-error">{error}</p>}
+            <div className="sk-actions">
+              <button type="submit" className="sk-btn sk-btn-primary" disabled={busy}>{busy && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}Next</button>
+              <button type="button" className="sk-btn sk-btn-quiet" onClick={reset}>Start again</button>
             </div>
-          ))}
-          {error && <p role="alert" className="text-danger">{error}</p>}
-          <div className="flex flex-wrap gap-3">
-            <Button type="submit" size="lg" className="h-14 px-8 text-title-sm" disabled={busy}>{busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : null} Next</Button>
-            <Button type="button" variant="outline" size="lg" className="h-14" onClick={reset}>Start again</Button>
+          </form>
+        )}
+
+        {step === "codes" && result && (
+          <div>
+            <h1 className="sk-title sk-wide">{first ? `Thanks, ${first}` : "Thanks"}</h1>
+            <p className="sk-lead">Take a photo of this, or write it down</p>
+            <div className="sk-pass">
+              {result.sign_in_code ? (
+                <div>
+                  <small>Your sign-in code</small>
+                  <Code value={result.sign_in_code} />
+                  <p>On your phone open the app, tap <b>I have a code from the sign-up iPad</b> and type it. It works once, for 7 days</p>
+                </div>
+              ) : (
+                <div>
+                  <small>{result.existing ? "You already have an account" : "Your account"}</small>
+                  <p>{result.existing ? <>Sign in on your phone with <b>{form.email}</b></> : <>Make your account on your phone with <b>{form.email}</b></>}. You're on the hotel's list already</p>
+                </div>
+              )}
+              {result.company_code && (
+                <div>
+                  <small>Company code</small>
+                  <Code value={result.company_code} small />
+                  <p>If the app asks for your company code, type this</p>
+                </div>
+              )}
+            </div>
+            <div className="sk-actions">
+              <button type="button" className="sk-btn sk-btn-primary" onClick={() => setStep("pickup")}><MapPin className="h-6 w-6" aria-hidden="true" />Next: your pickup spot</button>
+            </div>
           </div>
-        </form>
-      )}
+        )}
 
-      {step === "codes" && result && (
-        <div className="space-y-6">
-          <h1 className="text-display font-bold">{first ? `Thanks, ${first}` : "Thanks"}</h1>
-          {result.sign_in_code ? (
-            <div className="rounded-2xl border border-border p-5">
-              <p className="text-title-sm">Your sign-in code</p>
-              <p className="mt-2 font-mono text-[clamp(36px,8vw,72px)] font-bold tracking-[0.12em]">{result.sign_in_code}</p>
-              <p className="mt-2 text-body text-muted-foreground">On your phone, open the app, tap <b>I have a code from the sign-up iPad</b> and type this. Write it down or take a photo. It works once, for 7 days.</p>
+        {step === "pickup" && (
+          <div>
+            <h1 className="sk-title sk-wide">Where should the bus pick you up?</h1>
+            <p className="sk-lead">Search your area or tap the map, then name the spot, like Shop by the church</p>
+            <div className="sk-map">
+              <Suspense fallback={<div style={{ height: 320 }} />}>
+                <LocationPicker lat={pickup.lat} lng={pickup.lng} showCoordinates={false}
+                  onChange={(lat, lng) => setPickup((p) => ({ ...p, lat, lng }))}
+                  onPlace={(place) => setPickup((p) => ({ ...p, name: p.name || place.name || "" }))} />
+              </Suspense>
             </div>
-          ) : (
-            <div className="rounded-2xl border border-border p-5">
-              <p className="text-title-sm">{result.existing ? "You already have an account" : "Your account"}</p>
-              <p className="mt-2 text-body text-muted-foreground">{result.existing ? <>Sign in on your phone with <b>{form.email}</b>.</> : <>Make your account on your phone with <b>{form.email}</b>.</>} You're on the hotel's list already.</p>
+            <div className="sk-field" style={{ marginTop: 20 }}>
+              <label htmlFor="kiosk-pickup-name">Name for this spot</label>
+              <input id="kiosk-pickup-name" className="sk-input" value={pickup.name} onChange={(e) => setPickup((p) => ({ ...p, name: e.target.value }))} />
             </div>
-          )}
-          {result.company_code && (
-            <div className="rounded-2xl border border-border p-5">
-              <p className="text-title-sm">Company code</p>
-              <p className="mt-2 font-mono text-[clamp(28px,6vw,52px)] font-bold tracking-[0.12em]">{result.company_code}</p>
-              <p className="mt-2 text-body text-muted-foreground">If the app asks for your company code, type this.</p>
+            {error && <p role="alert" className="sk-error">{error}</p>}
+            <div className="sk-actions">
+              <button type="button" className="sk-btn sk-btn-primary" disabled={busy || pickup.lat == null || !pickup.name.trim()} onClick={savePickup}>Save my pickup spot</button>
+              <button type="button" className="sk-btn sk-btn-quiet" onClick={() => setStep("done")}>Skip for now</button>
             </div>
-          )}
-          <Button size="lg" className="h-14 px-8 text-title-sm" onClick={() => setStep("pickup")}><MapPin className="h-5 w-5" aria-hidden="true" /> Next: your pickup spot</Button>
-        </div>
-      )}
-
-      {step === "pickup" && (
-        <div className="space-y-4">
-          <h1 className="text-display font-bold">Where should the bus pick you up?</h1>
-          <p className="text-body text-muted-foreground">Search your area or tap the map, then give the spot a name, like "Shop by the church".</p>
-          <Suspense fallback={<div className="h-72 animate-pulse rounded-xl bg-muted" />}>
-            <LocationPicker lat={pickup.lat} lng={pickup.lng} showCoordinates={false}
-              onChange={(lat, lng) => setPickup((p) => ({ ...p, lat, lng }))}
-              onPlace={(place) => setPickup((p) => ({ ...p, name: p.name || place.name || "" }))} />
-          </Suspense>
-          <div className="space-y-1.5">
-            <Label htmlFor="kiosk-pickup-name" className="text-title-sm">Name for this spot</Label>
-            <Input id="kiosk-pickup-name" value={pickup.name} onChange={(e) => setPickup((p) => ({ ...p, name: e.target.value }))} className="h-14 text-title-sm" />
           </div>
-          {error && <p role="alert" className="text-danger">{error}</p>}
-          <div className="flex flex-wrap gap-3">
-            <Button size="lg" className="h-14 px-8 text-title-sm" disabled={busy || pickup.lat == null || !pickup.name.trim()} onClick={savePickup}>Save my pickup spot</Button>
-            <Button variant="outline" size="lg" className="h-14" onClick={() => setStep("done")}>Skip for now</Button>
-          </div>
-        </div>
-      )}
+        )}
 
-      {step === "done" && (
-        <div className="grid justify-items-center gap-5 text-center">
-          <CheckCircle2 className="h-20 w-20 text-success" aria-hidden="true" />
-          <h1 className="text-display font-bold">You're signed up{first ? `, ${first}` : ""}</h1>
-          {result?.sign_in_code && <p className="text-title">Your sign-in code: <span className="font-mono font-bold tracking-[0.12em]">{result.sign_in_code}</span></p>}
-          {result?.company_code && (
-            <>
-              <p className="flex items-center gap-2 text-title-sm text-muted-foreground"><QrCode className="h-5 w-5" aria-hidden="true" /> Scan to get the app on your phone</p>
-              <JoinQrImage code={result.company_code} hotel={hotel?.name} className="h-56 w-56" />
-            </>
-          )}
-          <Button size="lg" variant="outline" className="h-14" onClick={reset}>Finish</Button>
-        </div>
-      )}
-    </Shell>
+        {step === "done" && (
+          <div className="sk-done">
+            <svg className="sk-tick" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="48" /><path d="M32 54l14 14 27-30" /></svg>
+            <h1 className="sk-title sk-wide">You're signed up{first ? `, ${first}` : ""}</h1>
+            {result?.sign_in_code && <p className="sk-lead" style={{ margin: 0 }}>Your sign-in code is <b style={{ color: "var(--sk-text)", letterSpacing: ".08em" }}>{result.sign_in_code}</b></p>}
+            {result?.company_code && (
+              <>
+                <p className="sk-lead" style={{ margin: 0 }}>Scan to get the app on your phone</p>
+                <div className="sk-qr"><JoinQrImage code={result.company_code} hotel={hotel?.name} className="h-56 w-56" /></div>
+              </>
+            )}
+            <button type="button" className="sk-btn sk-btn-quiet" onClick={reset}>Finish</button>
+          </div>
+        )}
+      </main>
+    </div>
   );
 }

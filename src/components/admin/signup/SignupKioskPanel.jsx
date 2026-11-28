@@ -77,7 +77,7 @@ function KioskVideos({ hotelId }) {
   const [videos, setVideos] = useState(null);
   const [busy, setBusy] = useState("");
   const call = async (action, extra = {}) => (await base44.functions.invoke("signupKiosk", { action, company_id: hotelId, ...extra })).data;
-  useEffect(() => { let on = true; call("videos").then((d) => { if (on) setVideos(d.videos || []); }).catch(() => { if (on) setVideos([]); }); return () => { on = false; }; }, [hotelId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { let on = true; call("videos").then((d) => { if (on) setVideos(d.videos || []); }).catch(() => { if (on) setVideos([]); }); return () => { on = false; }; }, [hotelId]);  
   const upload = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
