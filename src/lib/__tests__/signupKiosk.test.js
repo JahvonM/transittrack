@@ -72,7 +72,12 @@ describe("the admin decides what the iPads show", () => {
     const ipad = pairedIpad(sdk);
     await call(sdk, { action: "live", ...ipad, step: "details", draft: { name: "Ana Jo", email: "ana@" } });
     const list = await call(sdk, { action: "list", company_id: "a" });
-    expect(list.body.kiosks[0]).toMatchObject({ id: "ipad-1", online: true, live: { step: "details", draft: { name: "Ana Jo", email: "ana@" } } });
+    expect(list.body.kiosks[0]).toMatchObject({ id: "ipad-1", online: true, live: { step: "details", help: false, draft: { name: "Ana Jo", email: "ana@" } } });
+    // Call the desk: only a real true counts.
+    await call(sdk, { action: "live", ...ipad, step: "details", help: true, draft: {} });
+    expect((await call(sdk, { action: "list", company_id: "a" })).body.kiosks[0].live.help).toBe(true);
+    await call(sdk, { action: "live", ...ipad, step: "details", help: "yes", draft: {} });
+    expect((await call(sdk, { action: "list", company_id: "a" })).body.kiosks[0].live.help).toBe(false);
   });
   it("can disconnect an iPad", async () => {
     const sdk = setup();
@@ -165,5 +170,27 @@ describe("videos the iPads play when nobody is using them", () => {
   });
   it.each(["staff", "driver"])("a %s cannot change them", async (role) => {
     expect((await call(withSigning(setup(role)), { action: "video_add", company_id: "a", file_uri: URI })).status).toBe(403);
+  });
+});
+
+describe("helping people type on the iPad", async () => {
+  const { emailHelp, looksLikeEmail, signInLink, codeFromHash } = await import("@/lib/signupKiosk");
+  it("finishes the email ending and catches slips", () => {
+    expect(emailHelp("ana@g").endings).toEqual(["ana@gmail.com"]);
+    expect(emailHelp("ana@").endings).toHaveLength(5);
+    expect(emailHelp("ana@gmial.com")).toEqual({ endings: [], fix: "ana@gmail.com" });
+    expect(emailHelp("ana@work.org")).toEqual({ endings: [], fix: "" });
+    expect(emailHelp("ana")).toEqual({ endings: [], fix: "" });
+    expect(emailHelp("a@b@c")).toEqual({ endings: [], fix: "" });
+    expect(looksLikeEmail("ana@gmail.com")).toBe(true);
+    expect(looksLikeEmail("ana@gmail")).toBe(false);
+  });
+  it("puts the sign-in code in the QR link's #fragment, and reads it back", () => {
+    const link = signInLink("https://app.test", "K7QM-4P2X");
+    expect(link).toBe("https://app.test/login#kiosk_code=K7QM-4P2X");
+    expect(codeFromHash(new URL(link).hash)).toBe("K7QM-4P2X");
+    expect(codeFromHash("#kiosk_code=k7qm4p2x")).toBe("K7QM4P2X");
+    expect(codeFromHash("#kiosk_code=<script>")).toBe("");
+    expect(codeFromHash("")).toBe("");
   });
 });

@@ -50,7 +50,8 @@
 .sk-welcome-copy .sk-title { font-size: clamp(56px, 9vw, 104px); margin-bottom: 20px; }
 .sk-welcome-lead { display: block; font-size: 22px; line-height: 1.45; color: #d7e4ee; margin: 0 0 36px; max-width: 30ch; }
 .sk-van { position: absolute; right: -4%; bottom: 7%; width: min(62%, 620px); filter: drop-shadow(0 24px 28px rgba(0, 0, 0, .45));
-  animation: sk-drive 1.4s var(--sk-ease) .2s both; }
+  animation: sk-drive 1.4s var(--sk-ease) .2s both, sk-bob 3.6s ease-in-out 1.6s infinite; }
+@keyframes sk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 @keyframes sk-drive { from { opacity: 0; transform: translateX(28%); } to { opacity: 1; transform: none; } }
 .sk-welcome-brand { position: absolute; left: 56px; top: 40px; font-size: 18px; }
 .sk-welcome-brand span { font-weight: 400; color: var(--sk-tint); }
@@ -116,7 +117,76 @@
 .sk-video video { width: 100%; height: 100%; object-fit: contain; }
 .sk-video span { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); padding: 16px 28px; border-radius: 999px; background: var(--sk-text); color: var(--sk-bg); font-size: 20px; font-weight: 600; white-space: nowrap; }
 
+/* Welcome: the Start button breathes; the three steps arrive in turn. */
+.sk-pulse { position: relative; }
+.sk-pulse::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 0 rgba(242, 246, 249, .45); animation: sk-ring 2.4s ease-out 1.8s infinite; }
+@keyframes sk-ring { 0% { box-shadow: 0 0 0 0 rgba(242, 246, 249, .45); } 70%, 100% { box-shadow: 0 0 0 18px rgba(242, 246, 249, 0); } }
+.sk-how { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 40px; }
+.sk-how > span { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; color: #d7e4ee; animation: sk-enter .5s var(--sk-ease) both; }
+.sk-how b { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--sk-tint-soft); color: var(--sk-tint); font-size: 15px; }
+
+/* Call the desk. */
+.sk-help { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--sk-line); background: transparent; color: var(--sk-text); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; transition: background-color .2s var(--sk-ease); }
+.sk-help:hover { background: var(--sk-tint-soft); }
+.sk-help-on { background: #ffd479; color: #2a1d00; border-color: transparent; animation: sk-fade .3s var(--sk-ease) both; }
+.sk-help-on:hover { background: #ffdf96; }
+.sk-help-dot { width: 10px; height: 10px; border-radius: 50%; background: #2a1d00; animation: sk-blink 1.2s ease-in-out infinite; }
+@keyframes sk-blink { 50% { opacity: .25; } }
+.sk-help-corner { position: absolute; top: 28px; right: 32px; z-index: 5; background: rgba(6, 19, 29, .45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.sk-help-corner.sk-help-on { background: #ffd479; }
+.sk-top .sk-help { margin-left: auto; }
+.sk-top .sk-help + .sk-steps { margin-left: 16px; }
+.sk-brand, .sk-hotel, .sk-help, .sk-steps li { white-space: nowrap; }
+@media (max-width: 960px) {
+  .sk-top { gap: 12px; padding: 16px 24px; }
+  .sk-brand { font-size: 16px; }
+  .sk-hotel { display: none; }
+  .sk-steps li + li::before { width: 12px; }
+}
+
+/* Their rider card fills in as they type. */
+.sk-rider { display: flex; align-items: center; gap: 16px; padding: 16px 20px; margin-bottom: 28px; border-radius: 18px; background: linear-gradient(180deg, var(--sk-surface-2), var(--sk-surface)); border: 1px solid var(--sk-line); }
+.sk-rider b { display: block; font-size: 22px; font-weight: 600; }
+.sk-rider small { display: block; font-size: 16px; color: var(--sk-muted); margin-top: 2px; }
+.sk-rider-tag { margin-left: auto; padding: 6px 12px; border-radius: 999px; background: var(--sk-tint-soft); color: var(--sk-tint); font-size: 14px; font-weight: 600; }
+.sk-avatar { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--sk-bg); color: var(--sk-muted); font-size: 20px; font-weight: 700; }
+.sk-avatar-on { background: var(--sk-tint); color: var(--sk-bg); animation: sk-pop .35s var(--sk-ease) both; }
+@keyframes sk-pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); } 100% { transform: none; opacity: 1; } }
+.sk-pop { animation: sk-pop .45s var(--sk-ease) .3s both; }
+
+/* A tick in the box when it looks right; tap-to-finish chips. */
+.sk-input-wrap { position: relative; display: block; }
+.sk-input-wrap .sk-input { width: 100%; padding-right: 56px; }
+.sk-ok { position: absolute; right: 18px; top: 50%; width: 26px; height: 26px; margin-top: -13px; color: var(--sk-tint); animation: sk-pop .3s var(--sk-ease) both; }
+.sk-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.sk-chip { min-height: 48px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--sk-line); background: var(--sk-surface); color: var(--sk-text); font: inherit; font-size: 18px; cursor: pointer; animation: sk-enter .3s var(--sk-ease) both; transition: background-color .15s var(--sk-ease), transform .1s; }
+.sk-chip:active { transform: scale(.96); }
+.sk-chip:hover, .sk-chip-on { background: var(--sk-tint-soft); border-color: var(--sk-tint); }
+.sk-chip-fix { background: #ffd479; color: #2a1d00; border-color: transparent; font-weight: 600; }
+.sk-chip-fix:hover { background: #ffdf96; }
+
+/* The pass: the code beside a QR to sign in on the phone. */
+.sk-pass-row { display: flex; gap: 28px; align-items: center; }
+.sk-pass-row > div { flex: 1; min-width: 0; }
+.sk-scan { margin: 0; display: grid; justify-items: center; gap: 10px; flex: none; width: 196px; text-align: center; }
+.sk-scan .sk-qr { padding: 10px; }
+.sk-scan img { display: block; }
+.sk-pass-row .sk-code { flex-wrap: nowrap; white-space: nowrap; font-size: clamp(36px, 6.2vw, 64px); }
+.sk-scan figcaption { font-size: 15px; line-height: 1.35; color: var(--sk-muted); }
+
+/* Done: confetti, and a ring that runs down to the start. */
+.sk-done { position: relative; }
+.sk-confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+.sk-confetti i { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 2px; animation: sk-fall 2.6s cubic-bezier(.3, .6, .4, 1) both; }
+@keyframes sk-fall { from { transform: translateY(0) rotate(0); opacity: 1; } 85% { opacity: 1; } to { transform: translateY(105vh) rotate(var(--turn)); opacity: 0; } }
+.sk-countdown { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; color: var(--sk-muted); }
+.sk-countdown svg { width: 24px; height: 24px; transform: rotate(-90deg); }
+.sk-countdown circle { fill: none; stroke: var(--sk-tint); stroke-width: 3; stroke-dasharray: 101; stroke-dashoffset: 0; animation: sk-run linear both; }
+@keyframes sk-run { to { stroke-dashoffset: 101; } }
+
 @media (max-width: 700px) {
+  .sk-pass-row { flex-direction: column; align-items: flex-start; }
+  .sk-help-corner { top: 20px; right: 20px; }
   .sk-top { padding: 16px 20px; flex-wrap: wrap; }
   .sk-steps { margin-left: 0; width: 100%; }
   .sk-main { width: calc(100% - 40px); }

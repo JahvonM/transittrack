@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { KeyRound, Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { codeFromHash } from "@/lib/signupKiosk";
 
 // Sign in with the personal code a sign-up day iPad showed (like K7QM-4P2X).
 // It works once; their company and pickup spot come with it.
@@ -12,6 +13,13 @@ export default function KioskCodeSignIn({ onSignedIn }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Scanned the QR on the iPad: the code comes in the link, already typed.
+  useEffect(() => {
+    const fromQr = codeFromHash(window.location.hash);
+    if (!fromQr) return;
+    try { window.history.replaceState(null, "", window.location.pathname + window.location.search); } catch { /* ignore */ }
+    setCode(fromQr); setOpen(true);
+  }, []);
   if (!open) return (
     <Button type="button" variant="ghost" className="w-full h-12 text-sm font-medium" onClick={() => setOpen(true)}>
       <KeyRound className="w-4 h-4 mr-2" aria-hidden="true" /> I have a code from the sign-up iPad

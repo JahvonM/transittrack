@@ -43,6 +43,14 @@ test("an iPad connects from the QR, and staff sign up with both codes shown", as
   if (process.env.TT_SHOT) { await page.waitForTimeout(2000); await page.screenshot({ path: `${process.env.TT_SHOT}-1-welcome.png` }); }
   await page.getByRole("button", { name: /Get your staff bus/ }).click();
   await page.getByLabel("Full name").fill("Ana Joseph");
+  // The email ending is a tap away, and a slip gets caught.
+  await page.getByLabel("Email address").fill("ana@g");
+  await page.getByRole("button", { name: "@gmail.com" }).click();
+  await expect(page.getByLabel("Email address")).toHaveValue("ana@gmail.com");
+  await page.getByLabel("Email address").fill("ana@gmial.com");
+  await page.getByRole("button", { name: "Did you mean ana@gmail.com?" }).click();
+  await expect(page.getByLabel("Email address")).toHaveValue("ana@gmail.com");
+  if (process.env.TT_SHOT) { await page.getByLabel("Email address").fill("ana@"); await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.TT_SHOT}-1b-details.png` }); }
   await page.getByLabel("Email address").fill("ana@test.invalid");
   // What they type reaches the admin's live view.
   await expect.poll(() => s.calls.filter((c) => c.action === "live").at(-1)?.draft).toMatchObject({ name: "Ana Joseph", email: "ana@test.invalid" });
@@ -51,13 +59,19 @@ test("an iPad connects from the QR, and staff sign up with both codes shown", as
 
   await expect(page.getByText("K7QM-4P2X")).toBeVisible();
   await expect(page.getByText("JOIN12345678")).toBeVisible();
+  await expect(page.getByRole("img", { name: "QR code to sign in on your phone" })).toBeVisible();
   if (process.env.TT_SHOT) { await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.TT_SHOT}-2-codes.png` }); }
   expect(s.registered).toMatchObject({ name: "Ana Joseph", email: "ana@test.invalid" });
   await page.getByRole("button", { name: /your pickup spot/ }).click();
   await expect(page.getByRole("heading", { name: "Where should the bus pick you up?" })).toBeVisible();
+  // A quick name, then their own words after it.
+  await page.getByRole("button", { name: "Church", exact: true }).click();
+  await expect(page.getByLabel("Name for this spot")).toHaveValue("Church ");
   await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page.getByRole("heading", { name: "You're signed up, Ana" })).toBeVisible();
   await expect(page.getByRole("img", { name: /QR code to join Hotel A/ })).toBeVisible();
+  await expect(page.getByText(/Back to the start in \d+s/)).toBeVisible();
+  if (process.env.TT_SHOT) { await page.waitForTimeout(1200); await page.screenshot({ path: `${process.env.TT_SHOT}-4-done.png` }); }
   await page.getByRole("button", { name: "Finish" }).click();
   await expect(page.getByRole("button", { name: /Get your staff bus/ })).toBeVisible();
 });
@@ -73,6 +87,19 @@ test("the admin puts the company code or a message on the iPad", async ({ page }
   await expect(page.getByRole("dialog")).toContainText("Please see the desk");
   s.screen = { kind: "none", at: "3" };
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Call the desk flags the iPad for the admin, and their answer clears it", async ({ page }) => {
+  const s = await ipad(page);
+  await page.goto(`/kiosk/signup#pair=${PAIR}`);
+  await page.getByRole("button", { name: /Get your staff bus/ }).click();
+  await page.getByRole("button", { name: "Call the desk" }).click();
+  await expect.poll(() => s.calls.filter((c) => c.action === "live").at(-1)?.help).toBe(true);
+  await expect(page.getByRole("button", { name: /Someone from the desk is coming/ })).toBeVisible();
+  s.screen = { kind: "message", text: "Someone from the desk is on the way", at: "9" };
+  await expect(page.getByRole("dialog")).toContainText("on the way");
+  await expect.poll(() => s.calls.filter((c) => c.action === "live").at(-1)?.help).toBe(false);
+  await expect(page.getByRole("button", { name: "Call the desk" })).toBeVisible();
 });
 
 test("an iPad that was disconnected asks to be connected again", async ({ page }) => {
@@ -100,9 +127,11 @@ test("on the phone, the code from the iPad signs them in", async ({ page }) => {
     if (url.includes("/functions/v1/")) return route.fulfill({ status: 401, json: { error: "Not signed in" } });
     return route.fulfill({ json: { id: "test-app", public_settings: "public_without_login" } });
   });
-  await page.goto("/login");
-  await page.getByRole("button", { name: "I have a code from the sign-up iPad" }).click();
+  // Scanned the QR on the iPad: the code is already typed in.
+  await page.goto("/login#kiosk_code=K7QM-4P2X");
   const box = page.getByLabel("Code from the sign-up iPad");
+  await expect(box).toHaveValue("K7QM-4P2X");
+  expect(new URL(page.url()).hash).toBe("");
   await box.fill("k7qm-4p2x");
   await expect(box).toHaveValue("K7QM-4P2X");
   await page.getByRole("button", { name: "Sign in with this code" }).click();

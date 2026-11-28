@@ -16,7 +16,7 @@ import { reserveAttempt } from '../../shared/atomicOps.ts';
 //   { action: 'video_add', company_id, file_uri, name } / { action: 'video_remove', company_id, uri }
 // iPad (device_id + device_token from pairKioskDevice):
 //   { action: 'state' }                          -> { hotel, screen, videos: [short-lived links] }
-//   { action: 'live', step, draft }              -> what is on its screen now, for the admin's live view
+//   { action: 'live', step, draft, help }        -> what is on its screen now, for the admin's live view (help: they tapped Call the desk)
 //   { action: 'register', name, email, phone, employee_id } -> { person_ref, sign_in_code | existing, company_code }
 //   { action: 'pickup', person_ref, pickup_name, pickup_lat, pickup_lng }
 // Anyone (the phone's sign-in screen):
@@ -159,7 +159,7 @@ export default async function(req: Request) {
 
    if (action === 'live') {
     const d = body.draft && typeof body.draft === 'object' ? body.draft : {};
-    const live = { step: text(body.step, 20), at: now.toISOString(), draft: { name: text(d.name, 120), email: text(d.email, 160), phone: text(d.phone, 40), employee_id: text(d.employee_id, 40), pickup_name: text(d.pickup_name, 120) } };
+    const live = { step: text(body.step, 20), help: body.help === true, at: now.toISOString(), draft: { name: text(d.name, 120), email: text(d.email, 160), phone: text(d.phone, 40), employee_id: text(d.employee_id, 40), pickup_name: text(d.pickup_name, 120) } };
     await retry429(async () => db.KioskDevice.update(device.id, { signup_live: live, last_seen: now.toISOString() }));
     return Response.json({ ok: true });
    }

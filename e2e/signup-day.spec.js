@@ -270,6 +270,11 @@ test("Sign-up iPads: add one by QR, watch typing live, and choose what it shows"
   await panel.getByLabel("Message for Sign-up iPad 1").fill("Please see the desk");
   await panel.getByRole("button", { name: "Show", exact: true }).click();
   await expect.poll(() => sent.filter((b) => b.action === "screen").at(-1)?.screen).toEqual({ kind: "message", text: "Please see the desk" });
+  // They tapped Call the desk on the iPad.
+  kiosk.live = { ...kiosk.live, help: true };
+  await expect(panel.getByRole("alert")).toContainText("Needs help: Ana Jo", { timeout: 15_000 });
+  await panel.getByRole("button", { name: "I'm on my way" }).click();
+  await expect.poll(() => sent.filter((b) => b.action === "screen").at(-1)?.screen).toEqual({ kind: "message", text: "Someone from the desk is on the way" });
   await context.close();
 });
 

@@ -1,8 +1,9 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Loader2, Lock, MapPin } from "lucide-react";
+import QRCode from "qrcode";
+import { ArrowRight, Check, Hand, Loader2, Lock, MapPin, Smartphone, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { JoinQrImage } from "@/components/admin/signup/SignupDialogs";
-import { IDLE_MS, KIOSK_KEY, POLL_MS, VIDEO_AFTER_MS, VIDEO_LINKS_MS, liveDraft, readKiosk, screenChanged } from "@/lib/signupKiosk";
+import { DONE_MS, IDLE_MS, KIOSK_KEY, PICKUP_STARTERS, POLL_MS, VIDEO_AFTER_MS, VIDEO_LINKS_MS, emailHelp, liveDraft, looksLikeEmail, readKiosk, screenChanged, signInLink } from "@/lib/signupKiosk";
 import "./signupKiosk.css";
 
 const LocationPicker = lazy(() => import("@/components/directory/LocationPicker"));
@@ -23,12 +24,24 @@ function Brand({ className = "sk-brand" }) {
   return <p className={`${className} sk-wide`}>McSween <span>Transport</span></p>;
 }
 
-function Top({ hotel, step }) {
+// "Call the desk": the admin's screen marks this iPad until they answer it.
+function HelpButton({ help, onHelp, className = "" }) {
+  return help ? (
+    <button type="button" className={`sk-help sk-help-on ${className}`} onClick={() => onHelp(false)} aria-label="Someone from the desk is coming. Tap to cancel">
+      <span className="sk-help-dot" aria-hidden="true" />Someone is coming<X className="h-4 w-4" aria-hidden="true" />
+    </button>
+  ) : (
+    <button type="button" className={`sk-help ${className}`} onClick={() => onHelp(true)}><Hand className="h-5 w-5" aria-hidden="true" />Call the desk</button>
+  );
+}
+
+function Top({ hotel, step, help, onHelp }) {
   const at = ORDER.indexOf(step);
   return (
     <header className="sk-top">
       <Brand />
       {hotel?.name && <p className="sk-hotel">{hotel.name}</p>}
+      {onHelp && <HelpButton help={help} onHelp={onHelp} />}
       {at >= 0 && (
         <ol className="sk-steps" aria-label="Sign-up steps">
           {STEPS.map(([id, label], i) => (
@@ -46,6 +59,52 @@ function Code({ value, small = false }) {
     <div className={`sk-code${small ? " sk-code-sm" : ""}`} aria-label={value} role="text">
       {[...String(value || "")].map((ch, i) => <span key={i} aria-hidden="true" style={{ animationDelay: `${120 + i * 45}ms` }}>{ch}</span>)}
     </div>
+  );
+}
+
+// A QR for a link, drawn on the iPad.
+function LinkQr({ link, label, size = 220 }) {
+  const [png, setPng] = useState("");
+  useEffect(() => {
+    let live = true;
+    QRCode.toDataURL(link, { width: size * 2, margin: 1 }).then((v) => { if (live) setPng(v); }).catch(() => { if (live) setPng(""); });
+    return () => { live = false; };
+  }, [link, size]);
+  return <div className="sk-qr sk-pop">{png ? <img src={png} alt={label} width={size} height={size} /> : <div style={{ width: size, height: size }} />}</div>;
+}
+
+// Their rider card fills in as they type.
+function RiderCard({ form, hotel }) {
+  const words = form.name.trim().split(/\s+/).filter(Boolean);
+  const initials = words.length ? (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase() : "";
+  return (
+    <div className="sk-rider" aria-hidden="true">
+      <span className={`sk-avatar${initials ? " sk-avatar-on" : ""}`} key={initials}>{initials || <Smartphone className="h-7 w-7" />}</span>
+      <span>
+        <b>{form.name.trim() || "Your name"}</b>
+        <small>{hotel?.name ? `${hotel.name} staff` : "Staff rider"}{form.employee_id.trim() ? ` · ${form.employee_id.trim()}` : ""}</small>
+      </span>
+      <span className="sk-rider-tag">Staff bus</span>
+    </div>
+  );
+}
+
+// Paper that falls when they finish.
+const CONFETTI = Array.from({ length: 28 }, (_, i) => ({ left: (i * 37) % 100, delay: (i % 7) * 90, color: ["#9fd2f0", "#f2f6f9", "#ffd479", "#ff9f8a"][i % 4], turn: (i % 2 ? 1 : -1) * (180 + (i * 23) % 360) }));
+function Confetti() {
+  return <div className="sk-confetti" aria-hidden="true">{CONFETTI.map((c, i) => <i key={i} style={{ left: `${c.left}%`, animationDelay: `${c.delay}ms`, background: c.color, "--turn": `${c.turn}deg` }} />)}</div>;
+}
+
+// The done screen counts down to the start.
+function Countdown({ onEnd }) {
+  const [left, setLeft] = useState(Math.round(DONE_MS / 1000));
+  useEffect(() => { const id = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000); return () => clearInterval(id); }, []);
+  useEffect(() => { if (left === 0) onEnd(); }, [left, onEnd]);
+  return (
+    <span className="sk-countdown">
+      <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" style={{ animationDuration: `${DONE_MS}ms` }} /></svg>
+      Back to the start in {left}s
+    </span>
   );
 }
 
@@ -138,6 +197,8 @@ export default function SignupKiosk() {
   const [pickup, setPickup] = useState({ lat: null, lng: null, name: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [help, setHelp] = useState(false);
+  const seenScreen = useRef(null);
   const lastTouch = useRef(Date.now());
   const lastStart = useRef(null);
   const [videos, setVideos] = useState([]);
@@ -146,7 +207,7 @@ export default function SignupKiosk() {
   const videoFetched = useRef(0);
 
   const call = useCallback(async (action, extra = {}) => (await base44.functions.invoke("signupKiosk", { action, ...kiosk, ...extra })).data, [kiosk]);
-  const reset = useCallback(() => { setStep("welcome"); setForm(EMPTY); setResult(null); setPickup({ lat: null, lng: null, name: "" }); setError(""); }, []);
+  const reset = useCallback(() => { setStep("welcome"); setForm(EMPTY); setResult(null); setPickup({ lat: null, lng: null, name: "" }); setError(""); setHelp(false); }, []);
   const paired = (k) => { try { localStorage.setItem(KIOSK_KEY, JSON.stringify(k)); } catch { /* private mode: this visit only */ } setKiosk(k); };
 
   // What the admin has put on screen, every couple of seconds.
@@ -164,6 +225,9 @@ export default function SignupKiosk() {
         // "Back to start" from the admin clears whoever was half-way through.
         if (data.screen?.kind === "start" && screenChanged(lastStart.current, data.screen)) reset();
         if (data.screen?.kind === "start") lastStart.current = data.screen.at;
+        // Whatever the admin puts on screen answers a call for help.
+        if (data.screen?.at && data.screen.at !== seenScreen.current) { if (seenScreen.current !== null) setHelp(false); seenScreen.current = data.screen.at; }
+        if (seenScreen.current === null) seenScreen.current = data.screen?.at || "";
         setScreen(data.screen);
       } catch (e) {
         if (e?.response?.data?.code === "NOT_PAIRED") { try { localStorage.removeItem(KIOSK_KEY); } catch { /* ignore */ } setKiosk(null); }
@@ -177,9 +241,9 @@ export default function SignupKiosk() {
   // The admin's live view: the step and what is typed, a moment after typing stops.
   useEffect(() => {
     if (!kiosk) return undefined;
-    const id = setTimeout(() => { call("live", liveDraft(step, form, pickup)).catch(() => {}); }, 400);
+    const id = setTimeout(() => { call("live", liveDraft(step, form, pickup, help)).catch(() => {}); }, 400);
     return () => clearTimeout(id);
-  }, [kiosk, call, step, form, pickup]);
+  }, [kiosk, call, step, form, pickup, help]);
 
   // Walked away: clear their details for the next person.
   useEffect(() => {
@@ -194,8 +258,6 @@ export default function SignupKiosk() {
     const id = setInterval(() => { if (Date.now() - lastTouch.current > VIDEO_AFTER_MS) setIdleVideo(true); }, 2000);
     return () => clearInterval(id);
   }, [step, videos.length]);
-  // The done screen goes back to the start by itself.
-  useEffect(() => { if (step !== "done") return undefined; const id = setTimeout(reset, 25_000); return () => clearTimeout(id); }, [step, reset]);
 
   if (!kiosk) return <Connect onPaired={paired} />;
 
@@ -213,6 +275,8 @@ export default function SignupKiosk() {
     catch (err) { setError(errorText(err, "That didn't save. Try again.")); }
     finally { setBusy(false); }
   };
+  const mail = emailHelp(form.email);
+  const valid = { name: form.name.trim().length > 1, email: looksLikeEmail(form.email), phone: form.phone.replace(/\D/g, "").length >= 7, employee_id: !!form.employee_id.trim() };
   const first = form.name.trim().split(/\s+/)[0] || "";
   const overlays = (
     <>
@@ -229,27 +293,42 @@ export default function SignupKiosk() {
         <span className="sk-welcome-copy sk-enter">
           <span className="sk-title sk-wide" style={{ display: "block" }}>Get your staff bus</span>
           <span className="sk-welcome-lead">Sign up for the bus to and from work. It takes about two minutes</span>
-          <span className="sk-btn sk-btn-primary">Start <ArrowRight className="h-6 w-6" aria-hidden="true" /></span>
+          <span className="sk-btn sk-btn-primary sk-pulse">Start <ArrowRight className="h-6 w-6" aria-hidden="true" /></span>
+          <span className="sk-how">
+            {["Your details", "Your codes", "Your pickup spot"].map((t, i) => <span key={t} style={{ animationDelay: `${600 + i * 140}ms` }}><b>{i + 1}</b>{t}</span>)}
+          </span>
         </span>
         <img className="sk-van" src="/images/mcsween-van-cut.webp" alt="" />
         {hotel?.name && <span className="sk-welcome-hotel">{hotel.name} staff</span>}
       </button>
+      <HelpButton help={help} onHelp={setHelp} className="sk-help-corner" />
     </div>
   );
 
   return (
     <div className="sk-root">
       {overlays}
-      <Top hotel={hotel} step={step} />
+      <Top hotel={hotel} step={step} help={help} onHelp={setHelp} />
       <main className="sk-main sk-enter" key={step}>
         {step === "details" && (
           <form onSubmit={register}>
             <h1 className="sk-title sk-wide">Your details</h1>
             <p className="sk-lead">So your company knows who is riding</p>
+            <RiderCard form={form} hotel={hotel} />
             {[["name", "Full name", "text", "name"], ["email", "Email address", "email", "email"], ["phone", "Phone number", "tel", "tel"], ["employee_id", "Staff number, if you have one", "text", "off"]].map(([k, label, type, auto]) => (
               <div key={k} className="sk-field">
                 <label htmlFor={`kiosk-${k}`}>{label}</label>
-                <input id={`kiosk-${k}`} className="sk-input" type={type} autoComplete={auto} value={form[k]} onChange={set(k)} required={k === "name" || k === "email"} />
+                <span className="sk-input-wrap">
+                  <input id={`kiosk-${k}`} className="sk-input" type={type} autoComplete={auto} value={form[k]} onChange={set(k)} required={k === "name" || k === "email"}
+                    autoCapitalize={k === "email" ? "none" : undefined} spellCheck={k === "email" ? false : undefined} />
+                  {valid[k] && <Check className="sk-ok" aria-hidden="true" />}
+                </span>
+                {k === "email" && (mail.endings.length > 0 || mail.fix) && (
+                  <span className="sk-chips">
+                    {mail.fix && <button type="button" className="sk-chip sk-chip-fix" onClick={() => setForm((f) => ({ ...f, email: mail.fix }))}>Did you mean {mail.fix}?</button>}
+                    {mail.endings.map((v) => <button key={v} type="button" className="sk-chip" onClick={() => setForm((f) => ({ ...f, email: v }))}>@{v.split("@")[1]}</button>)}
+                  </span>
+                )}
               </div>
             ))}
             {error && <p role="alert" className="sk-error">{error}</p>}
@@ -266,10 +345,16 @@ export default function SignupKiosk() {
             <p className="sk-lead">Take a photo of this, or write it down</p>
             <div className="sk-pass">
               {result.sign_in_code ? (
-                <div>
-                  <small>Your sign-in code</small>
-                  <Code value={result.sign_in_code} />
-                  <p>On your phone open the app, tap <b>I have a code from the sign-up iPad</b> and type it. It works once, for 7 days</p>
+                <div className="sk-pass-row">
+                  <div>
+                    <small>Your sign-in code</small>
+                    <Code value={result.sign_in_code} />
+                    <p>On your phone open the app, tap <b>I have a code from the sign-up iPad</b> and type it. It works once, for 7 days</p>
+                  </div>
+                  <figure className="sk-scan">
+                    <LinkQr link={signInLink(window.location.origin, result.sign_in_code)} label="QR code to sign in on your phone" size={168} />
+                    <figcaption>Or scan with your phone camera to sign in now</figcaption>
+                  </figure>
                 </div>
               ) : (
                 <div>
@@ -305,6 +390,9 @@ export default function SignupKiosk() {
             <div className="sk-field" style={{ marginTop: 20 }}>
               <label htmlFor="kiosk-pickup-name">Name for this spot</label>
               <input id="kiosk-pickup-name" className="sk-input" value={pickup.name} onChange={(e) => setPickup((p) => ({ ...p, name: e.target.value }))} />
+              <span className="sk-chips" aria-label="Quick names">
+                {PICKUP_STARTERS.map((t) => <button key={t} type="button" className={`sk-chip${pickup.name.startsWith(t) ? " sk-chip-on" : ""}`} onClick={() => { setPickup((p) => ({ ...p, name: `${t} ` })); document.getElementById("kiosk-pickup-name")?.focus(); }}>{t}</button>)}
+              </span>
             </div>
             {error && <p role="alert" className="sk-error">{error}</p>}
             <div className="sk-actions">
@@ -316,6 +404,7 @@ export default function SignupKiosk() {
 
         {step === "done" && (
           <div className="sk-done">
+            <Confetti />
             <svg className="sk-tick" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="48" /><path d="M32 54l14 14 27-30" /></svg>
             <h1 className="sk-title sk-wide">You're signed up{first ? `, ${first}` : ""}</h1>
             {result?.sign_in_code && <p className="sk-lead" style={{ margin: 0 }}>Your sign-in code is <b style={{ color: "var(--sk-text)", letterSpacing: ".08em" }}>{result.sign_in_code}</b></p>}
@@ -326,6 +415,7 @@ export default function SignupKiosk() {
               </>
             )}
             <button type="button" className="sk-btn sk-btn-quiet" onClick={reset}>Finish</button>
+            <Countdown onEnd={reset} />
           </div>
         )}
       </main>

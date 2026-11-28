@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Eye, Film, KeyRound, Loader2, Lock, MessageSquare, Plus, QrCode, RotateCcw, Tablet, Trash2, Unplug, Upload, X } from "lucide-react";
+import { Eye, Film, Hand, KeyRound, Loader2, Lock, MessageSquare, Plus, QrCode, RotateCcw, Tablet, Trash2, Unplug, Upload, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { confirmAction } from "@/components/ConfirmHost";
 import { Button } from "@/components/ui/button";
@@ -38,14 +38,23 @@ function KioskCard({ kiosk, onScreen, onRemove }) {
   const typed = [["Name", draft.name], ["Email", draft.email], ["Phone", draft.phone], ["Staff number", draft.employee_id], ["Pickup spot", draft.pickup_name]].filter(([, v]) => v);
   const showing = SCREEN[kiosk.screen?.kind];
   const busy = !kiosk.paired;
+  // They tapped Call the desk on the iPad. Anything put on its screen answers it.
+  const help = kiosk.paired && kiosk.online && !!kiosk.live?.help;
   return (
-    <li className="space-y-3 rounded-xl border border-border bg-card p-3">
+    <li className={`space-y-3 rounded-xl border bg-card p-3 ${help ? "border-warning ring-2 ring-warning/40" : "border-border"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <Tablet className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
         <p className="font-semibold">{kiosk.label}</p>
         <span className={`rounded-full px-2 py-0.5 text-caption ${kiosk.online ? "bg-success/15 text-success" : "bg-secondary text-muted-foreground"}`}>{!kiosk.paired ? "Waiting to connect" : kiosk.online ? "Online" : "Offline"}</span>
         {showing && <span className="rounded-full bg-warning/15 px-2 py-0.5 text-caption text-warning">Showing: {showing}</span>}
       </div>
+      {help && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-warning/15 p-2.5">
+          <Hand className="h-5 w-5 text-warning" aria-hidden="true" />
+          <p className="flex-1 font-semibold">Needs help{draft.name ? `: ${draft.name}` : ""}</p>
+          <Button size="sm" onClick={() => onScreen(kiosk, { kind: "message", text: "Someone from the desk is on the way" })}>I'm on my way</Button>
+        </div>
+      )}
       {kiosk.paired && (
         <div className="rounded-lg bg-secondary/60 p-2.5" aria-live="polite">
           <p className="flex items-center gap-1.5 text-body-sm font-medium"><Eye className="h-4 w-4" aria-hidden="true" />{STEP[kiosk.live?.step] || "Waiting for someone"}</p>
