@@ -134,3 +134,36 @@ describe("signing up on the iPad", () => {
     expect((await call(sdk, { action: "register", ...ipad, name: "A", email: "not-an-email" })).status).toBe(400);
   });
 });
+
+describe("videos the iPads play when nobody is using them", () => {
+  const URI = "storage://private/uploads/2026-11/0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0.mp4";
+  const withSigning = (sdk) => {
+    sdk.asServiceRole.integrations.Core.CreateFileSignedUrl = async ({ file_uri }) => ({ signed_url: "https://example.supabase.co/signed/" + file_uri.split("/").pop() });
+    return sdk;
+  };
+  it("an admin adds and removes the hotel's videos, and the iPads get links to play them", async () => {
+    const sdk = withSigning(setup());
+    const ipad = pairedIpad(sdk);
+    const added = await call(sdk, { action: "video_add", company_id: "a", file_uri: URI, name: "Welcome" });
+    expect(added.status).toBe(200);
+    expect(added.body.videos).toEqual([expect.objectContaining({ uri: URI, name: "Welcome", url: expect.stringContaining("/signed/") })]);
+    const state = await call(sdk, { action: "state", ...ipad, with_videos: true });
+    expect(state.body.videos).toHaveLength(1);
+    expect(state.body.videos_at).toBeTruthy();
+    // Without asking, the iPad gets only whether they changed.
+    expect((await call(sdk, { action: "state", ...ipad })).body.videos).toBeUndefined();
+    await call(sdk, { action: "video_remove", company_id: "a", uri: URI });
+    expect((await call(sdk, { action: "state", ...ipad, with_videos: true })).body.videos).toEqual([]);
+  });
+  it("takes only videos uploaded through the app, at most ten", async () => {
+    const sdk = withSigning(setup());
+    for (const bad of ["https://example.com/video.mp4", "storage://private/uploads/2026-11/x.exe", "storage://public/uploads/2026-11/0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0.mp4"]) {
+      expect((await call(sdk, { action: "video_add", company_id: "a", file_uri: bad })).status).toBe(400);
+    }
+    sdk.tables.Company.find((c) => c.id === "a").signup_videos = Array.from({ length: 10 }, (_, i) => ({ uri: URI.replace("0b1c", "0b1" + i), name: "V" + i }));
+    expect((await call(sdk, { action: "video_add", company_id: "a", file_uri: URI })).status).toBe(400);
+  });
+  it.each(["staff", "driver"])("a %s cannot change them", async (role) => {
+    expect((await call(withSigning(setup(role)), { action: "video_add", company_id: "a", file_uri: URI })).status).toBe(403);
+  });
+});

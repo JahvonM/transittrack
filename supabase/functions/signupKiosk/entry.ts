@@ -12,8 +12,10 @@ import { reserveAttempt } from '../_shared/atomicOps.ts';
 //   { action: 'list', company_id }               -> { kiosks: [{ id, label, online, live, screen }] }
 //   { action: 'screen', device_id, screen }      -> show { kind: 'none'|'company_code'|'join_qr'|'message'|'start'|'lock', text }
 //   { action: 'remove', device_id }              -> stop the iPad (it has to be connected again)
+//   { action: 'videos', company_id }             -> the videos the hotel's iPads play when nobody is using them
+//   { action: 'video_add', company_id, file_uri, name } / { action: 'video_remove', company_id, uri }
 // iPad (device_id + device_token from pairKioskDevice):
-//   { action: 'state' }                          -> { hotel, screen }
+//   { action: 'state' }                          -> { hotel, screen, videos: [short-lived links] }
 //   { action: 'live', step, draft }              -> what is on its screen now, for the admin's live view
 //   { action: 'register', name, email, phone, employee_id } -> { person_ref, sign_in_code | existing, company_code }
 //   { action: 'pickup', person_ref, pickup_name, pickup_lat, pickup_lng }
@@ -29,6 +31,19 @@ const CODE_PURPOSE = 'kiosk_sign_in';
 const CODE_TTL_MS = 7 * 86400_000;
 const ONLINE_MS = 30_000;
 const PAIR_MS = 15 * 60_000;
+// Uploaded through the app to the private area (integrations UploadPrivateFile).
+const VIDEO_URI = /^storage:\/\/private\/uploads\/\d{4}-\d{2}\/[0-9a-f-]{36}\.(mp4|m4v|mov|webm)$/i;
+const MAX_VIDEOS = 10;
+const VIDEO_LINK_S = 6 * 3600;
+const videosOf = (company: any) => (Array.isArray(company?.signup_videos) ? company.signup_videos : []).filter((v: any) => VIDEO_URI.test(v?.uri || ''));
+async function signedVideos(base44: any, company: any) {
+ const out = [];
+ for (const v of videosOf(company)) {
+  try { out.push({ uri: v.uri, name: v.name || 'Video', url: (await base44.asServiceRole.integrations.Core.CreateFileSignedUrl({ file_uri: v.uri, expires_in: VIDEO_LINK_S })).signed_url }); }
+  catch { /* a video that can't be read is skipped */ }
+ }
+ return out;
+}
 
 const text = (v: unknown, max = 120) => String(v ?? '').replace(/[\u0000-\u001F\u007F<>]/g, '').trim().slice(0, max);
 const emailOf = (v: unknown) => { const e = text(v, 160).toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : ''; };
@@ -137,7 +152,9 @@ export default async function(req: Request) {
     const screen = device.signup_screen && typeof device.signup_screen === 'object' ? device.signup_screen : { kind: 'none' };
     // The company code goes to the screen only while the admin shows it.
     const shows = ['company_code', 'join_qr'].includes(screen.kind);
-    return Response.json({ hotel: { name: company.name || '', logo_url: company.logo_url || '' }, screen: { ...screen, company_code: shows ? company.access_code || '' : undefined } });
+    // The videos change rarely: only every few minutes, or when asked (with_videos).
+    const videos = body.with_videos ? await signedVideos(base44, company) : undefined;
+    return Response.json({ hotel: { name: company.name || '', logo_url: company.logo_url || '' }, screen: { ...screen, company_code: shows ? company.access_code || '' : undefined }, videos, videos_at: videosOf(company).map((v: any) => v.added_at || '').join('|') });
    }
 
    if (action === 'live') {
@@ -224,6 +241,22 @@ export default async function(req: Request) {
     status: 'active', paired: false, pairing_code, pairing_expires_at: expires_at, signup_screen: { kind: 'none', at: now.toISOString() },
    }));
    return Response.json({ device_id: device.id, pairing_code, expires_at });
+  }
+  if (['videos', 'video_add', 'video_remove'].includes(action)) {
+   const companyId = text(body.company_id, 80);
+   if (!(await mayRunHotel(db, user, companyId))) return fail(403, "You can only change your own hotel's videos");
+   const company = await retry429(async () => db.Company.get(companyId)).catch(() => null);
+   if (!company) return fail(404, 'Hotel not found');
+   let list = videosOf(company);
+   if (action === 'video_add') {
+    const uri = text(body.file_uri, 300);
+    if (!VIDEO_URI.test(uri)) return fail(400, 'Upload an MP4, MOV or WebM video');
+    if (list.length >= MAX_VIDEOS) return fail(400, `At most ${MAX_VIDEOS} videos. Remove one first.`);
+    list = [...list, { uri, name: text(body.name, 80) || 'Video', added_at: now.toISOString() }];
+   }
+   if (action === 'video_remove') list = list.filter((v: any) => v.uri !== body.uri);
+   if (action !== 'videos') await retry429(async () => db.Company.update(company.id, { signup_videos: list }));
+   return Response.json({ videos: await signedVideos(base44, { signup_videos: list }) });
   }
   const device = body.device_id ? await retry429(async () => db.KioskDevice.get(text(body.device_id, 80))).catch(() => null) : null;
   if (action === 'list') {

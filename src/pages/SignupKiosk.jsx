@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { JoinQrImage } from "@/components/admin/signup/SignupDialogs";
-import { IDLE_MS, KIOSK_KEY, POLL_MS, liveDraft, readKiosk, screenChanged } from "@/lib/signupKiosk";
+import { IDLE_MS, KIOSK_KEY, POLL_MS, VIDEO_AFTER_MS, VIDEO_LINKS_MS, liveDraft, readKiosk, screenChanged } from "@/lib/signupKiosk";
 
 const LocationPicker = lazy(() => import("@/components/directory/LocationPicker"));
 const QrScanner = lazy(() => import("@/components/kiosk/QrScanner"));
@@ -90,6 +90,20 @@ function AdminScreen({ screen, hotel }) {
   );
 }
 
+// While nobody is using it: the hotel's videos, one after another, silent
+// (iPads only start silent videos by themselves). A tap starts a sign-up.
+function IdleVideos({ videos, onTap }) {
+  const [i, setI] = useState(0);
+  const video = videos[i % videos.length];
+  return (
+    <button type="button" onClick={onTap} className="fixed inset-0 z-40 bg-black" aria-label="Tap to sign up">
+      <video key={video.url} src={video.url} className="h-full w-full object-contain" autoPlay muted playsInline
+        onEnded={() => setI((n) => n + 1)} onError={() => setI((n) => n + 1)} />
+      <span className="absolute inset-x-0 bottom-8 mx-auto w-fit rounded-full bg-white/90 px-6 py-3 text-title-sm font-semibold text-black">Tap to sign up for your staff bus</span>
+    </button>
+  );
+}
+
 export default function SignupKiosk() {
   const [kiosk, setKiosk] = useState(() => readKiosk());
   const [hotel, setHotel] = useState(null);
@@ -102,6 +116,10 @@ export default function SignupKiosk() {
   const [error, setError] = useState("");
   const lastTouch = useRef(Date.now());
   const lastStart = useRef(null);
+  const [videos, setVideos] = useState([]);
+  const [idleVideo, setIdleVideo] = useState(false);
+  const videoKey = useRef(null);
+  const videoFetched = useRef(0);
 
   const call = useCallback(async (action, extra = {}) => (await base44.functions.invoke("signupKiosk", { action, ...kiosk, ...extra })).data, [kiosk]);
   const reset = useCallback(() => { setStep("welcome"); setForm(EMPTY); setResult(null); setPickup({ lat: null, lng: null, name: "" }); setError(""); }, []);
@@ -113,8 +131,11 @@ export default function SignupKiosk() {
     let stop = false;
     const tick = async () => {
       try {
-        const data = await call("state");
+        const wantVideos = videoKey.current === null || Date.now() - videoFetched.current > VIDEO_LINKS_MS;
+        const data = await call("state", wantVideos ? { with_videos: true } : {});
         if (stop) return;
+        if (Array.isArray(data.videos)) { setVideos(data.videos); videoKey.current = data.videos_at; videoFetched.current = Date.now(); }
+        else if (data.videos_at !== videoKey.current) videoKey.current = null; // changed: fetch them next time
         setHotel(data.hotel);
         // "Back to start" from the admin clears whoever was half-way through.
         if (data.screen?.kind === "start" && screenChanged(lastStart.current, data.screen)) reset();
@@ -143,6 +164,12 @@ export default function SignupKiosk() {
     const id = setInterval(() => { if (step !== "welcome" && Date.now() - lastTouch.current > IDLE_MS) reset(); }, 5000);
     return () => { window.removeEventListener("pointerdown", touch); window.removeEventListener("keydown", touch); clearInterval(id); };
   }, [step, reset]);
+  // Nobody using it: the videos start, on the welcome screen only.
+  useEffect(() => {
+    if (step !== "welcome" || !videos.length) { setIdleVideo(false); return undefined; }
+    const id = setInterval(() => { if (Date.now() - lastTouch.current > VIDEO_AFTER_MS) setIdleVideo(true); }, 2000);
+    return () => clearInterval(id);
+  }, [step, videos.length]);
   // The done screen goes back to the start by itself.
   useEffect(() => { if (step !== "done") return undefined; const id = setTimeout(reset, 25_000); return () => clearTimeout(id); }, [step, reset]);
 
@@ -167,6 +194,7 @@ export default function SignupKiosk() {
   return (
     <Shell hotel={hotel}>
       <AdminScreen screen={screen} hotel={hotel} />
+      {idleVideo && step === "welcome" && videos.length > 0 && <IdleVideos videos={videos} onTap={() => { lastTouch.current = Date.now(); setIdleVideo(false); setStep("details"); }} />}
       {step === "welcome" && (
         <button type="button" onClick={() => setStep("details")} className="grid min-h-[60vh] w-full place-items-center rounded-3xl border-2 border-dashed border-border p-8 text-center">
           <span>

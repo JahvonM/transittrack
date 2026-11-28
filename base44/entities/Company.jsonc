@@ -5,6 +5,11 @@
     "name"
   ],
   "properties": {
+    "signup_videos": {
+      "type": "array",
+      "items": { "type": "object" },
+      "description": "Videos the hotel's sign-up day iPads play while nobody is using them: [{ uri: storage://private/..., name, added_at }]. Changed only through functions signupKiosk."
+    },
     "name": {
       "type": "string"
     },

@@ -19,7 +19,7 @@ async function ipad(page) {
     if (url.includes("/functions/v1/signupKiosk")) {
       s.calls.push(body);
       if (body.device_id !== "ipad-1" || body.device_token !== TOKEN) return route.fulfill({ status: 401, json: { error: "Not connected", code: "NOT_PAIRED" } });
-      if (body.action === "state") return route.fulfill({ json: { hotel: { name: "Hotel A" }, screen: s.screen } });
+      if (body.action === "state") return route.fulfill({ json: { hotel: { name: "Hotel A" }, screen: s.screen, videos_at: "v1", videos: body.with_videos ? (s.videos || []) : undefined } });
       if (body.action === "live") return route.fulfill({ json: { ok: true } });
       if (body.action === "register") { s.registered = body; return route.fulfill({ json: { ok: true, person_ref: "email:ana@test.invalid", sign_in_code: "K7QM-4P2X", company_code: "JOIN12345678" } }); }
       if (body.action === "pickup") return route.fulfill({ json: { ok: true } });
@@ -105,4 +105,20 @@ test("on the phone, the code from the iPad signs them in", async ({ page }) => {
   await page.getByRole("button", { name: "Sign in with this code" }).click();
   await expect.poll(() => seen.verify).toMatchObject({ token_hash: "hashed-sign-in", type: "magiclink" });
   expect(seen.redeem).toMatchObject({ action: "redeem", code: "K7QM-4P2X" });
+});
+
+test("when nobody uses it, the iPad plays the hotel's videos, and a tap starts a sign-up", async ({ page }) => {
+  await page.clock.install();
+  const s = await ipad(page);
+  s.videos = [{ uri: "storage://private/uploads/2026-11/a.mp4", name: "Welcome", url: "https://example.supabase.co/signed/a.mp4" }];
+  await page.route("https://example.supabase.co/**", (r) => r.fulfill({ status: 404, body: "" }));
+  await page.goto(`/kiosk/signup#pair=${PAIR}`);
+  await expect(page.getByRole("button", { name: /Get your staff bus/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tap to sign up" })).toHaveCount(0);
+  await page.clock.fastForward(25_000);
+  const player = page.getByRole("button", { name: "Tap to sign up" });
+  await expect(player).toBeVisible();
+  await expect(player.locator("video")).toHaveAttribute("src", "https://example.supabase.co/signed/a.mp4");
+  await player.click();
+  await expect(page.getByLabel("Full name")).toBeVisible();
 });

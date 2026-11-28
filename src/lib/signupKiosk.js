@@ -24,3 +24,10 @@ export const screenChanged = (seenAt, screen) => !!screen?.at && screen.at !== s
 
 // The QR link an iPad opens to connect (Admin → Sign-up iPads → Add an iPad).
 export const pairLink = (origin, code) => `${origin}/kiosk/signup#pair=${encodeURIComponent(code)}`;
+
+// On the welcome screen, untouched this long: the videos start.
+export const VIDEO_AFTER_MS = 20_000;
+// Video links last 6 hours; fetch fresh ones well before.
+export const VIDEO_LINKS_MS = 4 * 3600_000;
+// The largest video the app uploads (supabase/functions/integrations MAX_UPLOAD).
+export const MAX_VIDEO_BYTES = 25 * 1024 * 1024;

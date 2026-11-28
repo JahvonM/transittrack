@@ -340,6 +340,7 @@ Table `company` · read and changed through entityAccess.
 
 | Field | Type | Notes |
 |---|---|---|
+| `signup_videos` | jsonb (list) | Videos the hotel's sign-up day iPads play while nobody is using them: [{ uri: storage://private/..., name, added_at }]. Changed only through functions signupKiosk. Not sent to the browser. |
 | `name` | text | Required. |
 | `logo_url` | text |  |
 | `phone` | text |  |

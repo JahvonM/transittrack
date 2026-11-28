@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Eye, KeyRound, Lock, MessageSquare, Plus, QrCode, RotateCcw, Tablet, Unplug, X } from "lucide-react";
+import { Eye, Film, KeyRound, Loader2, Lock, MessageSquare, Plus, QrCode, RotateCcw, Tablet, Trash2, Unplug, Upload, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { confirmAction } from "@/components/ConfirmHost";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/use-toast";
-import { pairLink } from "@/lib/signupKiosk";
+import { MAX_VIDEO_BYTES, pairLink } from "@/lib/signupKiosk";
 
 // Admin → Sign-up day → Sign-up iPads: connect iPads by QR, watch what each
 // one is typing as it is typed, and choose what they show (functions signupKiosk).
@@ -72,6 +72,59 @@ function KioskCard({ kiosk, onScreen, onRemove }) {
   );
 }
 
+// The videos every iPad of this hotel plays while nobody is using it.
+function KioskVideos({ hotelId }) {
+  const [videos, setVideos] = useState(null);
+  const [busy, setBusy] = useState("");
+  const call = async (action, extra = {}) => (await base44.functions.invoke("signupKiosk", { action, company_id: hotelId, ...extra })).data;
+  useEffect(() => { let on = true; call("videos").then((d) => { if (on) setVideos(d.videos || []); }).catch(() => { if (on) setVideos([]); }); return () => { on = false; }; }, [hotelId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const upload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!/^video\/(mp4|quicktime|webm)$/.test(file.type)) return toast({ title: "Choose an MP4, MOV or WebM video", variant: "destructive" });
+    if (file.size > MAX_VIDEO_BYTES) return toast({ title: "That video is too big", description: "Keep each video under 25 MB. A 30 to 60 second clip at 720p usually is.", variant: "destructive" });
+    setBusy("upload");
+    try {
+      const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
+      const data = await call("video_add", { file_uri, name: file.name.replace(/\.[^.]+$/, "").slice(0, 80) });
+      setVideos(data.videos || []);
+      toast({ title: "Video added", description: "The iPads start playing it within a few minutes." });
+    } catch (err) { toast({ title: "Couldn't add the video", description: errorText(err, "Try again."), variant: "destructive" }); }
+    finally { setBusy(""); }
+  };
+  const remove = async (v) => {
+    if (!(await confirmAction({ title: `Remove ${v.name}?`, description: "The iPads stop playing it.", confirmLabel: "Remove video" }))) return;
+    setBusy(v.uri);
+    try { setVideos((await call("video_remove", { uri: v.uri })).videos || []); }
+    catch (err) { toast({ title: "Couldn't remove it", description: errorText(err, "Try again."), variant: "destructive" }); }
+    finally { setBusy(""); }
+  };
+  return (
+    <div className="space-y-2 rounded-xl border border-border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-auto flex items-center gap-1.5 font-semibold"><Film className="h-4 w-4" aria-hidden="true" /> Videos when nobody is using an iPad</p>
+        <label className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium ${busy === "upload" ? "pointer-events-none opacity-60" : ""}`}>
+          {busy === "upload" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Upload className="h-4 w-4" aria-hidden="true" />} {busy === "upload" ? "Uploading…" : "Upload a video"}
+          <input type="file" accept="video/mp4,video/quicktime,video/webm" className="sr-only" onChange={upload} aria-label="Upload a video for the iPads" />
+        </label>
+      </div>
+      <p className="text-body-sm text-muted-foreground">They play silently, one after another, after 20 seconds without a touch. MP4, MOV or WebM, up to 25 MB each, at most 10.</p>
+      {videos === null ? <p className="text-body-sm text-muted-foreground">Loading…</p> : videos.length === 0 ? <p className="text-body-sm text-muted-foreground">No videos yet.</p> : (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {videos.map((v) => (
+            <li key={v.uri} className="flex items-center gap-2 rounded-lg bg-secondary/60 p-2">
+              <video src={v.url} className="h-14 w-24 shrink-0 rounded bg-black object-cover" muted playsInline preload="metadata" />
+              <span className="min-w-0 flex-1 truncate text-body-sm">{v.name}</span>
+              <Button size="icon" variant="ghost" className="text-danger" disabled={busy === v.uri} onClick={() => remove(v)} aria-label={`Remove ${v.name}`}><Trash2 className="h-4 w-4" /></Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function SignupKioskPanel({ hotelId }) {
   const [kiosks, setKiosks] = useState(null);
   const [pairing, setPairing] = useState(null);
@@ -113,6 +166,7 @@ export default function SignupKioskPanel({ hotelId }) {
         <Button size="sm" onClick={add}><Plus className="h-4 w-4" aria-hidden="true" /> Add an iPad</Button>
       </div>
       {pairing && <PairQr code={pairing.pairing_code} expiresAt={pairing.expires_at} onClose={() => setPairing(null)} />}
+      <KioskVideos hotelId={hotelId} />
       {kiosks === null ? <p className="text-body-sm text-muted-foreground">Loading…</p>
         : kiosks.length === 0 ? <p className="text-body-sm text-muted-foreground">No iPads yet. Add one, and staff can sign themselves up on it. What they type shows here as they type.</p>
         : <ul className="grid gap-3 lg:grid-cols-2">{kiosks.map((k) => <KioskCard key={k.id} kiosk={k} onScreen={onScreen} onRemove={onRemove} />)}</ul>}

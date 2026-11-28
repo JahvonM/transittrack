@@ -272,3 +272,24 @@ test("Sign-up iPads: add one by QR, watch typing live, and choose what it shows"
   await expect.poll(() => sent.filter((b) => b.action === "screen").at(-1)?.screen).toEqual({ kind: "message", text: "Please see the desk" });
   await context.close();
 });
+
+test("Sign-up iPads: upload a video for the iPads to play", async ({ browser }) => {
+  const server = hotelServer("Hotel A", "JOIN12345678");
+  const { context, page } = await helperDevice(browser, server, { id: "helper", name: "Helper" }, { width: 1280, height: 900 });
+  let videos = [];
+  const added = [];
+  await page.route("**/functions/v1/integrations", (route) => route.fulfill({ json: { file_uri: "storage://private/uploads/2026-11/0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0.mp4" } }));
+  await page.route("**/functions/v1/signupKiosk", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === "list") return route.fulfill({ json: { kiosks: [] } });
+    if (body.action === "videos") return route.fulfill({ json: { videos } });
+    if (body.action === "video_add") { added.push(body); videos = [{ uri: body.file_uri, name: body.name, url: "https://example.invalid/v.mp4" }]; return route.fulfill({ json: { videos } }); }
+    return route.fulfill({ json: { ok: true } });
+  });
+  const panel = page.getByRole("region", { name: "Sign-up iPads" });
+  await expect(panel.getByText("No videos yet.")).toBeVisible();
+  await panel.getByLabel("Upload a video for the iPads").setInputFiles({ name: "Welcome clip.mp4", mimeType: "video/mp4", buffer: Buffer.from("not really a video") });
+  await expect(panel.getByText("Welcome clip")).toBeVisible();
+  expect(added[0]).toMatchObject({ company_id: "a", name: "Welcome clip", file_uri: expect.stringMatching(/^storage:\/\/private\//) });
+  await context.close();
+});
