@@ -383,3 +383,52 @@ describe("daily email allowance", () => {
     for (const role of ["company", "mechanic", "passenger"]) expect((await adminSetup(role).call({ action: "allowance", limited: false })).status).toBe(403);
   });
 });
+
+// With several free email services, the allowance is theirs together and
+// counts every email, sign-up codes included (EmailUsage, base44-compat.ts).
+describe("daily email allowance across the email services", () => {
+  const usage = (services) => async () => ({ known: true, services });
+  const svc = (id, label, per_day, safe_limit, sent, extra = {}) => ({ id, label, per_day, safe_limit, sent, configured: true, full: false, ...extra });
+  const out = [];
+  const send = async (r) => { out.push(r.email); };
+
+  it("keeps sending while more than 40 are left across the services", async () => {
+    const sdk = setup();
+    sdk.asServiceRole.integrations.Core.EmailUsage = usage([svc("resend", "Resend", 100, 95, 95), svc("brevo", "Brevo", 300, 290, 200), svc("mailjet", "Mailjet", 200, 190, 0, { configured: false })]);
+    const a = await P.emailAllowance(sdk);
+    expect(a).toMatchObject({ per_day: 400, sent_today: 295, left: 90, holding: false, spare_from: 345 });
+    expect(a.services.map((x) => [x.id, x.configured])).toEqual([["resend", true], ["brevo", true], ["mailjet", false]]);
+    out.length = 0;
+    await P.emailWithPolicy(sdk, "welcome", [{ email: "new@test.invalid" }], send);
+    expect(out).toEqual(["new@test.invalid"]);
+  });
+
+  it("holds back what can wait when 40 or fewer are left, counting a full service as none", async () => {
+    const sdk = setup();
+    sdk.asServiceRole.integrations.Core.EmailUsage = usage([svc("resend", "Resend", 100, 95, 10, { full: true }), svc("brevo", "Brevo", 300, 290, 250)]);
+    expect(await P.emailAllowance(sdk)).toMatchObject({ left: 40, holding: true });
+    out.length = 0;
+    const r = await P.emailWithPolicy(sdk, "account_created", [{ email: "ann@test.invalid" }], send);
+    expect(r).toMatchObject({ held: true, sent: 0 });
+    await P.emailWithPolicy(sdk, "signup_invite", [{ email: "pat@test.invalid" }], send);
+    expect(out).toEqual(["pat@test.invalid"]);
+  });
+
+  it("falls back to the app's own log when the counts can't be read", async () => {
+    const sdk = setup();
+    sdk.asServiceRole.integrations.Core.EmailUsage = async () => ({ known: false, services: [] });
+    sdk.tables.NotificationLog.push({ id: "x", key: "welcome", channel: "email", sent: 61, created_date: new Date().toISOString() });
+    expect(await P.emailAllowance(sdk)).toEqual({ limited: true, per_day: 100, spare_from: 60, sent_today: 61, holding: true });
+  });
+
+  it("admins see each service's count", async () => {
+    const { sdk, call } = adminSetup();
+    sdk.asServiceRole.integrations.Core.EmailUsage = usage([svc("resend", "Resend", 100, 95, 12), svc("brevo", "Brevo", 300, 290, 0)]);
+    const { body } = await call({ action: "overview" });
+    expect(body.allowance).toMatchObject({ limited: true, per_day: 400, sent_today: 12, holding: false });
+    expect(body.allowance.services).toEqual([
+      { id: "resend", label: "Resend", per_day: 100, sent: 12, configured: true, full: false },
+      { id: "brevo", label: "Brevo", per_day: 300, sent: 0, configured: true, full: false },
+    ]);
+  });
+});

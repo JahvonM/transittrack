@@ -27,6 +27,7 @@ export const NOTIFICATION_TYPES = [
   { key: 'case_update_email', channel: 'email', label: 'Reply to my request (email)', when: 'The office replies to a passenger\'s request or changes its status. Goes to that passenger by email.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'Replies to my requests (email)', passengerWhen: 'An email when the office answers one of your requests.' },
   { key: 'ride_confirmed', channel: 'push', label: 'Boarding and exit confirmed', when: 'A passenger\'s card, QR or code tap on the boarding tablet is recorded: "Boarding confirmed" or "Exit confirmed". Goes to that passenger\'s phone. Not sent for taps a tablet saved offline and sent later.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'Boarding and exit confirmed', passengerWhen: 'A phone alert when your tap on the bus is recorded.' },
   { key: 'company_job_request', channel: 'email', label: 'Company job request', when: 'A company asks for a job (an airport pickup, a transfer…) from its portal.', audiences: ['admin'] },
+  { key: 'sign_in_email', channel: 'email', label: 'Sign-in emails', when: 'Sign-up codes, password reset links and invitations, sent the moment someone asks for one. They go through the email services in turn and are never held back.', audiences: [], locked: true },
   { key: 'booking_reply', channel: 'email', label: 'Replies to ride requests', when: 'Whoever asked for a ride, on the website or from a company portal, is told it arrived, was confirmed (with their tracking link), was declined or was cancelled.', audiences: [], locked: true },
   { key: 'account_created', channel: 'email', label: 'New account created', when: 'A newly created account completes its first verified sign-in, including Google and Apple.', audiences: ['admin'] },
   { key: 'welcome', channel: 'email', label: 'Welcome email', when: 'A newly created account completes its first verified sign-in. Goes to that person, with the next steps for setting up the app.', audiences: ['passenger', 'company', 'mechanic', 'admin'] },
@@ -92,8 +93,9 @@ async function ntfOptedOut(base44, policy, emails) {
 // reach `spareFrom` in a day, the ones that can wait are held back and the
 // rest of the day is kept for the codes and for the emails people need.
 // Switched off (a row for this key with enabled false) once the email account
-// has no daily limit.
-export const EMAIL_ALLOWANCE = { key: 'email_allowance', perDay: 100, spareFrom: 60 };
+// has no daily limit. With more than one free service (emailProviders.ts) the
+// allowance is theirs together; see emailAllowance.
+export const EMAIL_ALLOWANCE = { key: 'email_allowance', perDay: 100, spareFrom: 60, keepSpare: 40 };
 // Held back once the allowance is nearly used: the admins' "new account"
 // alert (they can see new accounts in Admin) and the welcome email.
 export const EMAIL_CAN_WAIT = new Set(['account_created', 'welcome']);
@@ -105,15 +107,31 @@ export function utcDayStart(now = Date.now()) {
   return d.getTime();
 }
 
-// How much of today's allowance the app's own emails have used. The codes
-// Supabase sends aren't in the log, which is why some is always kept spare.
-// If the log can't be read the emails go out as usual.
+// How much of today's allowance is used. With the free email services in turn
+// (base44/shared/emailProviders.ts) the count is every service's, sign-up
+// codes included, and emails that can wait are held back once fewer than
+// `keepSpare` are left across them all. Without those counts (older setups,
+// tests), it is the app's own emails in the log against one service's 100.
+// If nothing can be read the emails go out as usual.
 export async function emailAllowance(base44, now = Date.now()) {
   let limited = true;
   try {
     const row = (await base44.asServiceRole.entities.NotificationSetting.filter({ key: EMAIL_ALLOWANCE.key }, '-updated_date', 1))[0];
     limited = row?.enabled !== false;
   } catch { /* unreadable: as if never changed */ }
+  let usage = null;
+  try { usage = await base44.asServiceRole.integrations?.Core?.EmailUsage?.(); } catch { usage = null; }
+  const services = usage?.known && Array.isArray(usage.services) ? usage.services : null;
+  const inUse = (services || []).filter((x) => x?.configured);
+  if (inUse.length) {
+    const sum = (f) => inUse.reduce((n, x) => n + (Number(f(x)) || 0), 0);
+    const room = sum((x) => (x.full ? 0 : Math.max(0, x.safe_limit - x.sent)));
+    return {
+      limited, per_day: sum((x) => x.per_day), spare_from: Math.max(0, sum((x) => x.safe_limit) - EMAIL_ALLOWANCE.keepSpare),
+      sent_today: sum((x) => x.sent), left: room, holding: limited && room <= EMAIL_ALLOWANCE.keepSpare,
+      services: services.map((x) => ({ id: x.id, label: x.label, per_day: x.per_day, sent: x.sent, configured: !!x.configured, full: !!x.full })),
+    };
+  }
   const since = utcDayStart(now);
   let sentToday = 0, known = true;
   try {
