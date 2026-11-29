@@ -1,0 +1,40 @@
+# Films the app's screens for the how-to videos, with made-up data, and saves
+# them to the help-shots branch (screens only, no code). Runs on pushes to
+# help-videos branches.
+name: Help video screens
+on:
+  push:
+    branches: ["help-videos", "help-videos/**"]
+permissions:
+  contents: write
+concurrency:
+  group: help-screens-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Film the screens
+        run: npx playwright test -c playwright.help.config.js || echo "::warning::Some screens failed; the rest are saved."
+      - name: Save them to the help-shots branch
+        run: |
+          set -e
+          test -d help-shots || { echo "::error::No screens were saved"; exit 1; }
+          cp -r help-shots "$RUNNER_TEMP/shots"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan help-shots-out
+          git rm -rfq .
+          cp -r "$RUNNER_TEMP/shots/." .
+          echo "Screens filmed for the how-to videos from ${GITHUB_SHA} (made-up data)." > README.txt
+          git add -A
+          git commit -qm "Help video screens from ${GITHUB_SHA}"
+          git push -f origin HEAD:help-shots
