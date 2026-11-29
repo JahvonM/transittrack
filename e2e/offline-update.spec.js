@@ -55,6 +55,19 @@ test('a complete update becomes the offline copy and opens with no connection', 
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
 });
 
+test('the saved copy opens a Home Screen tablet page with its own manifest, and stays the main page', async ({ page }) => {
+  await ready(page);
+  // Opened from the saved copy: the page names the sign-up app's manifest,
+  // so iPad Safari saves an icon that opens /kiosk/signup.
+  await page.goto('/kiosk/signup');
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/signup.webmanifest?v=signup1');
+  const html = await page.evaluate(async () => (await fetch('/kiosk/signup', { headers: { Accept: 'text/html' } })).text());
+  expect(html).toContain('href="/signup.webmanifest?v=signup1"');
+  // The saved copy itself is still the main page.
+  const shell = await page.evaluate(async (name) => (await (await caches.match('/', { cacheName: name })).text()), SHELL);
+  expect(shell).toContain('href="/manifest.webmanifest?v=mcsween1"');
+});
+
 test('every file the app asks devices to save really exists', async ({ request }) => {
   // A listed file that isn't in the build stops every device from saving a
   // new version (and some hosts answer it with the app's page, not "not found").

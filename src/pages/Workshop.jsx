@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { homeFor } from "@/lib/roleHome";
 import useWorkshopAppearance from "@/hooks/useWorkshopAppearance";
 import useHomeScreenApp from "@/hooks/useHomeScreenApp";
+import { homeScreenPage } from "@/lib/homeScreenPages";
 import Logo from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { StatusChip } from "@/components/admin/kit";
@@ -211,7 +212,7 @@ function Home() {
 
 export default function Workshop() {
   useWorkshopAppearance();
-  useHomeScreenApp({ manifest: "/workshop.webmanifest?v=workshop1", title: "Workshop" });
+  useHomeScreenApp(homeScreenPage("/workshop"));
   const { user, logout } = useAuth();
   const data = useWorkshopData();
   const isAdmin = user?.role === "admin";

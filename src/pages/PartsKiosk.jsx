@@ -4,6 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import useFutureAppearance from "@/hooks/useFutureAppearance";
 import useHomeScreenApp from "@/hooks/useHomeScreenApp";
+import { homeScreenPage } from "@/lib/homeScreenPages";
 import Logo from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -47,7 +48,7 @@ function AddedLog({ log, allParts }) {
 
 export default function PartsKiosk() {
   useFutureAppearance();
-  useHomeScreenApp({ manifest: "/parts.webmanifest?v=parts1", title: "Parts" });
+  useHomeScreenApp(homeScreenPage("/parts"));
   const { logout } = useAuth();
   const [parts, setParts] = useState([]);
   const [guides, setGuides] = useState([]);
