@@ -19,27 +19,28 @@ test("office-passenger-card", async ({ page }) => {
     return r.fulfill({ json: { people, cards: [], vehicles: data.vehicles.map((v) => ({ id: v.id, name: v.name, company_id: "a" })), companies: [{ id: "a", name: data.company.name }] } });
   });
   await page.goto("/admin/directory");
-  const add = page.getByRole("button", { name: "Add passenger with a bus" });
+  const add = page.getByRole("button", { name: "Add passenger", exact: true }).first();
   await expect(add).toBeVisible({ timeout: 20000 });
-  await add.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await shot(page, "office-passenger-card", "01", [add], { settle: 1500 });
   await add.click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Full name").fill("Maria Joseph");
-  const company = dialog.getByRole("combobox", { name: "Company" });
-  if (await company.count()) { await company.click(); await page.getByRole("option", { name: data.company.name }).click(); }
-  const bus = dialog.getByRole("combobox", { name: "Bus" });
-  if (await bus.count()) { await bus.click(); await page.getByRole("option", { name: /Bus 1/ }).first().click(); }
-  await shot(page, "office-passenger-card", "02", [dialog.getByRole("button", { name: "Add passenger" })]);
-  await dialog.getByRole("button", { name: "Add passenger" }).click();
+  await dialog.getByPlaceholder("Full name").fill("Maria Joseph");
+  await dialog.getByPlaceholder("+1 555…").fill("+1 473 555 0144");
+  await dialog.getByPlaceholder("name@email.com").fill("maria@example.com");
+  await shot(page, "office-passenger-card", "02", [dialog.getByPlaceholder("Full name"), dialog.getByPlaceholder("+1 555…"), dialog.getByPlaceholder("name@email.com")]);
+  const save = dialog.getByRole("button", { name: "Add contact" });
+  await save.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await shot(page, "office-passenger-card", "03", [save]);
+  await save.click();
   await page.waitForTimeout(1500);
-  const open = page.getByRole("button", { name: /^Open Maria Joseph|^Open Rita Rider/ }).first();
+  await page.keyboard.press("Escape");
+  const open = page.getByRole("button", { name: "Open Rita Rider", exact: true });
   await expect(open).toBeVisible();
-  await shot(page, "office-passenger-card", "03", [open]);
+  await shot(page, "office-passenger-card", "04", [open]);
   await open.click();
   const program = page.getByRole("button", { name: "Program card", exact: true });
   await expect(program).toBeVisible();
-  await shot(page, "office-passenger-card", "04", [program], { settle: 1200 });
+  await shot(page, "office-passenger-card", "05", [program], { settle: 1200 });
 });
 
 test("office-tracking-link", async ({ page }) => {
