@@ -58,6 +58,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { idleFor, useTabletUpdates } from "@/lib/tabletUpdate";
 import { applyAdminGpsChoice } from "@/lib/driverGps";
 import { rememberUnlockDay, forgetUnlockDay, unlockDayMarked, localDayKey } from "@/lib/localDay";
+import HowToVideo from "@/components/HowToVideo";
 
 // "navigate" is kept as an alias: Track and Navigate are one Drive screen.
 // Safety and Profile now live under More (old links still work).
@@ -627,7 +628,7 @@ export default function DriverApp() {
             {activeTab === "settings" && <div className="dk-content"><DriverDevicePanel session={session} deviceId={deviceId} onUnpair={handleUnpair} onChangeBus={isOwnDevice(session) ? changeBus : () => setSwitchingBus(true)} /><ReportAppProblemButton where="driver tablet" className="w-full justify-start" /></div>}
             {activeTab === "trips" && <div className="dk-content"><h1>Jobs & history</h1>{session.trips?.length?<DriverTrips trips={session.trips} vehicle={session.vehicle} signingTablet={!!session.has_signing_tablet} onNameSign={showNameSign} invoke={invoke} refresh={refresh} startSharing={()=>invoke("start_tracking").catch(()=>{})}/>:<p>No jobs for this bus.</p>}<h2>Shift</h2><ShiftCard session={session} invoke={invoke} refresh={refresh} beforeStart={()=>beforeShift("start_shift")} beforeEnd={()=>beforeShift("end_shift")}/><DriverKioskHistory session={session}/></div>}
             {activeTab === "safety" && <div className="dk-content"><h1>Safety standards</h1><SafetyStandardsContent/></div>}
-            {activeTab === "help" && <div className="dk-content"><h1>Help & support</h1><p className="dk-muted">Contact your transport team through Messages, or report an app problem below.</p><Button onClick={()=>selectTab("chat")}>Message your bus team</Button><ReportAppProblemButton where="driver tablet" className="w-full justify-start"/></div>}
+            {activeTab === "help" && <div className="dk-content"><h1>Help & support</h1><div className="flex flex-wrap gap-2"><HowToVideo video="driver-shift"/><HowToVideo video="driver-pickups"/></div><p className="dk-muted">Contact your transport team through Messages, or report an app problem below.</p><Button onClick={()=>selectTab("chat")}>Message your bus team</Button><ReportAppProblemButton where="driver tablet" className="w-full justify-start"/></div>}
             {activeTab === "more" && <DriverKioskMore session={session} selectTab={selectTab} onReport={()=>setIsReportOpen(true)} unread={hasUnreadChat} onHelp={()=>selectTab("help")} onNameSign={()=>showNameSign(null)}/>}
 
           </section>

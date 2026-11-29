@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, MessageCircle } from "lucide-react";
 import { SITE_SERVICES } from "@/lib/bookingSite";
 import RideStory, { OpeningStill } from "@/site/RideStory.jsx";
+import HowToVideo from "@/components/HowToVideo";
 import { routeNumber, showPhone, sitePath, usePageTitle, useSiteBase, useWhatsApp, whatsappTo } from "@/site/siteKit";
 
 const DESCRIPTION = "McSween Transport: airport pickups and drop-offs, transfers, island tours and staff transport in Grenada. Request a ride online and track your ride.";
@@ -88,6 +89,10 @@ export default function HomePage() {
               </div>
             </li>
           </ol>
+          <div className="mcs-howto">
+            <HowToVideo video="website-booking" label="Watch: book a ride" className="mcs-btn mcs-btn-quiet" />
+            <HowToVideo video="website-tracking" label="Watch: track your ride" className="mcs-btn mcs-btn-quiet" />
+          </div>
         </div>
       </section>
 

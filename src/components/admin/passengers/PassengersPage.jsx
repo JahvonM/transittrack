@@ -24,6 +24,7 @@ import {
 } from "@/components/admin/cardIssuing";
 import PersonPanel, { TYPE_LABEL, place } from "@/components/admin/passengers/PersonPanel";
 import { ChevronRight, ClipboardList, IdCard, ImageIcon, LogIn, LogOut, Nfc, Plus, RefreshCw, Search, ShieldCheck, UserPlus, Users, Usb } from "lucide-react";
+import HowToVideo from "@/components/HowToVideo";
 
 const KIND_LABEL = { all: "All", staff: "Company passengers", passenger: "Other passengers" };
 // Card status filter: the tiles pick "Card issued" or "No card yet"; the
@@ -319,6 +320,7 @@ export default function PassengersPage({ mode = "directory", refreshTick = 0 }) 
   return (
     <>
       <PageActions>
+        <HowToVideo video="office-passenger-card" label="How to add a passenger and card" />
         {canEdit && <Button variant="outline" size="sm" onClick={() => openSheet("tools", "bulk")}><IdCard className="h-4 w-4" /> Card tools</Button>}
         <Button size="sm" onClick={() => { setEditing(null); setFormOpen(true); }}><Plus className="h-4 w-4" /> Add passenger</Button>
       </PageActions>

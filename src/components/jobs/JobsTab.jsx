@@ -19,6 +19,7 @@ import { ACTIVE_JOB_STATUSES, findClashes, formatMoney, jobTypeLabel, jobWindow 
 import { STATUS_LABEL } from "@/lib/trip";
 import { errorData } from "@/lib/requestError";
 import { localDayKey as dayKey, shiftDayKey as shiftDay } from "@/lib/localDay";
+import HowToVideo from "@/components/HowToVideo";
 
 const timeOf = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const kindLabel = (list, value) => list.find((k) => k.value === value)?.label || "Other";
@@ -169,7 +170,7 @@ export default function JobsTab({ vehicles = [], routes = [], trips = [], comple
         ))}
       </KpiRow>
 
-      <Toolbar actions={view === "board" || view === "requests" ? <Button onClick={() => openJob(null)}><Plus className="h-4 w-4" /> New job</Button>
+      <Toolbar actions={view === "board" || view === "requests" ? <><HowToVideo video="office-tracking-link" label="How to send a tracking link" /><Button onClick={() => openJob(null)}><Plus className="h-4 w-4" /> New job</Button></>
         : view === "places" ? <Button onClick={() => setPlaceDialog({ open: true, place: null })}><Plus className="h-4 w-4" /> Add place</Button>
           : <Button onClick={() => setClientDialog({ open: true, client: null })}><Plus className="h-4 w-4" /> Add client</Button>}>
         <Segmented label="Jobs view" value={view} onChange={setView} options={[

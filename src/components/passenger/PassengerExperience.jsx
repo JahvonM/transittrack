@@ -31,6 +31,7 @@ import { pickupMovedNote } from "@/lib/pickupOnBus";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import "./passengerExperience.css";
 import "./passengerApple.css";
+import HowToVideo from "@/components/HowToVideo";
 
 // Apple-style motion: a critically damped spring (no bounce) for things that
 // open and close; it can be reversed mid-way without a jump.
@@ -336,6 +337,10 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
   </>}
   {view==="help" && <>
    <header className="px-page-title"><h1>Help</h1><p>Report a problem, or follow up something you sent</p></header>
+   <section className="px-panel" aria-labelledby="px-howto"><h2 id="px-howto">How-to videos</h2><div className="mt-3 flex flex-wrap gap-2">
+    <HowToVideo video="passenger-pickup" label="Set your pickup spot"/><HowToVideo video="passenger-boarding" label="Board the bus"/>
+    <HowToVideo video="passenger-tracking" label="Follow your bus"/><HowToVideo video="passenger-help" label="Get help"/>
+   </div></section>
    <section className="px-panel px-settings-list" aria-label="Get help">
     <Row icon={TriangleAlert} title="Missed pickup" sub="Tell your bus team and the office" onClick={()=>setHelpKind("missed_pickup")}/>
     <Row icon={CreditCard} title="Card problem" sub="Not working, damaged or not received" onClick={()=>setHelpKind("card_issue")}/>
