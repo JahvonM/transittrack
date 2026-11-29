@@ -270,6 +270,13 @@ test("Sign-up iPads: add one by QR, watch typing live, and choose what it shows"
   await panel.getByLabel("Message for Sign-up iPad 1").fill("Please see the desk");
   await panel.getByRole("button", { name: "Show", exact: true }).click();
   await expect.poll(() => sent.filter((b) => b.action === "screen").at(-1)?.screen).toEqual({ kind: "message", text: "Please see the desk" });
+  // Ana is typing on the iPad: she is at the top of To do, then pops up as signed up.
+  await expect(page.getByText("Signing up now on Sign-up iPad 1 · Typing their details")).toBeVisible();
+  kiosk.live = { step: "codes", draft: { name: "Ana Jo", email: "ana@test.invalid" } };
+  await expect(page.getByText("Ana Jo signed up", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Signing up now on Sign-up iPad 1 · Looking at their codes")).toBeVisible();
+  if (process.env.TT_SHOT_DIR) await page.screenshot({ path: `${process.env.TT_SHOT_DIR}/admin-todo.png` });
+  kiosk.live = { step: "details", draft: { name: "Ana Jo", email: "ana@test.invalid" } };
   // They tapped Call the desk on the iPad.
   kiosk.live = { ...kiosk.live, help: true };
   await expect(panel.getByRole("alert")).toContainText("Needs help: Ana Jo", { timeout: 15_000 });
@@ -283,7 +290,7 @@ test("Sign-up iPads: upload a video for the iPads to play", async ({ browser }) 
   const { context, page } = await helperDevice(browser, server, { id: "helper", name: "Helper" }, { width: 1280, height: 900 });
   let videos = [];
   const added = [];
-  await page.route("**/functions/v1/integrations", (route) => route.fulfill({ json: { file_uri: "storage://private/uploads/2026-11/0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0.mp4" } }));
+  await page.route("**/functions/v1/integrations", (route) => route.fulfill({ json: { file_uri: "https://example.supabase.co/storage/v1/object/sign/private/uploads/2026-11/0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0.mp4?token=t" } }));
   await page.route("**/functions/v1/signupKiosk", async (route) => {
     const body = route.request().postDataJSON();
     if (body.action === "list") return route.fulfill({ json: { kiosks: [] } });
@@ -294,7 +301,31 @@ test("Sign-up iPads: upload a video for the iPads to play", async ({ browser }) 
   const panel = page.getByRole("region", { name: "Sign-up iPads" });
   await expect(panel.getByText("No videos yet.")).toBeVisible();
   await panel.getByLabel("Upload a video for the iPads").setInputFiles({ name: "Welcome clip.mp4", mimeType: "video/mp4", buffer: Buffer.from("not really a video") });
-  await expect(panel.getByText("Welcome clip")).toBeVisible();
-  expect(added[0]).toMatchObject({ company_id: "a", name: "Welcome clip", file_uri: expect.stringMatching(/^storage:\/\/private\//) });
+  await expect(panel.getByRole("status")).toContainText("Welcome clip added. The iPads start playing it within a few minutes.");
+  await expect(panel.getByText("New", { exact: true })).toBeVisible();
+  if (process.env.TT_SHOT_DIR) await page.screenshot({ path: `${process.env.TT_SHOT_DIR}/video-added.png` });
+  expect(added[0]).toMatchObject({ company_id: "a", name: "Welcome clip", file_uri: expect.stringContaining("/uploads/2026-11/0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0.mp4") });
+  await context.close();
+});
+
+test("Sign-up iPads: a video that can't be added says so in the box", async ({ browser }) => {
+  const server = hotelServer("Hotel A", "JOIN12345678");
+  const { context, page } = await helperDevice(browser, server, { id: "helper", name: "Helper" }, { width: 1280, height: 900 });
+  await page.route("**/functions/v1/integrations", (route) => route.fulfill({ json: { file_uri: "https://example.supabase.co/storage/v1/object/sign/private/uploads/2026-11/0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0.mp4?token=t" } }));
+  await page.route("**/functions/v1/signupKiosk", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === "list") return route.fulfill({ json: { kiosks: [] } });
+    if (body.action === "videos") return route.fulfill({ json: { videos: [] } });
+    if (body.action === "video_add") return route.fulfill({ status: 400, json: { error: "At most 10 videos. Remove one first." } });
+    return route.fulfill({ json: { ok: true } });
+  });
+  const panel = page.getByRole("region", { name: "Sign-up iPads" });
+  await expect(panel.getByText("No videos yet.")).toBeVisible();
+  await panel.getByLabel("Upload a video for the iPads").setInputFiles({ name: "Welcome clip.mp4", mimeType: "video/mp4", buffer: Buffer.from("not really a video") });
+  await expect(panel.getByRole("alert")).toContainText("Couldn't add Welcome clip. At most 10 videos. Remove one first.");
+  if (process.env.TT_SHOT_DIR) await page.screenshot({ path: `${process.env.TT_SHOT_DIR}/video-failed.png` });
+  // Not a video at all: said in the box, nothing uploaded.
+  await panel.getByLabel("Upload a video for the iPads").setInputFiles({ name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") });
+  await expect(panel.getByRole("alert")).toContainText("notes.pdf isn't a video the iPads can play");
   await context.close();
 });

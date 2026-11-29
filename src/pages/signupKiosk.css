@@ -44,18 +44,19 @@
 @keyframes sk-enter { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
 /* Welcome: the coast, the van driving in, one button. */
-.sk-welcome { position: relative; display: block; width: 100%; min-height: 100dvh; padding: 0; border: 0; text-align: left; color: inherit; cursor: pointer; overflow: hidden;
+.sk-welcome { position: relative; display: flex; flex-direction: column; gap: 24px; width: 100%; min-height: 100dvh; padding: 40px 56px; border: 0; text-align: left; color: inherit; cursor: pointer; overflow: hidden;
   background: linear-gradient(90deg, rgba(6, 19, 29, .92) 0%, rgba(6, 19, 29, .62) 48%, rgba(6, 19, 29, .2) 100%), url('/images/boarding-coast.webp') center / cover no-repeat, var(--sk-bg); }
-.sk-welcome-copy { position: absolute; left: 56px; right: 56px; top: 18%; max-width: 620px; }
-.sk-welcome-copy .sk-title { font-size: clamp(56px, 9vw, 104px); margin-bottom: 20px; }
+/* In the flow, not on top of each other, whichever way the iPad is held. */
+.sk-welcome-copy { position: relative; z-index: 1; display: block; margin: auto 0; max-width: min(760px, 66vw); padding-right: 24px; }
+.sk-welcome-copy .sk-title { font-size: clamp(48px, min(8.6vw, 11vh), 104px); margin-bottom: 20px; }
 .sk-welcome-lead { display: block; font-size: 22px; line-height: 1.45; color: #d7e4ee; margin: 0 0 36px; max-width: 30ch; }
-.sk-van { position: absolute; right: -4%; bottom: 7%; width: min(62%, 620px); filter: drop-shadow(0 24px 28px rgba(0, 0, 0, .45));
+.sk-van { position: absolute; z-index: 0; right: -4%; bottom: 7%; width: min(62%, 620px, 80vh); filter: drop-shadow(0 24px 28px rgba(0, 0, 0, .45));
   animation: sk-drive 1.4s var(--sk-ease) .2s both, sk-bob 3.6s ease-in-out 1.6s infinite; }
 @keyframes sk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 @keyframes sk-drive { from { opacity: 0; transform: translateX(28%); } to { opacity: 1; transform: none; } }
-.sk-welcome-brand { position: absolute; left: 56px; top: 40px; font-size: 18px; }
+.sk-welcome-brand { position: relative; z-index: 1; margin: 0; font-size: 18px; }
 .sk-welcome-brand span { font-weight: 400; color: var(--sk-tint); }
-.sk-welcome-hotel { position: absolute; left: 56px; bottom: 40px; color: var(--sk-muted); font-size: 18px; }
+.sk-welcome-hotel { position: relative; z-index: 1; color: var(--sk-muted); font-size: 18px; max-width: 55%; }
 
 /* Buttons: white pills with navy text; a quiet outline for the second choice. */
 .sk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 0 32px; border-radius: 999px; font: inherit; font-size: 20px; font-weight: 600; cursor: pointer; border: 1px solid transparent;
@@ -190,7 +191,8 @@
   .sk-top { padding: 16px 20px; flex-wrap: wrap; }
   .sk-steps { margin-left: 0; width: 100%; }
   .sk-main { width: calc(100% - 40px); }
-  .sk-welcome-copy, .sk-welcome-brand, .sk-welcome-hotel { left: 24px; right: 24px; }
+  .sk-welcome { padding: 28px 24px; }
+  .sk-welcome-copy { max-width: none; padding-right: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sk-root *, .sk-root *::before, .sk-root *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }

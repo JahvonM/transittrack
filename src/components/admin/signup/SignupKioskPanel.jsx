@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Eye, Film, Hand, KeyRound, Loader2, Lock, MessageSquare, Plus, QrCode, RotateCcw, Tablet, Trash2, Unplug, Upload, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, Film, Hand, KeyRound, Loader2, Lock, MessageSquare, Plus, QrCode, RotateCcw, Tablet, Trash2, Unplug, Upload, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { confirmAction } from "@/components/ConfirmHost";
 import { Button } from "@/components/ui/button";
@@ -85,21 +85,32 @@ function KioskCard({ kiosk, onScreen, onRemove }) {
 function KioskVideos({ hotelId }) {
   const [videos, setVideos] = useState(null);
   const [busy, setBusy] = useState("");
+  // What happened to the last upload, shown in the box until the next one:
+  // { kind: "working" | "done" | "error", text }
+  const [status, setStatus] = useState(null);
+  const [newUri, setNewUri] = useState("");
   const call = async (action, extra = {}) => (await base44.functions.invoke("signupKiosk", { action, company_id: hotelId, ...extra })).data;
   useEffect(() => { let on = true; call("videos").then((d) => { if (on) setVideos(d.videos || []); }).catch(() => { if (on) setVideos([]); }); return () => { on = false; }; }, [hotelId]);  
   const upload = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!/^video\/(mp4|quicktime|webm)$/.test(file.type)) return toast({ title: "Choose an MP4, MOV or WebM video", variant: "destructive" });
-    if (file.size > MAX_VIDEO_BYTES) return toast({ title: "That video is too big", description: "Keep each video under 25 MB. A 30 to 60 second clip at 720p usually is.", variant: "destructive" });
-    setBusy("upload");
+    const fail = (title, text) => { setStatus({ kind: "error", text: `${title}. ${text}` }); toast({ title, description: text, variant: "destructive" }); };
+    if (!/^video\/(mp4|quicktime|webm)$/.test(file.type)) return fail(`${file.name} isn't a video the iPads can play`, "Choose an MP4, MOV or WebM video.");
+    if (file.size > MAX_VIDEO_BYTES) return fail(`${file.name} is too big (${Math.round(file.size / 1048576)} MB)`, "Keep each video under 25 MB. A 30 to 60 second clip at 720p usually is.");
+    const name = file.name.replace(/\.[^.]+$/, "").slice(0, 80);
+    setBusy("upload"); setNewUri("");
+    setStatus({ kind: "working", text: `Uploading ${file.name} (${Math.max(1, Math.round(file.size / 1048576))} MB). Keep this page open.` });
     try {
       const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
-      const data = await call("video_add", { file_uri, name: file.name.replace(/\.[^.]+$/, "").slice(0, 80) });
+      setStatus({ kind: "working", text: `Adding ${name} to the iPads…` });
+      const before = new Set((videos || []).map((v) => v.uri));
+      const data = await call("video_add", { file_uri, name });
       setVideos(data.videos || []);
+      setNewUri((data.videos || []).find((v) => !before.has(v.uri))?.uri || "");
+      setStatus({ kind: "done", text: `${name} added. The iPads start playing it within a few minutes.` });
       toast({ title: "Video added", description: "The iPads start playing it within a few minutes." });
-    } catch (err) { toast({ title: "Couldn't add the video", description: errorText(err, "Try again."), variant: "destructive" }); }
+    } catch (err) { fail(`Couldn't add ${name}`, errorText(err, "Try again.")); }
     finally { setBusy(""); }
   };
   const remove = async (v) => {
@@ -119,12 +130,20 @@ function KioskVideos({ hotelId }) {
         </label>
       </div>
       <p className="text-body-sm text-muted-foreground">They play silently, one after another, after 20 seconds without a touch. MP4, MOV or WebM, up to 25 MB each, at most 10.</p>
+      {status && (
+        <div role={status.kind === "error" ? "alert" : "status"} className={`flex items-start gap-2 rounded-lg px-3 py-2 text-body-sm ${status.kind === "error" ? "border border-destructive/50 bg-destructive/15" : status.kind === "done" ? "border border-success/50 bg-success/15" : "bg-secondary"} text-foreground}`}>
+          {status.kind === "working" ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" aria-hidden="true" /> : status.kind === "done" ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" /> : <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />}
+          <span className="flex-1 font-medium">{status.text}</span>
+          {status.kind !== "working" && <button type="button" className="shrink-0 opacity-70 hover:opacity-100" onClick={() => setStatus(null)} aria-label="Dismiss"><X className="h-4 w-4" /></button>}
+        </div>
+      )}
       {videos === null ? <p className="text-body-sm text-muted-foreground">Loading…</p> : videos.length === 0 ? <p className="text-body-sm text-muted-foreground">No videos yet.</p> : (
         <ul className="grid gap-2 sm:grid-cols-2">
           {videos.map((v) => (
-            <li key={v.uri} className="flex items-center gap-2 rounded-lg bg-secondary/60 p-2">
+            <li key={v.uri} className={`flex items-center gap-2 rounded-lg p-2 ${v.uri === newUri ? "bg-success/10 ring-1 ring-success/40" : "bg-secondary/60"}`}>
               <video src={v.url} className="h-14 w-24 shrink-0 rounded bg-black object-cover" muted playsInline preload="metadata" />
               <span className="min-w-0 flex-1 truncate text-body-sm">{v.name}</span>
+              {v.uri === newUri && <span className="shrink-0 rounded-full bg-success/15 px-2 py-0.5 text-caption font-medium text-success">New</span>}
               <Button size="icon" variant="ghost" className="text-danger" disabled={busy === v.uri} onClick={() => remove(v)} aria-label={`Remove ${v.name}`}><Trash2 className="h-4 w-4" /></Button>
             </li>
           ))}
@@ -134,13 +153,16 @@ function KioskVideos({ hotelId }) {
   );
 }
 
-export default function SignupKioskPanel({ hotelId }) {
+export default function SignupKioskPanel({ hotelId, onKiosks }) {
   const [kiosks, setKiosks] = useState(null);
   const [pairing, setPairing] = useState(null);
   const call = useCallback(async (action, extra = {}) => (await base44.functions.invoke("signupKiosk", { action, ...extra })).data, []);
   const load = useCallback(async () => {
-    try { setKiosks((await call("list", { company_id: hotelId })).kiosks || []); } catch { /* keep the last list */ }
-  }, [call, hotelId]);
+    try {
+      const list = (await call("list", { company_id: hotelId })).kiosks || [];
+      setKiosks(list); onKiosks?.(list);
+    } catch { /* keep the last list */ }
+  }, [call, hotelId, onKiosks]);
   useEffect(() => {
     setKiosks(null); load();
     const id = setInterval(() => { if (document.visibilityState === "visible") load(); }, REFRESH_MS);

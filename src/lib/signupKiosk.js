@@ -61,3 +61,15 @@ export const looksLikeEmail = (v = "") => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(S
 // Starters for naming a pickup spot.
 export const PICKUP_STARTERS = ["Bus stop", "Shop", "Church", "Junction", "Gas station", "School"];
 export const DONE_MS = 25_000;
+
+// For the admin's Sign-up day list: who is signing up on an iPad right now,
+// and who has just finished (their codes came up).
+const TYPING = ["details", "codes", "pickup"];
+export function typingNow(kiosks = []) {
+  return kiosks.filter((k) => k?.paired && k.online && TYPING.includes(k.live?.step) && String(k.live?.draft?.name || "").trim())
+    .map((k) => ({ id: k.id, label: k.label || "Sign-up iPad", step: k.live.step, name: String(k.live.draft.name).trim(), email: String(k.live.draft.email || "").trim().toLowerCase() }));
+}
+export function justSignedUp(before = [], after = []) {
+  const was = new Map(before.map((k) => [k.id, k.live?.step]));
+  return typingNow(after).filter((k) => k.step !== "details" && was.get(k.id) === "details");
+}

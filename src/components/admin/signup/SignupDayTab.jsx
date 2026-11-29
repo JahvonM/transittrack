@@ -13,6 +13,7 @@ import { AddPersonDialog, ImportListDialog, TableQr } from "./SignupDialogs";
 // The map loads only when someone opens it (the map library is large).
 const SignupPeopleMap = lazy(() => import("./SignupPeopleMap"));
 import SignupKioskPanel from "./SignupKioskPanel";
+import { justSignedUp, typingNow } from "@/lib/signupKiosk";
 
 // Sign-up day at a hotel. Everyone helping opens this page on their own phone,
 // tablet or laptop and works from the same live list of the hotel's staff:
@@ -41,14 +42,34 @@ function StepMarks({ person }) {
   );
 }
 
-function PersonRow({ person, onOpen }) {
+// Someone signing up on a sign-up iPad right now (not on the list until they
+// press Next on their details).
+const KIOSK_STEP = { details: "Typing their details", codes: "Looking at their codes", pickup: "Choosing a pickup spot" };
+function TypingRow({ who }) {
+  return (
+    <li className="animate-in fade-in slide-in-from-top-2 duration-300">
+      <div className="flex min-h-[64px] items-center gap-3 rounded-xl bg-primary/5 px-3 py-2.5">
+        <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60" />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold">{who.name}</span>
+          <span className="block truncate text-body-sm text-muted-foreground">Signing up now on {who.label} · {KIOSK_STEP[who.step]}</span>
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function PersonRow({ person, onOpen, isNew = false }) {
   const helper = person.helper;
   return (
     <li>
       <button type="button" onClick={() => onOpen(person.ref)}
-        className="flex min-h-[64px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        className={`flex min-h-[64px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-700 hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isNew ? "bg-success/10" : ""}`}>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{person.name}</span>
+          <span className="flex items-center gap-2"><span className="truncate font-semibold">{person.name}</span>{isNew && <span className="shrink-0 rounded-full bg-success/15 px-2 py-0.5 text-caption font-medium text-success">Just signed up</span>}</span>
           <span className="block truncate text-body-sm text-muted-foreground">
             {helper ? (helper.mine ? "You're helping" : `${helper.name} is helping`) : isReady(person) ? "All set" : person.email || "No email yet"}
           </span>
@@ -71,6 +92,9 @@ export default function SignupDayTab() {
   const [openRef, setOpenRef] = useState("");
   const [dialog, setDialog] = useState(""); // add | import | qr
   const loading = useRef(false);
+  // The sign-up iPads (from their panel): who is typing now, and who just finished.
+  const [kiosks, setKiosks] = useState([]);
+  const [fresh, setFresh] = useState({}); // email -> when they signed up on an iPad
   const reloadAfter = useRef(false);
 
   // Admins choose the hotel; it's remembered on this device for the day.
@@ -118,9 +142,32 @@ export default function SignupDayTab() {
     return () => { clearInterval(tick); document.removeEventListener("visibilitychange", onShow); };
   }, [hotelId, load]);
 
+  const lastKiosks = useRef([]);
+  const onKiosks = useCallback((list) => {
+    const done = justSignedUp(lastKiosks.current, list);
+    lastKiosks.current = list;
+    setKiosks(list);
+    for (const who of done) {
+      toast({ title: `${who.name} signed up`, description: `On ${who.label}. They're on the To do list.` });
+      if (who.email) setFresh((f) => ({ ...f, [who.email]: Date.now() }));
+    }
+    if (done.length) load();
+  }, [toast, load]);
+  useEffect(() => { lastKiosks.current = []; setKiosks([]); setFresh({}); }, [hotelId]);
+  // "Just signed up" fades after a couple of minutes.
+  useEffect(() => {
+    if (!Object.keys(fresh).length) return undefined;
+    const id = setInterval(() => setFresh((f) => Object.fromEntries(Object.entries(f).filter(([, at]) => Date.now() - at < 120_000))), 10_000);
+    return () => clearInterval(id);
+  }, [fresh]);
+
   const people = state?.people || [];
   const counts = useMemo(() => progress(people), [people]);
   const shown = useMemo(() => visiblePeople(people, view, query), [people, view, query]);
+  // On the iPads now and not on the list yet (or still going through it).
+  const typing = useMemo(() => (query.trim() || !["todo", "all"].includes(view) ? [] : typingNow(kiosks)
+    .filter((who) => !who.email || !people.some((p) => String(p.email || "").toLowerCase() === who.email && !fresh[who.email]))), [kiosks, people, view, query, fresh]);
+  const freshFirst = useMemo(() => [...shown].sort((a, b) => Number(!!fresh[String(b.email || "").toLowerCase()]) - Number(!!fresh[String(a.email || "").toLowerCase()])), [shown, fresh]);
   const viewCount = (v) => visiblePeople(people, v).length;
   const open = people.find((p) => p.ref === openRef) || null;
   const hotel = state?.company || hotels?.find((h) => h.id === hotelId) || null;
@@ -203,7 +250,7 @@ export default function SignupDayTab() {
               })}
             </div>
           )}
-          {state && <SignupKioskPanel hotelId={hotelId} />}
+          {state && <SignupKioskPanel hotelId={hotelId} onKiosks={onKiosks} />}
           {state && !state.company?.join_code && (
             <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-body-sm">{hotel?.name || "This hotel"} has no join code yet, so there's no QR to scan. Make one in Admin → Companies.</p>
           )}
@@ -234,8 +281,11 @@ export default function SignupDayTab() {
                     <SignupPeopleMap people={shown} buses={state?.buses || []} onOpen={setOpenRef} />
                   </Suspense>
                 </div>
-              ) : shown.length ? (
-                <ul className="divide-y divide-border/70">{shown.map((p) => <PersonRow key={p.ref} person={p} onOpen={setOpenRef} />)}</ul>
+              ) : shown.length || typing.length ? (
+                <ul className="divide-y divide-border/70" aria-live="polite">
+                  {typing.map((who) => <TypingRow key={`ipad-${who.id}`} who={who} />)}
+                  {freshFirst.map((p) => <PersonRow key={p.ref} person={p} onOpen={setOpenRef} isNew={!!fresh[String(p.email || "").toLowerCase()]} />)}
+                </ul>
               ) : (
                 <p className="px-3 py-8 text-center text-body-sm text-muted-foreground">
                   {query ? "No one matches that search." : view === "mine" ? "You're not helping anyone right now. Tap a name to start." : view === "ready" ? "No one is all set yet." : "Everyone left is being helped or is all set."}

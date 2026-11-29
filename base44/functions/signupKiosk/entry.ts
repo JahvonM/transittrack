@@ -34,6 +34,21 @@ const PAIR_MS = 15 * 60_000;
 // Uploaded through the app to the private area (integrations UploadPrivateFile).
 const VIDEO_URI = /^storage:\/\/private\/uploads\/\d{4}-\d{2}\/[0-9a-f-]{36}\.(mp4|m4v|mov|webm)$/i;
 const MAX_VIDEOS = 10;
+// Replies turn stored private files into signed links, so the upload's reply
+// (and the video list) hands the browser a link like
+// <project>/storage/v1/object/sign/private/uploads/…?token=…. Back to the
+// stored reference; anything else is left as it is (and then refused).
+function storedVideoUri(value: unknown): string {
+  const s = String(value ?? '').trim().slice(0, 4000);
+  if (s.startsWith('storage://')) return s.slice(0, 300);
+  let url: URL;
+  try { url = new URL(s); } catch { return ''; }
+  const base = String(secrets.get?.('SUPABASE_URL') || '').trim().replace(/\/+$/, '');
+  if (base && url.origin !== new URL(base).origin) return '';
+  const m = /^\/storage\/v1\/object\/sign\/private\/(.+)$/.exec(url.pathname);
+  if (!m) return '';
+  try { return `storage://private/${m[1].split('/').map(decodeURIComponent).join('/')}`; } catch { return ''; }
+}
 const VIDEO_LINK_S = 6 * 3600;
 const videosOf = (company: any) => (Array.isArray(company?.signup_videos) ? company.signup_videos : []).filter((v: any) => VIDEO_URI.test(v?.uri || ''));
 async function signedVideos(base44: any, company: any) {
@@ -249,12 +264,12 @@ export default async function(req: Request) {
    if (!company) return fail(404, 'Hotel not found');
    let list = videosOf(company);
    if (action === 'video_add') {
-    const uri = text(body.file_uri, 300);
+    const uri = storedVideoUri(body.file_uri);
     if (!VIDEO_URI.test(uri)) return fail(400, 'Upload an MP4, MOV or WebM video');
     if (list.length >= MAX_VIDEOS) return fail(400, `At most ${MAX_VIDEOS} videos. Remove one first.`);
     list = [...list, { uri, name: text(body.name, 80) || 'Video', added_at: now.toISOString() }];
    }
-   if (action === 'video_remove') list = list.filter((v: any) => v.uri !== body.uri);
+   if (action === 'video_remove') { const uri = storedVideoUri(body.uri); list = list.filter((v: any) => v.uri !== uri); }
    if (action !== 'videos') await retry429(async () => db.Company.update(company.id, { signup_videos: list }));
    return Response.json({ videos: await signedVideos(base44, { signup_videos: list }) });
   }
