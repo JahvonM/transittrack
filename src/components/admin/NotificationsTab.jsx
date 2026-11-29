@@ -71,42 +71,60 @@ function KindRow({ type, setting, reach, active, onSelect }) {
   );
 }
 
-// The email account's daily allowance (EMAIL_ALLOWANCE in
-// base44/shared/notificationPolicy.ts): how much of today's has gone, and
-// whether to hold back emails that can wait once most of it is used.
+// The daily email allowance (EMAIL_ALLOWANCE and emailAllowance in
+// base44/shared/notificationPolicy.ts): how much of today's has gone, on each
+// free email service when there are several, and whether emails that can wait
+// are being held back.
 function AllowancePanel({ allowance, onChanged }) {
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
   if (!allowance) return null;
-  const { limited, per_day: perDay, spare_from: spareFrom, sent_today: sentToday, holding } = allowance;
+  const { limited, per_day: perDay, spare_from: spareFrom, sent_today: sentToday, holding, services } = allowance;
+  const several = Array.isArray(services) && services.length > 0;
   const change = async (next) => {
     setSaving(true);
     try {
       const res = await call({ action: "allowance", limited: next });
       onChanged(res.allowance);
-      toast({ title: "Saved", description: next ? `Set to ${perDay} emails a day.` : "Set to no daily limit." });
+      toast({ title: "Saved", description: next ? "Daily limits are on." : "Set to no daily limit." });
     } catch (e) {
       toast({ title: "Couldn't save", description: errorData(e).error || e.message, variant: "destructive" });
     } finally {
       setSaving(false);
     }
   };
+  const description = !limited
+    ? "No daily limit: every email goes out. Switch the limit back on if your email account goes back to a plan with one."
+    : several
+      ? `Emails go out through ${services.map((x) => x.label).join(", then ")}: when one is nearly used up for the day, or refuses, the next takes over. Sign-up codes too. When fewer than 40 are left in all, new-account alerts and welcome emails are held back, so codes still go out. Counts start again at 8 pm Grenada time.`
+      : `Your email account sends up to ${perDay} emails a day, and sign-up codes come out of the same ${perDay}. Once the app has sent ${spareFrom} in a day, new-account alerts and welcome emails are held back, so codes still go out. The count starts again at 8 pm Grenada time.`;
   return (
-    <Panel className="mb-4" title="Daily email allowance" icon={Mail}
-      description={limited
-        ? `Your email account sends up to ${perDay} emails a day, and sign-up codes come out of the same ${perDay}. Once the app has sent ${spareFrom} in a day, new-account alerts and welcome emails are held back, so codes still go out. The count starts again at 8 pm Grenada time.`
-        : "No daily limit: every email goes out. Switch the limit back on if your email account goes back to a plan with one."}
+    <Panel className="mb-4" title="Daily email allowance" icon={Mail} description={description}
       actions={(
         <label className="flex items-center gap-2 text-body-sm font-semibold">
           <Switch className="!min-h-0" checked={limited} disabled={saving} onCheckedChange={change} aria-label="My email account has a daily limit" />
-          {limited ? `${perDay} a day` : "No limit"}
+          {limited ? (several ? "Daily limits" : `${perDay} a day`) : "No limit"}
         </label>
       )}
     >
       {limited && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm">
-          <span><span className="font-semibold tabular-nums">{sentToday}</span> of {perDay} sent by the app today</span>
-          {holding && <StatusChip tone="warning" className="whitespace-normal">Holding back new-account alerts and welcome emails</StatusChip>}
+        <div className="space-y-3 text-body-sm">
+          {several && (
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-3" aria-label="Email services">
+              {services.map((x) => (
+                <li key={x.id} className="rounded-xl border border-border px-3 py-2">
+                  <p className="font-semibold">{x.label}</p>
+                  <p className="text-muted-foreground">
+                    {!x.configured ? "Not set up" : x.full ? "Full for today" : <><span className="font-semibold tabular-nums text-foreground">{x.sent}</span> of {x.per_day} today</>}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span><span className="font-semibold tabular-nums">{sentToday}</span> of {perDay} {several ? "used today" : "sent by the app today"}</span>
+            {holding && <StatusChip tone="warning" className="whitespace-normal">Holding back new-account alerts and welcome emails</StatusChip>}
+          </div>
         </div>
       )}
     </Panel>

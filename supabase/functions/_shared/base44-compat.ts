@@ -28,6 +28,7 @@
 import { SUPABASE_TABLES } from './supabaseTables.ts';
 import { FILE_COLUMNS } from './supabaseFiles.ts';
 import { stripPhotoMetadata } from './photoMetadata.ts';
+import { EMAIL_PROVIDERS, accepted, configuredProviders, outForToday, providerRequest } from './emailProviders.ts';
 
 type Env = { get(name: string): string | undefined };
 // Records are loosely typed, as they are in the Base44 functions that use them.
@@ -517,25 +518,84 @@ async function upload(bucket: 'public' | 'private', file: Blob & { name?: string
   return path;
 }
 
-async function sendEmail(input: { to?: string; subject?: string; body?: string; from_name?: string }) {
-  const key = runtime.env.get('RESEND_API_KEY');
-  if (!key) throw httpError(503, 'Email is not set up yet');
-  const from = runtime.env.get('EMAIL_FROM') || 'no-reply@mcsweenstransport.com';
-  const res = await runtime.fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: `${input.from_name || 'McSween Transport'} <${from}>`, to: input.to, subject: input.subject || '', html: input.body || '' }),
+// ---------- email ----------
+// Each email goes through the free email services in turn (emailProviders.ts):
+// the first one set up that has room today, and the next one when it is full,
+// refuses or is down. Today's count per service lives in the database
+// (tt_email_take), so every function and the sign-up code hook share it. If
+// the count can't be reached the email is still sent.
+
+async function emailCount(fn: 'tt_email_take' | 'tt_email_return' | 'tt_email_usage', body: Record<string, unknown>): Promise<unknown> {
+  const res = await runtime.fetch(`${supabaseUrl()}/rest/v1/rpc/${fn}`, {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+    headers: serverHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
   });
-  if (!res.ok) {
-    console.error(`[email] ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`);
-    throw httpError(502, 'The email could not be sent');
+  if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`${fn} ${res.status}`); }
+  return await res.json().catch(() => null);
+}
+
+// timeout_ms: how long all the tries may take together (the sign-up code
+// hook has to answer Supabase quickly).
+async function sendEmail(input: { to?: string; subject?: string; body?: string; from_name?: string; timeout_ms?: number }) {
+  const providers = configuredProviders(runtime.env);
+  if (!providers.length) throw httpError(503, 'Email is not set up yet');
+  const msg = {
+    to: String(input.to || ''), subject: String(input.subject || ''), body: String(input.body || ''),
+    fromName: String(input.from_name || 'McSween Transport'),
+    fromEmail: runtime.env.get('EMAIL_FROM') || 'no-reply@mcsweenstransport.com',
+  };
+  const budget = Number(input.timeout_ms) > 0 ? Number(input.timeout_ms) : 0;
+  const started = Date.now();
+  for (const provider of providers) {
+    let counted = true;
+    try {
+      if ((await emailCount('tt_email_take', { p_provider: provider.id, p_limit: provider.safeLimit })) !== true) continue;
+    } catch {
+      counted = false;
+      console.error(`[email] ${provider.id}: today's count unavailable; sending anyway`);
+    }
+    const giveBack = (full: boolean) => counted
+      ? emailCount('tt_email_return', { p_provider: provider.id, p_full: full }).catch(() => {})
+      : Promise.resolve();
+    const left = budget ? budget - (Date.now() - started) : 15000;
+    if (left < 300) { await giveBack(false); break; }
+    const { url, init } = providerRequest(provider, runtime.env, msg);
+    try {
+      const res = await runtime.fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(Math.min(15000, left)) });
+      const text = await res.text().catch(() => '');
+      if (accepted(provider, res.status, text)) return { ok: true, provider: provider.id };
+      const full = outForToday(res.status, text);
+      console.error(`[email] ${provider.id} ${res.status}${full ? ' full for today' : ''} ${text.slice(0, 200)}`);
+      await giveBack(full);
+    } catch (error) {
+      console.error(`[email] ${provider.id}: ${(error as Error)?.name || 'no answer'}`);
+      await giveBack(false);
+    }
   }
-  return await res.json().catch(() => ({}));
+  throw httpError(502, 'The email could not be sent');
+}
+
+// Today's count for each email service, for Admin -> Notifications.
+async function emailUsage() {
+  const configured = new Set(configuredProviders(runtime.env).map((p) => p.id));
+  let rows: Row[] = [];
+  let known = true;
+  try { rows = ((await emailCount('tt_email_usage', {})) as Row[]) || []; } catch { known = false; }
+  return {
+    known,
+    services: EMAIL_PROVIDERS.map((p) => {
+      const row = Array.isArray(rows) ? rows.find((r) => r?.provider === p.id) : null;
+      return { id: p.id, label: p.label, per_day: p.perDay, safe_limit: p.safeLimit, configured: configured.has(p.id), sent: Number(row?.sent) || 0, full: row?.full === true };
+    }),
+  };
 }
 
 const integrations = {
   Core: {
     SendEmail: sendEmail,
+    // TransitTrack-only: today's count per email service.
+    EmailUsage: emailUsage,
     // Lands in the private area; the signed link shows it now, and saving it into
     // a public field copies it to the public area (see storedFile).
     async UploadPublicFile({ file }: { file: Blob & { name?: string } }) {
