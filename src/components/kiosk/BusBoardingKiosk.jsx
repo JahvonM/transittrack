@@ -33,6 +33,7 @@ import KioskConnectionBadge from "./KioskConnectionBadge";
 import TabletBattery from "./TabletBattery";
 import BoardingSettingsGate, { useHold } from "./BoardingSettingsGate";
 import { startBoardingBluetooth, nativeBoardingBluetoothAvailable, boardingBluetoothState } from "@/lib/nativeBoardingBluetooth";
+import { startSoundBoarding } from "@/lib/nativeSoundBoarding";
 import { takeBleCodes, markBleCodeSeen } from "@/lib/bluetoothBoarding";
 import { sendLocalCommand, helperKey } from "@/lib/tabletNetwork";
 
@@ -446,6 +447,8 @@ export default function BusBoardingKiosk({ invoke, device, directoryInfo, online
     bleHandler.current(waiting.text);
   }, [mode, busy]);
   useEffect(() => startBoardingBluetooth(device?.vehicle_name, text => bleHandler.current(text)), [device?.vehicle_name]);
+  // Sound boarding (trial): a heard code takes the same path as a Bluetooth one.
+  useEffect(() => startSoundBoarding(text => bleHandler.current(text)), []);
   // Phones show this bus's name in their Bluetooth list.
   const busName = device?.vehicle_name || "";
   useEffect(() => {
