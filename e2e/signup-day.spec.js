@@ -270,6 +270,13 @@ test("Sign-up iPads: add one by QR, watch typing live, and choose what it shows"
   await panel.getByLabel("Message for Sign-up iPad 1").fill("Please see the desk");
   await panel.getByRole("button", { name: "Show", exact: true }).click();
   await expect.poll(() => sent.filter((b) => b.action === "screen").at(-1)?.screen).toEqual({ kind: "message", text: "Please see the desk" });
+  // Ana is typing on the iPad: she is at the top of To do, then pops up as signed up.
+  await expect(page.getByText("Signing up now on Sign-up iPad 1 · Typing their details")).toBeVisible();
+  kiosk.live = { step: "codes", draft: { name: "Ana Jo", email: "ana@test.invalid" } };
+  await expect(page.getByText("Ana Jo signed up", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Signing up now on Sign-up iPad 1 · Looking at their codes")).toBeVisible();
+  if (process.env.TT_SHOT_DIR) await page.screenshot({ path: `${process.env.TT_SHOT_DIR}/admin-todo.png` });
+  kiosk.live = { step: "details", draft: { name: "Ana Jo", email: "ana@test.invalid" } };
   // They tapped Call the desk on the iPad.
   kiosk.live = { ...kiosk.live, help: true };
   await expect(panel.getByRole("alert")).toContainText("Needs help: Ana Jo", { timeout: 15_000 });

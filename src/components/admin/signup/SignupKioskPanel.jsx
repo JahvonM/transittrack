@@ -134,13 +134,16 @@ function KioskVideos({ hotelId }) {
   );
 }
 
-export default function SignupKioskPanel({ hotelId }) {
+export default function SignupKioskPanel({ hotelId, onKiosks }) {
   const [kiosks, setKiosks] = useState(null);
   const [pairing, setPairing] = useState(null);
   const call = useCallback(async (action, extra = {}) => (await base44.functions.invoke("signupKiosk", { action, ...extra })).data, []);
   const load = useCallback(async () => {
-    try { setKiosks((await call("list", { company_id: hotelId })).kiosks || []); } catch { /* keep the last list */ }
-  }, [call, hotelId]);
+    try {
+      const list = (await call("list", { company_id: hotelId })).kiosks || [];
+      setKiosks(list); onKiosks?.(list);
+    } catch { /* keep the last list */ }
+  }, [call, hotelId, onKiosks]);
   useEffect(() => {
     setKiosks(null); load();
     const id = setInterval(() => { if (document.visibilityState === "visible") load(); }, REFRESH_MS);

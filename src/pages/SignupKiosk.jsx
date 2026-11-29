@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { ArrowRight, Check, Hand, Loader2, Lock, MapPin, Smartphone, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { JoinQrImage } from "@/components/admin/signup/SignupDialogs";
+import { companyJoinUrl } from "@/lib/companyJoin";
 import { DONE_MS, IDLE_MS, KIOSK_KEY, PICKUP_STARTERS, POLL_MS, VIDEO_AFTER_MS, VIDEO_LINKS_MS, emailHelp, liveDraft, looksLikeEmail, readKiosk, screenChanged, signInLink } from "@/lib/signupKiosk";
 import "./signupKiosk.css";
 
@@ -363,10 +364,16 @@ export default function SignupKiosk() {
                 </div>
               )}
               {result.company_code && (
-                <div>
-                  <small>Company code</small>
-                  <Code value={result.company_code} small />
-                  <p>If the app asks for your company code, type this</p>
+                <div className="sk-pass-row">
+                  <div>
+                    <small>Company code</small>
+                    <Code value={result.company_code} small />
+                    <p>If the app asks for your company code, type this</p>
+                  </div>
+                  <figure className="sk-scan">
+                    <LinkQr link={companyJoinUrl(result.company_code)} label={`QR code to join ${hotel?.name || "your company"}`} size={168} />
+                    <figcaption>Or scan to join {hotel?.name || "your company"} in the app</figcaption>
+                  </figure>
                 </div>
               )}
             </div>

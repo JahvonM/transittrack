@@ -194,3 +194,17 @@ describe("helping people type on the iPad", async () => {
     expect(codeFromHash("")).toBe("");
   });
 });
+
+describe("the Sign-up day list follows the iPads", async () => {
+  const { typingNow, justSignedUp } = await import("@/lib/signupKiosk");
+  const k = (step, name = "Ana Jo", extra = {}) => ({ id: "ipad-1", label: "iPad 1", paired: true, online: true, live: { step, draft: { name, email: "Ana@Test.invalid" } }, ...extra });
+  it("lists who is signing up now", () => {
+    expect(typingNow([k("details")])).toEqual([{ id: "ipad-1", label: "iPad 1", step: "details", name: "Ana Jo", email: "ana@test.invalid" }]);
+    expect(typingNow([k("welcome"), k("details", " "), k("details", "Ana", { online: false }), k("done")])).toEqual([]);
+  });
+  it("says who just finished their details, once", () => {
+    expect(justSignedUp([k("details")], [k("codes")]).map((w) => w.name)).toEqual(["Ana Jo"]);
+    expect(justSignedUp([k("codes")], [k("pickup")])).toEqual([]);
+    expect(justSignedUp([], [k("codes")])).toEqual([]);
+  });
+});

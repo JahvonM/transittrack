@@ -19,7 +19,7 @@ async function ipad(page) {
     if (url.includes("/functions/v1/signupKiosk")) {
       s.calls.push(body);
       if (body.device_id !== "ipad-1" || body.device_token !== TOKEN) return route.fulfill({ status: 401, json: { error: "Not connected", code: "NOT_PAIRED" } });
-      if (body.action === "state") return route.fulfill({ json: { hotel: { name: "Hotel A" }, screen: s.screen, videos_at: "v1", videos: body.with_videos ? (s.videos || []) : undefined } });
+      if (body.action === "state") return route.fulfill({ json: { hotel: { name: s.hotel || "Hotel A" }, screen: s.screen, videos_at: "v1", videos: body.with_videos ? (s.videos || []) : undefined } });
       if (body.action === "live") return route.fulfill({ json: { ok: true } });
       if (body.action === "register") { s.registered = body; return route.fulfill({ json: { ok: true, person_ref: "email:ana@test.invalid", sign_in_code: "K7QM-4P2X", company_code: "JOIN12345678" } }); }
       if (body.action === "pickup") return route.fulfill({ json: { ok: true } });
@@ -60,6 +60,7 @@ test("an iPad connects from the QR, and staff sign up with both codes shown", as
   await expect(page.getByText("K7QM-4P2X")).toBeVisible();
   await expect(page.getByText("JOIN12345678")).toBeVisible();
   await expect(page.getByRole("img", { name: "QR code to sign in on your phone" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "QR code to join Hotel A" }).first()).toBeVisible();
   if (process.env.TT_SHOT) { await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.TT_SHOT}-2-codes.png` }); }
   expect(s.registered).toMatchObject({ name: "Ana Joseph", email: "ana@test.invalid" });
   await page.getByRole("button", { name: /your pickup spot/ }).click();
@@ -100,6 +101,23 @@ test("Call the desk flags the iPad for the admin, and their answer clears it", a
   await expect(page.getByRole("dialog")).toContainText("on the way");
   await expect.poll(() => s.calls.filter((c) => c.action === "live").at(-1)?.help).toBe(false);
   await expect(page.getByRole("button", { name: "Call the desk" })).toBeVisible();
+});
+
+test("held sideways, nothing on the welcome screen overlaps", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 740 }); // iPad landscape, browser bars showing
+  const s = await ipad(page);
+  s.hotel = "Six Senses/Intercontinental";
+  await page.goto(`/kiosk/signup#pair=${PAIR}`);
+  await expect(page.getByText("Six Senses/Intercontinental staff")).toBeVisible();
+  await page.waitForTimeout(1800);
+  const box = async (loc) => loc.boundingBox();
+  const start = await box(page.locator(".sk-welcome .sk-btn"));
+  const hotel = await box(page.getByText("Six Senses/Intercontinental staff"));
+  const title = await box(page.locator(".sk-welcome .sk-title"));
+  expect(start.y + start.height).toBeLessThanOrEqual(hotel.y);
+  expect(title.y).toBeGreaterThan(30);
+  expect(title.height).toBeLessThan(260); // two lines, not four
+  if (process.env.TT_SHOT) await page.screenshot({ path: `${process.env.TT_SHOT}-5-landscape.png` });
 });
 
 test("an iPad that was disconnected asks to be connected again", async ({ page }) => {
