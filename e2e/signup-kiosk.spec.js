@@ -40,6 +40,10 @@ test("an iPad connects from the QR, and staff sign up with both codes shown", as
   // The pairing code leaves the address bar.
   expect(new URL(page.url()).hash).toBe("");
   await expect(page.getByText("Hotel A staff")).toBeVisible();
+  // Added to the Home Screen, it is its own full-screen app that opens here.
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", /\/signup\.webmanifest/);
+  const manifest = await (await page.request.get("/signup.webmanifest")).json();
+  expect(manifest).toMatchObject({ start_url: "/kiosk/signup", display: "standalone", short_name: "Sign-up" });
 
   if (process.env.TT_SHOT) { await page.waitForTimeout(2000); await page.screenshot({ path: `${process.env.TT_SHOT}-1-welcome.png` }); }
   await page.getByRole("button", { name: /Get your staff bus/ }).click();

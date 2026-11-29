@@ -202,7 +202,8 @@ export default function SignupKioskPanel({ hotelId, onKiosks }) {
         <summary className="cursor-pointer font-semibold">Setting up an iPad, and locking it to the sign-up screen</summary>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
           <li>Plug the iPad in and connect it to Wi-Fi.</li>
-          <li>On the iPad, open the Camera and scan the QR from <b>Add an iPad</b>. The sign-up screen opens in Safari and connects.</li>
+          <li>Make it full screen: on the iPad open <b>{window.location.origin}/kiosk/signup</b> in Safari, tap Share, then <b>Add to Home Screen</b>, then Add. Open the new <b>Sign-up</b> icon: it fills the screen with no Safari bars.</li>
+          <li>Connect it from inside that icon: tap <b>Add an iPad</b> here and point the iPad at the QR on this screen (the Sign-up icon opens its own camera). A Home Screen icon keeps its own connection, so an iPad connected in Safari is connected again this way.</li>
           <li>Keep the screen on: Settings → Display &amp; Brightness → Auto-Lock → Never.</li>
           <li>Lock it to this screen: Settings → Accessibility → Guided Access → turn it on and set a passcode.</li>
           <li>Back on the sign-up screen, press the top (or home) button three times and tap <b>Start</b>. People can't leave the sign-up screen until you press it three times again and type the passcode.</li>
