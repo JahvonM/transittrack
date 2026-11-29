@@ -160,6 +160,22 @@ describe("videos the iPads play when nobody is using them", () => {
     await call(sdk, { action: "video_remove", company_id: "a", uri: URI });
     expect((await call(sdk, { action: "state", ...ipad, with_videos: true })).body.videos).toEqual([]);
   });
+  it("takes the signed link the upload actually replies with, and removes by it too", async () => {
+    // Replies turn storage://private/... into a signed link (base44-compat), so
+    // that is what the browser has in hand.
+    const sdk = withSigning(setup());
+    const path = URI.replace("storage://private/", "");
+    const signed = `https://example.supabase.co/storage/v1/object/sign/private/${path}?token=abc.def.ghi`;
+    const added = await call(sdk, { action: "video_add", company_id: "a", file_uri: signed, name: "Welcome" });
+    expect(added.status).toBe(200);
+    expect(sdk.tables.Company.find((c) => c.id === "a").signup_videos).toEqual([expect.objectContaining({ uri: URI })]);
+    // Another project's link, or a link to the wrong area, is refused.
+    for (const bad of [signed.replace("example.supabase.co", "evil.example"), signed.replace("/sign/private/", "/sign/public/")]) {
+      expect((await call(sdk, { action: "video_add", company_id: "a", file_uri: bad })).status).toBe(400);
+    }
+    await call(sdk, { action: "video_remove", company_id: "a", uri: signed });
+    expect(sdk.tables.Company.find((c) => c.id === "a").signup_videos).toEqual([]);
+  });
   it("takes only videos uploaded through the app, at most ten", async () => {
     const sdk = withSigning(setup());
     for (const bad of ["https://example.com/video.mp4", "storage://private/uploads/2026-11/x.exe", "storage://public/uploads/2026-11/0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0.mp4"]) {
