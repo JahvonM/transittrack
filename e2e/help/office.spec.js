@@ -19,8 +19,9 @@ test("office-passenger-card", async ({ page }) => {
     return r.fulfill({ json: { people, cards: [], vehicles: data.vehicles.map((v) => ({ id: v.id, name: v.name, company_id: "a" })), companies: [{ id: "a", name: data.company.name }] } });
   });
   await page.goto("/admin/directory");
-  const add = page.getByRole("button", { name: "Add passenger" }).first();
+  const add = page.getByRole("button", { name: "Add passenger with a bus" });
   await expect(add).toBeVisible({ timeout: 20000 });
+  await add.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await shot(page, "office-passenger-card", "01", [add], { settle: 1500 });
   await add.click();
   const dialog = page.getByRole("dialog");

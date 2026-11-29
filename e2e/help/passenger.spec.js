@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { fleetData, mockFleet } from "../helpers/fleetFixture.js";
-import { shot, realMaps, mapbox } from "./shots.js";
+import { shot, realMaps, mapbox, center } from "./shots.js";
 
 // Passenger (hotel staff) videos: Rita Rider on Bus 1, Coastal route, all
 // made up (e2e/helpers/fleetFixture.js).
@@ -36,7 +36,7 @@ test("passenger-pickup", async ({ page }) => {
   await page.goto("/staff");
   await expect(hero(page)).toBeVisible();
   const pickup = page.getByRole("region", { name: "Pickup and drop-off" });
-  await pickup.scrollIntoViewIfNeeded();
+  await center(pickup.getByRole("button", { name: "Change" }));
   await shot(page, "passenger-pickup", "01", [pickup.getByRole("button", { name: "Change" })]);
   await pickup.getByRole("button", { name: "Change" }).click();
   const dialog = page.getByRole("dialog");
@@ -45,10 +45,13 @@ test("passenger-pickup", async ({ page }) => {
   const spots = dialog.getByRole("region", { name: "Nearby pickup spots" }).getByRole("button");
   await expect(spots.nth(1)).toBeVisible();
   await page.waitForTimeout(1500);
+  await center(spots.nth(1));
   await shot(page, "passenger-pickup", "03", [spots.nth(1)]);
   await spots.nth(1).click();
   await shot(page, "passenger-pickup", "04", [dialog.getByRole("button", { name: "Review this pickup", exact: true })], { settle: 1200 });
   await dialog.getByRole("button", { name: "Review this pickup", exact: true }).click();
+  await page.waitForTimeout(1200);
+  await center(dialog.getByRole("button", { name: "Use this pickup" }));
   await shot(page, "passenger-pickup", "05", [dialog.getByRole("button", { name: "Use this pickup" })], { settle: 1500 });
   await dialog.getByRole("button", { name: "Use this pickup" }).click();
   await expect(dialog).toHaveCount(0, { timeout: 10000 });
@@ -64,11 +67,11 @@ test("passenger-boarding", async ({ page }) => {
   await tab(page, "My pass").click();
   const qr = page.getByRole("img", { name: /boarding QR/i });
   await expect(qr).toBeVisible();
-  await shot(page, "passenger-boarding", "02", [page.getByText(/Issued · Active/).first()]);
+  await shot(page, "passenger-boarding", "02", [page.getByText("Rita Rider").first()]);
   await qr.scrollIntoViewIfNeeded();
   await shot(page, "passenger-boarding", "03", [qr]);
-  const ble = page.getByRole("button", { name: "Board by Bluetooth" });
-  if (await ble.count()) { await ble.scrollIntoViewIfNeeded(); await shot(page, "passenger-boarding", "04", [ble]); }
+  const ble = page.getByText(/board by Bluetooth/i).first();
+  if (await ble.count()) { await center(ble); await shot(page, "passenger-boarding", "04", [ble]); }
 });
 
 // The bus validator's side: a card tap, then the welcome.
@@ -118,9 +121,8 @@ test("passenger-tracking", async ({ page }) => {
   await page.goto("/staff");
   await expect(hero(page)).toBeVisible();
   await shot(page, "passenger-tracking", "03", [hero(page)], { settle: 2500 });
-  await tab(page, "More").click();
-  const alerts = page.getByText("Pickup alerts", { exact: true });
-  if (await alerts.count()) { await alerts.scrollIntoViewIfNeeded(); await shot(page, "passenger-tracking", "04", [alerts]); }
+  const alerts = page.getByText("Pickup alerts", { exact: true }).first();
+  if (await alerts.count()) { await center(alerts); await shot(page, "passenger-tracking", "04", [alerts]); }
 });
 
 test("passenger-help", async ({ page }) => {
@@ -138,11 +140,10 @@ test("passenger-help", async ({ page }) => {
   const ref = page.getByText(/Reference TT-TEST/).first();
   await expect(ref).toBeVisible();
   await shot(page, "passenger-help", "03", [ref]);
-  await page.goto("/staff");
-  await expect(hero(page)).toBeVisible();
-  await tab(page, "More").click();
-  const team = page.getByText("Message your bus team", { exact: true });
-  await team.scrollIntoViewIfNeeded();
+  await page.keyboard.press("Escape");
+  await page.goto("/help");
+  const team = page.getByText("Message your bus team", { exact: true }).first();
+  await center(team);
   await shot(page, "passenger-help", "04", [team]);
   await team.click();
   await shot(page, "passenger-help", "05", [page.getByText("Running 5 minutes late")], { settle: 1500 });

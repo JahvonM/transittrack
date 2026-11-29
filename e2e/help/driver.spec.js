@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { shot, realMaps } from "./shots.js";
+import { shot, realMaps, center } from "./shots.js";
 
 // Driver videos on the bus tablet (landscape): unlock with the PIN, start the
 // shift, then the stops and directions. Made up: Kevin on Bus 1, Coastal route.
@@ -75,9 +75,15 @@ test("driver-pickups", async ({ page, context }) => {
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   const navigate = page.getByRole("button", { name: "Navigate", exact: true });
   await expect(navigate).toBeVisible({ timeout: 20000 });
-  await shot(page, "driver-pickups", "01", [page.getByText("Pickup 1").first()], { settle: 3000 });
-  await shot(page, "driver-pickups", "02", [page.getByText("Ann Lee").first(), page.getByText("Ben Cole").first()]);
-  await shot(page, "driver-pickups", "03", [navigate]);
+  await shot(page, "driver-pickups", "01", [page.getByText(/next pickup/i).first()], { settle: 3000 });
+  const nav = page.getByRole("navigation", { name: "Driver sections" });
+  await nav.getByRole("button", { name: "Bus stops", exact: true }).click();
+  await expect(page.getByText("Ann Lee").first()).toBeVisible();
+  await center(page.getByText("Ann Lee"));
+  await shot(page, "driver-pickups", "02", [page.getByText("Ann Lee").first(), page.getByText("Ben Cole").first()], { settle: 1500 });
+  await nav.getByRole("button", { name: "Drive", exact: true }).click();
+  await expect(navigate).toBeVisible();
+  await shot(page, "driver-pickups", "03", [navigate], { settle: 1500 });
   await navigate.click();
   await shot(page, "driver-pickups", "04", [], { settle: 4000 });
 });

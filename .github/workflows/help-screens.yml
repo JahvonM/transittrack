@@ -28,13 +28,14 @@ jobs:
         run: |
           set -e
           test -d help-shots || { echo "::error::No screens were saved"; exit 1; }
-          cp -r help-shots "$RUNNER_TEMP/shots"
+          # A fresh repository holding only the pictures, pushed over the branch.
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"; cp -r help-shots/. "$out/"
+          echo "Screens filmed for the how-to videos from ${GITHUB_SHA} (made-up data)." > "$out/README.txt"
+          url=$(git remote get-url origin); auth=$(git config --get http.https://github.com/.extraheader)
+          cd "$out"
+          git init -q -b help-shots
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan help-shots-out
-          git rm -rfq .
-          cp -r "$RUNNER_TEMP/shots/." .
-          echo "Screens filmed for the how-to videos from ${GITHUB_SHA} (made-up data)." > README.txt
           git add -A
           git commit -qm "Help video screens from ${GITHUB_SHA}"
-          git push -f origin HEAD:help-shots
+          git -c http.https://github.com/.extraheader="$auth" push -f "$url" help-shots

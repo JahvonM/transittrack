@@ -20,6 +20,11 @@ export async function shot(page, video, step, focus = [], { settle = 600 } = {})
   fs.writeFileSync(`${dir}/${step}.json`, JSON.stringify({ viewport: page.viewportSize(), boxes }));
 }
 
+// Scrolls a control to the middle of the screen, clear of sticky bars.
+export async function center(target) {
+  await target.first().evaluate((el) => el.scrollIntoView({ block: "center" })).catch(() => {});
+}
+
 // The test fixtures block map tiles; the videos show real maps. Registered
 // after the fixture's routes, so these win.
 export async function realMaps(page) {
