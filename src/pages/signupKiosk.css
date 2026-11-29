@@ -23,7 +23,7 @@
 .sk-wide { font-stretch: 125%; text-transform: uppercase; letter-spacing: -.01em; line-height: .95; font-weight: 800; }
 
 /* Top bar: the name as on the website, the hotel, and the steps. */
-.sk-top { display: flex; align-items: center; gap: 16px; padding: 20px 32px; border-bottom: 1px solid var(--sk-line); }
+.sk-top { display: flex; align-items: center; gap: 16px; padding: 20px 32px; padding-top: max(20px, env(safe-area-inset-top)); border-bottom: 1px solid var(--sk-line); }
 .sk-brand { font-size: 18px; }
 .sk-brand span { font-weight: 400; color: var(--sk-tint); }
 .sk-hotel { color: var(--sk-muted); font-size: 16px; }
@@ -44,7 +44,7 @@
 @keyframes sk-enter { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
 /* Welcome: the coast, the van driving in, one button. */
-.sk-welcome { position: relative; display: flex; flex-direction: column; gap: 24px; width: 100%; min-height: 100dvh; padding: 40px 56px; border: 0; text-align: left; color: inherit; cursor: pointer; overflow: hidden;
+.sk-welcome { position: relative; display: flex; flex-direction: column; gap: 24px; width: 100%; min-height: 100dvh; padding: 40px 56px; padding-top: max(40px, calc(env(safe-area-inset-top) + 16px)); padding-bottom: max(40px, calc(env(safe-area-inset-bottom) + 16px)); border: 0; text-align: left; color: inherit; cursor: pointer; overflow: hidden;
   background: linear-gradient(90deg, rgba(6, 19, 29, .92) 0%, rgba(6, 19, 29, .62) 48%, rgba(6, 19, 29, .2) 100%), url('/images/boarding-coast.webp') center / cover no-repeat, var(--sk-bg); }
 /* In the flow, not on top of each other, whichever way the iPad is held. */
 .sk-welcome-copy { position: relative; z-index: 1; display: block; margin: auto 0; max-width: min(760px, 66vw); padding-right: 24px; }
@@ -114,8 +114,12 @@
 @keyframes sk-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* Videos while nobody is using it. */
-.sk-video { position: fixed; inset: 0; z-index: 40; padding: 0; border: 0; background: #000; animation: sk-fade .6s var(--sk-ease) both; cursor: pointer; }
-.sk-video video { width: 100%; height: 100%; object-fit: contain; }
+/* See-through until the video really plays, so a video the iPad won't start
+   never leaves a black screen. */
+.sk-video { position: fixed; inset: 0; z-index: 40; padding: 0; border: 0; background: transparent; cursor: pointer; transition: background-color .6s var(--sk-ease); }
+.sk-video-on { background: #000; }
+.sk-video video { width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .6s var(--sk-ease); }
+.sk-video-on video { opacity: 1; }
 .sk-video span { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); padding: 16px 28px; border-radius: 999px; background: var(--sk-text); color: var(--sk-bg); font-size: 20px; font-weight: 600; white-space: nowrap; }
 
 /* Welcome: the Start button breathes; the three steps arrive in turn. */
@@ -133,7 +137,7 @@
 .sk-help-on:hover { background: #ffdf96; }
 .sk-help-dot { width: 10px; height: 10px; border-radius: 50%; background: #2a1d00; animation: sk-blink 1.2s ease-in-out infinite; }
 @keyframes sk-blink { 50% { opacity: .25; } }
-.sk-help-corner { position: absolute; top: 28px; right: 32px; z-index: 5; background: rgba(6, 19, 29, .45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.sk-help-corner { position: absolute; top: max(28px, calc(env(safe-area-inset-top) + 8px)); right: 32px; z-index: 5; background: rgba(6, 19, 29, .45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .sk-help-corner.sk-help-on { background: #ffd479; }
 .sk-top .sk-help { margin-left: auto; }
 .sk-top .sk-help + .sk-steps { margin-left: 16px; }

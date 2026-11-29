@@ -5,6 +5,7 @@ import { base44 } from "@/api/base44Client";
 import { JoinQrImage } from "@/components/admin/signup/SignupDialogs";
 import { companyJoinUrl } from "@/lib/companyJoin";
 import { DONE_MS, IDLE_MS, KIOSK_KEY, PICKUP_STARTERS, POLL_MS, VIDEO_AFTER_MS, VIDEO_LINKS_MS, emailHelp, liveDraft, looksLikeEmail, readKiosk, screenChanged, signInLink } from "@/lib/signupKiosk";
+import useHomeScreenApp from "@/hooks/useHomeScreenApp";
 import "./signupKiosk.css";
 
 const LocationPicker = lazy(() => import("@/components/directory/LocationPicker"));
@@ -175,20 +176,42 @@ function AdminScreen({ screen, hotel }) {
   );
 }
 
-// While nobody is using it: the hotel's videos, one after another, silent
-// (iPads only start silent videos by themselves). A tap starts a sign-up.
+// While nobody is using it: the hotel's videos, one after another (one video
+// loops), silent. iPad Safari plays a video by itself only when it is muted
+// in the page itself, so muted is also set on the element (React only sets
+// the property) and play() is asked for again once it can play. If the iPad
+// still won't (Low Power Mode), the welcome screen stays in view behind.
+// A tap starts a sign-up.
 function IdleVideos({ videos, onTap }) {
   const [i, setI] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const ref = useRef(null);
   const video = videos[i % videos.length];
+  const one = videos.length === 1;
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return undefined;
+    v.muted = true; v.defaultMuted = true;
+    v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
+    const go = () => { try { v.play()?.catch?.(() => {}); } catch { /* the iPad said no */ } };
+    go();
+    v.addEventListener("canplay", go);
+    return () => v.removeEventListener("canplay", go);
+  }, [i, video.url]);
+  const next = () => { if (!one) { setPlaying(false); setI((n) => n + 1); } };
   return (
-    <button type="button" onClick={onTap} className="sk-video" aria-label="Tap to sign up">
-      <video key={video.url} src={video.url} autoPlay muted playsInline onEnded={() => setI((n) => n + 1)} onError={() => setI((n) => n + 1)} />
+    <button type="button" onClick={onTap} className={`sk-video${playing ? " sk-video-on" : ""}`} aria-label="Tap to sign up">
+      <video ref={ref} key={`${i}-${video.url}`} src={video.url} autoPlay muted playsInline loop={one} preload="auto"
+        onPlaying={() => setPlaying(true)} onEnded={next} onError={next} />
       <span>Tap to sign up for your staff bus</span>
     </button>
   );
 }
 
 export default function SignupKiosk() {
+  // Added to the iPad's Home Screen, it opens straight here, full screen with
+  // no Safari bars (signup.webmanifest).
+  useHomeScreenApp({ manifest: "/signup.webmanifest?v=signup1", title: "Sign-up" });
   const [kiosk, setKiosk] = useState(() => readKiosk());
   const [hotel, setHotel] = useState(null);
   const [screen, setScreen] = useState(null);

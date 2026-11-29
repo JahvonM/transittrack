@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { test, expect } from "@playwright/test";
 
 // A sign-up day iPad: connects from the QR link, staff sign up on it, the
@@ -39,6 +40,10 @@ test("an iPad connects from the QR, and staff sign up with both codes shown", as
   // The pairing code leaves the address bar.
   expect(new URL(page.url()).hash).toBe("");
   await expect(page.getByText("Hotel A staff")).toBeVisible();
+  // Added to the Home Screen, it is its own full-screen app that opens here.
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", /\/signup\.webmanifest/);
+  const manifest = await (await page.request.get("/signup.webmanifest")).json();
+  expect(manifest).toMatchObject({ start_url: "/kiosk/signup", display: "standalone", short_name: "Sign-up" });
 
   if (process.env.TT_SHOT) { await page.waitForTimeout(2000); await page.screenshot({ path: `${process.env.TT_SHOT}-1-welcome.png` }); }
   await page.getByRole("button", { name: /Get your staff bus/ }).click();
@@ -169,6 +174,28 @@ test("when nobody uses it, the iPad plays the hotel's videos, and a tap starts a
   const player = page.getByRole("button", { name: "Tap to sign up" });
   await expect(player).toBeVisible();
   await expect(player.locator("video")).toHaveAttribute("src", "https://example.supabase.co/signed/a.mp4");
+  // iPad Safari starts a video by itself only when muted is on the element itself.
+  await expect(player.locator("video")).toHaveAttribute("muted", "");
+  await expect(player.locator("video")).toHaveAttribute("playsinline", "");
+  // One video loops instead of stopping on its last frame.
+  await expect(player.locator("video")).toHaveAttribute("loop", "");
+  expect(await player.locator("video").evaluate((v) => v.muted)).toBe(true);
   await player.click();
   await expect(page.getByLabel("Full name")).toBeVisible();
+});
+
+test("the idle video really plays, and the screen goes dark only once it does", async ({ page }) => {
+  await page.clock.install();
+  const s = await ipad(page);
+  s.videos = [{ uri: "storage://private/uploads/2026-11/a.webm", name: "Welcome", url: "https://example.supabase.co/signed/idle.webm" }];
+  const clip = fs.readFileSync(new URL("./fixtures/idle.webm", import.meta.url));
+  await page.route("https://example.supabase.co/**", (r) => r.fulfill({ status: 200, contentType: "video/webm", body: clip }));
+  await page.goto(`/kiosk/signup#pair=${PAIR}`);
+  await expect(page.getByRole("button", { name: /Get your staff bus/ })).toBeVisible();
+  await page.clock.fastForward(25_000);
+  const player = page.getByRole("button", { name: "Tap to sign up" });
+  await expect(player).toBeVisible();
+  await page.clock.resume();
+  await expect(player).toHaveClass(/sk-video-on/, { timeout: 10_000 });
+  expect(await player.locator("video").evaluate((v) => !v.paused)).toBe(true);
 });
