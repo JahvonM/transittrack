@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildEmails, checkEmails, expiresText, mergeAllowList, planAuthConfig, push, reportUrl, servicesFrom, hookAccepts, smtpSettings, CODE_LENGTH,
+  buildEmails, checkEmails, expiresText, mergeAllowList, planAuthConfig, push, reportUrl, servicesFrom, hookAccepts, checkServices, smtpSettings, CODE_LENGTH,
 } from "../../../tools/supabase/auth-emails.mjs";
 
 // The sign-in emails Supabase sends for the app (tools/supabase/auth-emails.mjs)
@@ -161,7 +161,9 @@ describe("sign-in emails", () => {
     const hookSecret = "v1,whsec_" + Buffer.alloc(32, 7).toString("base64");
     const checked = [];
     const checkHook = async (uri, secret) => { checked.push({ uri, secret, at: calls.length }); return true; };
-    const run = (extra = {}) => push({ ref: "ghqpznxqngvhmkiwcauj", token, resendKey, fetchImpl, log, makeSecret: () => hookSecret, checkHook, ...extra });
+    let ready = { brevo: { ok: true, problems: [] }, mailjet: { ok: true, problems: [] } };
+    const check = async ({ keys: k }) => Object.fromEntries(Object.entries(ready).filter(([name]) => (name === "brevo" ? k.BREVO_API_KEY : k.MAILJET_API_KEY)));
+    const run = (extra = {}) => push({ ref: "ghqpznxqngvhmkiwcauj", token, resendKey, fetchImpl, log, makeSecret: () => hookSecret, checkHook, check, ...extra });
 
     // Resend alone: nothing about the hook is touched.
     const alone = await run();
@@ -205,12 +207,54 @@ describe("sign-in emails", () => {
     expect(calls.some((c) => c.method === "PATCH" && "hook_send_email_enabled" in c.body)).toBe(false);
     expect(config.hook_send_email_enabled).toBe(false);
 
+    // A service that isn't ready (its domain not verified yet) isn't used, and the run says why.
+    ready = { brevo: { ok: false, problems: ["mcsweenstransport.com isn't authenticated yet (its DNS records)"] }, mailjet: { ok: true, problems: [] } };
+    secrets.delete("BREVO_API_KEY");
+    calls.length = 0;
+    const partly = await run({ keys });
+    expect(partly).toMatchObject({ services: "resend mailjet", checks: "brevo:1 problem mailjet:ok" });
+    expect(secrets.has("BREVO_API_KEY")).toBe(false);
+    expect(lines.join("\n")).toContain("Brevo isn't ready, so it isn't used yet: mcsweenstransport.com isn't authenticated yet");
+
     // Mailjet needs both of its keys to count.
     expect(servicesFrom({ resendKey, keys: { MAILJET_API_KEY: "x" } })).toEqual(["resend"]);
 
     const printed = lines.join("\n");
     for (const secret of [token, resendKey, hookSecret, ...Object.values(keys)]) expect(printed).not.toContain(secret);
     expect(printed).toContain("sign-up codes go through them in turn");
+  });
+
+  it("check each service's key, domain and sender before using it, without sending anything", async () => {
+    const from = "no-reply@mcsweenstransport.com";
+    const answers = {
+      "https://api.brevo.com/v3/senders/domains": { domains: [{ domain_name: "mcsweenstransport.com", authenticated: true, verified: true }] },
+      "https://api.brevo.com/v3/senders": { senders: [{ email: from, active: true }] },
+      "https://api.mailjet.com/v3/REST/dns": { Data: [{ Domain: "mcsweenstransport.com", SPFStatus: "OK", DKIMStatus: "Error" }] },
+      "https://api.mailjet.com/v3/REST/sender?Limit=1000": { Data: [{ Email: "*@mcsweenstransport.com", Status: "Active" }] },
+    };
+    const seen = [];
+    const fetchImpl = async (url, init) => {
+      seen.push({ url, method: init.method, headers: init.headers });
+      return new Response(JSON.stringify(answers[url] ?? {}), { status: answers[url] ? 200 : 404 });
+    };
+    const keys = { BREVO_API_KEY: "xkeysib-1", MAILJET_API_KEY: "mk", MAILJET_SECRET_KEY: "ms" };
+    const result = await checkServices({ keys, from, fetchImpl });
+    expect(result).toEqual({
+      brevo: { ok: true, problems: [] },
+      mailjet: { ok: false, problems: ["DKIM isn't confirmed yet (Mailjet says: Error)"] },
+    });
+    expect(seen.every((c) => c.method === "GET")).toBe(true);
+    expect(seen.find((c) => c.url.includes("brevo")).headers["api-key"]).toBe("xkeysib-1");
+    expect(seen.find((c) => c.url.includes("mailjet")).headers.Authorization).toBe("Basic " + Buffer.from("mk:ms").toString("base64"));
+
+    // A refused key, a missing domain and an inactive sender are each named.
+    const refusing = await checkServices({ keys: { BREVO_API_KEY: "bad" }, from, fetchImpl: async () => new Response("{}", { status: 401 }) });
+    expect(refusing.brevo.problems).toEqual(["the key was refused (check it was copied whole)"]);
+    answers["https://api.brevo.com/v3/senders/domains"] = { domains: [] };
+    answers["https://api.brevo.com/v3/senders"] = { senders: [{ email: from, active: false }] };
+    const notYet = await checkServices({ keys: { BREVO_API_KEY: "k" }, from, fetchImpl });
+    expect(notYet.brevo.problems).toEqual(["mcsweenstransport.com isn't added under Senders, Domains & Dedicated IPs -> Domains", "the sender no-reply@mcsweenstransport.com isn't active yet"]);
+    expect(await checkServices({ keys: {}, from, fetchImpl })).toEqual({});
   });
 
   it("check the hook with a call signed like Supabase's before pointing Supabase at it", async () => {

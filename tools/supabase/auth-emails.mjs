@@ -310,7 +310,63 @@ export function servicesFrom({ resendKey = '', keys = {} } = {}) {
   ].filter(Boolean);
 }
 
-export async function push({ ref, token, resendKey = '', keys = {}, from = '', fetchImpl = fetch, log = console.log, makeSecret = newHookSecret, checkHook = hookAccepts }) {
+// Before a service is used: its key works, it shows the domain as verified
+// and the sending address as active. Only reads; sends nothing. Returns
+// { brevo: { ok, problems }, mailjet: { ok, problems } } for the services
+// whose keys this run has.
+export async function checkServices({ keys = {}, from = DEFAULT_FROM, fetchImpl = fetch } = {}) {
+  const domain = String(from).split('@')[1] || 'mcsweenstransport.com';
+  const out = {};
+  const get = async (url, headers) => {
+    try {
+      const res = await fetchImpl(url, { method: 'GET', headers: { Accept: 'application/json', ...headers } });
+      const text = await res.text().catch(() => '');
+      let json = null;
+      try { json = JSON.parse(text); } catch { /* not JSON */ }
+      return { status: res.status, json };
+    } catch { return { status: 0, json: null }; }
+  };
+  const refused = (status) => (status === 401 || status === 403 ? 'the key was refused (check it was copied whole)' : `the service didn't answer properly (${status || 'no answer'})`);
+  if (keys.BREVO_API_KEY) {
+    const h = { 'api-key': keys.BREVO_API_KEY };
+    const problems = [];
+    const domains = await get('https://api.brevo.com/v3/senders/domains', h);
+    if (domains.status !== 200) problems.push(refused(domains.status));
+    else {
+      const d = (domains.json?.domains || []).find((x) => String(x?.domain_name || '').toLowerCase() === domain);
+      if (!d) problems.push(`${domain} isn't added under Senders, Domains & Dedicated IPs -> Domains`);
+      else if (d.authenticated !== true) problems.push(`${domain} isn't authenticated yet (its DNS records)`);
+      const senders = await get('https://api.brevo.com/v3/senders', h);
+      const sender = (senders.json?.senders || []).find((x) => String(x?.email || '').toLowerCase() === from);
+      if (senders.status !== 200) problems.push(refused(senders.status));
+      else if (!sender) problems.push(`${from} isn't added as a sender`);
+      else if (sender.active !== true) problems.push(`the sender ${from} isn't active yet`);
+    }
+    out.brevo = { ok: problems.length === 0, problems };
+  }
+  if (keys.MAILJET_API_KEY && keys.MAILJET_SECRET_KEY) {
+    const h = { Authorization: `Basic ${Buffer.from(`${keys.MAILJET_API_KEY}:${keys.MAILJET_SECRET_KEY}`).toString('base64')}` };
+    const problems = [];
+    const dns = await get('https://api.mailjet.com/v3/REST/dns', h);
+    if (dns.status !== 200) problems.push(refused(dns.status));
+    else {
+      const d = (dns.json?.Data || []).find((x) => String(x?.Domain || '').toLowerCase() === domain);
+      if (!d) problems.push(`${domain} isn't added as a sender domain`);
+      else {
+        if (d.SPFStatus !== 'OK') problems.push(`SPF isn't confirmed yet (Mailjet says: ${d.SPFStatus || 'not checked'})`);
+        if (d.DKIMStatus !== 'OK') problems.push(`DKIM isn't confirmed yet (Mailjet says: ${d.DKIMStatus || 'not checked'})`);
+      }
+      const senders = await get('https://api.mailjet.com/v3/REST/sender?Limit=1000', h);
+      const active = (senders.json?.Data || []).filter((x) => x?.Status === 'Active').map((x) => String(x?.Email || '').toLowerCase());
+      if (senders.status !== 200) problems.push(refused(senders.status));
+      else if (!active.includes(from) && !active.includes(`*@${domain}`)) problems.push(`${from} (or the whole domain) isn't an active sender yet`);
+    }
+    out.mailjet = { ok: problems.length === 0, problems };
+  }
+  return out;
+}
+
+export async function push({ ref, token, resendKey = '', keys = {}, from = '', fetchImpl = fetch, log = console.log, makeSecret = newHookSecret, checkHook = hookAccepts, check = checkServices }) {
   if (!/^[a-z0-9]{20}$/.test(String(ref || ''))) throw new Error('PROJECT_REF is not a Supabase project ref');
   const hidden = [token, resendKey, ...Object.values(keys)].filter(Boolean);
   const hide = (text) => hidden.reduce((t, s) => t.split(s).join('***'), String(text));
@@ -347,8 +403,18 @@ export async function push({ ref, token, resendKey = '', keys = {}, from = '', f
   changed.push(...Object.keys(patch));
 
   // The other free email services' keys go to the functions, which send
-  // through each in turn (base44/shared/emailProviders.ts).
-  const services = servicesFrom({ resendKey, keys });
+  // through each in turn (base44/shared/emailProviders.ts), once each one's
+  // key works and it shows the domain and sender as ready.
+  const checks = await check({ keys, from: (from || DEFAULT_FROM).toLowerCase(), fetchImpl });
+  for (const [name, result] of Object.entries(checks)) {
+    const label = name === 'brevo' ? 'Brevo' : 'Mailjet';
+    if (result.ok) log(`${label}: the key works, the domain is verified and the sender is active.`);
+    else log(`::warning::${label} isn't ready, so it isn't used yet: ${result.problems.join('; ')}. Fix that, then run this again.`);
+  }
+  const ready = { ...keys };
+  if (checks.brevo && !checks.brevo.ok) ready.BREVO_API_KEY = '';
+  if (checks.mailjet && !checks.mailjet.ok) { ready.MAILJET_API_KEY = ''; ready.MAILJET_SECRET_KEY = ''; }
+  const services = servicesFrom({ resendKey, keys: ready });
   const more = [];
   if (services.includes('brevo')) more.push({ name: 'BREVO_API_KEY', value: keys.BREVO_API_KEY });
   if (services.includes('mailjet')) more.push({ name: 'MAILJET_API_KEY', value: keys.MAILJET_API_KEY }, { name: 'MAILJET_SECRET_KEY', value: keys.MAILJET_SECRET_KEY });
@@ -401,6 +467,7 @@ export async function push({ ref, token, resendKey = '', keys = {}, from = '', f
   return {
     services: services.join(' ') || 'none',
     hook,
+    checks: Object.entries(checks).map(([name, r]) => `${name}:${r.ok ? 'ok' : r.problems.length + ' problem' + (r.problems.length === 1 ? '' : 's')}`).join(' ') || 'none',
     changed,
     templates: sender ? 'live' : 'waiting for Resend',
     otp: after.mailer_otp_length ?? '?',
@@ -476,7 +543,7 @@ async function main(argv) {
       const done = await push({ ref, token, resendKey, keys, from: process.env.EMAIL_FROM || '' });
       await report(ref, {
         result: done.templates === 'live' ? 'ok' : 'waiting-for-resend',
-        changed: done.changed.join(' ') || 'nothing', templates: done.templates, services: done.services, hook: done.hook, otp: done.otp, smtp: done.smtp, perHour: done.perHour, minPassword: done.minPassword, leaked: done.leaked, redirects: done.redirects,
+        changed: done.changed.join(' ') || 'nothing', templates: done.templates, services: done.services, hook: done.hook, checks: done.checks, otp: done.otp, smtp: done.smtp, perHour: done.perHour, minPassword: done.minPassword, leaked: done.leaked, redirects: done.redirects,
       });
     } catch (error) {
       const hide = (t) => [token, resendKey, ...Object.values(keys)].filter(Boolean).reduce((s, x) => s.split(x).join('***'), String(t));
