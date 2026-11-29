@@ -23,6 +23,7 @@ public class MainActivity extends BridgeActivity {
         if (KIOSK) {
             initialPlugins.add(UsbNfcPlugin.class);
             initialPlugins.add(BoardingBluetoothPlugin.class);
+            initialPlugins.add(SoundBoardingPlugin.class);
             initialPlugins.add(TabletHealthPlugin.class);
             initialPlugins.add(TabletRecoveryPlugin.class);
             initialPlugins.add(TabletNetworkPlugin.class);

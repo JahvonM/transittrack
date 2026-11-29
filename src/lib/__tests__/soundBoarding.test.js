@@ -1,0 +1,93 @@
+import { describe, it, expect, vi } from "vitest";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+
+vi.mock("@capacitor/core", () => ({
+  Capacitor: { isNativePlatform: () => false, isPluginAvailable: () => false, getPlatform: () => "web" },
+  registerPlugin: () => ({}),
+}));
+
+import { crc16, soundPayload, codeFromPayload, chirpSamples, soundTrialOn, PAYLOAD_BYTES, PROTOCOL } from "../soundBoarding.js";
+import { validNativeSoundCode } from "../nativeSoundBoarding.js";
+
+const CODE = "tt-code:" + "0123456789abcdef".repeat(4);
+
+// ggwave's web build, exactly the file the site serves to phones.
+async function ggwave() {
+  const source = fs.readFileSync(new URL("../../../public/vendor/ggwave/ggwave.js", import.meta.url), "utf8");
+  const module = { exports: {} };
+  const file = new URL("../../../public/vendor/ggwave/ggwave.js", import.meta.url);
+  new Function("module", "exports", "require", "__filename", "__dirname", source)(
+    module, module.exports, createRequire(file), file.pathname, new URL(".", file).pathname);
+  return module.exports();
+}
+
+describe("sound boarding: what the phone sends", () => {
+  it("sends the same code as the QR, with the check the validator expects", () => {
+    expect(crc16(new TextEncoder().encode("123456789"))).toBe(0x29b1);
+    const payload = soundPayload(CODE);
+    expect(payload.length).toBe(PAYLOAD_BYTES);
+    // Same vector as SoundBoardingProtocolTest.java on the validator.
+    expect([payload[32], payload[33]]).toEqual([0x9f, 0x2e]);
+    expect(codeFromPayload(payload)).toBe(CODE);
+    expect(soundPayload(CODE.slice("tt-code:".length))).toEqual(payload);
+  });
+
+  it("refuses anything but a permanent boarding QR code, and damaged sound", () => {
+    for (const code of ["tt-code:123456789012", "tt-code:" + "0123456789ABCDEF".repeat(4), "", null, "tt-code:" + "0".repeat(63)])
+      expect(soundPayload(code)).toBeNull();
+    const payload = soundPayload(CODE);
+    for (let i = 0; i < payload.length; i++) {
+      const damaged = payload.slice(); damaged[i] ^= 0x10;
+      expect(codeFromPayload(damaged)).toBeNull();
+    }
+    expect(codeFromPayload(payload.slice(0, 33))).toBeNull();
+  });
+
+  it("makes a chirp of about a second that ggwave decodes back to the same code", async () => {
+    const gg = await ggwave();
+    gg.disableLog();
+    const samples = chirpSamples(gg, soundPayload(CODE), 48000);
+    expect(samples.length / 48000).toBeGreaterThan(0.8);
+    expect(samples.length / 48000).toBeLessThan(1.2);
+    expect(Math.max(...samples.map(Math.abs))).toBeLessThanOrEqual(1);
+    // A receiver set up like the validator's: fixed length, 48 kHz.
+    const params = gg.getDefaultParameters();
+    params.payloadLength = PAYLOAD_BYTES;
+    params.sampleRateInp = 48000;
+    params.operatingMode = gg.GGWAVE_OPERATING_MODE_RX;
+    const rx = gg.init(params);
+    const padded = new Float32Array(samples.length + 48000);
+    padded.set(samples.map(x => x * 0.3), 12000);
+    let heard = null;
+    for (let at = 0; at + 1024 <= padded.length && !heard; at += 1024) {
+      const out = gg.decode(rx, new Uint8Array(padded.buffer, at * 4, 4096));
+      if (out.length) heard = codeFromPayload(new Uint8Array(out));
+    }
+    gg.free(rx);
+    expect(heard).toBe(CODE);
+    expect(PROTOCOL).toBe("GGWAVE_PROTOCOL_ULTRASOUND_FASTEST");
+  });
+
+  it("shows the trial button only on phones that opened the trial link", () => {
+    const store = new Map();
+    const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
+    expect(soundTrialOn({ search: "" }, storage)).toBe(false);
+    expect(soundTrialOn({ search: "?soundtrial=on" }, storage)).toBe(true);
+    expect(soundTrialOn({ search: "?tab=pass" }, storage)).toBe(true);
+    expect(soundTrialOn({ search: "?soundtrial=off" }, storage)).toBe(false);
+    expect(soundTrialOn({ search: "?soundtrial=on" }, { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } })).toBe(false);
+  });
+});
+
+describe("sound boarding: what the validator passes to the boarding screen", () => {
+  const now = 1_000_000;
+  const heard = { id: "snd-native-0b9d3c1e-6f2a-4e8b-9c41-2f7d8b6a1c01", code: CODE, at: now - 100 };
+  it("takes only a fresh, well-formed permanent QR code from the sound plugin", () => {
+    expect(validNativeSoundCode(heard, now)).toBe(true);
+    for (const bad of [{ id: "ble-native-0b9d3c1e-6f2a-4e8b-9c41-2f7d8b6a1c01" }, { code: "tt-code:123456789012" }, { code: CODE + "0" },
+      { at: now - 31000 }, { at: now + 5000 }, { at: "soon" }, { id: 5 }])
+      expect(validNativeSoundCode({ ...heard, ...bad }, now)).toBe(false);
+    expect(validNativeSoundCode(null, now)).toBe(false);
+  });
+});
