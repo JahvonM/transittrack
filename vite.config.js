@@ -1,8 +1,9 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { fileURLToPath } from 'node:url'
-import { existsSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { HOME_SCREEN_PAGES, withHomeScreenApp } from './src/lib/homeScreenPages.js'
 
 // The app runs on Supabase (src/api/backend.supabase.js). The browser tests
 // (`--mode e2e`) build it the same way but point it at /api on the page's own
@@ -40,6 +41,27 @@ function offlineManifest() {
   };
 }
 
+// A copy of the page for each Home Screen tablet page (src/lib/homeScreenPages.js),
+// naming its own manifest from the start: kiosk/signup.html is served at
+// /kiosk/signup, so iPad Safari saves the icon to open there.
+function homeScreenPages() {
+  return {
+    name: 'tt-home-screen-pages',
+    apply: 'build',
+    writeBundle: {
+      order: 'post',
+      handler(options) {
+        const html = readFileSync(join(options.dir, 'index.html'), 'utf8')
+        for (const app of HOME_SCREEN_PAGES) {
+          const file = join(options.dir, `${app.path.slice(1)}.html`)
+          mkdirSync(dirname(file), { recursive: true })
+          writeFileSync(file, withHomeScreenApp(html, app))
+        }
+      },
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   define: {
@@ -55,5 +77,6 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     offlineManifest(),
+    homeScreenPages(),
   ],
 }));
