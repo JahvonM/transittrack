@@ -19,6 +19,7 @@ const toMjs = (file) => ts.transpileModule(fs.readFileSync(new URL(file, root), 
 fs.writeFileSync(path.join(dir, "supabaseTables.mjs"), toMjs("supabase/functions/_shared/supabaseTables.ts"));
 fs.writeFileSync(path.join(dir, "supabaseFiles.mjs"), toMjs("supabase/functions/_shared/supabaseFiles.ts"));
 fs.writeFileSync(path.join(dir, "photoMetadata.mjs"), toMjs("supabase/functions/_shared/photoMetadata.ts"));
+fs.writeFileSync(path.join(dir, "emailProviders.mjs"), toMjs("supabase/functions/_shared/emailProviders.ts"));
 fs.writeFileSync(path.join(dir, "compat.mjs"), toMjs("supabase/functions/_shared/base44-compat.ts"));
 const compat = await import(pathToFileURL(path.join(dir, "compat.mjs")).href);
 
@@ -351,5 +352,113 @@ describe("a database rule's answer reaches the person", () => {
     await expect(shelf.client().asServiceRole.entities.Fault.create({ status: "open" })).rejects.toMatchObject({ status: 409, message: "Only 2 left on the shelf" });
     const twice = refuse("23505", "duplicate key value violates unique constraint \"fault_pkey\"");
     await expect(twice.client().asServiceRole.entities.Fault.create({ status: "open" })).rejects.toMatchObject({ status: 409, message: "That record already exists" });
+  });
+});
+
+// Emails go through the free services in turn (base44/shared/emailProviders.ts):
+// Resend, then Brevo, then Mailjet, each up to its count for the day.
+describe("emails through the free services in turn", () => {
+  const KEYS = { RESEND_API_KEY: "re_test", BREVO_API_KEY: "brevo_test", MAILJET_API_KEY: "mj_key", MAILJET_SECRET_KEY: "mj_secret" };
+  // answers: provider -> (call number) => Response; counts: the database's counts.
+  function mail({ keys = KEYS, answers = {}, counts = {}, limits = {}, countDown = false } = {}) {
+    const sent = [], returned = [], counted = { ...counts };
+    const host = { "api.resend.com": "resend", "api.brevo.com": "brevo", "api.mailjet.com": "mailjet" };
+    const tries = {};
+    const fetch = async (url, init = {}) => {
+      const u = new URL(url);
+      if (u.pathname === "/rest/v1/rpc/tt_email_take") {
+        if (countDown) return new Response("down", { status: 503 });
+        const { p_provider, p_limit } = JSON.parse(init.body);
+        if ((limits[p_provider] ?? Infinity) <= (counted[p_provider] || 0) || (counted[p_provider] || 0) >= p_limit) return Response.json(false);
+        counted[p_provider] = (counted[p_provider] || 0) + 1;
+        return Response.json(true);
+      }
+      if (u.pathname === "/rest/v1/rpc/tt_email_return") {
+        const body = JSON.parse(init.body); returned.push(body);
+        counted[body.p_provider] -= 1;
+        if (body.p_full) limits[body.p_provider] = 0;
+        return new Response(null, { status: 204 });
+      }
+      if (u.pathname === "/rest/v1/rpc/tt_email_usage") return Response.json(Object.entries(counted).map(([provider, n]) => ({ provider, sent: n, full: limits[provider] === 0 })));
+      const id = host[u.host];
+      if (!id) return new Response("no", { status: 404 });
+      tries[id] = (tries[id] || 0) + 1;
+      sent.push({ id, headers: init.headers, body: JSON.parse(init.body) });
+      const answer = answers[id]?.(tries[id]);
+      if (answer) return answer;
+      return id === "mailjet" ? Response.json({ Messages: [{ Status: "success" }] }) : Response.json({ id: "m1" }, { status: id === "brevo" ? 201 : 200 });
+    };
+    compat.__setRuntimeForTests({ fetch, env: { get: (n) => ({ SUPABASE_URL: URL_, SUPABASE_SECRET_KEYS: JSON.stringify({ default: KEY }), ...keys })[n] } });
+    return { core: compat.createClientFromRequest(new Request("https://x")).asServiceRole.integrations.Core, sent, returned, counted, limits };
+  }
+  const email = { to: "pat@test.invalid", subject: "Hello", body: "<p>Hi</p>" };
+
+  it("sends through Resend first, in each service's own format", async () => {
+    const m = mail();
+    expect(await m.core.SendEmail(email)).toEqual({ ok: true, provider: "resend" });
+    expect(m.sent).toHaveLength(1);
+    expect(m.sent[0].headers.Authorization).toBe("Bearer re_test");
+    expect(m.sent[0].body).toEqual({ from: "McSween Transport <no-reply@mcsweenstransport.com>", to: "pat@test.invalid", subject: "Hello", html: "<p>Hi</p>" });
+    expect(m.counted).toEqual({ resend: 1 });
+  });
+
+  it("moves on before a service's daily limit, and marks one that says it is full", async () => {
+    const m = mail({ counts: { resend: 95 } });
+    expect(await m.core.SendEmail(email)).toMatchObject({ provider: "brevo" });
+    expect(m.sent.map((s) => s.id)).toEqual(["brevo"]);
+    expect(m.sent[0].headers["api-key"]).toBe("brevo_test");
+    expect(m.sent[0].body).toEqual({ sender: { name: "McSween Transport", email: "no-reply@mcsweenstransport.com" }, to: [{ email: "pat@test.invalid" }], subject: "Hello", htmlContent: "<p>Hi</p>" });
+
+    const full = mail({ answers: { resend: () => Response.json({ name: "daily_quota_exceeded", message: "You have reached your daily email sending quota." }, { status: 429 }) } });
+    expect(await full.core.SendEmail(email)).toMatchObject({ provider: "brevo" });
+    expect(full.returned).toEqual([{ p_provider: "resend", p_full: true }]);
+    expect(full.counted).toEqual({ resend: 0, brevo: 1 });
+    // Resend is then skipped for the rest of the day.
+    await full.core.SendEmail(email);
+    expect(full.sent.map((s) => s.id)).toEqual(["resend", "brevo", "brevo"]);
+  });
+
+  it("'too fast' or a server error moves this email on, but keeps the service for the next", async () => {
+    const m = mail({ answers: { resend: (n) => (n === 1 ? Response.json({ name: "rate_limit_exceeded" }, { status: 429 }) : null), brevo: () => new Response("oops", { status: 500 }) } });
+    expect(await m.core.SendEmail(email)).toMatchObject({ provider: "mailjet" });
+    expect(m.returned).toEqual([{ p_provider: "resend", p_full: false }, { p_provider: "brevo", p_full: false }]);
+    expect(await m.core.SendEmail(email)).toMatchObject({ provider: "resend" });
+  });
+
+  it("checks Mailjet's answer for each email, and sends plain text as text", async () => {
+    const m = mail({ keys: { MAILJET_API_KEY: "mj_key", MAILJET_SECRET_KEY: "mj_secret" }, answers: { mailjet: (n) => (n === 1 ? Response.json({ Messages: [{ Status: "error", Errors: [{ ErrorMessage: "x" }] }] }) : null) } });
+    await expect(m.core.SendEmail(email)).rejects.toMatchObject({ status: 502 });
+    expect(m.returned).toEqual([{ p_provider: "mailjet", p_full: false }]);
+    await m.core.SendEmail({ ...email, body: "Line one\nLine two" });
+    expect(m.sent[1].headers.Authorization).toBe("Basic " + Buffer.from("mj_key:mj_secret").toString("base64"));
+    expect(m.sent[1].body).toEqual({ Messages: [{ From: { Email: "no-reply@mcsweenstransport.com", Name: "McSween Transport" }, To: [{ Email: "pat@test.invalid" }], Subject: "Hello", TextPart: "Line one\nLine two" }] });
+  });
+
+  it("uses only the services that are set up, and says so when none is", async () => {
+    const m = mail({ keys: { BREVO_API_KEY: "b", MAILJET_API_KEY: "only-half" } });
+    expect(await m.core.SendEmail(email)).toMatchObject({ provider: "brevo" });
+    const none = mail({ keys: {} });
+    await expect(none.core.SendEmail(email)).rejects.toMatchObject({ status: 503 });
+    expect(none.sent).toEqual([]);
+  });
+
+  it("fails only when every service is full or refuses", async () => {
+    const m = mail({ counts: { resend: 95, brevo: 290, mailjet: 190 } });
+    await expect(m.core.SendEmail(email)).rejects.toMatchObject({ status: 502, message: "The email could not be sent" });
+    expect(m.sent).toEqual([]);
+  });
+
+  it("still sends when today's count can't be reached", async () => {
+    const m = mail({ countDown: true });
+    expect(await m.core.SendEmail(email)).toMatchObject({ provider: "resend" });
+  });
+
+  it("tells Admin today's count for each service", async () => {
+    const m = mail({ keys: { RESEND_API_KEY: "r", BREVO_API_KEY: "b" }, counts: { resend: 40 } });
+    expect(await m.core.EmailUsage()).toEqual({ known: true, services: [
+      { id: "resend", label: "Resend", per_day: 100, safe_limit: 95, configured: true, sent: 40, full: false },
+      { id: "brevo", label: "Brevo", per_day: 300, safe_limit: 290, configured: true, sent: 0, full: false },
+      { id: "mailjet", label: "Mailjet", per_day: 200, safe_limit: 190, configured: false, sent: 0, full: false },
+    ] });
   });
 });
