@@ -186,7 +186,7 @@ export default function Register() {
       subtitle={joining ? "Make your account, and we'll add you to your bus company." : "Sign up to get started"}
       footer={
         <>
-          <span className="mb-3 flex justify-center"><HowToVideo video="passenger-signup" label="Watch how to sign up" /></span>
+          <span className="mb-3 flex justify-center"><HowToVideo video="passenger-signup" label="Watch the sign-up video" /></span>
           Already have an account?{" "}
           <Link
             to={"/login" + (safeReturnTo() !== "/" ? "?returnTo=" + encodeURIComponent(safeReturnTo()) : "")}

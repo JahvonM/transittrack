@@ -505,3 +505,4 @@
 
 /* How to book: the how-to videos under the three steps. */
 .mcs-howto { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2.5rem; }
+.mcs-howto .mcs-btn { white-space: normal; max-width: 100%; text-align: left; }

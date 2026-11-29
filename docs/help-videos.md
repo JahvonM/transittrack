@@ -6,7 +6,7 @@ Short captioned videos that show how to use the app, made from the app's own scr
 
 | Video | Shown |
 | --- | --- |
-| How to sign up | Sign-up page (Watch how to sign up) |
+| How to sign up | Sign-up page (Watch the sign-up video) |
 | Set your pickup spot, Board the bus, Follow your bus, Get help | Passenger app → Help → How-to videos |
 | Book a ride, Track your ride | Website → How to book |
 | Start your shift, Pickups and directions | Driver tablet → More → Help & support |
