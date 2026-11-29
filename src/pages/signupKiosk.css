@@ -114,8 +114,12 @@
 @keyframes sk-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* Videos while nobody is using it. */
-.sk-video { position: fixed; inset: 0; z-index: 40; padding: 0; border: 0; background: #000; animation: sk-fade .6s var(--sk-ease) both; cursor: pointer; }
-.sk-video video { width: 100%; height: 100%; object-fit: contain; }
+/* See-through until the video really plays, so a video the iPad won't start
+   never leaves a black screen. */
+.sk-video { position: fixed; inset: 0; z-index: 40; padding: 0; border: 0; background: transparent; cursor: pointer; transition: background-color .6s var(--sk-ease); }
+.sk-video-on { background: #000; }
+.sk-video video { width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .6s var(--sk-ease); }
+.sk-video-on video { opacity: 1; }
 .sk-video span { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); padding: 16px 28px; border-radius: 999px; background: var(--sk-text); color: var(--sk-bg); font-size: 20px; font-weight: 600; white-space: nowrap; }
 
 /* Welcome: the Start button breathes; the three steps arrive in turn. */
