@@ -1,8 +1,8 @@
 // Reviewed combined-kiosk APK only. Never point this at helperRelease.
 // Populate only after signing with the EXISTING combined-app key and acceptance tests.
 export type NativeRelease = { id: string; package_name: string; version_code: number; version_name: string; bytes: number; sha256: string; url: string };
-// McSween Kiosk 2.2 (build 13), GitHub release kiosk-build-13, published by the Kiosk APK run for ce4a3147.
-export const NATIVE_RELEASE: NativeRelease | null = { id: 'kiosk-build-13', package_name: 'com.transittrack.app', version_code: 13, version_name: '2.2', bytes: 21028106, sha256: '92f3252c4bdfdaa93036a16a37cd43fdbb528301ccdd078eccc07c0fc19c283c', url: 'https://app.mcsweenstransport.com/native-releases/kiosk-build-13.apk' };
+// McSween Kiosk 2.3 (build 14), GitHub release kiosk-build-14, published by the Kiosk APK run for bad1f0b7.
+export const NATIVE_RELEASE: NativeRelease | null = { id: 'kiosk-build-14', package_name: 'com.transittrack.app', version_code: 14, version_name: '2.3', bytes: 21406463, sha256: '6b69efedb94f9ec10f15f06f16520fa542917a99bd29c7667e536f5bfdab8627', url: 'https://app.mcsweenstransport.com/native-releases/kiosk-build-14.apk' };
 export function validNativeRelease(r: NativeRelease | null): r is NativeRelease {
   if (!r || !/^[a-zA-Z0-9_-]{1,64}$/.test(r.id) || r.package_name !== 'com.transittrack.app' ||
       !Number.isSafeInteger(r.version_code) || r.version_code < 2 ||
