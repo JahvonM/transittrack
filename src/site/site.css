@@ -502,3 +502,7 @@
 .mcs-done-mark { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 50%; background: var(--sea); color: #fff; box-shadow: 0 0 0 8px rgba(28, 93, 138, 0.14); }
 .mcs-done-mark svg { width: 1.6rem; height: 1.6rem; }
 .mcs-done h2 { font: 800 1.3rem/1.2 var(--font); font-stretch: 125%; text-transform: uppercase; }
+
+/* How to book: the how-to videos under the three steps. */
+.mcs-howto { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2.5rem; }
+.mcs-howto .mcs-btn { white-space: normal; max-width: 100%; text-align: left; }

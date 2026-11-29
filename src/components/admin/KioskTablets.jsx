@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import { toast } from "@/components/ui/use-toast";
 import { confirmAction } from "@/components/ConfirmHost";
+import HowToVideo from "@/components/HowToVideo";
 
 
 const TYPE_META = {
@@ -333,6 +334,7 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
           <Button variant="outline" disabled={downloadingSetup} onClick={() => window.transittrackDesktop?.openSetup ? window.transittrackDesktop.openSetup("tablet").catch(()=>toast({title:"Couldn't open tablet setup",description:"Update McSween Transport Desktop and try again.",variant:"destructive"})) : downloadBundle()}>
             <Download className="w-4 h-4 mr-1" /> {downloadingSetup ? "Preparing setup…" : (window.transittrackDesktop?.openSetup ? "Open tablet setup" : "Setup tool")}
           </Button>
+          <HowToVideo video="office-tablet-update" label="How to update a tablet" />
           <Button variant="outline" disabled={busyId === "upd-all" || !devices.some(updatable)} onClick={() => sendUpdate(devices)}>
             <ArrowUpCircle className="w-4 h-4 mr-1" /> Update all tablets
           </Button>
