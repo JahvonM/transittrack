@@ -71,6 +71,48 @@ function KindRow({ type, setting, reach, active, onSelect }) {
   );
 }
 
+// The email account's daily allowance (EMAIL_ALLOWANCE in
+// base44/shared/notificationPolicy.ts): how much of today's has gone, and
+// whether to hold back emails that can wait once most of it is used.
+function AllowancePanel({ allowance, onChanged }) {
+  const { toast } = useToast();
+  const [saving, setSaving] = useState(false);
+  if (!allowance) return null;
+  const { limited, per_day: perDay, spare_from: spareFrom, sent_today: sentToday, holding } = allowance;
+  const change = async (next) => {
+    setSaving(true);
+    try {
+      const res = await call({ action: "allowance", limited: next });
+      onChanged(res.allowance);
+      toast({ title: "Saved", description: next ? `Set to ${perDay} emails a day.` : "Set to no daily limit." });
+    } catch (e) {
+      toast({ title: "Couldn't save", description: errorData(e).error || e.message, variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Panel className="mb-4" title="Daily email allowance" icon={Mail}
+      description={limited
+        ? `Your email account sends up to ${perDay} emails a day, and sign-up codes come out of the same ${perDay}. Once the app has sent ${spareFrom} in a day, new-account alerts and welcome emails are held back, so codes still go out. The count starts again at 8 pm Grenada time.`
+        : "No daily limit: every email goes out. Switch the limit back on if your email account goes back to a plan with one."}
+      actions={(
+        <label className="flex items-center gap-2 text-body-sm font-semibold">
+          <Switch className="!min-h-0" checked={limited} disabled={saving} onCheckedChange={change} aria-label="My email account has a daily limit" />
+          {limited ? `${perDay} a day` : "No limit"}
+        </label>
+      )}
+    >
+      {limited && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm">
+          <span><span className="font-semibold tabular-nums">{sentToday}</span> of {perDay} sent by the app today</span>
+          {holding && <StatusChip tone="warning" className="whitespace-normal">Holding back new-account alerts and welcome emails</StatusChip>}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 function RecentList({ rows, types, empty }) {
   const label = (key) => (key === "test" ? "Test" : types.find((t) => t.key === key)?.label || key);
   if (!rows.length) return <p className="py-4 text-body-sm text-muted-foreground">{empty}</p>;
@@ -350,6 +392,8 @@ export default function NotificationsTab() {
         <Kpi icon={Send} label="Sent today" value={lastDay.reduce((n, r) => n + r.sent, 0)} detail="Last 24 hours" />
         <Kpi icon={Smartphone} label="Problems today" value={problems} tone={problems ? "danger" : undefined} detail={problems ? "Some didn't arrive" : "Nothing failed"} />
       </KpiRow>
+
+      <AllowancePanel allowance={data.allowance} onChanged={(allowance) => setData((d) => ({ ...d, allowance }))} />
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <Panel title="Notifications" bodyClassName="px-2 pb-2">

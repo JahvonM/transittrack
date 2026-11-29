@@ -83,6 +83,52 @@ async function ntfOptedOut(base44, policy, emails) {
   } catch { return new Set(); }
 }
 
+// The email account's daily allowance (Admin → Notifications → Daily email
+// allowance). On Resend's free plan the app may send 100 emails a day in all,
+// counted from midnight UTC (8 pm in Grenada), and the sign-up codes and
+// password reset emails Supabase sends come out of the same 100. When they run
+// out, nobody can sign up with an email address until the count starts again:
+// on 25 November 2026 sixteen people couldn't. So once the app's own emails
+// reach `spareFrom` in a day, the ones that can wait are held back and the
+// rest of the day is kept for the codes and for the emails people need.
+// Switched off (a row for this key with enabled false) once the email account
+// has no daily limit.
+export const EMAIL_ALLOWANCE = { key: 'email_allowance', perDay: 100, spareFrom: 60 };
+// Held back once the allowance is nearly used: the admins' "new account"
+// alert (they can see new accounts in Admin) and the welcome email.
+export const EMAIL_CAN_WAIT = new Set(['account_created', 'welcome']);
+export const EMAIL_HELD_REASON = 'Held back: most of today\'s email allowance is used, so what is left is kept for sign-up codes';
+
+export function utcDayStart(now = Date.now()) {
+  const d = new Date(now);
+  d.setUTCHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+// How much of today's allowance the app's own emails have used. The codes
+// Supabase sends aren't in the log, which is why some is always kept spare.
+// If the log can't be read the emails go out as usual.
+export async function emailAllowance(base44, now = Date.now()) {
+  let limited = true;
+  try {
+    const row = (await base44.asServiceRole.entities.NotificationSetting.filter({ key: EMAIL_ALLOWANCE.key }, '-updated_date', 1))[0];
+    limited = row?.enabled !== false;
+  } catch { /* unreadable: as if never changed */ }
+  const since = utcDayStart(now);
+  let sentToday = 0, known = true;
+  try {
+    const rows = await base44.asServiceRole.entities.NotificationLog.filter({ channel: 'email' }, '-created_date', 500);
+    for (const row of rows) {
+      const at = Date.parse(row.created_date || row.sent_at || '');
+      if (Number.isFinite(at) && at >= since) sentToday += Number(row.sent) || 0;
+    }
+  } catch { known = false; }
+  return {
+    limited, per_day: EMAIL_ALLOWANCE.perDay, spare_from: EMAIL_ALLOWANCE.spareFrom,
+    sent_today: sentToday, holding: limited && known && sentToday >= EMAIL_ALLOWANCE.spareFrom,
+  };
+}
+
 // Writes one line to the Recent list. Never throws, never blocks the alert.
 export async function recordNotification(base44, entry) {
   const { key, channel, title = '', recipients = [], sent = 0, failed = 0, skipped = 0, off = false, error = '', company_id = '' } = entry;
@@ -162,11 +208,13 @@ export async function emailWithPolicy(base44, key, recipients, sendOne, { title 
     unique.push([email, recipient]);
   }
   const optedOut = off ? new Set() : await ntfOptedOut(base44, policy, unique.map(([email]) => email));
+  // Nearly out of today's emails: the kinds that can wait aren't sent.
+  const held = !off && unique.length > 0 && EMAIL_CAN_WAIT.has(key) && (await emailAllowance(base44)).holding;
   const results = [];
   const delivered = [];
-  let sent = 0, failed = 0, skipped = 0, error = '';
+  let sent = 0, failed = 0, skipped = 0, error = held ? EMAIL_HELD_REASON : '';
   for (const [email, recipient] of unique) {
-    if (off || policy.blocked.has(email) || optedOut.has(email)) { skipped++; results.push({ to: recipient.email, ok: false, skipped: true }); continue; }
+    if (off || held || policy.blocked.has(email) || optedOut.has(email)) { skipped++; results.push({ to: recipient.email, ok: false, skipped: true }); continue; }
     try {
       const result = await sendOne(recipient);
       if (result?.skipped === true) { skipped++; results.push({to:recipient.email,ok:false,skipped:true}); continue; }
@@ -175,5 +223,5 @@ export async function emailWithPolicy(base44, key, recipients, sendOne, { title 
     catch (e) { failed++; error = e?.message || 'Email failed'; delivered.push(email); results.push({ to: recipient.email, ok: false, error }); }
   }
   await recordNotification(base44, { key, channel: 'email', title, recipients: delivered, sent, failed, skipped, off: off && unique.length > 0, error, company_id: companyId });
-  return { results, sent, failed, skipped, enabled: !off };
+  return { results, sent, failed, skipped, enabled: !off, held };
 }
