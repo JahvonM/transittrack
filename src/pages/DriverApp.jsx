@@ -1,5 +1,6 @@
 import { stopBackgroundGps } from "@/lib/driverBackground";
 import { useTabletWorkSafety } from "@/lib/nativeTabletControl";
+import { driverWorkSafe } from "@/lib/driverWorkSafety";
 import "@/components/driver/driverPortrait.css";
 import "@/components/driver/driverLandscape.css";
 import "@/components/driver/driverApple.css";
@@ -99,9 +100,7 @@ export default function DriverApp() {
   useEffect(() => { const t = tabFromStage(urlStage); if (t) setActiveTab(t); }, [urlStage]);
   const { session: rawSession, loading, error: sessionError, offline, invoke, refresh } = useDriverSession(deviceId, { chatActive: activeTab === "chat" || activeTab === "more" });
   const session = useMemo(() => directionView(rawSession), [rawSession]);
-  useTabletWorkSafety(deviceId, !!session && !loading && !offline && !unlocked && !phoneUnlockOpen &&
-    !session.open_shift && session.vehicle?.tracking_active === false &&
-    typeof session.vehicle?.speed === "number" && session.vehicle.speed >= 0 && session.vehicle.speed < 0.5);
+  useTabletWorkSafety(deviceId, driverWorkSafe({ session, loading, offline, phoneUnlockOpen }));
   const changeDirection = async (direction) => {
     const result = await invoke("set_direction", { direction });
     if (!result?.ok) throw new Error("Couldn't save direction. Try again.");
