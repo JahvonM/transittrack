@@ -23,7 +23,8 @@ import {
   AddStaffDialog, CardCheck, IssuedCards, ReaderBadge, ReaderHelp, SendAllToTablets, initials, useClaimReader, useSharedCardReader,
 } from "@/components/admin/cardIssuing";
 import PersonPanel, { TYPE_LABEL, place } from "@/components/admin/passengers/PersonPanel";
-import { ChevronRight, ClipboardList, IdCard, ImageIcon, LogIn, LogOut, Nfc, Plus, RefreshCw, Search, ShieldCheck, UserPlus, Users, Usb } from "lucide-react";
+import BackupPanel from "@/components/admin/passengers/BackupPanel";
+import { ChevronRight, ClipboardList, DatabaseBackup, IdCard, ImageIcon, LogIn, LogOut, Nfc, Plus, RefreshCw, Search, ShieldCheck, UserPlus, Users, Usb } from "lucide-react";
 import HowToVideo from "@/components/HowToVideo";
 
 const KIND_LABEL = { all: "All", staff: "Company passengers", passenger: "Other passengers" };
@@ -322,6 +323,7 @@ export default function PassengersPage({ mode = "directory", refreshTick = 0 }) 
       <PageActions>
         <HowToVideo video="office-passenger-card" label="How to add a passenger and card" />
         {canEdit && <Button variant="outline" size="sm" onClick={() => openSheet("tools", "bulk")}><IdCard className="h-4 w-4" /> Card tools</Button>}
+        {canEdit && <Button variant="outline" size="sm" onClick={() => openSheet("backup")}><DatabaseBackup className="h-4 w-4" /> Backup</Button>}
         <Button size="sm" onClick={() => { setEditing(null); setFormOpen(true); }}><Plus className="h-4 w-4" /> Add passenger</Button>
       </PageActions>
 
@@ -449,6 +451,16 @@ export default function PassengersPage({ mode = "directory", refreshTick = 0 }) 
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-5xl">
           <SheetHeader className="pb-2 text-left"><SheetTitle>Card design</SheetTitle></SheetHeader>
           {sheet === "design" && <CardDesignerTab />}
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={sheet === "backup"} onOpenChange={(o) => !o && closeSheet()}>
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
+          <SheetHeader className="pb-2 text-left">
+            <SheetTitle>Passenger backup</SheetTitle>
+            <SheetDescription>Passengers and bus cards in one Excel file, and putting them back.</SheetDescription>
+          </SheetHeader>
+          {sheet === "backup" && canEdit && <BackupPanel onRestored={load} />}
         </SheetContent>
       </Sheet>
 
