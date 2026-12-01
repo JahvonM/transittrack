@@ -59,7 +59,7 @@ function Top({ hotel, step, help, onHelp }) {
 // A code that arrives a character at a time.
 function Code({ value, small = false }) {
   return (
-    <div className={`sk-code${small ? " sk-code-sm" : ""}`} aria-label={value} role="text">
+    <div className={`sk-code${small ? " sk-code-sm" : ""}`} aria-label={value} role="text" style={{ "--chars": Math.max(4, String(value || "").length) }}>
       {[...String(value || "")].map((ch, i) => <span key={i} aria-hidden="true" style={{ animationDelay: `${120 + i * 45}ms` }}>{ch}</span>)}
     </div>
   );

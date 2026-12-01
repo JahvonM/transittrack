@@ -13,8 +13,11 @@ import {
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/use-toast";
-import { FileSpreadsheet, FileText, KeyRound, Search, Trash2, UserPlus, Users } from "lucide-react";
+import { Eye, EyeOff, FileSpreadsheet, FileText, KeyRound, Search, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
 import { EmptyState, PageActions, Segmented } from "@/components/admin/kit";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useConfirmItsYou } from "@/components/admin/privacy/ConfirmItsYou";
+import { looksLikeEmail, maskEmail } from "@/lib/privacy";
 
 const ROLE_LABEL = { company: "Company", driver: "Driver", staff: "Hotel staff", mechanic: "Mechanic", admin: "Admin" };
 import { exportToCSV, exportToPDF } from "@/lib/exporters";
@@ -182,19 +185,45 @@ export default function UsersTab({ users, companies, currentUser, onChange }) {
   const roleCount = (r) => users.filter((u) => u.role === r).length;
   const companyName = (id) => companies.find((c) => c.id === id)?.name;
 
+  // Emails stay hidden: the eye shows one person's; showing everyone's, or
+  // exporting the list, asks you to confirm it's you first.
+  const [rolesOpen, setRolesOpen] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [shownIds, setShownIds] = useState(() => new Set());
+  const { run: privately, dialog: confirmDialog } = useConfirmItsYou();
+  const isShown = (u) => showAll || shownIds.has(u.id);
+  const toggleOne = (u) => setShownIds((prev) => { const next = new Set(prev); if (next.has(u.id)) next.delete(u.id); else next.add(u.id); return next; });
+  const emailOf = (u) => (isShown(u) ? u.email : maskEmail(u.email));
+
   return (
     <div>
       <PageActions>
-        <Button size="sm" variant="outline" onClick={() => exportToCSV("users", USER_COLS, users)} disabled={!users.length}>
+        <Button size="sm" variant="outline" aria-pressed={showAll}
+          onClick={() => (showAll ? setShowAll(false) : privately(() => setShowAll(true), "see everyone's email"))}>
+          {showAll ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />} {showAll ? "Hide emails" : "Show all emails"}
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => privately(() => exportToCSV("users", USER_COLS, users), "export everyone's details")} disabled={!users.length}>
           <FileSpreadsheet className="h-4 w-4" /> Excel
         </Button>
-        <Button size="sm" variant="outline" onClick={() => exportToPDF("users", "Users and roles", USER_COLS, users)} disabled={!users.length}>
+        <Button size="sm" variant="outline" onClick={() => privately(() => exportToPDF("users", "Users and roles", USER_COLS, users), "export everyone's details")} disabled={!users.length}>
           <FileText className="h-4 w-4" /> PDF
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setRolesOpen(true)}>
+          <ShieldCheck className="h-4 w-4" /> Custom roles
         </Button>
         <CreateAccountDialog companies={companies} onCreated={onChange} />
       </PageActions>
+      {confirmDialog}
 
-      <CustomRoles users={users} onChange={onChange} />
+      <Sheet open={rolesOpen} onOpenChange={setRolesOpen}>
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-3xl">
+          <SheetHeader className="pb-2 text-left">
+            <SheetTitle>Custom roles</SheetTitle>
+            <SheetDescription>View-only roles for people who need to see some of Admin.</SheetDescription>
+          </SheetHeader>
+          <CustomRoles users={users} onChange={onChange} />
+        </SheetContent>
+      </Sheet>
       <section className="mb-4 rounded-2xl border border-border bg-card p-4" aria-label="Invite a user">
         <h2 className="mb-3 flex items-center gap-2 text-title-sm font-bold"><UserPlus className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" /> Invite someone</h2>
         <div className="flex flex-wrap items-center gap-2">
@@ -241,14 +270,26 @@ export default function UsersTab({ users, companies, currentUser, onChange }) {
           <ul className="divide-y divide-border">
             {shown.map((u) => {
               const initials = nameInitials(u);
-              const label = accountName(u) || u.email;
+              const name = accountName(u);
+              // With no name, the email stands in for it, hidden the same way.
+              const label = name && !looksLikeEmail(name) ? name : emailOf(u);
               return (
                 <li key={u.id} className="grid grid-cols-1 items-center gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,1.6fr)_160px_minmax(0,1fr)_44px]">
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-secondary text-body-sm font-bold" aria-hidden="true">{initials}</span>
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{label}{u.id === currentUser?.id && <span className="font-normal text-muted-foreground"> (you)</span>}</p>
-                      <p className="truncate text-body-sm text-muted-foreground">{u.email}</p>
+                      <p className="flex min-w-0 items-center gap-1 text-body-sm text-muted-foreground">
+                        {/* With no name, the email is already the title. */}
+                        <span className="truncate">{name && !looksLikeEmail(name) ? emailOf(u) : "No name given"}</span>
+                        {u.email && !showAll && (
+                          <button type="button" onClick={() => toggleOne(u)} aria-pressed={shownIds.has(u.id)}
+                            aria-label={shownIds.has(u.id) ? `Hide ${label}'s email` : `Show ${label}'s email`}
+                            className="grid h-7 w-7 shrink-0 place-items-center rounded-md hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                            {shownIds.has(u.id) ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                          </button>
+                        )}
+                      </p>
                     </div>
                   </div>
                   <Select value={u.role} onValueChange={(r) => setRole(u, r)}>

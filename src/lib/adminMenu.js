@@ -29,6 +29,17 @@ export const ADMIN_HUBS = [
     ],
   },
   {
+    // Passengers' problems in one place: what they asked for help with, and
+    // what they left on a bus.
+    id: "passenger-help",
+    label: "Passenger help",
+    carry: [],
+    tabs: [
+      { id: "support", label: "Support requests" },
+      { id: "lost-items", label: "Lost items" },
+    ],
+  },
+  {
     // Every report in one place: the master report first, then the detailed ones.
     id: "reports",
     label: "Reports",
@@ -71,11 +82,12 @@ export const ADMIN_MENU = [
   { hub: "vehicles-drivers" },
   { hub: "routes" },
   "directory",
+  { hub: "passenger-help" },
   "signup-day",
   "users",
   "companies",
   { group: "Maintenance", ids: ["workshop", "service", "faults", "parts", "library", "schedule", "calendar", "templates", "inspection-history", "service-history", "incident-reports", "safety-standards"] },
-  { group: "Operations", ids: ["kiosks", "messaging", "lost-items", "ride-history", "passenger-bookings", "support"] },
+  { group: "Operations", ids: ["kiosks", "messaging", "ride-history", "passenger-bookings"] },
   "divider",
   "ads",
   { hub: "reports" },

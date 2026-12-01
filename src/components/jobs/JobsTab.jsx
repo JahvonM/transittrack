@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
-  AlertTriangle, Building2, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, Globe, MapPin, Navigation, Pencil, Plane, Plus, Trash2, Users,
+  AlertTriangle, Building2, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, GanttChart, Globe, List, MapPin, Navigation, Pencil, Plane, Plus, Trash2, Users,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
@@ -12,16 +12,28 @@ import JobDialog from "@/components/jobs/JobDialog";
 import { draftFromRequest } from "@/lib/bookingSite";
 import BookingRequests, { answerRequest } from "@/components/jobs/BookingRequests";
 import JobTypeIcon from "@/components/jobs/JobTypeIcon";
+import DayTimeline from "@/components/jobs/DayTimeline";
 import PlaceDialog, { PLACE_KINDS } from "@/components/jobs/PlaceDialog";
 import ClientDialog, { CLIENT_KINDS } from "@/components/jobs/ClientDialog";
 import { orderedJobPlaces } from "@/lib/jobPlaces";
-import { ACTIVE_JOB_STATUSES, findClashes, formatMoney, jobTypeLabel, jobWindow } from "@/lib/jobs";
+import { ACTIVE_JOB_STATUSES, findClashes, formatMoney, jobTypeLabel, jobWindow, toLocalInput } from "@/lib/jobs";
 import { STATUS_LABEL } from "@/lib/trip";
 import { errorData } from "@/lib/requestError";
 import { localDayKey as dayKey, shiftDayKey as shiftDay } from "@/lib/localDay";
 import HowToVideo from "@/components/HowToVideo";
 
 const timeOf = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+// The day board as a timeline or a list. Remembered on this device; phones
+// start on the list, where a day of hours is hard to fit.
+const LAYOUT_KEY = "tt-jobs-layout";
+function savedLayout() {
+  try {
+    const v = localStorage.getItem(LAYOUT_KEY);
+    if (v === "timeline" || v === "list") return v;
+  } catch { /* storage blocked */ }
+  return typeof window !== "undefined" && window.innerWidth < 768 ? "list" : "timeline";
+}
 const kindLabel = (list, value) => list.find((k) => k.value === value)?.label || "Other";
 
 function JobCard({ job, clash, onOpen }) {
@@ -65,7 +77,7 @@ export default function JobsTab({ vehicles = [], routes = [], trips = [], comple
   const [view, setView] = useState(() => (new URLSearchParams(search).get("view") === "requests" ? "requests" : "board"));
   useEffect(() => { if (new URLSearchParams(search).get("view") === "requests") setView("requests"); }, [search]);
   const [day, setDay] = useState(() => dayKey(new Date()));
-  const [dialog, setDialog] = useState({ open: false, job: null, draft: null, request: null });
+  const [dialog, setDialog] = useState({ open: false, job: null, draft: null, request: null, preset: null });
   const [placeDialog, setPlaceDialog] = useState({ open: false, place: null });
   const [clientDialog, setClientDialog] = useState({ open: false, client: null });
 
@@ -84,7 +96,7 @@ export default function JobsTab({ vehicles = [], routes = [], trips = [], comple
     const timer = setInterval(() => { if (!document.hidden) loadRequests(); }, 60_000);
     return () => clearInterval(timer);
   }, [loadRequests]);
-  const makeJobFrom = (r) => setDialog({ open: true, job: null, draft: draftFromRequest(r), request: r });
+  const makeJobFrom = (r) => setDialog({ open: true, job: null, draft: draftFromRequest(r), request: r, preset: null });
   // Requests whose job is saved but whose confirmation didn't go through:
   // "Confirm ride" retries with that job instead of making a second one.
   const [madeJobs, setMadeJobs] = useState({});
@@ -123,7 +135,13 @@ export default function JobsTab({ vehicles = [], routes = [], trips = [], comple
   ];
   const completedToday = all.filter((t) => t.status === "completed" && t.completed_at && dayKey(new Date(t.completed_at)) === today).length;
   const [statusFilter, setStatusFilter] = useState("");
-  const openJob = (job) => setDialog({ open: true, job, draft: null, request: null });
+  const [layout, setLayoutState] = useState(savedLayout);
+  const setLayout = (v) => { setLayoutState(v); try { localStorage.setItem(LAYOUT_KEY, v); } catch { /* storage blocked */ } };
+  const clashOf = (t) => ACTIVE_JOB_STATUSES.includes(t.status) && findClashes(t, active).length > 0;
+  const openJob = (job) => setDialog({ open: true, job, draft: null, request: null, preset: null });
+  // A new job from a preset: a time tapped on the timeline, a return trip, a copy.
+  const startNew = (preset) => setDialog({ open: true, job: null, draft: null, request: null, preset });
+  const addAt = (vehicleId, ms) => startNew({ form: { vehicle_id: vehicleId, start: toLocalInput(new Date(ms).toISOString()), startTouched: true } });
   const statusCards = [
     { key: "scheduled", label: "Scheduled", value: active.filter((t) => t.status === "scheduled").length, icon: CalendarClock },
     { key: "on_the_way", label: "On the way", value: active.filter((t) => t.status === "on_the_way").length, icon: Navigation, tone: "info" },
@@ -200,7 +218,9 @@ export default function JobsTab({ vehicles = [], routes = [], trips = [], comple
           actions={(
             statusFilter
               ? <Button variant="outline" onClick={() => setStatusFilter("")}>Clear status filter</Button>
-              : <div className="flex items-center gap-1">
+              : <div className="flex flex-wrap items-center gap-1">
+                <Segmented size="sm" label="Board layout" value={layout} onChange={setLayout} className="mr-1"
+                  options={[{ value: "timeline", label: "Timeline", icon: GanttChart }, { value: "list", label: "List", icon: List }]} />
                 <Button variant="outline" size="icon" onClick={() => setDay(shiftDay(day, -1))} aria-label="Previous day"><ChevronLeft className="h-4 w-4" /></Button>
                 {day !== today && <Button variant="outline" onClick={() => setDay(today)}>Today</Button>}
                 <Input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className="w-auto" aria-label="Day" />
@@ -215,6 +235,18 @@ export default function JobsTab({ vehicles = [], routes = [], trips = [], comple
               action={statusFilter ? <Button variant="outline" onClick={() => setStatusFilter("")}>Show today's board</Button> : undefined}>
               {statusFilter ? "Choose another status above or clear the filter to return to the day board." : "Add a vehicle first, then give it jobs."}
             </EmptyState>
+          ) : !statusFilter && layout === "timeline" ? (
+            <div className="space-y-4">
+              <DayTimeline lanes={boardLanes} jobs={boardJobs.filter((t) => t.scheduled_time)} day={day} clashOf={clashOf} onOpen={openJob} onAdd={addAt} />
+              {boardJobs.some((t) => !t.scheduled_time) && (
+                <section aria-label="Jobs without a time">
+                  <h3 className="px-1 pb-1.5 font-semibold">No time set</h3>
+                  <div className="space-y-1.5">
+                    {boardJobs.filter((t) => !t.scheduled_time).map((t) => <JobCard key={t.id} job={t} clash={false} onOpen={openJob} />)}
+                  </div>
+                </section>
+              )}
+            </div>
           ) : (
             <div className="space-y-4">
               {boardLanes.map((lane) => {
@@ -229,7 +261,7 @@ export default function JobsTab({ vehicles = [], routes = [], trips = [], comple
                     </h3>
                     <div className="space-y-1.5">
                       {[...jobs, ...noTime].map((t) => (
-                        <JobCard key={t.id} job={t} clash={ACTIVE_JOB_STATUSES.includes(t.status) && findClashes(t, active).length > 0} onOpen={openJob} />
+                        <JobCard key={t.id} job={t} clash={clashOf(t)} onOpen={openJob} />
                       ))}
                       {jobs.length + noTime.length === 0 && <p className="rounded-xl border border-dashed border-border px-3 py-2 text-caption text-muted-foreground">No jobs this day.</p>}
                     </div>
@@ -284,6 +316,7 @@ export default function JobsTab({ vehicles = [], routes = [], trips = [], comple
         onOpenChange={(open) => setDialog((d) => ({ ...d, open }))}
         job={dialog.job}
         draft={dialog.draft}
+        preset={dialog.preset}
         day={day}
         vehicles={vehicles}
         routes={routes}
@@ -291,6 +324,7 @@ export default function JobsTab({ vehicles = [], routes = [], trips = [], comple
         clients={clients}
         trips={all}
         onSaved={dialog.request ? confirmRequest : onChange}
+        onStartNew={startNew}
         onPlaceSaved={onChange}
         onClientSaved={onChange}
       />

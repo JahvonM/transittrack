@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ClipboardCheck, MapPin, Nfc, QrCode, Search, Smartphone, Upload, UserCheck, UserPlus } from "lucide-react";
+import { Check, ChevronDown, ClipboardCheck, Hand, MapPin, Nfc, QrCode, Search, Smartphone, Tablet, Upload, UserCheck, UserPlus } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -154,6 +155,13 @@ export default function SignupDayTab() {
     if (done.length) load();
   }, [toast, load]);
   useEffect(() => { lastKiosks.current = []; setKiosks([]); setFresh({}); }, [hotelId]);
+  // The iPads' controls fold away behind one button (remembered on this
+  // computer). Folded, the panel keeps running: typing still shows live and
+  // the button says when an iPad asks for help.
+  const [ipadsOpen, setIpadsOpenState] = useState(() => { try { return localStorage.getItem("tt-signup-ipads-open") === "1"; } catch { return false; } });
+  const setIpadsOpen = (open) => { setIpadsOpenState(open); try { localStorage.setItem("tt-signup-ipads-open", open ? "1" : "0"); } catch { /* storage blocked */ } };
+  const ipadsOnline = kiosks.filter((k) => k.paired && k.online).length;
+  const ipadsHelp = kiosks.filter((k) => k.paired && k.online && k.live?.help).length;
   // "Just signed up" fades after a couple of minutes.
   useEffect(() => {
     if (!Object.keys(fresh).length) return undefined;
@@ -250,7 +258,22 @@ export default function SignupDayTab() {
               })}
             </div>
           )}
-          {state && <SignupKioskPanel hotelId={hotelId} onKiosks={onKiosks} />}
+          {state && (
+            <div>
+              <button type="button" onClick={() => setIpadsOpen(!ipadsOpen)} aria-expanded={ipadsOpen} aria-controls="signup-ipads"
+                className={cn("flex w-full items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-left hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  ipadsHelp ? "border-warning/60" : "border-border")}>
+                <Tablet className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="flex-1 font-semibold">Sign-up iPads</span>
+                {ipadsHelp > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-caption font-semibold text-warning"><Hand className="h-3.5 w-3.5" aria-hidden="true" />{ipadsHelp === 1 ? "1 needs help" : `${ipadsHelp} need help`}</span>}
+                <span className="text-caption text-muted-foreground">{kiosks.length ? `${ipadsOnline} of ${kiosks.length} online` : "None added"}</span>
+                <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", !ipadsOpen && "-rotate-90")} aria-hidden="true" />
+              </button>
+              <div id="signup-ipads" hidden={!ipadsOpen} className="mt-2">
+                <SignupKioskPanel hotelId={hotelId} onKiosks={onKiosks} />
+              </div>
+            </div>
+          )}
           {state && !state.company?.join_code && (
             <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-body-sm">{hotel?.name || "This hotel"} has no join code yet, so there's no QR to scan. Make one in Admin → Companies.</p>
           )}

@@ -14,6 +14,7 @@
 // supabase-js package would add ~110 KB to the first download for nothing.
 import { AuthClient } from '@supabase/auth-js';
 import { HEIC_PROBLEM, photoForUpload } from '../lib/cleanPhoto.js';
+import { signedInAtFromToken } from '../lib/privacy.js';
 
 export const BACKEND = 'supabase';
 
@@ -362,6 +363,25 @@ export function createBackend() {
       const { data } = await invoke('signupKiosk', { action: 'redeem', code });
       const { error } = await sb().auth.verifyOtp({ token_hash: String(data?.token_hash || ''), type: 'magiclink' });
       if (error) throw authError(error);
+    },
+    // "Confirm it's you" before showing or exporting everyone's details: a
+    // code emailed to the signed-in person. Entering it is a fresh sign-in,
+    // which is what signedInAt() reads.
+    async sendCheckCode() {
+      const email = (await sb().auth.getSession()).data?.session?.user?.email;
+      if (!email) throw apiError(401, { error: 'Sign in first' }, 'Not signed in');
+      const { error } = await sb().auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+      if (error) throw emailError(error, CODE_NOT_SENT);
+      return { email };
+    },
+    async verifyCheckCode(code) {
+      const email = (await sb().auth.getSession()).data?.session?.user?.email;
+      if (!email) throw apiError(401, { error: 'Sign in first' }, 'Not signed in');
+      const { error } = await sb().auth.verifyOtp({ email, token: String(code || '').trim(), type: 'email' });
+      if (error) throw authError(error);
+    },
+    async signedInAt() {
+      return signedInAtFromToken((await sb().auth.getSession()).data?.session?.access_token);
     },
     async resendOtp(email) {
       const { error } = await sb().auth.resend({ type: 'signup', email: String(email || '').trim() });

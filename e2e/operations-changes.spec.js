@@ -149,7 +149,9 @@ test('pickup name sign is on the boarding device and can be closed',async({page}
 test('admin can save checked custom role screens and assign an account',async({page})=>{
  await page.setViewportSize({width:1440,height:1000});
  const {calls}=await setup(page);await page.goto('/admin/users');
- await expect(page.getByRole('heading',{name:'Custom roles',exact:true})).toBeVisible();
+ // Custom roles are behind their own button now.
+ await page.getByRole('button',{name:'Custom roles',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Custom roles',exact:true}).first()).toBeVisible();
  await page.getByRole('textbox',{name:'Custom role name'}).fill('Dispatch viewer');
  await page.getByRole('checkbox',{name:'Live fleet',exact:true}).check();
  await page.getByRole('checkbox',{name:'Maintenance schedule',exact:true}).check();

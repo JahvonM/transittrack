@@ -46,7 +46,8 @@ for (const [role, routes] of Object.entries(ROUTES)) {
       await page.waitForTimeout(1800);
       const url = new URL(page.url()).pathname;
       const crashed = await page.getByRole("heading", { name: "Something went wrong" }).count();
-      const notFound = await page.getByText(/page not found|doesn't exist|404/i).count();
+      // "404" as a number on its own: a list of minutes (…35 40 45…) reads "354045".
+      const notFound = await page.getByText(/page not found|doesn't exist|\b404\b/i).count();
       record({ role, path, url, errors, consoleErrors: [...new Set(consoleErrors)].slice(0, 8), crashed: !!crashed, notFound: !!notFound });
       expect(errors, "uncaught errors").toEqual([]);
       expect(crashed, "crash screen").toBe(0);

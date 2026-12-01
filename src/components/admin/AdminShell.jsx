@@ -130,7 +130,7 @@ const PRIMARY = [
  {id:"overview",label:"Overview",icon:LayoutDashboard},
  {id:"profile",label:"Settings",icon:Settings},
 ];
-const HUB_ICONS = { jobs: CalendarPlus, "vehicles-drivers": Bus, routes: Route, reports: BarChart3 };
+const HUB_ICONS = { jobs: CalendarPlus, "vehicles-drivers": Bus, routes: Route, "passenger-help": LifeBuoy, reports: BarChart3 };
 const GROUP_ICONS = { Maintenance: Wrench, Operations: Activity, Reports: BarChart3, "All tools": Database };
 const sectionItem = (id) => PRIMARY.find((p) => p.id === id) || ADMIN_SECTIONS.find((s) => s.id === id);
 
