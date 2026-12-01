@@ -107,3 +107,22 @@ export function defaultSigner(trip, mode) {
   if (type === "airport_dropoff") return mode === "pickup" ? "reception" : "guest";
   return "guest";
 }
+
+// The pickup time a flight suggests: 30 minutes after an arriving flight lands
+// (bags and customs), 3 hours before a departing one leaves. Minutes from the
+// flight time; the form fills it in until the pickup time is typed by hand.
+export const FLIGHT_PICKUP_MINUTES = { airport_pickup: 30, airport_dropoff: -180 };
+export function pickupFromFlight(type, flightInput) {
+  const offset = FLIGHT_PICKUP_MINUTES[type];
+  return offset === undefined || !flightInput ? "" : addMinutesToInput(flightInput, offset);
+}
+export function flightPickupNote(type) {
+  return type === "airport_pickup" ? "30 min after the flight lands" : type === "airport_dropoff" ? "3 h before the flight leaves" : "";
+}
+
+// Each bus with the jobs it already has during this job's time. Without a
+// pickup time nothing is known (null).
+export function busAvailability(job, vehicles, trips) {
+  if (!jobWindow(job)) return null;
+  return (vehicles || []).map((vehicle) => ({ vehicle, clashes: findClashes({ ...job, vehicle_id: vehicle.id }, trips) }));
+}

@@ -177,6 +177,12 @@
 .sk-scan .sk-qr { padding: 10px; }
 .sk-scan img { display: block; }
 .sk-pass-row .sk-code { flex-wrap: nowrap; white-space: nowrap; font-size: clamp(36px, 6.2vw, 64px); }
+/* A long code (some company codes are 12 characters) shrinks to fit its
+   space instead of running under the QR. */
+.sk-pass-row > div { container-type: inline-size; }
+@supports (font-size: 1cqi) {
+  .sk-pass-row .sk-code { font-size: min(64px, calc(100cqi / (var(--chars) * 0.84))); }
+}
 .sk-scan figcaption { font-size: 15px; line-height: 1.35; color: var(--sk-muted); }
 
 /* Done: confetti, and a ring that runs down to the start. */

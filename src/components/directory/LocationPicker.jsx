@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Map, { Layer, Marker, NavigationControl, Source } from "react-map-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { GRENADA_BOUNDS, MAPBOX_TOKEN, declutterStyle, mapStyleFor } from "@/lib/mapbox";
@@ -6,7 +7,7 @@ import { drawnRoad } from "@/lib/routeRoad";
 import { useIsDark } from "@/lib/useTheme";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Crosshair, LocateFixed, Maximize2, Minimize2 } from "lucide-react";
+import { Crosshair, Expand, LocateFixed, Maximize2, Minimize2, X } from "lucide-react";
 import PlaceSearch from "@/components/PlaceSearch";
 
 /**
@@ -39,6 +40,24 @@ export default function LocationPicker({
     else map.once("styledata", () => declutterStyle(map));
   }, [view, isDark]);
   const [big, setBig] = useState(false);
+  // Full screen: the map fills the whole screen (Done or Esc to go back).
+  const [full, setFull] = useState(false);
+  const boxRef = useRef(null);
+  // The map only draws the size it started at; redraw whenever its box
+  // changes size (bigger map, full screen, turning the iPad).
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(() => { try { mapRef.current?.getMap?.()?.resize(); } catch { /* not ready yet */ } });
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [full]);
+  useEffect(() => {
+    if (!full) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setFull(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
   const hasPoint = lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng);
   const showPin = () => { if (hasPoint) setViewport((v) => ({ ...v, longitude: lng, latitude: lat, zoom: Math.max(v.zoom, 16) })); };
   const routeLines = routes.map((route) => ({ route, coords: drawnRoad(route) })).filter(({ coords }) => coords?.length > 1);
@@ -66,23 +85,21 @@ export default function LocationPicker({
     onPlace?.(place);
   };
 
-  return (
-    <div className="space-y-2">
-      <PlaceSearch onSelect={choosePlace} proximity={hasPoint ? { lat, lng } : null} placeholder="Search a place by name" />
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Map view" className="inline-flex rounded-lg border border-border p-0.5">
-          {VIEWS.map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}
-              className={`rounded-md px-3 py-1 text-sm font-medium ${view === id ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>{label}</button>
-          ))}
-        </div>
-        {hasPoint && <Button type="button" variant="outline" size="sm" onClick={showPin}><Crosshair className="w-4 h-4 mr-1" aria-hidden="true" />Show the pin</Button>}
-        <Button type="button" variant="outline" size="sm" onClick={() => setBig((b) => !b)} aria-pressed={big}>
-          {big ? <Minimize2 className="w-4 h-4 mr-1" aria-hidden="true" /> : <Maximize2 className="w-4 h-4 mr-1" aria-hidden="true" />}{big ? "Smaller map" : "Bigger map"}
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">{pointHint || (hasPoint ? "Drag the pin, or tap the map to move it." : "Tap the map where they get picked up.")}</p>
-      <div data-vaul-no-drag role="region" aria-label="Pickup map" className="rounded-lg overflow-hidden border border-border" style={{ height: big ? "min(65vh, 560px)" : 280 }}>
+  const mapBox = (
+      <div ref={boxRef} data-vaul-no-drag role="region" aria-label="Pickup map"
+        className={full ? "fixed inset-0 z-[70] overflow-hidden bg-background" : "relative rounded-lg overflow-hidden border border-border"}
+        style={{ height: full ? "100dvh" : big ? "min(65vh, 560px)" : 280 }}>
+        {full && (
+          <div className="absolute left-3 top-3 z-10 flex flex-wrap items-center gap-2" style={{ top: "max(12px, env(safe-area-inset-top))" }}>
+            <Button type="button" size="sm" onClick={() => setFull(false)} className="shadow-md"><X className="w-4 h-4 mr-1" aria-hidden="true" />Done</Button>
+            <div role="group" aria-label="Full screen map view" className="inline-flex rounded-lg border border-border bg-background/90 p-0.5 shadow-md">
+              {VIEWS.map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}
+                  className={`rounded-md px-3 py-1 text-sm font-medium ${view === id ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>{label}</button>
+              ))}
+            </div>
+          </div>
+        )}
         <Map
           ref={mapRef}
           mapboxAccessToken={MAPBOX_TOKEN}
@@ -130,6 +147,28 @@ export default function LocationPicker({
           )}
         </Map>
       </div>
+  );
+
+  return (
+    <div className="space-y-2">
+      <PlaceSearch onSelect={choosePlace} proximity={hasPoint ? { lat, lng } : null} placeholder="Search a place by name" />
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Map view" className="inline-flex rounded-lg border border-border p-0.5">
+          {VIEWS.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}
+              className={`rounded-md px-3 py-1 text-sm font-medium ${view === id ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>{label}</button>
+          ))}
+        </div>
+        {hasPoint && <Button type="button" variant="outline" size="sm" onClick={showPin}><Crosshair className="w-4 h-4 mr-1" aria-hidden="true" />Show the pin</Button>}
+        <Button type="button" variant="outline" size="sm" onClick={() => setBig((b) => !b)} aria-pressed={big}>
+          {big ? <Minimize2 className="w-4 h-4 mr-1" aria-hidden="true" /> : <Maximize2 className="w-4 h-4 mr-1" aria-hidden="true" />}{big ? "Smaller map" : "Bigger map"}
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setFull(true)}><Expand className="w-4 h-4 mr-1" aria-hidden="true" />Full screen</Button>
+      </div>
+      <p className="text-xs text-muted-foreground">{pointHint || (hasPoint ? "Drag the pin, or tap the map to move it." : "Tap the map where they get picked up.")}</p>
+      {/* Full screen sits on the page's top layer, so nothing it is inside
+          (a sliding panel, an animated step) can hold it to its own size. */}
+      {full && typeof document !== "undefined" ? createPortal(mapBox, document.body) : mapBox}
       {showCoordinates && <div className="flex items-center gap-2">
         <Input
           type="number"

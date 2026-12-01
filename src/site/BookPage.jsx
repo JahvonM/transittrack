@@ -8,6 +8,7 @@ import {
   withService,
 } from "@/lib/bookingSite";
 import { routeNumber, sitePath, usePageTitle, useSiteBase, useWhatsApp, whatsappTo } from "@/site/siteKit";
+import WhenPicker from "@/site/WhenPicker";
 
 const DESCRIPTION = "Request an airport pickup, drop-off, transfer, island tour or staff run in Grenada. We confirm the price and your ride by email.";
 const START = { service: "airport_pickup", when: "", flight_number: "", pickup: "", dropoff: "", guests: "2", luggage: "", name: "", phone: "", email: "", notes: "", website: "" };
@@ -15,7 +16,7 @@ const START = { service: "airport_pickup", when: "", flight_number: "", pickup: 
 function Field({ id, label, hint, error, children }) {
   return (
     <div className="mcs-field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} id={`${id}-label`}>{label}</label>
       {children}
       {hint && <p className="mcs-hint" id={`${id}-hint`}>{hint}</p>}
       {error && <p className="mcs-error" id={`${id}-error`}>{error}</p>}
@@ -175,7 +176,8 @@ export default function BookPage() {
               <Legend n={2}>When</Legend>
               <div className="mcs-row mcs-row-2">
                 <Field id="when" label={airport && form.service === "airport_pickup" ? "Landing time" : "Pickup time"} hint="Grenada time" error={err("when")}>
-                  <input type="datetime-local" min={minWhen} step={300} {...input("when", { "aria-describedby": describe("when", true) })} />
+                  <WhenPicker id="when" value={form.when} min={minWhen} onChange={(when) => setForm((f) => ({ ...f, when }))}
+                    describedBy={describe("when", true)} invalid={!!err("when")} />
                 </Field>
                 {airport && (
                   <Field id="flight_number" label="Flight number (optional)" error={err("flight_number")}>

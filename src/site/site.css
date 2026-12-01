@@ -442,6 +442,57 @@
 .mcs-field input:focus, .mcs-field textarea:focus { outline: none; border-color: var(--sea); box-shadow: 0 0 0 3px rgba(28, 93, 138, 0.25); }
 .mcs-field [aria-invalid="true"] { border-color: var(--red); background: #fffafa; }
 .mcs-error { color: var(--red-dark); font-size: 0.92rem; font-weight: 580; }
+.mcs-row > * { min-width: 0; }
+/* The day row needs the whole width; the flight number goes underneath. */
+.mcs-row-2 > .mcs-field:has(.mcs-when) { grid-column: 1 / -1; }
+
+/* The ride's date and time (WhenPicker.jsx): a row of days, then the time. */
+.mcs-when { display: grid; gap: 0.7rem; position: relative; min-width: 0; }
+.mcs-days { display: flex; gap: 0.5rem; overflow-x: auto; padding: 0.15rem 0.1rem 0.45rem; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.mcs-day {
+  flex: none; scroll-snap-align: start; display: grid; justify-items: center; align-content: center; gap: 0.1rem;
+  width: 4.4rem; min-height: 4.6rem; padding: 0.45rem 0.3rem; border: 1.5px solid #b3c3cf; border-radius: 14px;
+  background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+.mcs-day small { font-size: 0.78rem; color: var(--muted); line-height: 1.1; }
+.mcs-day b { font-size: 1.4rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.mcs-day:hover { border-color: var(--sea); }
+.mcs-day[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.mcs-day[aria-pressed="true"] small { color: rgba(255, 255, 255, 0.75); }
+.mcs-day[aria-invalid="true"], .mcs-when[data-invalid] .mcs-time select { border-color: var(--red); }
+.mcs-day-more { width: 5.4rem; }
+.mcs-day-more svg { width: 1.3rem; height: 1.3rem; color: var(--sea-text); }
+.mcs-day-more[aria-pressed="true"] svg { color: #fff; }
+.mcs-time { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.mcs-time select {
+  appearance: none; -webkit-appearance: none; min-height: 3.2rem; min-width: 5.2rem; padding: 0.7rem 2.2rem 0.7rem 1rem;
+  border: 1.5px solid #b3c3cf; border-radius: 14px; background-color: var(--paper); color: var(--ink);
+  font: 600 1.05rem/1.4 var(--font); font-variant-numeric: tabular-nums; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23174f75' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.85rem center;
+}
+.mcs-time select:hover { border-color: var(--sea); }
+.mcs-time select:focus { outline: none; border-color: var(--sea); box-shadow: 0 0 0 3px rgba(28, 93, 138, 0.25); }
+.mcs-colon { font-weight: 700; font-size: 1.2rem; color: var(--muted); }
+.mcs-half { display: inline-flex; padding: 0.25rem; border: 1.5px solid #b3c3cf; border-radius: 14px; background: var(--paper); }
+.mcs-half button { min-height: 2.6rem; min-width: 3.4rem; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: 650 1rem/1 var(--font); cursor: pointer; }
+.mcs-half button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.mcs-cal {
+  position: absolute; z-index: 20; top: 5.6rem; right: 0; width: min(20rem, 100%); padding: 0.9rem;
+  background: var(--paper); border: 1.5px solid var(--line); border-radius: 18px; box-shadow: 0 18px 40px rgba(11, 31, 46, 0.18);
+}
+.mcs-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
+.mcs-cal-head p { font-weight: 650; }
+.mcs-cal-head button { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border: 0; border-radius: 50%; background: transparent; color: var(--sea-text); cursor: pointer; }
+.mcs-cal-head button:hover:not(:disabled) { background: rgba(28, 93, 138, 0.1); }
+.mcs-cal-head button:disabled { opacity: 0.3; cursor: default; }
+.mcs-cal-head svg { width: 1.2rem; height: 1.2rem; }
+.mcs-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.2rem; text-align: center; }
+.mcs-cal-dow { font-size: 0.78rem; color: var(--muted); padding-bottom: 0.2rem; }
+.mcs-cal-grid button { aspect-ratio: 1; border: 0; border-radius: 50%; background: transparent; color: var(--ink); font: 550 0.95rem/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer; }
+.mcs-cal-grid button:hover:not(:disabled) { background: rgba(28, 93, 138, 0.1); }
+.mcs-cal-grid button:disabled { color: #b3c3cf; cursor: default; }
+.mcs-cal-grid button[aria-pressed="true"] { background: var(--ink); color: #fff; }
 
 /* The kinds of ride, numbered like the rows on the home page. */
 .mcs-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
