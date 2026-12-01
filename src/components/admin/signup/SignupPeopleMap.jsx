@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Map, { Layer, Marker, NavigationControl, Source } from "react-map-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { Maximize2, Minimize2, Scan } from "lucide-react";
-import { MAPBOX_TOKEN, declutterStyle, mapStyleFor } from "@/lib/mapbox";
+import { GRENADA_BOUNDS, MAPBOX_TOKEN, declutterStyle, mapStyleFor } from "@/lib/mapbox";
 import { useIsDark } from "@/lib/useTheme";
 import { Button } from "@/components/ui/button";
 import { drawnRoad } from "@/lib/routeRoad";
@@ -72,6 +72,7 @@ export default function SignupPeopleMap({ people = [], buses = [], onOpen }) {
         <Map
           ref={mapRef}
           mapboxAccessToken={MAPBOX_TOKEN}
+          maxBounds={GRENADA_BOUNDS}
           mapStyle={view === "satellite" ? SATELLITE_STYLE : mapStyleFor(isDark)}
           initialViewState={box ? { bounds: box, fitBoundsOptions: { padding: 48, maxZoom: 15 } } : { longitude: -61.7, latitude: 12.05, zoom: 11 }}
           style={{ width: "100%", height: "100%" }}
