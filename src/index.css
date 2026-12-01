@@ -1118,3 +1118,7 @@ html.tt-workshop.tt-workshop {
  --info: 213 80% 42%;
 }
 html.tt-workshop body { background: hsl(var(--background)); }
+
+/* Admin → Messaging: the conversation's background, a faint dotted pattern
+   like a phone chat app's wallpaper, in the theme's own colours. */
+.tt-chat-wall { background-color:hsl(var(--secondary) / .35); background-image:radial-gradient(hsl(var(--foreground) / .06) 1px, transparent 1.2px); background-size:18px 18px; }
