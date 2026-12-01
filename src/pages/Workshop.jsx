@@ -24,6 +24,8 @@ import ReorderPage from "@/components/workshop/ReorderPage";
 import JobsPage from "@/components/workshop/JobsPage";
 import JobPage from "@/components/workshop/JobPage";
 import ServicePage from "@/components/workshop/ServicePage";
+import MaintenanceSection, { MAINTENANCE_ICONS, MaintenanceList } from "@/components/workshop/MaintenancePage";
+import { maintenanceFor, maintenancePath } from "@/lib/workshopMaintenance";
 import { ArrowLeft, BookOpen, Bus, CalendarClock, Car, ClipboardList, LogOut, Package, Plus, RefreshCw, Search, Wrench } from "lucide-react";
 
 // The Workshop: app.mcsweenstransport.com/workshop, for the shared tablet in
@@ -180,6 +182,21 @@ function Home() {
           )}
         </ul>
       </section>
+      {/* Faults, inspections, services and safety: Admin's Maintenance screens, here. */}
+      <section aria-labelledby="ws-maintenance" className="mb-6">
+        <h2 id="ws-maintenance" className="mb-2 text-body font-semibold text-muted-foreground">Maintenance</h2>
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {maintenanceFor(isAdmin).map((m) => {
+            const openFaults = m.id === "faults" ? faults.filter((f) => f.status !== "resolved").length : 0;
+            return (
+              <li key={m.id}>
+                <Tile to={maintenancePath(m.id)} icon={MAINTENANCE_ICONS[m.id]} title={m.label} lines={[m.detail]}
+                  badge={openFaults > 0 && <StatusChip tone="warning">{pluralize(openFaults, "open fault")}</StatusChip>} />
+              </li>
+            );
+          })}
+        </ul>
+      </section>
       <section aria-labelledby="ws-stock" className="mb-6">
         <h2 id="ws-stock" className="mb-2 text-body font-semibold text-muted-foreground">Stock</h2>
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -233,7 +250,7 @@ export default function Workshop() {
               <Logo className="h-9 w-9 shrink-0" />
               <span className="min-w-0">
                 <h1 className="text-title-sm font-bold leading-tight">Workshop</h1>
-                <span className="block text-caption text-muted-foreground">Parts catalogue · torque · photos</span>
+                <span className="block text-caption text-muted-foreground">Parts · maintenance · torque · photos</span>
               </span>
             </Link>
             <Button asChild variant="ghost" className="ml-auto h-12 rounded-lg px-3 text-body">
@@ -266,6 +283,8 @@ export default function Workshop() {
               <Route path="jobs" element={<JobsPage />} />
               <Route path="jobs/:jobId" element={<JobPage />} />
               <Route path="service" element={<ServicePage />} />
+              <Route path="maintenance" element={<MaintenanceList />} />
+              <Route path="maintenance/:section" element={<MaintenanceSection />} />
               <Route path=":kind/:id" element={<VehiclePage />} />
               <Route path=":kind/:id/torque" element={<VehiclePage section="torque" />} />
               <Route path=":kind/:id/specs" element={<VehiclePage section="specs" />} />

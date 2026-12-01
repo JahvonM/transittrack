@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { ADMIN_HUBS, ADMIN_MENU, OWN_PAGES, PAGE_OF, adminPath, carriedSearch, groupOf, hubOf, hubTarget, menuHome, menuSections, rememberTab } from "@/lib/adminMenu";
+import { ADMIN_HUBS, ADMIN_MENU, IN_WORKSHOP, OWN_PAGES, PAGE_OF, adminPath, carriedSearch, groupOf, hubOf, hubTarget, menuHome, menuSections, rememberTab } from "@/lib/adminMenu";
 
 // Admin menu: three hubs (Jobs, Vehicles & drivers, Routes) put related
 // screens together as tabs. Passengers is one page that card issuing, card
@@ -14,7 +14,8 @@ const SECTIONS = [...list.matchAll(/\{ id: "([a-z-]+)"/g)].map((m) => m[1]);
 describe("admin menu", () => {
   it("reaches every admin section exactly once (Office displays is under Settings; the rest of Passengers and Live fleet open on their pages)", () => {
     expect(SECTIONS.length).toBeGreaterThan(40);
-    const reached = menuSections();
+    // Parts, the Bus library and the maintenance screens are reached through the Workshop link.
+    const reached = [...menuSections(), ...IN_WORKSHOP];
     expect(new Set(reached).size).toBe(reached.length);
     expect([...reached].sort()).toEqual(SECTIONS.filter((id) => id !== "office-displays" && !PAGE_OF[id]).sort());
     for (const id of Object.keys(PAGE_OF)) expect(reached).toContain(menuHome(id));
@@ -37,22 +38,24 @@ describe("admin menu", () => {
     expect(hubOf("health")).toBeNull();
   });
 
-  it("puts the hubs and everyday screens at the top, with Sign-up day on its own, in 37 links", () => {
+  it("puts the hubs and everyday screens at the top, with Sign-up day on its own and the Workshop last, in 26 links", () => {
     const top = ADMIN_MENU.slice(0, ADMIN_MENU.findIndex((e) => e && e.group));
-    expect(top).toEqual(["overview", "fleet", { hub: "jobs" }, { hub: "vehicles-drivers" }, { hub: "routes" }, "directory", "signup-day", "users", "companies"]);
+    expect(top).toEqual(["overview", "fleet", { hub: "jobs" }, { hub: "vehicles-drivers" }, { hub: "routes" }, "directory", "signup-day", "users", "companies", "workshop"]);
     const links = ADMIN_MENU.reduce((n, e) => n + (e === "divider" ? 0 : e.ids ? e.ids.length : 1), 0);
-    // 37 with Maintenance → Workshop.
-    expect(links).toBe(37);
+    // 37 with the Maintenance group; 26 now it's one Workshop link.
+    expect(links).toBe(26);
   });
 
-  it("opens the Workshop at its own address, first under Maintenance; Parts and Bus library open it too; every other section inside Admin", () => {
-    expect(OWN_PAGES).toEqual({ workshop: "/workshop", parts: "/workshop/parts", library: "/workshop" });
-    expect(ADMIN_MENU.find((e) => e && e.group === "Maintenance").ids[0]).toBe("workshop");
+  it("opens the Workshop at its own address; Parts, the Bus library and the maintenance screens open in it; every other section inside Admin", () => {
+    expect(ADMIN_MENU.some((e) => e && e.group === "Maintenance")).toBe(false);
     expect(adminPath("workshop")).toBe("/workshop");
     expect(adminPath("parts")).toBe("/workshop/parts");
     expect(adminPath("library")).toBe("/workshop");
-    expect(adminPath("faults")).toBe("/admin/faults");
-    expect(adminPath("service")).toBe("/admin/service");
+    expect(adminPath("faults")).toBe("/workshop/maintenance/faults");
+    expect(adminPath("service")).toBe("/workshop/maintenance/service");
+    expect(adminPath("incident-reports")).toBe("/workshop/maintenance/incident-reports");
+    expect(Object.keys(OWN_PAGES).sort()).toEqual(["calendar", "faults", "incident-reports", "inspection-history", "library", "parts", "safety-standards", "schedule", "service", "service-history", "templates", "workshop"]);
+    expect(adminPath("users")).toBe("/admin/users");
   });
 
   it("finds a section's hub and folding group", () => {
@@ -61,7 +64,8 @@ describe("admin menu", () => {
     expect(hubOf("billing")?.label).toBe("Jobs");
     expect(groupOf("billing")).toBeNull();
     expect(hubOf("faults")).toBeNull();
-    expect(groupOf("faults")).toBe("Maintenance");
+    expect(groupOf("faults")).toBeNull();
+    expect(groupOf("messaging")).toBe("Operations");
     expect(groupOf("drivers")).toBeNull();
   });
 

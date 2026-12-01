@@ -379,10 +379,9 @@ test('the Workshop sends a signed-out visitor to sign in, then back to it; other
   }
 });
 
-test('the Workshop opens from Admin › Maintenance and the search box, and leads back to Admin', async ({ page }) => {
+test("the Workshop opens from Admin's menu and the search box, and leads back to Admin", async ({ page }) => {
   const { errors } = await open(page, '/admin', { role: 'admin', width: 1440, height: 900 });
   const nav = page.getByRole('navigation', { name: 'Admin', exact: true });
-  await nav.getByRole('button', { name: 'Maintenance', exact: true }).click();
   await nav.getByRole('button', { name: 'Workshop', exact: true }).click();
   await expect(page).toHaveURL(/\/workshop$/);
   await expect(page.getByRole('link', { name: 'Workshop home' })).toBeVisible();

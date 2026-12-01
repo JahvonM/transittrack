@@ -492,7 +492,7 @@ test('tablet details and admin menu stay aligned on narrow screens',async({page}
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  // ui-redesign: the phone admin menu button is "Open menu"; Maintenance Schedule is "Maintenance".
  await page.getByRole('button',{name:'Open menu',exact:true}).click();
- const item=page.getByRole('dialog').getByRole('button',{name:'Maintenance',exact:true}).first();
+ const item=page.getByRole('dialog').getByRole('button',{name:'Operations',exact:true}).first();
  await expect(item).toHaveCSS('text-align','left');
 });
 
@@ -556,7 +556,7 @@ test('admin keeps the current menu entry marked and message bubble stays above A
  await expect(nav.getByRole('button',{name:'Vehicles & drivers',exact:true})).toHaveAttribute('aria-current','page');
  const tabs=page.getByRole('navigation',{name:'Vehicles & drivers tabs'});
  await expect(tabs.getByRole('link',{name:'Drivers',exact:true})).toHaveAttribute('aria-current','page');
- await expect(nav.getByRole('button',{name:'Maintenance',exact:true})).toHaveAttribute('aria-expanded','false');
+ await expect(nav.getByRole('button',{name:'Operations',exact:true})).toHaveAttribute('aria-expanded','false');
  await tabs.getByRole('link',{name:'Driver shifts',exact:true}).click();
  await expect(page).toHaveURL(/\/admin\/shifts$/);
  await expect(tabs.getByRole('link',{name:'Driver shifts',exact:true})).toHaveAttribute('aria-current','page');
@@ -1005,8 +1005,8 @@ test('admin tool search routes to existing maintenance tools',async({page})=>{
  await page.goto('/admin');
  await page.getByLabel('Search admin',{exact:true}).fill('faults');
  await page.getByRole('button',{name:'Faults',exact:true}).click();
- await expect(page).toHaveURL(/admin\/faults/);
- await expect(page.getByRole('navigation',{name:'Admin'}).getByRole('button',{name:'Maintenance',exact:true})).toHaveAttribute('aria-expanded','true');
+ // The maintenance screens live in the Workshop now.
+ await expect(page).toHaveURL(/\/workshop\/maintenance\/faults$/);
 });
 
 test('system theme follows device changes without saving an automatic preference',async({page})=>{
