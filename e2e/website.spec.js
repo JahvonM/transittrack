@@ -1,5 +1,24 @@
 import { test, expect } from '@playwright/test';
 
+// Picks a ride three days from now (Grenada time) at 10:30 am with the
+// form's own date and time picker, and returns it as the form keeps it.
+async function pickWhen(page) {
+  const day = await page.evaluate(() => {
+    const d = new Date(Date.now() - 4 * 3600_000 + 3 * 86400_000);
+    const p = (n) => String(n).padStart(2, '0');
+    return {
+      value: `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T10:30`,
+      label: d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }),
+    };
+  });
+  const when = page.getByRole('group', { name: /Pickup time|Landing time/ });
+  await when.getByRole('button', { name: day.label, exact: true }).click();
+  await when.getByLabel('Hour').selectOption('10');
+  await when.getByLabel('Minutes').selectOption('30');
+  await when.getByRole('button', { name: 'AM', exact: true }).click();
+  return day.value;
+}
+
 // The public website (mcsweenstransport.com), seen under /site in the app.
 // It has no sign-in: only the WhatsApp number and the booking request reach
 // the server.
@@ -92,12 +111,7 @@ test('a ride request fills in the ticket beside the form and sends what was type
   await expect(page.getByText("Some answers need a look. They're marked above.")).toBeVisible();
   expect(requests).toHaveLength(0);
 
-  const when = await page.evaluate(() => {
-    const d = new Date(Date.now() - 4 * 3600_000 + 3 * 86400_000);
-    const p = (n) => String(n).padStart(2, '0');
-    return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T10:30`;
-  });
-  await page.getByLabel('Pickup time').fill(when);
+  await pickWhen(page);
   await page.getByLabel('Pick up from').fill('Spice Island Beach Resort');
   await page.getByLabel('Going to').fill("St. George's market");
   await page.getByLabel('Passengers').fill('4');
@@ -140,12 +154,7 @@ test('what was typed in a ride request comes back after visiting another page, u
   await page.reload();
   await expect(page.getByLabel('Your name')).toHaveValue('Ana Joseph');
   // Once sent, it is forgotten.
-  const when = await page.evaluate(() => {
-    const d = new Date(Date.now() - 4 * 3600_000 + 3 * 86400_000);
-    const p = (n) => String(n).padStart(2, '0');
-    return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T10:30`;
-  });
-  await page.getByLabel('Pickup time').fill(when);
+  await pickWhen(page);
   await page.getByLabel('Going to').fill("St. George's market");
   await page.getByLabel('Phone or WhatsApp').fill('+1 473 555 0101');
   await page.getByRole('button', { name: 'Send request' }).click();
@@ -197,3 +206,30 @@ test('without a WhatsApp number, the contact part offers the form instead', asyn
   await expect(page.getByText("Send a ride request and we'll reply by email.")).toBeVisible();
   await expect(page.getByRole('link', { name: 'Message us on WhatsApp' })).toHaveCount(0);
 });
+
+test("the ride's time is picked with the site's own day and time picker", async ({ page }) => {
+  await site(page);
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto('/site/book');
+  const when = page.getByRole('group', { name: 'Landing time' });
+  await expect(when.getByRole('button', { name: 'Later date' })).toBeVisible();
+  // A later date from the month calendar.
+  await when.getByRole('button', { name: 'Later date' }).click();
+  await when.getByRole('button', { name: 'Later month' }).click();
+  const calendar = when.getByRole('group', { name: 'Choose a date' });
+  await calendar.getByRole('button', { name: /^Monday/ }).first().click();
+  await expect(calendar).toHaveCount(0);
+  await when.getByLabel('Hour').selectOption('3');
+  await when.getByRole('button', { name: 'PM', exact: true }).click();
+  await expect(page.locator('.mcs-ticket')).toContainText('3:00 pm');
+  // The time takes the whole width; the flight number sits underneath, not under it.
+  const a = await page.getByRole('group', { name: 'Landing time' }).boundingBox();
+  const b = await page.getByLabel('Flight number (optional)').boundingBox();
+  expect(a.y + a.height).toBeLessThanOrEqual(b.y);
+  if (process.env.TT_SHOT) {
+    // The button now shows the date picked; open the calendar again for the picture.
+    await when.locator('.mcs-day-more').click();
+    await page.screenshot({ path: process.env.TT_SHOT });
+  }
+});
+

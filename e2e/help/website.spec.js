@@ -24,13 +24,14 @@ test("website-booking", async ({ page }) => {
   await request.click();
   await expect(page).toHaveURL(/\/site\/book/);
   await shot(page, "website-booking", "02", [page.getByRole("radio", { name: /Airport pickup/ })], { settle: 1200 });
-  const when = await page.evaluate(() => {
-    const d = new Date(Date.now() - 4 * 3600_000 + 3 * 86400_000);
-    const p = (n) => String(n).padStart(2, "0");
-    return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T14:30`;
-  });
-  const time = page.getByLabel(/Landing time|Pickup time/);
-  await time.fill(when);
+  // The ride's day and time, with the form's own picker: three days on, 2:30 pm.
+  const dayLabel = await page.evaluate(() => new Date(Date.now() - 4 * 3600_000 + 3 * 86400_000)
+    .toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }));
+  const time = page.getByRole("group", { name: /Landing time|Pickup time/ });
+  await time.getByRole("button", { name: dayLabel, exact: true }).click();
+  await time.getByLabel("Hour").selectOption("2");
+  await time.getByLabel("Minutes").selectOption("30");
+  await time.getByRole("button", { name: "PM", exact: true }).click();
   const flight = page.getByLabel(/Flight/);
   if (await flight.count()) await flight.first().fill("BW 431");
   const from = page.getByLabel("Pick up from");
