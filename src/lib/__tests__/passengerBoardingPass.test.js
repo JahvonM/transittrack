@@ -32,14 +32,6 @@ function fixture(role = 'staff') {
       ? { items: structuredClone((sdk.tables[name] || []).filter(row => matches(row, query)).slice(0, options.limit || 50)), has_more: false }
       : target[name].filter(query, options, ...rest),
     count: async query => (sdk.tables[name] || []).filter(row => matches(row, query)).length,
-    upsert: async (rows, { key }) => {
-      const records = [];
-      for (const data of rows) {
-        const found = (sdk.tables[name] || []).find(row => key.every(k => row[k] === data[k]));
-        records.push(found ? await target[name].update(found.id, data) : await target[name].create(data));
-      }
-      return { records };
-    },
   }) });
   function load(name) {
     const source = fs.readFileSync(new URL(`../../../base44/functions/${name}/entry.ts`, import.meta.url), 'utf8');
