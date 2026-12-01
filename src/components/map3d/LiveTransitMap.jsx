@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { Box, Compass, Expand, LocateFixed, Minus, Navigation, Plus, Satellite, Shrink, X } from "lucide-react";
-import { MAPBOX_TOKEN, mapAccentFor } from "@/lib/mapbox";
+import { MAPBOX_TOKEN, mapAccentFor, standardBasemap } from "@/lib/mapbox";
 import { useIsDark } from "@/lib/useTheme";
 import { fetchDrivingRoute, haversineKm } from "@/lib/geo";
 import { formatDistance } from "@/lib/navigation";
@@ -254,7 +254,7 @@ function FullMap({
         // An office display is looked at, not touched.
         interactive: variant !== "wall",
         antialias: true,
-        config: { basemap: { lightPreset: isDark ? "night" : "day", showPointOfInterestLabels: false, showTransitLabels: false } },
+        config: { basemap: standardBasemap(isDark) },
       });
     } catch {
       onEngineFail?.();
@@ -324,7 +324,7 @@ function FullMap({
     const map = mapRef.current;
     if (!map || !loaded) return;
     map.setStyle(satellite ? STYLE_SATELLITE : STYLE, {
-      config: { basemap: { lightPreset: isDark ? "night" : "day", showPointOfInterestLabels: false, showTransitLabels: false } },
+      config: { basemap: standardBasemap(isDark) },
     });
      
   }, [satellite]);
@@ -812,7 +812,7 @@ function FullMap({
 
 function installLayers(map, layer, s) {
   try { map.setConfigProperty("basemap", "lightPreset", s.isDark ? "night" : "day"); } catch { /* not Standard */ }
-  try { map.setConfigProperty("basemap", "showPointOfInterestLabels", false); } catch { /* not Standard */ }
+  try { map.setConfigProperty("basemap", "showPointOfInterestLabels", true); } catch { /* not Standard */ }
   try { map.setConfigProperty("basemap", "showTransitLabels", false); } catch { /* not Standard */ }
   try {
     if (!map.getSource("tt-dem")) {

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Map, { Layer, Marker, NavigationControl, Source } from "react-map-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { MAPBOX_TOKEN, declutterStyle, mapStyleFor } from "@/lib/mapbox";
+import { GRENADA_BOUNDS, MAPBOX_TOKEN, declutterStyle, mapStyleFor } from "@/lib/mapbox";
 import { drawnRoad } from "@/lib/routeRoad";
 import { useIsDark } from "@/lib/useTheme";
 import { Input } from "@/components/ui/input";
@@ -86,6 +86,7 @@ export default function LocationPicker({
         <Map
           ref={mapRef}
           mapboxAccessToken={MAPBOX_TOKEN}
+          maxBounds={GRENADA_BOUNDS}
           mapStyle={view === "satellite" ? SATELLITE_STYLE : mapStyleFor(isDark)}
           {...viewport}
           onMove={(e) => setViewport(e.viewState)}

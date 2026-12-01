@@ -212,10 +212,10 @@ test("passenger directory assigns a company with confirmation", async ({ page })
 test("the pickup step suggests the bus whose route passes the spot, one tap away", async ({ browser }) => {
   const server = hotelServer("Hotel A", "JOIN12345678");
   server.buses = [
-    { id: "bus-hills", name: "Bus Hills", route: { id: "r2", name: "Hills", path: [{ lat: 17.35, lng: -62.8 }, { lat: 17.35, lng: -62.78 }] } },
-    { id: "bus-coast", name: "Bus Coast", route: { id: "r1", name: "Coast road", path: [{ lat: 17.3, lng: -62.8 }, { lat: 17.3, lng: -62.78 }] } },
+    { id: "bus-hills", name: "Bus Hills", route: { id: "r2", name: "Hills", path: [{ lat: 12.08, lng: -61.76 }, { lat: 12.08, lng: -61.74 }] } },
+    { id: "bus-coast", name: "Bus Coast", route: { id: "r1", name: "Coast road", path: [{ lat: 12.03, lng: -61.76 }, { lat: 12.03, lng: -61.74 }] } },
   ];
-  Object.assign(server.people.find((p) => p.name === "Ana Joseph"), { pickup: true, pickup_name: "Coast stop", pickup_lat: 17.3005, pickup_lng: -62.79, vehicle_id: "", bus: "" });
+  Object.assign(server.people.find((p) => p.name === "Ana Joseph"), { pickup: true, pickup_name: "Coast stop", pickup_lat: 12.0305, pickup_lng: -61.75, vehicle_id: "", bus: "" });
   const { context, page } = await helperDevice(browser, server, { id: "helper", name: "Helper" }, { width: 390, height: 844 });
   await page.getByRole("button", { name: /Ana Joseph/ }).click();
   const sheet = page.getByRole("dialog", { name: "Ana Joseph" });
@@ -231,9 +231,9 @@ test("the pickup step suggests the bus whose route passes the spot, one tap away
 
 test("the map shows everyone's pickup spots and opens a person from their pin", async ({ browser }) => {
   const server = hotelServer("Hotel A", "JOIN12345678");
-  server.buses = [{ id: "bus-coast", name: "Bus Coast", route: { id: "r1", name: "Coast road", path: [{ lat: 17.3, lng: -62.8 }, { lat: 17.3, lng: -62.78 }] } }];
-  Object.assign(server.people.find((p) => p.name === "Ana Joseph"), { pickup: true, pickup_name: "Coast stop", pickup_lat: 17.3005, pickup_lng: -62.79, vehicle_id: "", bus: "" });
-  Object.assign(server.people.find((p) => p.name === "Ben Charles"), { pickup: true, pickup_name: "Hill stop", pickup_lat: 17.31, pickup_lng: -62.785, vehicle_id: "bus-coast", bus: "Bus Coast" });
+  server.buses = [{ id: "bus-coast", name: "Bus Coast", route: { id: "r1", name: "Coast road", path: [{ lat: 12.03, lng: -61.76 }, { lat: 12.03, lng: -61.74 }] } }];
+  Object.assign(server.people.find((p) => p.name === "Ana Joseph"), { pickup: true, pickup_name: "Coast stop", pickup_lat: 12.0305, pickup_lng: -61.75, vehicle_id: "", bus: "" });
+  Object.assign(server.people.find((p) => p.name === "Ben Charles"), { pickup: true, pickup_name: "Hill stop", pickup_lat: 12.04, pickup_lng: -61.745, vehicle_id: "bus-coast", bus: "Bus Coast" });
   const { context, page } = await helperDevice(browser, server, { id: "helper", name: "Helper" }, { width: 390, height: 844 });
   await page.getByRole("group", { name: "Layout" }).getByRole("button", { name: "Map" }).click();
   await expect(page.getByRole("button", { name: "Ana Joseph: Coast stop, needs a bus" })).toBeVisible();

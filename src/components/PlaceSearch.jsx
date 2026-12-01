@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Loader2, MapPin, Search } from "lucide-react";
-import { MAPBOX_TOKEN } from "@/lib/mapbox";
+import { placeSearchUrl } from "@/lib/mapbox";
 import { cn } from "@/lib/utils";
 
 /**
@@ -16,7 +16,7 @@ export default function PlaceSearch({ onSelect, placeholder = "Search a place or
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const seq = useRef(0);
-  const near = proximity?.lat != null && proximity?.lng != null ? `${proximity.lng},${proximity.lat}` : "";
+  const nearLat = proximity?.lat ?? null, nearLng = proximity?.lng ?? null;
 
   useEffect(() => {
     const term = q.trim();
@@ -25,9 +25,8 @@ export default function PlaceSearch({ onSelect, placeholder = "Search a place or
     setBusy(true);
     const timer = setTimeout(async () => {
       try {
-        const params = new URLSearchParams({ access_token: MAPBOX_TOKEN, limit: "6", language: "en" });
-        if (near) params.set("proximity", near);
-        const res = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(term)}.json?${params}`);
+        // Grenada only (placeSearchUrl), nearest first.
+        const res = await fetch(placeSearchUrl(term, nearLat != null && nearLng != null ? { lat: Number(nearLat), lng: Number(nearLng) } : null));
         const data = await res.json();
         if (id !== seq.current) return;
         setResults((data.features || []).map((f) => ({
@@ -45,7 +44,7 @@ export default function PlaceSearch({ onSelect, placeholder = "Search a place or
       }
     }, 300);
     return () => clearTimeout(timer);
-  }, [q, near]);
+  }, [q, nearLat, nearLng]);
 
   useEffect(() => {
     const onDoc = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
