@@ -29,7 +29,7 @@ Not measured yet, and what the trial is for: real phone speakers and the validat
 
 1. Put tablet app 2.3 (build 14) on one boarding validator (remote update or cable).
 2. On the validator: hidden settings corner → **Sound boarding (trial)** → switch on, allow the microphone. The status should say "Listening for phones".
-3. On each test phone, open the app once with `?soundtrial=on` on the address, for example `https://app.mcsweenstransport.com/?soundtrial=on`, then go to the boarding pass. **Trial: board with sound** appears under the Bluetooth backup. `?soundtrial=off` hides it again.
+3. On each test phone, open the app once with `?soundtrial=on` on the address, for example `https://app.mcsweenstransport.com/?soundtrial=on`, in the same browser or installed app the passenger uses (an iPhone home-screen app keeps its own settings, separate from Safari), then go to the boarding pass. **Trial: board with sound** appears under the Bluetooth backup. `?soundtrial=off` hides it again.
 4. Volume up, phone's bottom edge near the validator's microphone, tap **Board with sound**.
 
 Note for each try: phone model, distance, volume, bus engine on or off, whether the name came up, and how long it took. Try a few distances (5 cm, 15 cm, 50 cm, 2 m) so we know how far it reaches.
