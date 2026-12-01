@@ -31,6 +31,30 @@ export const ADMIN_HUBS = [
     ],
   },
   {
+    // Passengers' problems in one place: what they asked for help with, and
+    // what they left on a bus.
+    id: "passenger-help",
+    label: "Passenger help",
+    carry: [],
+    tabs: [
+      { id: "support", label: "Support requests" },
+      { id: "lost-items", label: "Lost items" },
+    ],
+  },
+  {
+    // Every report in one place: the master report first, then the detailed ones.
+    id: "reports",
+    label: "Reports",
+    carry: [],
+    tabs: [
+      { id: "master-report", label: "Master report" },
+      { id: "vehicle-logs", label: "Vehicle log" },
+      { id: "driving-reports", label: "Driver report" },
+      { id: "route-analytics", label: "Route analysis" },
+      { id: "fleet-analytics", label: "Fleet analysis" },
+    ],
+  },
+  {
     id: "routes",
     label: "Routes",
     carry: ["route"],
@@ -60,16 +84,17 @@ export const ADMIN_MENU = [
   { hub: "vehicles-drivers" },
   { hub: "routes" },
   "directory",
+  { hub: "passenger-help" },
   "signup-day",
   "users",
   "companies",
   // Maintenance lives in the Workshop (faults, inspections, services, safety,
   // parts, the bus library): one link.
   "workshop",
-  { group: "Operations", ids: ["kiosks", "messaging", "lost-items", "ride-history", "passenger-bookings", "support"] },
+  { group: "Operations", ids: ["kiosks", "messaging", "ride-history", "passenger-bookings"] },
   "divider",
   "ads",
-  { group: "Reports", ids: ["vehicle-logs", "driving-reports", "route-analytics", "fleet-analytics"] },
+  { hub: "reports" },
   "profile",
   { group: "All tools", ids: ["notifications", "app-errors", "audit", "data"] },
 ];

@@ -259,6 +259,8 @@ test("Sign-up iPads: add one by QR, watch typing live, and choose what it shows"
     if (body.action === "screen") { kiosk.screen = body.screen; return route.fulfill({ json: { ok: true } }); }
     return route.fulfill({ json: { ok: true } });
   });
+  // The iPads fold away behind one button; it says how many are online.
+  await page.getByRole("button", { name: /^Sign-up iPads/ }).click();
   const panel = page.getByRole("region", { name: "Sign-up iPads" });
   await expect(panel.getByText("Typing their details")).toBeVisible();
   await expect(panel.getByText("Ana Jo")).toBeVisible();
@@ -298,6 +300,8 @@ test("Sign-up iPads: upload a video for the iPads to play", async ({ browser }) 
     if (body.action === "video_add") { added.push(body); videos = [{ uri: body.file_uri, name: body.name, url: "https://example.invalid/v.mp4" }]; return route.fulfill({ json: { videos } }); }
     return route.fulfill({ json: { ok: true } });
   });
+  // The iPads fold away behind one button; it says how many are online.
+  await page.getByRole("button", { name: /^Sign-up iPads/ }).click();
   const panel = page.getByRole("region", { name: "Sign-up iPads" });
   await expect(panel.getByText("No videos yet.")).toBeVisible();
   await panel.getByLabel("Upload a video for the iPads").setInputFiles({ name: "Welcome clip.mp4", mimeType: "video/mp4", buffer: Buffer.from("not really a video") });
@@ -319,6 +323,8 @@ test("Sign-up iPads: a video that can't be added says so in the box", async ({ b
     if (body.action === "video_add") return route.fulfill({ status: 400, json: { error: "At most 10 videos. Remove one first." } });
     return route.fulfill({ json: { ok: true } });
   });
+  // The iPads fold away behind one button; it says how many are online.
+  await page.getByRole("button", { name: /^Sign-up iPads/ }).click();
   const panel = page.getByRole("region", { name: "Sign-up iPads" });
   await expect(panel.getByText("No videos yet.")).toBeVisible();
   await panel.getByLabel("Upload a video for the iPads").setInputFiles({ name: "Welcome clip.mp4", mimeType: "video/mp4", buffer: Buffer.from("not really a video") });

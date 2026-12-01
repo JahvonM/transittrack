@@ -8,7 +8,7 @@ import { mockFleet } from "./helpers/fleetFixture.js";
 // Console errors are written to a report for the audit, not failed on: some
 // are expected (a map without a key, a request the test answers with 404).
 
-const ADMIN_SECTIONS = ["overview", "trips", "fleet-workspace", "office-displays", "fleet", "vehicles", "drivers", "health", "kiosks", "shifts", "cards", "card-designs", "vehicle-logs", "driving-reports", "route-analytics", "fleet-analytics", "route-planner", "route-explorer", "plan-pickups", "travel-times", "directory", "signup-day", "checkins", "billing", "messaging", "lost-items", "ads", "ride-history", "passenger-bookings", "support", "users", "companies", "notifications", "app-errors", "audit", "data", "profile"];
+const ADMIN_SECTIONS = ["overview", "trips", "fleet-workspace", "office-displays", "fleet", "vehicles", "drivers", "health", "kiosks", "shifts", "cards", "card-designs", "master-report", "vehicle-logs", "driving-reports", "route-analytics", "fleet-analytics", "route-planner", "route-explorer", "plan-pickups", "travel-times", "directory", "signup-day", "checkins", "billing", "messaging", "lost-items", "ads", "ride-history", "passenger-bookings", "support", "users", "companies", "notifications", "app-errors", "audit", "data", "profile"];
 // Parts and the Bus library live in the Workshop now; their old addresses lead there.
 // So do the maintenance screens (Workshop › Maintenance).
 const MAINTENANCE = ["service", "faults", "schedule", "calendar", "templates", "inspection-history", "service-history", "incident-reports", "safety-standards"];
@@ -50,7 +50,8 @@ for (const [role, routes] of Object.entries(ROUTES)) {
       await page.waitForTimeout(1800);
       const url = new URL(page.url()).pathname;
       const crashed = await page.getByRole("heading", { name: "Something went wrong" }).count();
-      const notFound = await page.getByText(/page not found|doesn't exist|404/i).count();
+      // "404" as a number on its own: a list of minutes (…35 40 45…) reads "354045".
+      const notFound = await page.getByText(/page not found|doesn't exist|\b404\b/i).count();
       record({ role, path, url, errors, consoleErrors: [...new Set(consoleErrors)].slice(0, 8), crashed: !!crashed, notFound: !!notFound });
       expect(errors, "uncaught errors").toEqual([]);
       expect(crashed, "crash screen").toBe(0);

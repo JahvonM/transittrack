@@ -698,6 +698,8 @@ test('company logo upload previews the banner and saves its URL',async({page})=>
  }));
  await page.route('https://test.invalid/company-logo.png',r=>r.fulfill({path:repoFile('public/images/transit-bus-3d.webp'),contentType:'image/webp'}));
  await page.goto('/admin/companies');
+ // The form for a new company opens from its button.
+ await page.getByRole('button',{name:'Add company'}).click();
  await page.getByPlaceholder('Island Transit Co.').fill('Logo Company');
  await page.getByLabel('Company logo',{exact:true}).setInputFiles({name:'logo.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71])});
  const preview=page.getByLabel('Company banner preview');
