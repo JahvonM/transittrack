@@ -22,7 +22,7 @@ async function ipad(page) {
       if (body.device_id !== "ipad-1" || body.device_token !== TOKEN) return route.fulfill({ status: 401, json: { error: "Not connected", code: "NOT_PAIRED" } });
       if (body.action === "state") return route.fulfill({ json: { hotel: { name: s.hotel || "Hotel A" }, screen: s.screen, videos_at: "v1", videos: body.with_videos ? (s.videos || []) : undefined } });
       if (body.action === "live") return route.fulfill({ json: { ok: true } });
-      if (body.action === "register") { s.registered = body; return route.fulfill({ json: { ok: true, person_ref: "email:ana@test.invalid", sign_in_code: "K7QM-4P2X", company_code: "JOIN12345678" } }); }
+      if (body.action === "register") { s.registered = body; return route.fulfill({ json: { ok: true, person_ref: "email:ana@test.invalid", sign_in_code: s.noCode ? undefined : "K7QM-4P2X", existing: !!s.noCode, company_code: s.companyCode || "JOIN12345678" } }); }
       if (body.action === "pickup") return route.fulfill({ json: { ok: true } });
     }
     if (url.includes("/functions/v1/")) return route.fulfill({ json: {} });
@@ -199,3 +199,47 @@ test("the idle video really plays, and the screen goes dark only once it does", 
   await expect(player).toHaveClass(/sk-video-on/, { timeout: 10_000 });
   expect(await player.locator("video").evaluate((v) => !v.paused)).toBe(true);
 });
+
+for (const [name, size] of [["upright", { width: 820, height: 1180 }], ["sideways", { width: 1180, height: 740 }]]) {
+  test(`a long company code fits beside its QR (${name})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const s = await ipad(page);
+    Object.assign(s, { noCode: true, companyCode: "6EDLBPQC3VWX" });
+    await page.goto(`/kiosk/signup#pair=${PAIR}`);
+    await page.getByRole("button", { name: /Get your staff bus/ }).click();
+    await page.getByLabel("Full name").fill("Gem Test");
+    await page.getByLabel("Email address").fill("gem@test.invalid");
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    const code = page.locator('[aria-label="6EDLBPQC3VWX"]');
+    await expect(code).toBeVisible();
+    await page.waitForTimeout(1200);
+    const qr = page.getByRole("img", { name: /QR code to join/ }).first();
+    const right = await code.evaluate((el) => Math.max(...[...el.children].map((c) => c.getBoundingClientRect().right)));
+    const qrLeft = (await qr.boundingBox()).x;
+    expect(right).toBeLessThanOrEqual(qrLeft);
+    if (process.env.TT_SHOT) await page.screenshot({ path: `${process.env.TT_SHOT}-7-longcode-${name}.png` });
+  });
+}
+
+test("the pickup map goes full screen and back", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 740 });
+  await ipad(page);
+  await page.goto(`/kiosk/signup#pair=${PAIR}`);
+  await page.getByRole("button", { name: /Get your staff bus/ }).click();
+  await page.getByLabel("Full name").fill("Ana Joseph");
+  await page.getByLabel("Email address").fill("ana@test.invalid");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("button", { name: /your pickup spot/ }).click();
+  const map = page.getByRole("region", { name: "Pickup map" });
+  await expect(map).toBeVisible();
+  await page.getByRole("button", { name: "Full screen" }).click();
+  await expect.poll(async () => (await map.boundingBox())?.height).toBe(740);
+  if (process.env.TT_SHOT) await page.screenshot({ path: `${process.env.TT_SHOT}-6-fullscreen.png` });
+  expect((await map.boundingBox()).width).toBe(1180);
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect.poll(async () => (await map.boundingBox())?.height).toBeLessThan(740);
+  await page.getByRole("button", { name: "Full screen" }).click();
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await map.boundingBox())?.height).toBeLessThan(740);
+});
+
