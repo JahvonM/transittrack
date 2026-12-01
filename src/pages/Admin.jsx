@@ -104,6 +104,8 @@ const PORTAL_LINKS = [
 // Full pages that also open inside the admin area, under the sidebar, so the
 // management tools are one click away instead of behind the Overview.
 const ADMIN_PAGES = {
+  // Reports → Master report: every report's headline numbers and bar charts.
+  "master-report": lazy(() => import("@/pages/MasterReport")),
   "vehicle-logs": lazy(() => import("@/pages/VehicleLogs")),
   "driving-reports": lazy(() => import("@/pages/DrivingReports")),
   "route-analytics": lazy(() => import("@/pages/RouteAnalytics")),

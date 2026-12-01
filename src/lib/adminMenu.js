@@ -29,6 +29,19 @@ export const ADMIN_HUBS = [
     ],
   },
   {
+    // Every report in one place: the master report first, then the detailed ones.
+    id: "reports",
+    label: "Reports",
+    carry: [],
+    tabs: [
+      { id: "master-report", label: "Master report" },
+      { id: "vehicle-logs", label: "Vehicle log" },
+      { id: "driving-reports", label: "Driver report" },
+      { id: "route-analytics", label: "Route analysis" },
+      { id: "fleet-analytics", label: "Fleet analysis" },
+    ],
+  },
+  {
     id: "routes",
     label: "Routes",
     carry: ["route"],
@@ -65,7 +78,7 @@ export const ADMIN_MENU = [
   { group: "Operations", ids: ["kiosks", "messaging", "lost-items", "ride-history", "passenger-bookings", "support"] },
   "divider",
   "ads",
-  { group: "Reports", ids: ["vehicle-logs", "driving-reports", "route-analytics", "fleet-analytics"] },
+  { hub: "reports" },
   "profile",
   { group: "All tools", ids: ["notifications", "app-errors", "audit", "data"] },
 ];

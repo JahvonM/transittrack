@@ -1,51 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import AppLayout from "@/components/AppLayout";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { TrendingUp, Bus, Clock } from "lucide-react";
 import BusLoader from "@/components/BusLoader";
-import { Kpi, KpiRow, Panel } from "@/components/admin/kit";
-
-// One data colour for every single-series chart: the measure is named by the
-// title, so colour carries no identity here.
-const DATA = "hsl(var(--info))";
-const TICK = { fontSize: 12, fill: "hsl(var(--muted-foreground))" };
-
-function BarPanel({ title, description, data, x, y, unit = "", domain, empty }) {
-  const tip = { background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: 10, fontSize: 12, color: "hsl(var(--popover-foreground))" };
-  return (
-    <Panel title={title} description={description}>
-      {data.length === 0 ? (
-        <p className="py-10 text-center text-body-sm text-muted-foreground">{empty || "No data yet."}</p>
-      ) : (
-        <>
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -12 }} barCategoryGap="30%">
-              <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
-              <XAxis dataKey={x} tick={TICK} axisLine={{ stroke: "hsl(var(--border))" }} tickLine={false} interval={0} />
-              <YAxis tick={TICK} axisLine={false} tickLine={false} allowDecimals={false} domain={domain} />
-              <Tooltip contentStyle={tip} cursor={{ fill: "hsl(var(--accent))", opacity: 0.5 }} formatter={(v) => [`${v}${unit}`, title]} />
-              <Bar dataKey={y} fill={DATA} radius={[4, 4, 0, 0]} maxBarSize={24} />
-            </BarChart>
-          </ResponsiveContainer>
-          <details className="mt-2 text-body-sm">
-            <summary className="cursor-pointer font-semibold text-muted-foreground hover:text-foreground">Show as table</summary>
-            <table className="mt-2 w-full">
-              <tbody>
-                {data.map((d) => (
-                  <tr key={d[x]} className="border-t border-border">
-                    <th scope="row" className="py-1.5 text-left font-normal">{d[x]}</th>
-                    <td className="py-1.5 text-right tabular-nums">{d[y]}{unit}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </details>
-        </>
-      )}
-    </Panel>
-  );
-}
+import { Kpi, KpiRow } from "@/components/admin/kit";
+import BarPanel from "@/components/admin/reports/BarPanel";
 
 export default function FleetAnalytics() {
   const [trips, setTrips] = useState([]);

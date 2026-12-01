@@ -80,6 +80,7 @@ export const ADMIN_SECTIONS = [
   { id: "card-designs", label: "Card designer", icon: ImageIcon },
 
   // Full pages shown inside the admin area (see ADMIN_PAGES in Admin.jsx).
+  { id: "master-report", label: "Master report", icon: BarChart3 },
   { id: "vehicle-logs", label: "Vehicle log", icon: FileText },
   { id: "driving-reports", label: "Driver report", icon: Gauge },
   { id: "route-analytics", label: "Route analysis", icon: LineChart },
@@ -129,7 +130,7 @@ const PRIMARY = [
  {id:"overview",label:"Overview",icon:LayoutDashboard},
  {id:"profile",label:"Settings",icon:Settings},
 ];
-const HUB_ICONS = { jobs: CalendarPlus, "vehicles-drivers": Bus, routes: Route };
+const HUB_ICONS = { jobs: CalendarPlus, "vehicles-drivers": Bus, routes: Route, reports: BarChart3 };
 const GROUP_ICONS = { Maintenance: Wrench, Operations: Activity, Reports: BarChart3, "All tools": Database };
 const sectionItem = (id) => PRIMARY.find((p) => p.id === id) || ADMIN_SECTIONS.find((s) => s.id === id);
 
