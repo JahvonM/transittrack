@@ -100,7 +100,10 @@ export default function DriverApp() {
   useEffect(() => { const t = tabFromStage(urlStage); if (t) setActiveTab(t); }, [urlStage]);
   const { session: rawSession, loading, error: sessionError, offline, invoke, refresh } = useDriverSession(deviceId, { chatActive: activeTab === "chat" || activeTab === "more" });
   const session = useMemo(() => directionView(rawSession), [rawSession]);
-  useTabletWorkSafety(deviceId, driverWorkSafe({ session, loading, offline, phoneUnlockOpen }));
+  // Re-checked every minute: tracking left on goes stale with no new render.
+  const [safetyNow, setSafetyNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setSafetyNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
+  useTabletWorkSafety(deviceId, driverWorkSafe({ session, loading, offline, phoneUnlockOpen, now: safetyNow }));
   const changeDirection = async (direction) => {
     const result = await invoke("set_direction", { direction });
     if (!result?.ok) throw new Error("Couldn't save direction. Try again.");
