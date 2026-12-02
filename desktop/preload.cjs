@@ -3,6 +3,18 @@ contextBridge.exposeInMainWorld('transittrackDesktop',{openSetup:target=>{
  if(!['tablet','nfc'].includes(target))return Promise.reject(Error('Unsupported setup view'));
  return ipcRenderer.invoke('open-device-setup',target);
 },
+// The NFC card reader the app keeps running in the background: how it is
+// ({state, error, reader}), start it again, and hear when it changes.
+reader:{
+ status:()=>ipcRenderer.invoke('nfc-reader','status'),
+ start:()=>ipcRenderer.invoke('nfc-reader','start'),
+ onChange:callback=>{
+  if(typeof callback!=='function')return ()=>{};
+  const listener=(_event,status)=>callback(status);
+  ipcRenderer.on('nfc-reader-changed',listener);
+  return ()=>ipcRenderer.removeListener('nfc-reader-changed',listener);
+ },
+},
 // Admin → Office displays: open a display in its own window on a monitor
 // connected to this computer. The main process checks every call comes from
 // this window on the TransitTrack site.

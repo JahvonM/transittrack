@@ -1207,6 +1207,62 @@ test('desktop setup opens native views while Connect reader connects to the runn
  await page.getByRole('button',{name:'Open tablet setup',exact:true}).click();
  expect(await page.evaluate(()=>window.setupCalls)).toEqual(['tablet']);
 });
+// McSween Transport Desktop 0.2.9+: the app keeps the reader running in the
+// background (window.transittrackDesktop.reader), so card pages connect by
+// themselves and never open the setup window on their own.
+async function desktopReaderPage(page,{state,error=null,streams='open'}){
+ await session(page,'admin');
+ await page.addInitScript(({state,error,streams})=>{
+  window.setupCalls=[];window.readerCalls=[];window.readerListeners=[];window.readerStreams=[];window.streamMode=streams;
+  window.readerState={state,error,reader:state==='running'?'ACS ACR122U':null};
+  window.transittrackDesktop={openSetup:async view=>{window.setupCalls.push(view);return {ok:true};},reader:{
+   status:async()=>window.readerState,
+   start:async()=>{window.readerCalls.push('start');return window.readerState;},
+   onChange:cb=>{window.readerListeners.push(cb);return ()=>{};},
+  }};
+  window.EventSource=class {
+   constructor(url){this.url=url;window.readerStreams.push(this);setTimeout(()=>{if(window.streamMode==='open'){this.onopen?.();this.onmessage?.({data:JSON.stringify({type:'status',reader:'ACS ACR122U'})});}else this.onerror?.();},0);}
+   close(){}
+  };
+ },{state,error,streams});
+ await page.route('http://127.0.0.1:8765/status',r=>streams==='open'?r.fulfill({json:{reader:'ACS ACR122U'}}):r.abort());
+ const people=[{key:'user:r',source:'user',id:'r',type:'staff',name:'Reader Passenger',company_id:'a',company_name:'Company A',status:'Unassigned'}];
+ await page.route('**/functions/v1/nfcCards',r=>r.fulfill({json:{people,cards:[],vehicles:[],tablets:[]}}));
+ await page.goto('/admin/directory');
+ await page.getByRole('button',{name:'Open Reader Passenger',exact:true}).click();
+ return page.getByRole('dialog',{name:'Reader Passenger'});
+}
+
+test('desktop app: card pages connect to the background reader by themselves, with no setup window',async({page})=>{
+ const panel=await desktopReaderPage(page,{state:'running'});
+ // No Connect reader to press: the reader is already there.
+ await expect(panel.getByText('ACS ACR122U',{exact:true})).toBeVisible();
+ await expect(panel.getByRole('button',{name:'Connect reader'})).toHaveCount(0);
+ expect(await page.evaluate(()=>window.readerStreams[0].url)).toBe('http://127.0.0.1:8765/events');
+ expect(await page.evaluate(()=>[window.setupCalls,window.readerCalls])).toEqual([[],[]]);
+});
+
+test("desktop app: a reader that can't start says why, Try again starts it, and the page connects when it's up",async({page})=>{
+ const panel=await desktopReaderPage(page,{state:'failed',error:'Windows could not launch the reader helper (EACCES).',streams:'fail'});
+ await expect(panel.getByRole('status').filter({hasText:"The card reader couldn't start"})).toBeVisible();
+ // The page asked the app to start it once by itself; nothing opened on screen.
+ await expect.poll(()=>page.evaluate(()=>window.readerCalls)).toEqual(['start']);
+ await panel.getByRole('button',{name:'Why?'}).click();
+ await expect(panel.getByText('Windows could not launch the reader helper (EACCES).')).toBeVisible();
+ await expect(panel.getByText(/nothing opens on screen/)).toBeVisible();
+ if(process.env.TT_SHOT_DIR)await panel.screenshot({path:`${process.env.TT_SHOT_DIR}/desktop-reader-failed.png`});
+ await panel.getByRole('button',{name:'Reader tools'}).click();
+ expect(await page.evaluate(()=>window.setupCalls)).toEqual(['nfc']);
+ // Try again: the app starts the reader; when it reports it's running the page connects straight away.
+ await page.evaluate(()=>{window.readerState={state:'starting',error:null,reader:null};});
+ await panel.getByRole('button',{name:'Try again'}).click();
+ await expect.poll(()=>page.evaluate(()=>window.readerCalls)).toEqual(['start','start']);
+ await page.evaluate(()=>{window.streamMode='open';window.readerState={state:'running',error:null,reader:'ACS ACR122U'};for(const cb of window.readerListeners)cb(window.readerState);});
+ await expect(panel.getByText('ACS ACR122U',{exact:true})).toBeVisible();
+ await expect(panel.getByRole('status').filter({hasText:"couldn't start"})).toHaveCount(0);
+ if(process.env.TT_SHOT_DIR)await panel.screenshot({path:`${process.env.TT_SHOT_DIR}/desktop-reader-connected.png`});
+ expect(await page.evaluate(()=>window.setupCalls)).toEqual(['nfc']);
+});
 test('native setup opens focused NFC view and switches to tablet without running operations',async({page})=>{
  await page.addInitScript(()=>{window.nativeCalls=[];window.deviceSetup={onView:()=>{},onReaderEvent:()=>{},run:async action=>{window.nativeCalls.push(action);return {message:'Ready'};}};});
  await page.goto(`file://${repoFile('desktop/setup.html')}#nfc`);

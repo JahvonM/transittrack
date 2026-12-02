@@ -55,8 +55,31 @@ async function openExternal(value) {
  const {response}=await dialog.showMessageBox(mainWindow,{type:'question',title:'Open in your browser?',message:'This link opens outside McSween Transport Desktop.',detail:new URL(url).origin,buttons:['Cancel','Open browser'],defaultId:0,cancelId:0});
  if(response===1)await shell.openExternal(url);
 }
+// The NFC card reader runs hidden in the background while the app is open
+// (reader-service.cjs), so card pages connect by themselves. The setup window
+// shares the same reader.
+const readerService=require('./reader-service.cjs').createDesktopReader(app);
+require('./reader-service.cjs').registerReaderIpc(ipcMain,()=>mainWindow,readerService);
+readerService.onChange(status=>{if(mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send('nfc-reader-changed',status);});
+// Updates download inside the app, with progress on the taskbar button and in
+// the title, and are checked before they can be installed (update-download.cjs).
+const TITLE='McSween Transport Desktop';
+let windowTitle=TITLE;
+async function downloadUpdate(release) {
+ const show=fraction=>{windowTitle=fraction<0?TITLE:TITLE+' · Downloading update '+Math.floor(fraction*100)+'%';if(!mainWindow||mainWindow.isDestroyed())return;mainWindow.setProgressBar(fraction);mainWindow.setTitle(windowTitle);};
+ show(0);
+ try{return await require('./update-download.cjs').downloadInstaller(release,{onProgress:show});}
+ finally{show(-1);}
+}
+// Opens the checked installer on its own and closes the app so it can update.
+async function installUpdate(file) {
+ const child=require('node:child_process').spawn(file,[],{detached:true,stdio:'ignore',shell:false,windowsHide:false});
+ await new Promise((resolve,reject)=>{child.once('error',reject);child.once('spawn',resolve);});
+ child.unref();
+ app.quit();
+}
 function openDeviceSetup(target='tablet') {
- deviceSetup ||= require('./setup-main.cjs').createDeviceSetup(require('electron'),mainWindow);
+ deviceSetup ||= require('./setup-main.cjs').createDeviceSetup(require('electron'),mainWindow,readerService);
  deviceSetup.open(target);
 }
 require('./setup-launch.cjs').registerSetupLauncher(ipcMain,()=>mainWindow,openDeviceSetup);
@@ -71,7 +94,7 @@ ipcMain.handle('office-display-credential',event=>displays?.credentialFor(event.
 function createWindow() {
  mainWindow=new BrowserWindow({width:1440,height:960,minWidth:1000,minHeight:700,title:'McSween Transport Desktop',backgroundColor:'#0d1520',icon:path.join(__dirname,'assets','icon.ico'),show:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,nodeIntegrationInWorker:false,contextIsolation:true,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,partition:'persist:transittrack-desktop'}});
  mainWindow.once('ready-to-show',()=>mainWindow.show());
- mainWindow.webContents.on('page-title-updated',event=>{event.preventDefault();mainWindow.setTitle('McSween Transport Desktop');});
+ mainWindow.webContents.on('page-title-updated',event=>{event.preventDefault();mainWindow.setTitle(windowTitle);});
  const ses=mainWindow.webContents.session;
  ses.setPermissionCheckHandler((contents,permission,origin)=>isAppUrl(origin)&&['notifications','geolocation','loopback-network'].includes(permission));
  ses.setPermissionRequestHandler(async(contents,permission,callback)=>{
@@ -105,8 +128,9 @@ function createWindow() {
  // Display windows depend on the main window's sign-in: they close with it.
  mainWindow.on('close',()=>displays?.closeAll());
  mainWindow.on('closed',()=>{mainWindow=null;});
- updateChecker=createUpdateChecker({currentVersion:DESKTOP_VERSION,showMessage:options=>dialog.showMessageBox(mainWindow,options),openDownload:url=>shell.openExternal(url)});
- if(app.isPackaged)stopUpdateChecks=startUpdateChecks(updateChecker);
+ updateChecker=createUpdateChecker({currentVersion:DESKTOP_VERSION,showMessage:options=>dialog.showMessageBox(mainWindow,options),openDownload:url=>shell.openExternal(url),
+  download:downloadUpdate,install:installUpdate,showFile:file=>shell.showItemInFolder(file)});
+ if(app.isPackaged){stopUpdateChecks=startUpdateChecks(updateChecker);require('./update-download.cjs').removeOldDownloads().catch(()=>{});}
  Menu.setApplicationMenu(Menu.buildFromTemplate([
   {label:'Workspace',submenu:[
    {label:'My workspace',accelerator:'Ctrl+Home',click:()=>openRoute('/')},
@@ -119,10 +143,12 @@ function createWindow() {
   {label:'Devices',submenu:[{label:'Tablet & NFC setup',click:()=>{openDeviceSetup();}},{label:'Office displays',click:()=>openRoute('/admin/office-displays')}]},
   {label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
   {label:'View',submenu:[{label:'Reconnect / reload',accelerator:'Ctrl+R',click:()=>isAppUrl(mainWindow?.webContents.getURL())?mainWindow.reload():openRoute('/')},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]},
-  {label:'Help',submenu:[{label:'Check for updates',click:()=>updateChecker.check(true)},{label:'About McSween Transport Desktop',click:()=>dialog.showMessageBox(mainWindow,{type:'info',message:'McSween Transport Desktop '+DESKTOP_VERSION,detail:'Admin and Mechanic workspaces. Uses your existing account permissions. Internet is needed for live data. Sign in with email and password, or with Google or Apple through your web browser. USB tablet setup, NFC reader controls and Office displays are available under Devices. New Windows versions are checked at startup and every six hours. Use Help → Check for updates at any time.'})}]}
+  {label:'Help',submenu:[{label:'Check for updates',click:()=>updateChecker.check(true)},{label:'About McSween Transport Desktop',click:()=>dialog.showMessageBox(mainWindow,{type:'info',message:'McSween Transport Desktop '+DESKTOP_VERSION,detail:'Admin and Mechanic workspaces. Uses your existing account permissions. Internet is needed for live data. Sign in with email and password, or with Google or Apple through your web browser. The NFC card reader starts by itself in the background. USB tablet setup, NFC reader tests and Office displays are available under Devices. New Windows versions are checked at startup and every six hours, download inside the app and install when you choose. Use Help → Check for updates at any time.'})}]}
  ]));
  // Let the website validate the saved session and reopen the correct workspace.
  openRoute('/');
+ // Start the card reader in the background; nothing opens on screen.
+ readerService.ensure().catch(()=>{});
 }
 app.on('window-all-closed',()=>app.quit());
 
@@ -131,5 +157,5 @@ app.on('window-all-closed',()=>app.quit());
 let displaysClosedForQuit=false;
 app.on('before-quit',event=>{
  if(displays&&displays.count()>0&&!displaysClosedForQuit){event.preventDefault();displaysClosedForQuit=true;displays.closeAll().finally(()=>app.quit());return;}
- stopUpdateChecks?.();updateChecker?.stop();deviceSetup?.stop();browserSignIn?.cancel();
+ stopUpdateChecks?.();updateChecker?.stop();deviceSetup?.stop();readerService.stop();browserSignIn?.cancel();
 });

@@ -60,11 +60,12 @@ function GiveCard({ person, onChanged }) {
     } finally { busy.current = false; }
   };
   // Taps only arrive while waiting for a card (active).
-  const { helper, reader, webNfc, feedback, connect } = useCardReader(issue, { active: armed });
+  const { helper, reader, webNfc, feedback, connect, desktop } = useCardReader(issue, { active: armed });
   const readerReady = helper === "connected" || webNfc;
   const readerText = helper === "connected" ? `USB card reader ready${reader ? ` (${reader})` : ""}.`
     : webNfc ? "This phone's NFC is ready. Hold the card flat against the back of the phone."
     : helper === "connecting" ? "Looking for the USB card reader…"
+    : desktop?.state === "failed" ? `The card reader couldn't start: ${desktop.error || "unknown reason"} Try again, or type the card number.`
     : "No card reader on this device. Use the laptop with the USB reader or an Android phone, or type the card number.";
   const tone = { success: "text-success", danger: "text-danger", muted: "text-muted-foreground" };
   return (
@@ -78,7 +79,7 @@ function GiveCard({ person, onChanged }) {
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => { setArmed(true); setMsg(null); }}><Nfc className="h-4 w-4" aria-hidden="true" /> {person.card === "issued" ? "Give a new card" : "Give card"}</Button>
-          {!readerReady && helper !== "connecting" && <Button variant="outline" onClick={connect}>Connect USB reader</Button>}
+          {!readerReady && helper !== "connecting" && <Button variant="outline" onClick={connect}>{desktop ? "Start card reader" : "Connect USB reader"}</Button>}
         </div>
       )}
       {armed && !webNfc && (

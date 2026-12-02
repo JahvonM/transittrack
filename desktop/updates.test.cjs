@@ -48,3 +48,37 @@ test('checks at startup and six-hour intervals and clears both timers on exit',(
  assert.deepEqual(pending.map(p=>p.ms),[15000,21600000]);pending.forEach(p=>p.fn());assert.equal(checks,2);
  stop();assert.deepEqual(cleared,[1,2]);assert.equal(stopped,1);
 });
+// In-app updates: the release's published fingerprint lets the app download
+// and check the installer itself, then install when the person chooses.
+function checked(v='0.2.9'){const r=release(v);r.assets[0].digest='sha256:'+'a'.repeat(64);return r;}
+function inApp({answers,download=async()=>'C:\\Temp\\setup.exe',install=async()=>{}}){
+ const shown=[],calls={download:[],install:[],browser:[],file:[]};
+ const checker=createUpdateChecker({currentVersion:'0.2.8',fetchImpl:async()=>Response.json([checked()]),
+  showMessage:async m=>{shown.push(m);return {response:answers.shift()??0};},openDownload:async u=>calls.browser.push(u),
+  download:async r=>{calls.download.push(r);return download(r);},install:async f=>{calls.install.push(f);return install(f);},showFile:async f=>calls.file.push(f)});
+ return {checker,shown,calls};
+}
+test('Download update downloads inside the app, checked against the published fingerprint, then Install now installs it',async()=>{
+ assert.equal(selectRelease([checked()],'0.2.8').sha256,'a'.repeat(64));
+ assert.equal(selectRelease([checked()],'0.2.8').size,100);
+ const f=inApp({answers:[1,1]});
+ await f.checker.check();
+ assert.equal(f.calls.download.length,1);assert.equal(f.calls.download[0].sha256,'a'.repeat(64));
+ assert.deepEqual(f.calls.install,['C:\\Temp\\setup.exe']);assert.deepEqual(f.calls.browser,[]);
+ assert.match(f.shown[0].detail,/downloads inside the app/);assert.match(f.shown[1].message,/ready to install/);
+});
+test('Later keeps the checked download: Check for updates installs it without downloading again',async()=>{
+ const f=inApp({answers:[1,0,1]});
+ await f.checker.check();assert.deepEqual(f.calls.install,[]);
+ await f.checker.check();assert.equal(f.shown.length,2);// automatic checks don't ask again
+ await f.checker.check(true);
+ assert.equal(f.calls.download.length,1);assert.deepEqual(f.calls.install,['C:\\Temp\\setup.exe']);
+});
+test("a download that fails offers the web browser instead; an installer that won't open is shown in its folder",async()=>{
+ const failed=inApp({answers:[1,1],download:async()=>{throw Error('offline');}});
+ await failed.checker.check();
+ assert.match(failed.shown[1].message,/couldn't be downloaded/);assert.deepEqual(failed.calls.browser,[checked().assets[0].browser_download_url]);
+ const stuck=inApp({answers:[1,1,1],install:async()=>{throw Error('blocked');}});
+ await stuck.checker.check();
+ assert.match(stuck.shown[2].message,/didn't open/);assert.deepEqual(stuck.calls.file,['C:\\Temp\\setup.exe']);
+});

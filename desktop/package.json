@@ -1,6 +1,6 @@
 {
   "name": "transittrack-desktop",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "private": true,
   "description": "McSween Transport Admin and Mechanic for Windows",
   "author": "McSween Transport",
@@ -25,6 +25,7 @@
     "files": [
       "main.cjs",
       "updates.cjs",
+      "update-download.cjs",
       "browser-signin.cjs",
       "policy.cjs",
       "offline.html",
@@ -40,6 +41,7 @@
       "preload.cjs",
       "setup-launch.cjs",
       "reader-process.cjs",
+      "reader-service.cjs",
       "displays.cjs",
       "display-preload.cjs"
     ],

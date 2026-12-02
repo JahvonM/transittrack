@@ -443,8 +443,10 @@ export function useClaimReader(reader, on, onTap) {
 export function ReaderHelp({ reader, compact = false }) {
   const { toast } = useToast();
   const [expanded, setExpanded] = useState(false);
-  const { helper, webNfc, access: localAccess, connect } = reader;
+  const { helper, webNfc, access: localAccess, connect, desktop } = reader;
   if (!((helper === "idle" || helper === "offline") && !webNfc)) return null;
+  // McSween Transport Desktop starts the reader by itself in the background.
+  if (desktop) return <DesktopReaderHelp desktop={desktop} connect={connect} compact={compact && !expanded} onExpand={() => setExpanded(true)} />;
   if (compact && !expanded) {
     return (
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
@@ -505,6 +507,45 @@ export function ReaderHelp({ reader, compact = false }) {
             <Button onClick={connect}><Usb className="w-4 h-4" /> {helper === "offline" ? "Try again" : "Connect reader"}</Button>
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+// In McSween Transport Desktop the reader runs in the background, so there's
+// nothing to download or open: say what went wrong and offer Try again. The
+// setup window (Reader tools) is still there for testing the light and beep.
+function DesktopReaderHelp({ desktop, connect, compact, onExpand }) {
+  const { toast } = useToast();
+  const failed = desktop.state === "failed";
+  const title = failed ? "The card reader couldn't start" : "Can't reach the card reader";
+  const openTools = () => window.transittrackDesktop?.openSetup?.("nfc").catch(() => toast({ title: "Couldn't open reader tools", variant: "destructive" }));
+  if (compact) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm" role="status">
+        <Usb className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+        <span className="min-w-[9rem] flex-1">{title}</span>
+        <Button size="sm" variant="ghost" onClick={onExpand} aria-expanded={false}>Why?</Button>
+        <Button size="sm" onClick={connect}><Usb className="h-4 w-4" /> Try again</Button>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-2xl border border-warning/40 bg-warning/10 p-4 flex flex-wrap items-center gap-4" role="status">
+      <Usb className="w-5 h-5 text-warning shrink-0" aria-hidden="true" />
+      <div className="flex-1 min-w-[260px] text-sm space-y-1">
+        <p className="font-semibold">{title}</p>
+        {desktop.error && <p className="text-muted-foreground">{desktop.error}</p>}
+        <ol className="text-muted-foreground list-decimal ml-4 space-y-0.5">
+          <li>Check the ACR122U reader is plugged into this PC.</li>
+          <li>Press <b>Try again</b>. The app starts the reader in the background; nothing opens on screen.</li>
+          <li>Still not working? <b>Reader tools</b> tests the light and beep and shows the full details.</li>
+        </ol>
+        <p className="text-xs text-muted-foreground">You can still type card IDs by hand.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={openTools}><Usb className="w-4 h-4" /> Reader tools</Button>
+        <Button onClick={connect}><Usb className="w-4 h-4" /> Try again</Button>
       </div>
     </div>
   );

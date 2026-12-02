@@ -50,4 +50,8 @@ test('the real entry creates an isolated window and rejects foreign navigation',
  assert.throws(()=>handlers['office-displays']({sender:window.webContents,senderFrame:{url:APP+'/admin'}},'credentialFor'),/Unknown action/);
  assert.deepEqual(handlers['office-displays']({sender:window.webContents,senderFrame:{url:APP+'/admin/office-displays'}},'list'),[]);
  assert.equal(handlers['office-display-credential']({sender:window.webContents}),null);
+ // The NFC reader: started in the background with no window; only the app window may ask about it.
+ assert.equal(typeof handlers['nfc-reader'],'function');
+ assert.throws(()=>handlers['nfc-reader']({sender:{},senderFrame:{url:APP+'/admin'}},'status'),/denied/);
+ assert.equal(template[1].submenu[0].label,'Tablet & NFC setup');
 });
