@@ -91,7 +91,7 @@ export const ADMIN_MENU = [
   // Maintenance lives in the Workshop (faults, inspections, services, safety,
   // parts, the bus library): one link.
   "workshop",
-  { group: "Operations", ids: ["kiosks", "messaging", "ride-history", "passenger-bookings"] },
+  { group: "Operations", ids: ["kiosks", "desktop-app", "messaging", "ride-history", "passenger-bookings"] },
   "divider",
   "ads",
   { hub: "reports" },
