@@ -9,10 +9,11 @@ import { sendPushToTokens } from '../../shared/fcm.ts';
 import { automaticTapAdvice, modeStatus, onBoardCount, readerMode, repeatOf, reviewReason, suggestedStatus, tapAdvice } from '../../shared/boardingEvents.ts';
 
 
-async function liveMembership(base44, row) {
+async function liveMembership(base44, row, companyReads = new Map()) {
  if (!row.expires_at && !row.code_hash) return true; // Explicit admin approval.
  if (!row.code_hash || (row.scope !== 'passenger' && !(Date.parse(row.expires_at) > Date.now()))) return false;
- const company=await base44.asServiceRole.entities.Company.get(row.company_id).catch(()=>null);
+ if (!companyReads.has(row.company_id)) companyReads.set(row.company_id, base44.asServiceRole.entities.Company.get(row.company_id).catch(()=>null));
+ const company=await companyReads.get(row.company_id);
  if(!company) return false;
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(company.access_code || ''));
  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
@@ -22,13 +23,13 @@ async function liveMembership(base44, row) {
 async function approvedCompanies(base44, user, scope) {
   const rows = await base44.asServiceRole.entities.CompanyMembership.filter({ user_id: user.id, active: true }, '-updated_date', 100);
   const approved=[];
-  for(const row of rows) if(row.scope === (scope || (user.role === 'company' ? 'manager' : 'passenger')) && await liveMembership(base44,row)) approved.push(row.company_id);
+  const companyReads=new Map();for(const row of rows) if(row.scope === (scope || (user.role === 'company' ? 'manager' : 'passenger')) && await liveMembership(base44,row,companyReads)) approved.push(row.company_id);
   return approved;
 }
 async function approvedPassengerMemberships(base44, companyId) {
   const rows = await base44.asServiceRole.entities.CompanyMembership.filter({ company_id: companyId, active: true, scope: 'passenger' }, '-updated_date', 5000);
   const live=[];
-  for(const row of rows) if(await liveMembership(base44,row)) live.push(row);
+  const companyReads=new Map();for(const row of rows) if(await liveMembership(base44,row,companyReads)) live.push(row);
   return live;
 }
 async function approvedStaffIds(base44, companyId) {

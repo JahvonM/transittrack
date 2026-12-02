@@ -21,10 +21,11 @@ async function uniqueAccessCode(db,entity,field) {
  for(let i=0;i<50;i++) {const code=randomAccessCode();if(!(await db[entity].filter({[field]:code},'-created_date',1)).length)return code;}
  fail(503,'Could not allocate a unique code');
 }
-async function liveMembership(db,row) {
+async function liveMembership(db, row, companyReads = new Map()) {
  if(!row.expires_at&&!row.code_hash)return true;
  if(!row.code_hash||(row.scope!=='passenger'&&!(Date.parse(row.expires_at)>Date.now())))return false;
- const company=await db.Company.get(row.company_id).catch(()=>null);if(!company)return false;
+ if (!companyReads.has(row.company_id)) companyReads.set(row.company_id, db.Company.get(row.company_id).catch(()=>null));
+ const company=await companyReads.get(row.company_id);if(!company)return false;
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(company.access_code||''));
  return row.code_hash===Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 }
@@ -38,7 +39,7 @@ async function authorizeCompany(db,user,id) {
  const company=await getRecord(db,"Company",id);if(!company)fail(404,'Company not found');
  if(user.role!=='admin') {
   const memberships=await db.CompanyMembership.filter({user_id:user.id,company_id:id,scope:'manager',active:true},'-updated_date',100);
-  let allowed=false;for(const row of memberships)if(await liveMembership(db,row)){allowed=true;break;}
+  const companyReads=new Map();let allowed=false;for(const row of memberships)if(await liveMembership(db,row,companyReads)){allowed=true;break;}
   if(!allowed)fail(403,'Approved manager membership required');
  }
  return company;
