@@ -11,10 +11,10 @@ export default function SoundBoardButton({ qrToken }) {
   const [trial] = useState(() => soundTrialOn());
   if (!trial || !qrToken || !soundPayload(qrToken)) return null;
   const supported = soundBoardingSupported();
-  const send = async () => {
-    setState({ kind: "sending" });
+  const send = async (audible = false) => {
+    setState({ kind: "sending", audible });
     try {
-      await playBoardingChirp(qrToken);
+      await playBoardingChirp(qrToken, { audible });
       setState({ kind: "sent" });
     } catch (e) {
       setState({ kind: "error", message: e?.message || "The sound didn't play. Show your QR instead." });
@@ -26,10 +26,15 @@ export default function SoundBoardButton({ qrToken }) {
       {supported ? (
         <>
           <p className="text-xs text-muted-foreground">Turn your volume up. Hold the bottom of your phone close to the bus validator, then tap the button. It plays a short high-pitched sound for about a second.</p>
-          <Button variant="outline" className="h-12 w-full text-base" disabled={state.kind === "sending"} onClick={send}>
-            {state.kind === "sending" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Volume2 className="mr-2 h-4 w-4" />}
-            {state.kind === "sending" ? "Playing…" : "Board with sound"}
+          <Button variant="outline" className="h-12 w-full text-base" disabled={state.kind === "sending"} onClick={() => send(false)}>
+            {state.kind === "sending" && !state.audible ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Volume2 className="mr-2 h-4 w-4" />}
+            {state.kind === "sending" && !state.audible ? "Playing…" : "Board with sound"}
           </Button>
+          <Button variant="ghost" className="h-11 w-full" disabled={state.kind === "sending"} onClick={() => send(true)}>
+            {state.kind === "sending" && state.audible ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Volume2 className="mr-2 h-4 w-4" />}
+            {state.kind === "sending" && state.audible ? "Playing…" : "Try the audible sound"}
+          </Button>
+          <p className="text-xs text-muted-foreground">The audible sound is a louder, lower beep that more validators can hear.</p>
           {state.kind === "sent" && (
             <p role="status" className="flex items-start gap-2 rounded-lg bg-success/10 p-2 text-sm">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />

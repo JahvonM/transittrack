@@ -12,14 +12,44 @@ import android.os.SystemClock;
 // is open and hands each heard boarding code to the sink, at most once per
 // code every SoundBoardingProtocol.REPEAT_MS.
 //
-// 48 kHz, 16-bit mono. The UNPROCESSED source when the device supports it,
-// else VOICE_RECOGNITION: both skip most of Android's noise suppression, which
-// otherwise filters out the 15-19.5 kHz chirp. Sound is decoded in memory and
-// never stored or sent anywhere.
+// 48 kHz, 16-bit mono, from the microphone source chosen in the boarding
+// settings. "auto" is the UNPROCESSED source when the device supports it, else
+// VOICE_RECOGNITION: both skip most of Android's noise suppression. On some
+// phones VOICE_RECOGNITION still cuts everything above about 8 kHz, which
+// removes the 15-19.5 kHz chirp (the audible chirp still gets through), so
+// testers can pick another source and watch SoundLevelMeter's levels. Sound is
+// decoded in memory and never stored or sent anywhere.
 final class SoundBoardingListener {
     interface Sink {
         void status(String message);
         void code(String code);
+        void level(int allDb, int highDb);
+    }
+
+    // The sources a tester can choose, in the boarding settings.
+    static final String[] SOURCES = { "auto", "unprocessed", "camcorder", "voice_recognition", "mic" };
+
+    static boolean knownSource(String source) {
+        for (String s : SOURCES) if (s.equals(source)) return true;
+        return false;
+    }
+
+    static String label(int source) {
+        switch (source) {
+            case MediaRecorder.AudioSource.UNPROCESSED: return "unfiltered microphone";
+            case MediaRecorder.AudioSource.CAMCORDER: return "video microphone";
+            case MediaRecorder.AudioSource.VOICE_RECOGNITION: return "speech microphone";
+            default: return "standard microphone";
+        }
+    }
+
+    private static int sourceId(String source) {
+        switch (source) {
+            case "unprocessed": return MediaRecorder.AudioSource.UNPROCESSED;
+            case "camcorder": return MediaRecorder.AudioSource.CAMCORDER;
+            case "voice_recognition": return MediaRecorder.AudioSource.VOICE_RECOGNITION;
+            default: return MediaRecorder.AudioSource.MIC;
+        }
     }
 
     static final int SAMPLE_RATE = 48000;
@@ -29,6 +59,7 @@ final class SoundBoardingListener {
     private final Sink sink;
     private Thread thread;
     private volatile boolean running;
+    private volatile String source = "auto";
 
     SoundBoardingListener(Context context, Sink sink) {
         this.context = context.getApplicationContext();
@@ -37,8 +68,9 @@ final class SoundBoardingListener {
 
     synchronized boolean listening() { return thread != null && running; }
 
-    synchronized void start() {
+    synchronized void start(String source) {
         if (thread != null) return;
+        this.source = knownSource(source) ? source : "auto";
         running = true;
         thread = new Thread(this::run, "sound-boarding");
         thread.setPriority(Thread.MAX_PRIORITY - 1);
@@ -78,20 +110,32 @@ final class SoundBoardingListener {
         SoundBoardingDecoder decoder = null;
         SoundBoardingProtocol.Repeats repeats = new SoundBoardingProtocol.Repeats();
         try {
-            boolean unprocessed = unprocessedSupported(context);
-            if (unprocessed) record = open(MediaRecorder.AudioSource.UNPROCESSED);
-            if (record == null) { unprocessed = false; record = open(MediaRecorder.AudioSource.VOICE_RECOGNITION); }
-            if (record == null) { sink.status("The microphone is busy or unavailable"); return; }
-            decoder = new SoundBoardingDecoder(SAMPLE_RATE);
+            int used;
+            if ("auto".equals(source)) {
+                used = unprocessedSupported(context) ? MediaRecorder.AudioSource.UNPROCESSED : MediaRecorder.AudioSource.VOICE_RECOGNITION;
+                record = open(used);
+                if (record == null && used == MediaRecorder.AudioSource.UNPROCESSED) record = open(used = MediaRecorder.AudioSource.VOICE_RECOGNITION);
+            } else {
+                record = open(used = sourceId(source));
+            }
+            if (record == null) {
+                sink.status("auto".equals(source) ? "The microphone is busy or unavailable"
+                    : "This phone doesn't offer the " + label(used) + ". Choose another.");
+                return;
+            }
+            int rate = record.getSampleRate();
+            decoder = new SoundBoardingDecoder(rate);
+            SoundLevelMeter meter = new SoundLevelMeter(rate, rate / 5);
             record.startRecording();
             if (record.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 sink.status("The microphone is in use by another app"); return;
             }
-            sink.status(unprocessed ? "Listening for phones" : "Listening for phones (noise filter on this device)");
+            sink.status("Listening for phones (" + label(used) + ")");
             short[] buffer = new short[CHUNK];
             while (running && !Thread.currentThread().isInterrupted()) {
                 int read = record.read(buffer, 0, CHUNK);
                 if (read < 0) { sink.status("The microphone stopped working"); return; }
+                meter.feed(buffer, read, sink::level);
                 String code = decoder.feed(buffer, read);
                 if (code != null && repeats.fresh(code, SystemClock.elapsedRealtime())) sink.code(code);
             }

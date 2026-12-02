@@ -15,6 +15,30 @@ export async function soundBoardingState() {
 }
 export const enableSoundBoarding = enabled => SoundBoarding.setEnabled({ enabled: !!enabled });
 export const retrySoundBoarding = () => SoundBoarding.retry();
+// Which microphone to listen with (trial testing): see MICROPHONES.
+export const setSoundBoardingSource = source => SoundBoarding.setSource({ source });
+
+// The microphone choices, as SoundBoardingListener.java names them.
+export const MICROPHONES = [
+  { id: "auto", label: "Automatic" },
+  { id: "unprocessed", label: "Unfiltered", needsSupport: true },
+  { id: "camcorder", label: "Video" },
+  { id: "voice_recognition", label: "Speech" },
+  { id: "mic", label: "Standard" },
+];
+
+// How loud the microphone hears everything and the high-pitched chirp's band,
+// in dB (0 loudest, -100 silence), about five times a second while listening.
+export function onSoundBoardingLevel(callback) {
+  let stopped = false, handle;
+  if (nativeSoundBoardingAvailable()) void SoundBoarding.addListener("receiverLevel", value => {
+    if (!stopped && Number.isFinite(value?.all) && Number.isFinite(value?.high)) callback({ all: value.all, high: value.high });
+  }).then(h => { if (stopped) void h.remove(); else handle = h; }).catch(() => {});
+  return () => { stopped = true; void handle?.remove(); };
+}
+
+// A level in dB as a 0-100 bar width: -80 dB and quieter is empty, -10 dB full.
+export const levelPercent = db => Math.round(Math.max(0, Math.min(100, ((Number(db) + 80) / 70) * 100))) || 0;
 
 export function onSoundBoardingState(callback) {
   let stopped = false, handle;
