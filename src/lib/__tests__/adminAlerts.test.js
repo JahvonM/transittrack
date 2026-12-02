@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   ALERT_KINDS, FRESH_MS, addAlert, alertFromChange, lateJobs, loadAlertState, noteOwnChange, saveAlertState, unreadCount,
 } from "@/lib/adminAlerts";
-import { menuSections } from "@/lib/adminMenu";
+import { menuSections, IN_WORKSHOP, adminPath } from "@/lib/adminMenu";
 
 // Admin -> the bell and the notices that drop in at the top of the page.
 
@@ -66,9 +66,11 @@ describe("what pops up", () => {
     expect(ALERT_KINDS.job_late.sticky).toBe(true);
   });
 
-  it("every notice opens a real Admin page", () => {
-    const pages = new Set(menuSections());
+  it("every notice opens a real page: in Admin, or for faults and incidents, in the Workshop", () => {
+    const pages = new Set([...menuSections(), ...IN_WORKSHOP]);
     for (const [kind, meta] of Object.entries(ALERT_KINDS)) expect(pages.has(meta.section.split("?")[0]), kind).toBe(true);
+    expect(adminPath(ALERT_KINDS.fault.section)).toBe("/workshop/maintenance/faults");
+    expect(adminPath(ALERT_KINDS.incident.section)).toBe("/workshop/maintenance/incident-reports");
   });
 });
 

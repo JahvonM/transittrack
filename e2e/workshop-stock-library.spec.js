@@ -262,21 +262,18 @@ test('Parts that fit a vehicle, and linking one from stock', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
-test("Admin's Parts and Bus library open the Workshop, and so do their old addresses", async ({ page }) => {
+test("Admin's Workshop link opens the Workshop, and so do the old Parts and Bus library addresses", async ({ page }) => {
   const { errors } = await open(page, '/admin', { role: 'admin', width: 1440, height: 900 });
   const nav = page.getByRole('navigation', { name: 'Admin', exact: true });
-  await nav.getByRole('button', { name: 'Maintenance', exact: true }).click();
-  await nav.getByRole('button', { name: 'Parts', exact: true }).click();
+  // Parts and the Bus library are in the Workshop, one menu link.
+  await expect(nav.getByRole('button', { name: 'Parts', exact: true })).toHaveCount(0);
+  await nav.getByRole('button', { name: 'Workshop', exact: true }).click();
+  await expect(page).toHaveURL(/\/workshop$/);
+  await page.getByRole('link', { name: /^Parts/ }).first().click();
   await expect(page).toHaveURL(/\/workshop\/parts$/);
   await expect(page.getByRole('list', { name: 'Parts' })).toBeVisible();
   // The old screens are gone, and so are the links to them.
   await expect(page.getByRole('link', { name: /Old view/ })).toHaveCount(0);
-
-  await page.goto('/admin');
-  await nav.getByRole('button', { name: 'Maintenance', exact: true }).click();
-  await nav.getByRole('button', { name: 'Bus library', exact: true }).click();
-  await expect(page).toHaveURL(/\/workshop$/);
-  await expect(page.getByRole('link', { name: /old view/i })).toHaveCount(0);
 
   // Saved links and bookmarks to the old screens open their new places.
   await page.goto('/admin/parts');

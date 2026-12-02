@@ -25,6 +25,7 @@ import ScrollToTop from './components/ScrollToTop';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import MobileTabBar from '@/components/MobileTabBar';
 import { Navigate } from 'react-router-dom';
+import { WORKSHOP_MAINTENANCE, maintenancePath } from '@/lib/workshopMaintenance';
 // Auth components load eagerly so the login flow renders without a chunk round-trip
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
@@ -232,6 +233,8 @@ const AuthenticatedApp = () => {
         {/* Parts and the Bus library live in the Workshop now; old links still land there. */}
         <Route path="/admin/parts" element={<Navigate to="/workshop/parts" replace />} />
         <Route path="/admin/library" element={<Navigate to="/workshop" replace />} />
+        {/* So do the maintenance screens (faults, inspections, services, safety). */}
+        {WORKSHOP_MAINTENANCE.map((s) => <Route key={s.id} path={`/admin/${s.id}`} element={<Navigate to={maintenancePath(s.id)} replace />} />)}
         <Route path="/admin/:section?" element={<Admin />} />
         <Route path="/workspace/:section?" element={<RoleWorkspace />} />
       <Route path="/account" element={<Account />} />

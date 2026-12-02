@@ -8,10 +8,14 @@ import { mockFleet } from "./helpers/fleetFixture.js";
 // Console errors are written to a report for the audit, not failed on: some
 // are expected (a map without a key, a request the test answers with 404).
 
-const ADMIN_SECTIONS = ["overview", "trips", "fleet-workspace", "office-displays", "fleet", "vehicles", "drivers", "health", "kiosks", "shifts", "cards", "card-designs", "master-report", "vehicle-logs", "driving-reports", "route-analytics", "fleet-analytics", "route-planner", "route-explorer", "plan-pickups", "travel-times", "service", "faults", "schedule", "calendar", "templates", "inspection-history", "service-history", "incident-reports", "safety-standards", "directory", "signup-day", "checkins", "billing", "messaging", "lost-items", "ads", "ride-history", "passenger-bookings", "support", "users", "companies", "notifications", "app-errors", "audit", "data", "profile"];
+const ADMIN_SECTIONS = ["overview", "trips", "fleet-workspace", "office-displays", "fleet", "vehicles", "drivers", "health", "kiosks", "shifts", "cards", "card-designs", "master-report", "vehicle-logs", "driving-reports", "route-analytics", "fleet-analytics", "route-planner", "route-explorer", "plan-pickups", "travel-times", "directory", "signup-day", "checkins", "billing", "messaging", "lost-items", "ads", "ride-history", "passenger-bookings", "support", "users", "companies", "notifications", "app-errors", "audit", "data", "profile"];
 // Parts and the Bus library live in the Workshop now; their old addresses lead there.
-const MOVED_TO_WORKSHOP = [["/admin/parts", /\/workshop\/parts$/], ["/admin/library", /\/workshop$/]];
-const MOVED_TO_ADMIN = ["route-analytics", "fleet-analytics", "vehicle-logs", "driving-reports", "route-planner", "ride-history", "incident-reports", "support", "location-timeline"];
+// So do the maintenance screens (Workshop › Maintenance).
+const MAINTENANCE = ["service", "faults", "schedule", "calendar", "templates", "inspection-history", "service-history", "incident-reports", "safety-standards"];
+const MOVED_TO_WORKSHOP = [["/admin/parts", /\/workshop\/parts$/], ["/admin/library", /\/workshop$/],
+  ...MAINTENANCE.map((s) => [`/admin/${s}`, new RegExp(`/workshop/maintenance/${s}$`)]),
+  ["/incident-reports", /\/workshop\/maintenance\/incident-reports$/]];
+const MOVED_TO_ADMIN = ["route-analytics", "fleet-analytics", "vehicle-logs", "driving-reports", "route-planner", "ride-history", "support", "location-timeline"];
 
 // [path, where it should end up (RegExp) or null to stay]
 const ROUTES = {

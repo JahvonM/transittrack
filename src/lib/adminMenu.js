@@ -1,3 +1,5 @@
+import { WORKSHOP_MAINTENANCE, maintenancePath } from "@/lib/workshopMaintenance";
+
 // The admin sidebar, by section id. Each section's label and icon live with
 // ADMIN_SECTIONS in components/admin/AdminShell.jsx.
 //
@@ -86,7 +88,9 @@ export const ADMIN_MENU = [
   "signup-day",
   "users",
   "companies",
-  { group: "Maintenance", ids: ["workshop", "service", "faults", "parts", "library", "schedule", "calendar", "templates", "inspection-history", "service-history", "incident-reports", "safety-standards"] },
+  // Maintenance lives in the Workshop (faults, inspections, services, safety,
+  // parts, the bus library): one link.
+  "workshop",
   { group: "Operations", ids: ["kiosks", "messaging", "ride-history", "passenger-bookings"] },
   "divider",
   "ads",
@@ -96,10 +100,15 @@ export const ADMIN_MENU = [
 ];
 
 // Sections that are screens of their own, outside the admin area. The menu
-// and the search box open them at their own address. Parts and the Bus
-// library moved into the Workshop; their old screens stay at /admin/parts
-// and /admin/library for one release (the Workshop links to them).
-export const OWN_PAGES = { workshop: "/workshop", parts: "/workshop/parts", library: "/workshop" };
+// and the search box open them at their own address. Parts, the Bus library
+// and the maintenance screens moved into the Workshop; their old /admin
+// addresses lead there (App.jsx).
+export const OWN_PAGES = {
+  workshop: "/workshop", parts: "/workshop/parts", library: "/workshop",
+  ...Object.fromEntries(WORKSHOP_MAINTENANCE.map((s) => [s.id, maintenancePath(s.id)])),
+};
+// Reached through the Workshop rather than a menu link of their own.
+export const IN_WORKSHOP = ["parts", "library", ...WORKSHOP_MAINTENANCE.map((s) => s.id)];
 export const adminPath = (section) => OWN_PAGES[section] || "/admin/" + section;
 
 // The hub a section is a tab of, or null.
