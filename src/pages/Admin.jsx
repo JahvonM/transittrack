@@ -642,7 +642,8 @@ export default function Admin() {
         )}
         </PullToRefresh>
       </AdminShell>
-      <FloatingMessages vehicles={vehicles} />
+      {/* Messaging is every chat full screen; the bubble would sit on its Send button. */}
+      {section !== "messaging" && <FloatingMessages vehicles={vehicles} />}
     </>
   );
 }

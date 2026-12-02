@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import EmojiPicker from "@/components/chat/EmojiPicker";
-import { MessageCircle, Send, Pencil, Trash2, Check, X, Image as ImageIcon, Mic, Square } from "lucide-react";
+import { MessageCircle, Send, Pencil, Trash2, Check, CheckCheck, X, Image as ImageIcon, Mic, Square } from "lucide-react";
+import { dayLabel } from "@/lib/chatInbox";
 
 function formatTime(iso) {
   if (!iso) return "";
@@ -51,7 +52,14 @@ export default function ChatThread({
   placeholder = "Type a message…",
   emptyText = "No messages yet.",
   quickReplies,
+  // "page": the full-height chat of Admin → Messaging, laid out like a phone's
+  // chat app (date dividers, times inside the bubbles, the box at the bottom).
+  layout = "panel",
+  // messageActions(m): extra controls under a message (Admin: hide or delete
+  // a driver's pop-up message or reply).
+  messageActions,
 }) {
+  const page = layout === "page";
   const [text, setText] = useState("");
   const [pending, setPending] = useState(null);
   const sendBusy = useRef(false);
@@ -142,22 +150,28 @@ export default function ChatThread({
   };
 
   return (
-    <div className="space-y-3">
-      <div className="space-y-2 max-h-[50vh] overflow-y-auto">
+    <div className={page ? "flex h-full min-h-0 flex-col" : "space-y-3"}>
+      <div className={page ? "tt-chat-wall min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-3 sm:px-6" : "space-y-2 max-h-[50vh] overflow-y-auto"} role={page ? "log" : undefined} aria-label={page ? "Messages" : undefined}>
         {shown.length === 0 && (
           <p className="text-sm text-muted-foreground text-center py-8">
             <MessageCircle className="w-7 h-7 mx-auto mb-2 opacity-40" />
             {emptyText}
           </p>
         )}
-        {shown.map((m) => {
+        {shown.map((m, i) => {
           const mine = !!m.__delivery || isMine(m);
+          const day = page ? dayLabel(m.created_date) : "";
+          const newDay = page && day && day !== dayLabel(shown[i - 1]?.created_date);
           const isEditing = editingId === m.id;
           const isLocal = !!m.__delivery || String(m.id).startsWith("local-");
           const isMedia = m.message_type === "image" || m.message_type === "audio";
           return (
-            <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
-              <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 ${mine ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+            <React.Fragment key={m.id}>
+            {newDay && <div className="flex justify-center py-1.5"><span className="rounded-lg bg-card/90 px-2.5 py-1 text-caption font-semibold text-muted-foreground shadow-sm">{day}</span></div>}
+            <div className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
+              <div className={page
+                ? `max-w-[85%] rounded-2xl px-3 py-1.5 shadow-sm sm:max-w-[65%] ${mine ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm border border-border bg-card"}`
+                : `max-w-[80%] rounded-2xl px-3.5 py-2 ${mine ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
                 {!mine && (
                   <div className="text-xs font-medium opacity-70 mb-0.5">
                     {senderLabel ? senderLabel(m) : m.sender_name}
@@ -184,30 +198,33 @@ export default function ChatThread({
                 ) : (
                   <div className="text-sm whitespace-pre-wrap">{m.text}</div>
                 )}
-                <div className={`text-caption mt-0.5 ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
+                <div className={`text-caption mt-0.5 ${page ? "flex items-center justify-end gap-1" : ""} ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
                   {formatTime(m.created_date)}{m.edited ? " · edited" : ""}{m.__delivery && <span role="status"> · {m.__delivery}</span>}
+                  {page && mine && !m.__delivery && <CheckCheck className="h-3.5 w-3.5" aria-label="Sent" />}
                 </div>
               </div>
-              {mine && !isLocal && (
+              {mine && !isLocal && (onEdit || onDelete) && (
                 <div className="flex items-center gap-2 mt-1 px-1">
-                  {!isMedia && !isEditing && (
-                    <button type="button" onClick={() => startEdit(m)} className="text-muted-foreground hover:text-foreground">
+                  {onEdit && !isMedia && !isEditing && (
+                    <button type="button" onClick={() => startEdit(m)} className="text-muted-foreground hover:text-foreground" aria-label="Edit message">
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
                   )}
-                  {!isEditing && (confirmDeleteId === m.id ? (
+                  {onDelete && !isEditing && (confirmDeleteId === m.id ? (
                     <>
                       <button type="button" onClick={() => removeMessage(m.id)} className="text-xs text-destructive font-medium">Delete?</button>
                       <button type="button" onClick={() => setConfirmDeleteId(null)} className="text-xs text-muted-foreground">Cancel</button>
                     </>
                   ) : (
-                    <button type="button" onClick={() => setConfirmDeleteId(m.id)} className="text-muted-foreground hover:text-destructive">
+                    <button type="button" onClick={() => setConfirmDeleteId(m.id)} className="text-muted-foreground hover:text-destructive" aria-label="Delete message">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   ))}
                 </div>
               )}
+              {messageActions && !isLocal && <div className="px-1">{messageActions(m)}</div>}
             </div>
+            </React.Fragment>
           );
         })}
         <div ref={bottomRef} />
@@ -219,7 +236,7 @@ export default function ChatThread({
           ))}
         </div>
       )}
-      <div className="flex gap-2 items-center">
+      <div className={page ? "flex items-center gap-2 border-t border-border bg-card px-3 py-2" : "flex gap-2 items-center"}>
         {onSendImage && (
           <>
             <input ref={fileInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFile} />
@@ -240,13 +257,15 @@ export default function ChatThread({
           placeholder={placeholder}
           onKeyDown={(e) => { if (e.key === "Enter") send(); }}
           disabled={uploading}
+          className={page ? "rounded-full" : undefined}
+          aria-label={page ? "Message" : undefined}
         />
-        <Button aria-label="Send message" onClick={() => send()} disabled={sending || pending?.__delivery === "Sending…" || uploading || !text.trim()}>
+        <Button aria-label="Send message" className={page ? "rounded-full" : undefined} size={page ? "icon" : "default"} onClick={() => send()} disabled={sending || pending?.__delivery === "Sending…" || uploading || !text.trim()}>
           <Send className="w-4 h-4" />
         </Button>
       </div>
-      {sendError && <p role="alert" className="text-xs text-destructive">{sendError}</p>}
-      {uploading && <p className="text-xs text-muted-foreground">Uploading…</p>}
+      {sendError && <p role="alert" className={`text-xs text-destructive ${page ? "bg-card px-3 pb-2" : ""}`}>{sendError}</p>}
+      {uploading && <p className={`text-xs text-muted-foreground ${page ? "bg-card px-3 pb-2" : ""}`}>Uploading…</p>}
     </div>
   );
 }
