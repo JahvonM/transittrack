@@ -11,13 +11,15 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // McSween Kiosk's version. Keep it the first versionCode/versionName in
         // this file: the tablet setup scripts in tools/kiosk read the first one.
-        versionCode 15
-        versionName "2.4"
+        versionCode 16
+        versionName "2.4.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+             // help-videos: the how-to videos (22 MB). The app loads its pages from the
+             // website, so packed copies are never used (they doubled build 15).
+            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:<dir>help-videos'
         }
     }
     buildFeatures { buildConfig true }
