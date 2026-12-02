@@ -7,9 +7,11 @@ import CompanyJoinQr from "@/components/CompanyJoinQr";
 import EmptyState from "@/components/EmptyState";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
-import { PageIntro, StatusChip } from "@/components/admin/kit";
+import { PageActions, PageIntro, StatusChip } from "@/components/admin/kit";
 import { Card, CardContent } from "@/components/ui/card";
-import { Copy, Check, KeyRound, Pencil, Trash2 } from "lucide-react";
+import { Copy, Check, Eye, EyeOff, KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { maskCode } from "@/lib/privacy";
 import CompanyEditDialog from "@/components/CompanyEditDialog";
 import CreateCompanyForm from "@/components/admin/CreateCompanyForm";
 
@@ -106,6 +108,10 @@ export default function CompaniesTab({ companies, onChange }) {
     finally { setRecovering(false); }
   };
 
+  // Join codes stay hidden until the eye is pressed; Copy works either way.
+  const [shownCodes, setShownCodes] = useState(() => new Set());
+  const toggleCode = (id) => setShownCodes((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const [adding, setAdding] = useState(false);
   const copy = (code) => {
     navigator.clipboard.writeText(code || "");
     setCopied(code);
@@ -125,6 +131,9 @@ export default function CompaniesTab({ companies, onChange }) {
 
   return (
     <div className="space-y-4">
+      <PageActions>
+        <Button size="sm" onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add company</Button>
+      </PageActions>
       <PageIntro>Open a company to manage its people, transport, workplace, and pickup planning.</PageIntro>
       <div className="rounded-xl border bg-card p-4 space-y-3">
         <Button variant="outline" disabled={recovering} onClick={findOrphans}>{recovering ? 'Checking records…' : 'Find records from removed companies'}</Button>
@@ -167,8 +176,14 @@ export default function CompaniesTab({ companies, onChange }) {
                 <KeyRound className="w-4 h-4 text-primary" />
                 <div>
                   <div className="text-caption text-muted-foreground">Access code</div>
-                  <div className="font-mono font-bold tracking-[0.2em]">{c.access_code || "—"}</div>
+                  <div className="font-mono font-bold tracking-[0.2em]">{c.access_code ? (shownCodes.has(c.id) ? c.access_code : maskCode(c.access_code)) : "—"}</div>
                 </div>
+                {c.access_code && (
+                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => toggleCode(c.id)} aria-pressed={shownCodes.has(c.id)}
+                    aria-label={`${shownCodes.has(c.id) ? "Hide" : "Show"} access code for ${c.name}`} title={shownCodes.has(c.id) ? "Hide code" : "Show code"}>
+                    {shownCodes.has(c.id) ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </Button>
+                )}
                 <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => copy(c.access_code)} aria-label={`Copy access code for ${c.name}`} title="Copy code">
                   {copied === c.access_code ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 </Button>
@@ -194,7 +209,15 @@ export default function CompaniesTab({ companies, onChange }) {
           </Card>
         ))}
       </div>
-      <CreateCompanyForm onChange={onChange} />
+      <Sheet open={adding} onOpenChange={setAdding}>
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+          <SheetHeader className="pb-2 text-left">
+            <SheetTitle>Add a company</SheetTitle>
+            <SheetDescription>Its name, logo and phones. Its people, buses and routes are added once it's made.</SheetDescription>
+          </SheetHeader>
+          <CreateCompanyForm inSheet onChange={onChange} onCreated={() => setAdding(false)} />
+        </SheetContent>
+      </Sheet>
       <CompanyEditDialog
         company={editing}
         open={!!editing}

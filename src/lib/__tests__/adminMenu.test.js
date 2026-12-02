@@ -20,11 +20,13 @@ describe("admin menu", () => {
     for (const id of Object.keys(PAGE_OF)) expect(reached).toContain(menuHome(id));
   });
 
-  it("has three hubs, with their screens as tabs", () => {
+  it("has four hubs, with their screens as tabs", () => {
     expect(ADMIN_HUBS.map((h) => [h.label, h.tabs.map((t) => t.id)])).toEqual([
       // Jobs, and the finished ones with their billing, are one place.
       ["Jobs", ["trips", "billing"]],
       ["Vehicles & drivers", ["vehicles", "drivers", "shifts"]],
+      // Support requests and lost items, together.
+      ["Passenger help", ["support", "lost-items"]],
       ["Routes", ["route-planner", "route-explorer", "plan-pickups", "travel-times"]],
     ]);
   });
@@ -37,12 +39,12 @@ describe("admin menu", () => {
     expect(hubOf("health")).toBeNull();
   });
 
-  it("puts the hubs and everyday screens at the top, with Sign-up day on its own, in 37 links", () => {
+  it("puts the hubs and everyday screens at the top, with Sign-up day on its own, in 36 links", () => {
     const top = ADMIN_MENU.slice(0, ADMIN_MENU.findIndex((e) => e && e.group));
-    expect(top).toEqual(["overview", "fleet", { hub: "jobs" }, { hub: "vehicles-drivers" }, { hub: "routes" }, "directory", "signup-day", "users", "companies"]);
+    expect(top).toEqual(["overview", "fleet", { hub: "jobs" }, { hub: "vehicles-drivers" }, { hub: "routes" }, "directory", { hub: "passenger-help" }, "signup-day", "users", "companies"]);
     const links = ADMIN_MENU.reduce((n, e) => n + (e === "divider" ? 0 : e.ids ? e.ids.length : 1), 0);
-    // 37 with Maintenance → Workshop.
-    expect(links).toBe(37);
+    // 37 with Maintenance → Workshop; 36 once Support and Lost items became Passenger help.
+    expect(links).toBe(36);
   });
 
   it("opens the Workshop at its own address, first under Maintenance; Parts and Bus library open it too; every other section inside Admin", () => {
@@ -76,7 +78,7 @@ describe("admin menu", () => {
 
   it("each hub's tabs keep what was picked in it, and nothing else", () => {
     expect(Object.fromEntries(ADMIN_HUBS.map((h) => [h.id, h.carry]))).toEqual({
-      jobs: [], "vehicles-drivers": ["bus", "driver"], routes: ["route"],
+      jobs: [], "vehicles-drivers": ["bus", "driver"], "passenger-help": [], routes: ["route"],
     });
     expect(carriedSearch("billing", "?bus=b1")).toBe("");
     expect(carriedSearch("drivers", "?bus=b1&driver=d1&create=1")).toBe("?bus=b1&driver=d1");
