@@ -1279,6 +1279,44 @@ test('native setup opens focused NFC view and switches to tablet without running
  await expect.poll(()=>page.evaluate(()=>window.nativeCalls)).toEqual(['startReader']);
 });
 
+test('desktop Updates window: check, download with progress, install when chosen, and installers kept on this PC',async({page})=>{
+ await page.addInitScript(()=>{
+  window.updateCalls=[];let listener=null;
+  const base={current:'0.2.9',progress:0,error:null,checkedAt:null,kept:[{version:'0.2.9',size:116039165,downloadedAt:'2026-12-03T12:00:00Z'}]};
+  const latest={version:'0.3.0',size:120586240,publishedAt:'2026-12-10T10:00:00Z',inApp:true};
+  window.desktopUpdates={onState:cb=>{listener=cb;return ()=>{};},run:async(action,version)=>{
+   window.updateCalls.push(version?action+' '+version:action);
+   if(action==='state')return {...base,status:'idle',latest:null};
+   if(action==='check')return {...base,status:'available',latest};
+   if(action==='download'){listener({...base,status:'downloading',latest,progress:0.42});return new Promise(done=>{window.finishDownload=()=>{base.kept=[{version:'0.3.0',size:latest.size,downloadedAt:'2026-12-10T12:00:00Z'},...base.kept];done({...base,status:'ready',latest,progress:1});};});}
+   return {...base,status:'ready',latest,progress:1};
+  }};
+ });
+ await page.setViewportSize({width:780,height:900});
+ await page.goto(`file://${repoFile('desktop/updates.html')}`);
+ // Opening the window checks straight away.
+ await expect(page.getByRole('status')).toHaveText(/Version 0\.3\.0 is available \(published .*\), 115 MB\. It downloads here while you keep working\./);
+ await expect(page.getByText('0.2.9',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Download update'}).click();
+ await expect(page.getByRole('progressbar',{name:'Download progress'})).toHaveAttribute('value','42');
+ await expect(page.getByText('42%',{exact:true})).toBeVisible();
+ await expect(page.getByRole('status')).toHaveText(/Downloading version 0\.3\.0… 48 MB of 115 MB\. You can keep working\./);
+ await expect(page.getByRole('button',{name:'Install now'})).toBeHidden();
+ if(process.env.TT_SHOT_DIR)await page.screenshot({path:`${process.env.TT_SHOT_DIR}/updates-downloading.png`});
+ await page.evaluate(()=>window.finishDownload());
+ await expect(page.getByRole('status')).toHaveText(/downloaded and checked/);
+ await expect(page.getByRole('progressbar',{name:'Download progress'})).toBeHidden();
+ await expect(page.getByText(/Version 0\.3\.0 · 115 MB · downloaded/)).toBeVisible();
+ await expect(page.getByText(/Version 0\.2\.9 \(installed\) · 111 MB/)).toBeVisible();
+ if(process.env.TT_SHOT_DIR)await page.screenshot({path:`${process.env.TT_SHOT_DIR}/updates-ready.png`});
+ // Nothing installs until it's chosen.
+ expect(await page.evaluate(()=>window.updateCalls)).toEqual(['state','check','download']);
+ await page.getByRole('button',{name:'Install now'}).click();
+ await page.getByRole('button',{name:'Install again version 0.2.9'}).click();
+ await page.getByRole('button',{name:'Show version 0.3.0 in its folder'}).click();
+ await expect.poll(()=>page.evaluate(()=>window.updateCalls)).toEqual(['state','check','download','install','reinstall 0.2.9','showFile 0.3.0']);
+});
+
 test('older desktop restart restores a valid saved session instead of showing login',async({page})=>{
  await session(page,'admin');
  await page.addInitScript(()=>Object.defineProperty(navigator,'userAgent',{get:()=> 'TransitTrack Electron/44.7.0'}));

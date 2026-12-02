@@ -119,6 +119,8 @@ const ADMIN_PAGES = {
   // A team at a hotel signs its staff up together, each on their own device.
   "signup-day": lazy(() => import("@/components/admin/signup/SignupDayTab")),
   "office-displays": lazy(() => import("@/components/admin/displays/OfficeDisplaysTab")),
+  // Download McSween Transport Desktop for Windows; in the desktop app, open its Updates.
+  "desktop-app": lazy(() => import("@/components/admin/DesktopAppTab")),
   "ride-history": lazy(() => import("@/pages/RideHistory")),
   "passenger-bookings": lazy(() => import("@/pages/PassengerBookings")),
   // Requests and problems passengers send from the app (passengerCases).

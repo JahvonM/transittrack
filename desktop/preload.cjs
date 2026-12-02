@@ -3,6 +3,11 @@ contextBridge.exposeInMainWorld('transittrackDesktop',{openSetup:target=>{
  if(!['tablet','nfc'].includes(target))return Promise.reject(Error('Unsupported setup view'));
  return ipcRenderer.invoke('open-device-setup',target);
 },
+// Admin → Desktop app: open the Updates window, and which version this is.
+updates:{
+ open:()=>ipcRenderer.invoke('open-updates','open'),
+ info:()=>ipcRenderer.invoke('open-updates','info'),
+},
 // The NFC card reader the app keeps running in the background: how it is
 // ({state, error, reader}), start it again, and hear when it changes.
 reader:{

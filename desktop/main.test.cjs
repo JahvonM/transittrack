@@ -54,4 +54,7 @@ test('the real entry creates an isolated window and rejects foreign navigation',
  assert.equal(typeof handlers['nfc-reader'],'function');
  assert.throws(()=>handlers['nfc-reader']({sender:{},senderFrame:{url:APP+'/admin'}},'status'),/denied/);
  assert.equal(template[1].submenu[0].label,'Tablet & NFC setup');
+ // Run from source (not installed), nothing is started in the background, on any system.
+ window.webContents.mainFrame={url:APP+'/admin'};
+ assert.equal(handlers['nfc-reader']({sender:window.webContents,senderFrame:window.webContents.mainFrame},'status').state,process.platform==='win32'?'stopped':'unsupported');
 });
