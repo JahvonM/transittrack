@@ -7,8 +7,8 @@ vi.mock("@capacitor/core", () => ({
   registerPlugin: () => ({}),
 }));
 
-import { crc16, soundPayload, codeFromPayload, chirpSamples, soundTrialOn, PAYLOAD_BYTES, PROTOCOL } from "../soundBoarding.js";
-import { validNativeSoundCode } from "../nativeSoundBoarding.js";
+import { crc16, soundPayload, codeFromPayload, chirpSamples, soundTrialOn, PAYLOAD_BYTES, PROTOCOL, AUDIBLE_PROTOCOL } from "../soundBoarding.js";
+import { validNativeSoundCode, levelPercent, MICROPHONES } from "../nativeSoundBoarding.js";
 
 const CODE = "tt-code:" + "0123456789abcdef".repeat(4);
 
@@ -69,6 +69,34 @@ describe("sound boarding: what the phone sends", () => {
     expect(PROTOCOL).toBe("GGWAVE_PROTOCOL_ULTRASOUND_FASTEST");
   });
 
+  it("makes an audible chirp that a validator listening for both sounds decodes, and nothing else does", async () => {
+    const gg = await ggwave();
+    gg.disableLog();
+    const samples = chirpSamples(gg, soundPayload(CODE), 48000, AUDIBLE_PROTOCOL);
+    expect(samples.length / 48000).toBeLessThan(1.2);
+    // Like the validator from build 15: ultrasound and audible "fastest" only.
+    const listen = (audible) => {
+      for (const [name, id] of Object.entries(gg.ProtocolId))
+        if (name.startsWith("GGWAVE_PROTOCOL_")) gg.rxToggleProtocol(id, name === PROTOCOL || (audible && name === AUDIBLE_PROTOCOL) ? 1 : 0);
+      const params = gg.getDefaultParameters();
+      params.payloadLength = PAYLOAD_BYTES;
+      params.sampleRateInp = 48000;
+      params.operatingMode = gg.GGWAVE_OPERATING_MODE_RX;
+      const rx = gg.init(params);
+      const padded = new Float32Array(samples.length + 48000);
+      padded.set(samples.map(x => x * 0.3), 12000);
+      let heard = null;
+      for (let at = 0; at + 1024 <= padded.length && !heard; at += 1024) {
+        const out = gg.decode(rx, new Uint8Array(padded.buffer, at * 4, 4096));
+        if (out.length) heard = codeFromPayload(new Uint8Array(out));
+      }
+      gg.free(rx);
+      return heard;
+    };
+    expect(listen(true)).toBe(CODE);
+    expect(listen(false)).toBeNull();   // build 14 validators only hear the high chirp
+  });
+
   it("shows the trial button only on phones that opened the trial link", () => {
     const store = new Map();
     const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
@@ -77,6 +105,18 @@ describe("sound boarding: what the phone sends", () => {
     expect(soundTrialOn({ search: "?tab=pass" }, storage)).toBe(true);
     expect(soundTrialOn({ search: "?soundtrial=off" }, storage)).toBe(false);
     expect(soundTrialOn({ search: "?soundtrial=on" }, { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } })).toBe(false);
+  });
+});
+
+describe("sound boarding: the validator's hearing bars", () => {
+  it("turns a level into a bar width", () => {
+    expect(levelPercent(-100)).toBe(0);
+    expect(levelPercent(-80)).toBe(0);
+    expect(levelPercent(-45)).toBe(50);
+    expect(levelPercent(-10)).toBe(100);
+    expect(levelPercent(0)).toBe(100);
+    expect(levelPercent("x")).toBe(0);
+    expect(MICROPHONES.map(m => m.id)).toEqual(["auto", "unprocessed", "camcorder", "voice_recognition", "mic"]);
   });
 });
 

@@ -3,7 +3,33 @@ import { Volume2 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/tablet/settingsKit";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { soundBoardingState, enableSoundBoarding, onSoundBoardingState, retrySoundBoarding } from "@/lib/nativeSoundBoarding";
+import { soundBoardingState, enableSoundBoarding, onSoundBoardingState, retrySoundBoarding, setSoundBoardingSource,
+  onSoundBoardingLevel, levelPercent, MICROPHONES } from "@/lib/nativeSoundBoarding";
+
+// One hearing bar; it holds the loudest reading for a moment so a 1-second chirp is easy to see.
+function Meter({ label, db, peak }) {
+  return <div className="space-y-1">
+    <div className="flex justify-between text-xs"><span>{label}</span><span className="tabular-nums text-muted-foreground">{db > -100 ? `${db} dB` : "silent"}</span></div>
+    <div className="relative h-3 overflow-hidden rounded-full bg-muted" role="meter" aria-label={label} aria-valuemin={-100} aria-valuemax={0} aria-valuenow={db}>
+      <div className="h-full rounded-full bg-primary transition-[width] duration-150" style={{ width: `${levelPercent(db)}%` }} />
+      <div className="absolute top-0 h-full w-0.5 bg-foreground/70" style={{ left: `${levelPercent(peak)}%` }} />
+    </div>
+  </div>;
+}
+
+function Hearing() {
+  const [level, setLevel] = useState({ all: -100, high: -100, peakAll: -100, peakHigh: -100, at: 0 });
+  useEffect(() => onSoundBoardingLevel(({ all, high }) => setLevel(old => {
+    const fresh = Date.now() - old.at < 3000;
+    return { all, high, at: Date.now(),
+      peakAll: fresh ? Math.max(old.peakAll, all) : all, peakHigh: fresh ? Math.max(old.peakHigh, high) : high };
+  })), []);
+  return <div className="space-y-2 rounded-lg border p-3">
+    <Meter label="All sound" db={level.all} peak={level.peakAll} />
+    <Meter label="High-pitched sound (the chirp)" db={level.high} peak={level.peakHigh} />
+    <p className="text-xs text-muted-foreground">Play the chirp next to this phone. If only "All sound" moves, this microphone filters out the high chirp: try another microphone below, or the audible chirp.</p>
+  </div>;
+}
 
 // Boarding settings: the sound boarding trial on this device.
 export default function SoundBoardingPanel() {
@@ -31,6 +57,17 @@ export default function SoundBoardingPanel() {
       <p role="status" className="text-sm">{state.status || "Off"}</p>
       <p className="text-xs text-muted-foreground">Android asks for the microphone. It listens only while this boarding screen is open; sound is decoded on the device and never recorded or sent.</p>
       <p className="text-xs text-muted-foreground">A heard code still needs verification and Boarding or Exiting confirmation. It's recorded as Bluetooth boarding during the trial.</p>
+      {state.enabled && state.listening && <Hearing />}
+      {state.enabled && <div className="space-y-2">
+        <p className="text-sm font-medium">Microphone</p>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Microphone">
+          {MICROPHONES.filter(m => !m.needsSupport || state.unprocessedSupported).map(m => (
+            <Button key={m.id} type="button" size="sm" role="radio" aria-checked={(state.source || "auto") === m.id}
+              variant={(state.source || "auto") === m.id ? "default" : "outline"} disabled={busy}
+              onClick={() => run(() => setSoundBoardingSource(m.id))}>{m.label}</Button>
+          ))}
+        </div>
+      </div>}
       {state.enabled && <Button className="w-full" variant="outline" disabled={busy} onClick={() => run(retrySoundBoarding)}>Restart listening</Button>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </CardContent>
