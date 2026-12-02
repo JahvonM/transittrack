@@ -60,7 +60,7 @@ test('downloads an Excel backup with the full card numbers, and restores it afte
   expect(sheets['Bus cards'].slice(1).map((r) => r[1])).toEqual(['04A28B22', '0042BEEF']);
   expect(sheets.Passengers[1]).toContain('True Blue');
   expect(sheets['App passengers'][1]).toContain('rita@test.local');
-  await expect(page.getByText('Backup downloaded')).toBeVisible();
+  await expect(page.getByText('Backup downloaded', { exact: true })).toBeVisible();
 
   // Putting it back: a preview first, nothing saved until Restore is confirmed.
   await panel.getByLabel('Backup file').setInputFiles(file);
