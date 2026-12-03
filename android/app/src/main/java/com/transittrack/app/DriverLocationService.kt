@@ -31,6 +31,12 @@ class DriverLocationService:Service() {
   @JvmStatic fun pageEnd(id:String){instance?.gate?.pageEnd(id)}
   private fun pageUploading()=visible && SystemClock.elapsedRealtime()-pulseAt<=20000
   @JvmStatic fun active()=instance!=null
+  // Set before instance, so a running service always has a start time.
+  @Volatile private var startedAt=0L
+  @Volatile private var fixAt=0L
+  // Busy for remote updates only while GPS is really being sent: started or
+  // fixed in the last 10 minutes (as the server's TRACKING_FRESH_MS).
+  @JvmStatic fun tracking()=TabletControlPolicy.gpsBusy(instance!=null,startedAt,fixAt,SystemClock.elapsedRealtime())
   @JvmStatic fun status()=message
   @JvmStatic fun position()=latest
   @JvmStatic fun lastSentAt()=lastSent
@@ -86,7 +92,7 @@ class DriverLocationService:Service() {
   else report("USB access not allowed yet - asking again in a minute")
  }}
  override fun onCreate(){
-  super.onCreate();instance=this;closed=false
+  super.onCreate();startedAt=SystemClock.elapsedRealtime();fixAt=0L;instance=this;closed=false
   try{store=DriverTrackingStore(this)}catch(_:Exception){report("GPS storage unavailable; reopen driver settings");stopSelf();return}
   try{lease=store.readLease()}catch(e:Exception){report("Tracking session unavailable; reopen driver app");stopSelf();return}
   if(!validLease()){stopSelf();return}
@@ -168,6 +174,7 @@ class DriverLocationService:Service() {
   if(heading.isFinite())coords.put("heading",heading)
   val position=JSObject().put("coords",coords).put("timestamp",t).put("nativeManaged",true)
   if(usb&&backup)position.put("backup",true)
+  fixAt=SystemClock.elapsedRealtime()
   latest=position
   message=if(!usb)"Fix (tablet background GPS)" else if(backup)"Fix (tablet GPS - USB GPS has no signal)" else "Fix (USB background GPS)"
   if(now-lastSaved<8000){latest!!.put("nativePersisted",false);UsbGpsPlugin.nativePosition(latest!!);return}
