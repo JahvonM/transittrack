@@ -1548,7 +1548,7 @@ Table `app_user` · read and changed through entityAccess.
 | `is_verified` | boolean | Email confirmed. Not sent to the browser. |
 | `auth_user_id` | uuid | Supabase only: the linked sign-in account (auth.users). Not sent to the browser. |
 | `company_id` | text | → Company. |
-| `display_name` | text | The name the person chose for themselves in My Account. The platform account name (full_name) is read-only, so a chosen name is kept here and shown wherever the person sees their own name. |
+| `display_name` | text | The name the person chose for themselves in My Account. Saving a name keeps it synchronized with the platform account name and current app records. |
 | `phone` | text |  |
 | `photo_url` | text |  |
 | `home_lat` | double precision |  |
