@@ -240,13 +240,13 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
  // Only while the pinned roadside spot is the pickup in use, not a company stop.
  const movedNote=!returning && (sharedStop || pickup===user?.pickup_name) ? pickupMovedNote(user,now) : null;
  // No roadside pickup pinned yet: offer to find one near home.
- const findPickup=!returning && user?.pickup_lat==null && <section className="px-panel px-find-pickup" aria-labelledby="px-find-pickup">
+ const findPickup=!returning && !pickupName && !user?.favorite_stop && !user?.pickup_name && user?.pickup_lat==null && <section className="px-panel px-find-pickup" aria-labelledby="px-find-pickup">
   <MapPin aria-hidden="true" /><div><h2 id="px-find-pickup">Get picked up near home</h2><p>Find a roadside pickup on a road your bus uses, with walking directions.</p></div>
   <button type="button" className="px-find-btn" onClick={()=>setSheet("pickup")}>Find my pickup</button>
  </section>;
  const journeyPanel=<section className="px-panel px-journey-points" aria-label="Pickup and drop-off">
-  <div><MapPin /><span><small>PICKUP</small><strong>{pickup || "Choose your home pickup"}</strong><p>{returning?"Company boarding point":shareNote || "Your saved pickup spot"}</p>{movedNote && <p className="px-pickup-note">{movedNote}</p>}</span></div>
-  <div><MapPin /><span><small>DROP-OFF</small><strong>{dropoff || "Home stop not set"}</strong><p>{returning?"Your home stop":"Company address"}</p></span><Button size="sm" variant="outline" onClick={()=>setSheet("pickup")}>Change</Button></div>
+  <div><MapPin /><span><small>PICKUP</small><strong>{pickup || "Choose your home pickup"}</strong><p>{returning?"Company boarding point":shareNote || "Your saved pickup spot"}</p>{movedNote && <p className="px-pickup-note">{movedNote}</p>}</span><Button size="sm" variant="outline" onClick={()=>setSheet("pickup")}>Change</Button></div>
+  <div><MapPin /><span><small>DROP-OFF</small><strong>{dropoff || "Home stop not set"}</strong><p>{returning?"Your home stop":"Company address"}</p></span></div>
  </section>;
  const alertPanel=<section className="px-panel px-alert-setting">
   <Bell /><span><strong>Pickup alerts</strong><small>{pushPermission==="granted" && stopAlerts?"On. With the app closed or the phone locked, only pickup alerts reach you; the rest show when you open the app.":"Get notified when your bus is nearby"}</small></span>
@@ -273,6 +273,8 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
     {!riding && etaDetails}
     {STAGES.includes(stage) && <JourneySteps stage={stage} />}
    </section>
+   <Button variant="outline" className="w-full" onClick={()=>setMapOpen(!mapOpen)} aria-expanded={mapOpen}><Map />{mapOpen?"Hide live map":"View live map"}</Button>
+   <AnimatePresence initial={false}>{mapOpen && <motion.section key="map" className="px-map-view" aria-label="Live journey map" initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}} transition={SPRING}>{renderMap()}</motion.section>}</AnimatePresence>
    {["exited","completed"].includes(stage) && <RideFeedback rideId={stageInfo.rideId} send={cases.send} sending={cases.sending} />}
    {pickupPrompt}
    {findPickup}
@@ -286,8 +288,9 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
   {view==="journey" && <>
    <header className="px-page-title"><h1>My journey</h1><p>{returning?"To home":"To work"} · Today</p></header>
    <section className="px-panel px-bus-identity"><BusArtwork vehicle={myVehicle} className="h-24 w-28" /><div><h2>{myVehicle?.name || "No bus assigned"}</h2><p>{routeName || "Your company transport"}</p><span className={live?"px-status active":"px-status"}>{status}</span><small>{myVehicle?.last_location_update?`Updated ${lastSeen(myVehicle.last_location_update,now)}`:"Waiting for a bus update"}</small></div></section>
-   <section className="px-panel px-map-action"><h2><Clock />{estimate}{!atStop && kind==="live" && mins!=null?" away":""}</h2>{etaDetails}<Button variant="outline" className="w-full" onClick={()=>setMapOpen(!mapOpen)} aria-expanded={mapOpen}><Map />{mapOpen?"Hide live map":"View live map"}</Button></section>
+   <Button variant="outline" className="w-full" onClick={()=>setMapOpen(!mapOpen)} aria-expanded={mapOpen}><Map />{mapOpen?"Hide live map":"View live map"}</Button>
    <AnimatePresence initial={false}>{mapOpen && <motion.section key="map" className="px-map-view" aria-label="Live journey map" initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}} transition={SPRING}>{renderMap()}</motion.section>}</AnimatePresence>
+   <section className="px-panel px-map-action"><h2><Clock />{estimate}{!atStop && kind==="live" && mins!=null?" away":""}</h2>{etaDetails}</section>
    <section className="px-panel"><h2>Your trip today</h2>{journeyPanel}{trustedEta && !atStop && <p className="px-trip-time">Estimated pickup {arrivalClock(mins,now)}</p>}</section>
    <section className="px-panel px-wait"><MapPin /><div><h2>Where to wait</h2><p>{returning?`Meet the bus at ${workplace?.name || "your company boarding point"}.`:pickup?`Meet the bus at ${pickup}.`:"Choose a safe roadside pickup on your bus route."}</p>{!returning && pickupStop?.note && <p className="px-pickup-note">{pickupStop.note}</p>}<Button variant="outline" onClick={()=>setSheet("pickup")}>Walking directions</Button></div></section>
    {pickupPrompt}

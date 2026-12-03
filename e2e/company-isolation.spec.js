@@ -266,7 +266,7 @@ test('passenger can see other pickup spots nearby or drop their own pin',async({
 });
 
 test('passenger Home puts the roadside pickup up front and shows the workplace drop-off',async({page})=>{
-  const showcase=await passengerShowcase(page);
+  const showcase=await passengerShowcase(page,{pickup:null});
   const cta=page.getByRole('region',{name:'Get picked up near home'});
   await expect(cta).toBeVisible();
   if(process.env.TT_SHOT_DIR){await cta.evaluate(el=>el.scrollIntoView({block:'center'}));await page.screenshot({path:`${process.env.TT_SHOT_DIR}/find-my-pickup.png`});}
