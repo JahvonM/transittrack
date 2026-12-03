@@ -41,6 +41,7 @@ const TYPE_META = {
 
 const HEARTBEAT_MS = 30000;
 
+const CODE_LOOKUP_WAIT_MS = 10000;
 const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
   const t = setTimeout(() => reject(Object.assign(new Error("Timed out"), { timedOut: true })), ms);
   promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
@@ -282,8 +283,11 @@ export default function Kiosk() {
     try {
       // A request that never answers (bus WiFi connected but no internet)
       // counts as offline after a few seconds, so card lookups fall back to
-      // the saved list and check-ins are queued instead of hanging.
-      const ms = action === "lookup_tag" || action === "lookup_code" ? 4000 : action === "check_in" ? 12000 : 20000;
+      // the saved list and check-ins are queued instead of hanging. A code
+      // (QR, keypad, Bluetooth or sound) has no saved-list answer and the
+      // server often takes 3-5 s to check one (2 Dec 2026), so it waits 10 s:
+      // at 4 s a slow answer showed "Connect to WiFi" and a red Wi-Fi badge.
+      const ms = action === "lookup_tag" ? 4000 : action === "lookup_code" ? CODE_LOOKUP_WAIT_MS : action === "check_in" ? 12000 : 20000;
       const res = await withTimeout(base44.functions.invoke("kioskCheckIn", deviceRequest(deviceId, { ...payload, action })), ms);
       if (action === "check_in" && payload.staff_id) noteStatus(payload.staff_id, res.data?.record?.status || payload.status, res.data?.record?.boarded_at || payload.occurred_at || Date.now());
       setOnline(true);
