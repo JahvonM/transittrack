@@ -2,7 +2,7 @@ begin;
 
 insert into public.company(id, name) values ('profile-co', 'Profile test');
 insert into public.app_user(id, role, email, full_name, display_name, company_id, disabled) values
-  ('profile-user', 'passenger', 'profile@test.invalid', 'Old Name', 'Old Name', 'profile-co'),
+  ('profile-user', 'passenger', 'profile@test.invalid', 'Old Name', 'Old Name', 'profile-co', false),
   ('profile-other', 'passenger', 'other@test.invalid', 'Other Person', 'Other Person', 'profile-co', true);
 insert into public.company(id, name) values ('profile-other-co', 'Other profile test');
 insert into public.company_membership(user_id, company_id, scope, active)
