@@ -4,6 +4,7 @@ import DriverPortraitDrive from "./DriverPortraitDrive";
 import { getNavTarget, onNavTarget } from "@/lib/navTarget";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { haversineKm } from "@/lib/geo";
+import { bearing } from "@/lib/navigation";
 import { accountName } from "@/lib/userName";
 import { GPS_INTERVAL_MS, PROXIMITY_TRIGGER_M, SPEEDING_THRESHOLD_KMH, TRAIL_MAX } from "@/lib/mapbox";
 import DriverNavMap from "@/components/driver/DriverNavMap";
@@ -38,6 +39,7 @@ export default function DriverTrackingDashboard({ session, invoke, onReportIncid
   useDriverBackgroundTracking(sharing, session?.vehicle);
   const [nearbyStaff, setNearbyStaff] = useState([]);
   const [liveVehicle, setLiveVehicle] = useState(session?.vehicle || null);
+  const lastPositionRef = useRef(null);
 
   const watchId = useRef(null);
   const lastUpdate = useRef(0);
@@ -100,7 +102,17 @@ export default function DriverTrackingDashboard({ session, invoke, onReportIncid
     setGpsProblem("");
     const v = vehicleRef.current;
     if (!v) return;
-    setLiveVehicle((prev) => prev ? { ...prev, current_lat: lat, current_lng: lng, speed: speed || 0 } : prev);
+    const previous = lastPositionRef.current?.vehicleId === v.id
+      ? lastPositionRef.current
+      : { vehicleId: v.id, lat: v.current_lat, lng: v.current_lng, heading: v.heading };
+    const gpsHeading = Number.isFinite(extra.heading) && extra.heading >= 0 && extra.heading <= 360
+      ? extra.heading % 360
+      : null;
+    const moved = Number.isFinite(previous.lat) && Number.isFinite(previous.lng)
+      && haversineKm(previous.lat, previous.lng, lat, lng) * 1000 >= 6;
+    const heading = gpsHeading ?? (moved ? bearing([previous.lng, previous.lat], [lng, lat]) : previous.heading ?? null);
+    lastPositionRef.current = { vehicleId: v.id, lat, lng, heading };
+    setLiveVehicle((prev) => prev ? { ...prev, current_lat: lat, current_lng: lng, speed: speed || 0, ...(heading == null ? {} : { heading }) } : prev);
     if (extra.nativeManaged && !extra.nativePersisted) return;
     if (now - lastUpdate.current < GPS_INTERVAL_MS) return;
     lastUpdate.current = now;
@@ -135,7 +147,7 @@ export default function DriverTrackingDashboard({ session, invoke, onReportIncid
       if (!nativeUploadLease) return; // durable native queue keeps this sample
     }
     try {
-      await invoke("update_location", { lat, lng, speed: speed || 0, status, trail: nextTrail, log_speeding: logSpeeding, recorded_at: new Date(extra.ts || now).toISOString(), ...(Number.isInteger(roadNext) ? { road_next: roadNext } : {}) });
+      await invoke("update_location", { lat, lng, speed: speed || 0, status, trail: nextTrail, log_speeding: logSpeeding, recorded_at: new Date(extra.ts || now).toISOString(), ...(heading == null ? {} : { heading }), ...(Number.isInteger(roadNext) ? { road_next: roadNext } : {}) });
       setLastSentAt(Date.now());
       // Back online: send anything saved while there was no connection.
       if (queuedGpsCount()) flushGpsQueue(invoke).catch(e=>setGpsProblem(e.message));
@@ -143,12 +155,12 @@ export default function DriverTrackingDashboard({ session, invoke, onReportIncid
       // No connection: keep the point on the tablet (with the time it was
       // taken) and upload it later, so the trip has no gap.
       if (!extra.nativePersisted && (!e?.response || [401,403,429].includes(e.response.status) || e.response.status>=500)) {
-        try { queueGpsPoint({ lat, lng, speed, heading: extra.heading, accuracy: extra.accuracy, t: extra.ts || now, binding:{expected_device_id:localStorage.getItem("tt_driver_device_id"),expected_company_id:v.company_id,expected_vehicle_id:v.id} }); }
+        try { queueGpsPoint({ lat, lng, speed, heading, accuracy: extra.accuracy, t: extra.ts || now, binding:{expected_device_id:localStorage.getItem("tt_driver_device_id"),expected_company_id:v.company_id,expected_vehicle_id:v.id} }); }
         catch (storageError) { toast({ title: "GPS could not be saved", description: storageError.message, variant: "destructive" }); }
       }
     }
     finally { if (nativeUploadLease) await endNativeGpsUpload(nativeUploadLease).catch(() => {}); }
-    setLiveVehicle((prev) => prev ? { ...prev, current_lat: lat, current_lng: lng, speed: speed || 0, status, trail: nextTrail } : prev);
+    setLiveVehicle((prev) => prev ? { ...prev, current_lat: lat, current_lng: lng, speed: speed || 0, status, trail: nextTrail, ...(heading == null ? {} : { heading }) } : prev);
     const nearby = [];
     staffRef.current.forEach((s) => {
       if (s.trip_direction === "to_home" || s.skip_pickup_today || s.home_lat == null) return;

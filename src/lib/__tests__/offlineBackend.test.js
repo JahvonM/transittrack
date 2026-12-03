@@ -56,6 +56,13 @@ describe('offline replay backend contracts',()=>{
   const response=await send({action:'update_location',lat:19,lng:-76,speed:4,recorded_at:new Date(now-60000).toISOString()});
   expect(await response.json()).toMatchObject({ignored:'stale sample'});expect(sdk.tables.Vehicle[0].current_lat).toBe(18);
  });
+ it('stores a valid compass heading from live GPS and rejects invalid headings',async()=>{
+  const {sdk,send}=await driver();
+  const live=await send({action:'update_location',lat:18,lng:-76,speed:4,heading:135,recorded_at:new Date().toISOString()});
+  expect(live.status).toBe(200);expect(sdk.tables.Vehicle[0].heading).toBe(135);
+  const invalid=await send({action:'update_location',lat:18,lng:-76,speed:4,heading:361,recorded_at:new Date(Date.now()+1000).toISOString()});
+  expect(invalid.status).toBe(400);expect(sdk.tables.Vehicle[0].heading).toBe(135);
+ });
  it('rejects a whole invalid GPS batch without acknowledging or writing points',async()=>{
   const {sdk,send}=await driver();const t=new Date().toISOString();
   const response=await send({action:'upload_track',points:[{t,lat:18,lng:-76},{t,lat:null,lng:-76}]});
@@ -67,6 +74,11 @@ describe('offline replay backend contracts',()=>{
   expect((await (await send(body)).json()).stored).toBe(1);
   expect((await (await send(body)).json()).stored).toBe(0);
   expect(sdk.tables.LocationPing).toHaveLength(1);expect(sdk.tables.Vehicle[0].current_lat).toBe(20);
+ });
+ it('restores the latest compass heading from an offline GPS batch',async()=>{
+  const {sdk,send}=await driver();
+  const response=await send({action:'upload_track',points:[{t:new Date().toISOString(),lat:18,lng:-76,speed:4,heading:270}]});
+  expect(response.status).toBe(200);expect(sdk.tables.Vehicle[0].heading).toBe(270);
  });
  it('resumes a failed pre-trip fault write without duplicating the inspection',async()=>{
   const sdk=mock(), original=sdk.asServiceRole.entities;let fail=true;

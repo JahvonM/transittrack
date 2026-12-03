@@ -87,6 +87,11 @@ test('stop choice updates next stop and navigation still opens',async({page})=>{
  await page.getByRole('button',{name:'Back to journey'}).click();
  await expect(next).toContainText('Palmiste');
 });
+test('the route overview bus points along its saved travel heading',async({page})=>{
+ await page.setViewportSize({width:1280,height:800});
+ await openDriver(page,{route,vehicle:{...vehicle,current_lat:12.095,current_lng:-61.749,heading:90,last_location_update:new Date().toISOString()}});
+ await expect(page.locator('.leaflet-marker-icon div[style*="rotate(90deg)"]')).toHaveCount(1);
+});
 test('bottom navigation and rotation preserve one GPS watcher',async({page})=>{
  await page.setViewportSize({width:1280,height:800});
  await openDriver(page,{route,vehicle:{...vehicle,tracking_active:true},staff:[{id:'p',full_name:'Real Passenger'}],open_shift:{id:'shift',started_at:new Date().toISOString()}});
