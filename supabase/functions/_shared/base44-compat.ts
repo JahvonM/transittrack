@@ -656,6 +656,20 @@ async function fromScheduler(req: Request) {
 export function createClientFromRequest(req: Request) {
   let me: Promise<Row> | null = null;
   const serviceRole = { entities, integrations,
+    async updateUserProfile(userId: string, data: Row) {
+      const res = await runtime.fetch(`${supabaseUrl()}/rest/v1/rpc/tt_update_user_profile`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
+        headers: serverHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ p_user_id: userId, p_data: data }),
+      });
+      if (!res.ok) {
+        const detail = await res.json().catch(() => ({}));
+        if (detail.code === '42501') throw httpError(403, 'Profile update refused');
+        if (detail.code === '22023') throw httpError(400, 'Invalid profile update');
+        throw httpError(503, 'Profile update unavailable');
+      }
+      return res.json();
+    },
     // TransitTrack-only extension, not a Base44 SDK method. Never emulate this
     // with separate REST writes: PostgreSQL owns authorization and atomicity.
     async companyLifecycle(actorId: string, companyId: string, action: string) {

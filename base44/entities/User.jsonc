@@ -19,7 +19,7 @@
     },
     "display_name": {
       "type": "string",
-      "description": "The name the person chose for themselves in My Account. The platform account name (full_name) is read-only, so a chosen name is kept here and shown wherever the person sees their own name."
+      "description": "The name the person chose for themselves in My Account. Saving a name keeps it synchronized with the platform account name and current app records."
     },
     "phone": {
       "type": "string"

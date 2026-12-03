@@ -345,6 +345,26 @@ describe('transactional company cleanup extension',()=>{
  });
 });
 
+describe('transactional user profile extension',()=>{
+ it('sends the profile fields through one service-only RPC',async()=>{
+  const {client,calls}=fake({rows:()=>({id:'person',display_name:'New Name',full_name:'New Name',phone:'555-0100'})});
+  const profile=await client().asServiceRole.updateUserProfile('person',{display_name:'New Name',phone:'555-0100'});
+  expect(profile).toMatchObject({id:'person',display_name:'New Name',full_name:'New Name'});
+  expect(calls).toHaveLength(1);
+  expect(calls[0].url.pathname).toBe('/rest/v1/rpc/tt_update_user_profile');
+  expect(JSON.parse(calls[0].body)).toEqual({p_user_id:'person',p_data:{display_name:'New Name',phone:'555-0100'}});
+  expect(calls[0].headers.apikey).toBe(KEY);
+  calls.length=0;
+  await client().asServiceRole.updateUserProfile('person',{full_name:'Legacy Name'});
+  expect(JSON.parse(calls[0].body)).toEqual({p_user_id:'person',p_data:{full_name:'Legacy Name'}});
+ });
+ it.each([['42501',403],['22023',400],['XX000',503]])('maps %s without leaking database details',async(code,status)=>{
+  const {client,calls}=fake({rows:()=>Response.json({code,message:'private details'},{status:400})});
+  await expect(client().asServiceRole.updateUserProfile('person',{display_name:'New Name'})).rejects.toMatchObject({status});
+  expect(calls).toHaveLength(1);
+ });
+});
+
 describe("a database rule's answer reaches the person", () => {
   it("passes on a PT409 refusal's own words, and keeps other conflicts generic", async () => {
     const refuse = (code, message) => fake({ rows: (u, init) => (init.method === "POST" ? Response.json({ code, message, details: "private details" }, { status: 409 }) : []) });

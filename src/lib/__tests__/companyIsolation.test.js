@@ -31,7 +31,7 @@ function sdk(role='company',approved=true) {
   Advertisement:[{id:'ad',title:'Public ad',active:true}],
   GroupMessage:[{id:'message-a',company_id:'a',vehicle_id:'bus-a',channel:'staff',text:'Hello',sender_id:'other'},{id:'message-b',company_id:'b',channel:'staff',text:'Private B'}],
  };
- let writes=0;
+ let writes=0, profileWrites=0;
  const entities=new Proxy({}, {get:(_,name)=>({
   get:async id=>(tables[name]||[]).find(r=>r.id===id),
   filter:async(query,_sort,limit,skip=0)=>(tables[name]||[]).filter(r=>match(r,query)).slice(skip,skip+(limit||1000)),
@@ -40,7 +40,15 @@ function sdk(role='company',approved=true) {
   update:async(id,data)=>{writes++;return Object.assign((tables[name]||[]).find(r=>r.id===id),data);},
   delete:async id=>{writes++;tables[name]=(tables[name]||[]).filter(r=>r.id!==id);},
  })});
- return {tables,writes:()=>writes,auth:{me:async()=>role?user:null},asServiceRole:{entities}};
+ return {tables,writes:()=>writes,profileWrites:()=>profileWrites,auth:{me:async()=>role?user:null},asServiceRole:{
+  entities,
+  updateUserProfile:async(id,data)=>{
+   profileWrites++;
+   const row=tables.User.find(item=>item.id===id);
+   const displayName=String(data.display_name??data.full_name??'').trim();
+   return Object.assign(row,data,{display_name:displayName,full_name:displayName||row.email||row.full_name||''});
+  },
+ }};
 }
 const request=body=>new Request('https://test.local',{method:'POST',body:JSON.stringify(body)});
 async function call(client,body) {
@@ -151,6 +159,11 @@ describe('company and role access boundaries',()=>{
    expect(res.data.error).toMatch(/too long: up to \d+ characters/);
   }
   expect((await call(client,{entity:'User',operation:'update',id:'caller',data:{display_name:'😀 Pat Smith',boarding_note:'A lower step, please. '.repeat(20).trim(),home_address:'Lot 12, Grand Anse, St. George'}})).status).toBe(200);
+  expect(client.profileWrites()).toBe(1);
+  expect(client.tables.User[0]).toMatchObject({display_name:'😀 Pat Smith',full_name:'😀 Pat Smith'});
+  expect((await call(client,{entity:'User',operation:'update',id:'caller',data:{full_name:'Legacy Name'}})).status).toBe(200);
+  expect(client.profileWrites()).toBe(2);
+  expect(client.tables.User[0]).toMatchObject({display_name:'Legacy Name',full_name:'Legacy Name'});
  });
  it('requires an explicit admin assignment to approve company membership',async()=>{
   const client=sdk('admin');

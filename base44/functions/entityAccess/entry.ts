@@ -1111,6 +1111,11 @@ export default async function(req) {
   if(name==='User' && ctx.user.role==='admin' && Object.hasOwn(data,'company_id')) {
    await approveMembership(db,{...existing,...data},data.company_id);
   }
+  if(name==='User' && operation==='update' && existing.id===ctx.user.id
+     && (Object.hasOwn(data,'display_name') || Object.hasOwn(data,'full_name'))) {
+   const row=await base44.asServiceRole.updateUserProfile(ctx.user.id,data);
+   return Response.json({result:await projectRecord(db,ctx,name,row)});
+  }
   const row=operation==='create' ? await replayCreate(db,ctx,name,data) : await db[name].update(body.id,data);
   if(name==='KioskDevice' && operation==='update') {
    await moveBusTablet(db,existing,{...existing,...row});
