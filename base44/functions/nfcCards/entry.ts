@@ -24,13 +24,13 @@ async function liveMembership(base44, row, companyReads = new Map()) {
 async function approvedCompanies(base44, user, scope) {
   const rows = await base44.asServiceRole.entities.CompanyMembership.filter({ user_id: user.id, active: true }, '-updated_date', 100);
   const approved=[];
-  for(const row of rows) if(row.scope === (scope || (user.role === 'company' ? 'manager' : 'passenger')) && await liveMembership(base44,row)) approved.push(row.company_id);
+  const companyReads=new Map();for(const row of rows) if(row.scope === (scope || (user.role === 'company' ? 'manager' : 'passenger')) && await liveMembership(base44,row,companyReads)) approved.push(row.company_id);
   return approved;
 }
 async function approvedStaffIds(base44, companyId) {
   const rows = await base44.asServiceRole.entities.CompanyMembership.filter({ company_id: companyId, active: true, scope: 'passenger' }, '-updated_date', 5000);
   const ids=new Set();
-  for(const row of rows) if(await liveMembership(base44,row)) ids.add(row.user_id);
+  const companyReads=new Map();for(const row of rows) if(await liveMembership(base44,row,companyReads)) ids.add(row.user_id);
   return ids;
 }
 
@@ -563,7 +563,7 @@ export default async function (req) {
         const liveRows = async (userId) => {
           const rows = await sr.CompanyMembership.filter({ user_id: userId, company_id: person.company_id, scope: 'passenger', active: true }, '-updated_date', 100);
           const out = [];
-          for (const row of rows) if (row.company_id === person.company_id && await liveMembership(base44, row)) out.push(row);
+          const companyReads=new Map();for (const row of rows) if (row.company_id === person.company_id && await liveMembership(base44,row,companyReads)) out.push(row);
           return out;
         };
         if (person.source === 'contact') {

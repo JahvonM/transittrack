@@ -13,10 +13,11 @@ async function claimRun(base44, job, minGapMs, isAdmin) {
   return true;
 }
 
-async function liveMembership(db, row) {
+async function liveMembership(db, row, companyReads = new Map()) {
  if (!row.expires_at && !row.code_hash) return true; // Explicit admin approval.
  if (!row.code_hash || (row.scope !== 'passenger' && !(Date.parse(row.expires_at) > Date.now()))) return false;
- const company=await db.Company.get(row.company_id).catch(()=>null);
+ if (!companyReads.has(row.company_id)) companyReads.set(row.company_id, db.Company.get(row.company_id).catch(()=>null));
+ const company=await companyReads.get(row.company_id);
  if(!company) return false;
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(company.access_code || ''));
  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
@@ -144,7 +145,7 @@ export default async function (req) {
         .forEach((u) => recipients.set(u.email, { email: u.email, name: u.full_name || u.email, isAdmin: true }));
       const memberships=await base44.asServiceRole.entities.CompanyMembership.filter({company_id:companyId,scope:'manager',active:true},'-updated_date',1000);
       const approvedManagers=new Set();
-      for(const membership of memberships) if(await liveMembership(base44.asServiceRole.entities,membership)) approvedManagers.add(membership.user_id);
+      const companyReads=new Map();for(const membership of memberships) if(await liveMembership(base44.asServiceRole.entities,membership,companyReads)) approvedManagers.add(membership.user_id);
       users.filter((u) => u.role === 'company' && approvedManagers.has(u.id) && u.email)
         .forEach((u) => recipients.set(u.email, { email: u.email, name: u.full_name || u.email, isAdmin: true }));
 

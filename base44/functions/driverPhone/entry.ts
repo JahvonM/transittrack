@@ -121,10 +121,11 @@ function shortName(full) {
 }
 
 // --- Company access (same rules as driverSession / notifyAdminMessage) ---
-async function liveMembership(base44, row) {
+async function liveMembership(base44, row, companyReads = new Map()) {
   if (!row.expires_at && !row.code_hash) return true; // Explicit admin approval.
   if (!row.code_hash || (row.scope !== 'passenger' && !(Date.parse(row.expires_at) > Date.now()))) return false;
-  const company = await base44.asServiceRole.entities.Company.get(row.company_id).catch(() => null);
+  if (!companyReads.has(row.company_id)) companyReads.set(row.company_id, base44.asServiceRole.entities.Company.get(row.company_id).catch(()=>null));
+ const company=await companyReads.get(row.company_id);
   if (!company) return false;
   return row.code_hash === await digest(company.access_code || '');
 }
@@ -135,7 +136,7 @@ async function digest(value) {
 async function approvedCompanies(base44, user, scope) {
   const rows = await base44.asServiceRole.entities.CompanyMembership.filter({ user_id: user.id, active: true }, '-updated_date', 100);
   const approved = [];
-  for (const row of rows) if (row.scope === scope && await liveMembership(base44, row)) approved.push(row.company_id);
+  const companyReads=new Map();for (const row of rows) if (row.scope === scope && await liveMembership(base44,row,companyReads)) approved.push(row.company_id);
   return approved;
 }
 async function approvedPassengerMemberships(base44, companyId) {
