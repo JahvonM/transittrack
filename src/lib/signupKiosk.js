@@ -3,8 +3,8 @@
 export const KIOSK_KEY = "tt_signup_kiosk";
 // How often the iPad asks what the admin has put on screen.
 export const POLL_MS = 2000;
-// Walked away half-way: their details are cleared after this long untouched.
-export const IDLE_MS = 60_000;
+// Walked away half-way: keep their details for five minutes without activity.
+export const IDLE_MS = 5 * 60_000;
 
 // This iPad's saved connection, or null.
 export function readKiosk(storage = typeof localStorage !== "undefined" ? localStorage : null) {

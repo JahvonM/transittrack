@@ -274,9 +274,9 @@ export default function SignupKiosk() {
   // Walked away: clear their details for the next person.
   useEffect(() => {
     const touch = () => { lastTouch.current = Date.now(); };
-    window.addEventListener("pointerdown", touch); window.addEventListener("keydown", touch);
+    window.addEventListener("pointerdown", touch); window.addEventListener("keydown", touch); window.addEventListener("input", touch);
     const id = setInterval(() => { if (step !== "welcome" && Date.now() - lastTouch.current > IDLE_MS) reset(); }, 5000);
-    return () => { window.removeEventListener("pointerdown", touch); window.removeEventListener("keydown", touch); clearInterval(id); };
+    return () => { window.removeEventListener("pointerdown", touch); window.removeEventListener("keydown", touch); window.removeEventListener("input", touch); clearInterval(id); };
   }, [step, reset]);
   // Nobody using it: the videos start, on the welcome screen only.
   useEffect(() => {
