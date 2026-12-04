@@ -18,9 +18,10 @@
 // SUPABASE_ACCESS_TOKEN secret the functions deploy already uses. It also keeps
 // both sites on Supabase's redirect list and the sign-up code at 6 digits (the
 // sign-up screen has 6 boxes), and new passwords at least as long as the app's
-// screens ask for (src/lib/passwordRules.js). Once a RESEND_API_KEY secret is there as well,
-// the emails go out through Resend from no-reply@mcsweenstransport.com and the
-// functions get the same key. It never prints a secret.
+// screens ask for (src/lib/passwordRules.js). Once a RESEND_API_KEY secret is
+// there, Supabase's SMTP and the app's email functions both send through
+// Resend from no-reply@mcsweenstransport.com. The app doesn't add a daily cap
+// or switch providers. It never prints a secret.
 //
 // Supabase only lets a free project change these emails once it sends them
 // through its own email service, so until Resend is set up the emails wait
@@ -244,9 +245,8 @@ export function smtpSettings({ key, from = '' }) {
   };
 }
 
-// Sign-in emails the project may send in an hour once it has its own sender.
-// (Supabase drops this to 2 when the sender changes; Resend's free plan allows
-// 100 a day.)
+// Supabase Auth's per-hour rate limit for sign-in emails. Changing the sender
+// resets this setting to 2.
 export const EMAILS_PER_HOUR = 30;
 
 // What has to change on the project's Auth settings (pass no emails to leave
@@ -275,10 +275,8 @@ export function planAuthConfig(current, { emails = {}, sender = false } = {}) {
   return patch;
 }
 
-// The sign-up code hook (base44/functions/sendAuthEmail): once two or more
-// free email services are set up, Supabase hands its emails to that function,
-// which tries the services in turn, instead of sending them through Resend
-// alone. It is switched on only once the function is on the project.
+// The sign-up code hook (base44/functions/sendAuthEmail), when already enabled.
+// It uses the same Resend account as Supabase SMTP and the app's other emails.
 export const HOOK_FUNCTION = 'sendAuthEmail';
 export const hookUri = (ref) => `https://${ref}.supabase.co/functions/v1/${HOOK_FUNCTION}`;
 const newHookSecret = () => `v1,whsec_${randomBytes(32).toString('base64')}`;
@@ -301,13 +299,9 @@ export async function hookAccepts(uri, secret, { fetchImpl = fetch, tries = 12, 
   return false;
 }
 
-// The free email services whose keys this run has, in the order they're tried.
-export function servicesFrom({ resendKey = '', keys = {} } = {}) {
-  return [
-    resendKey && 'resend',
-    keys.BREVO_API_KEY && 'brevo',
-    keys.MAILJET_API_KEY && keys.MAILJET_SECRET_KEY && 'mailjet',
-  ].filter(Boolean);
+// The app currently sends through Resend only.
+export function servicesFrom({ resendKey = '' } = {}) {
+  return resendKey ? ['resend'] : [];
 }
 
 // Before a service is used: its key works, it shows the domain as verified
@@ -366,9 +360,9 @@ export async function checkServices({ keys = {}, from = DEFAULT_FROM, fetchImpl 
   return out;
 }
 
-export async function push({ ref, token, resendKey = '', keys = {}, from = '', fetchImpl = fetch, log = console.log, makeSecret = newHookSecret, checkHook = hookAccepts, check = checkServices }) {
+export async function push({ ref, token, resendKey = '', from = '', fetchImpl = fetch, log = console.log, makeSecret = newHookSecret, checkHook = hookAccepts }) {
   if (!/^[a-z0-9]{20}$/.test(String(ref || ''))) throw new Error('PROJECT_REF is not a Supabase project ref');
-  const hidden = [token, resendKey, ...Object.values(keys)].filter(Boolean);
+  const hidden = [token, resendKey].filter(Boolean);
   const hide = (text) => hidden.reduce((t, s) => t.split(s).join('***'), String(text));
   const call = async (method, path, body) => {
     const res = await fetchImpl(`https://api.supabase.com/v1/projects/${ref}${path}`, {
@@ -402,26 +396,7 @@ export async function push({ ref, token, resendKey = '', keys = {}, from = '', f
   if (Object.keys(patch).length) await call('PATCH', '/config/auth', patch);
   changed.push(...Object.keys(patch));
 
-  // The other free email services' keys go to the functions, which send
-  // through each in turn (base44/shared/emailProviders.ts), once each one's
-  // key works and it shows the domain and sender as ready.
-  const checks = await check({ keys, from: (from || DEFAULT_FROM).toLowerCase(), fetchImpl });
-  for (const [name, result] of Object.entries(checks)) {
-    const label = name === 'brevo' ? 'Brevo' : 'Mailjet';
-    if (result.ok) log(`${label}: the key works, the domain is verified and the sender is active.`);
-    else log(`::warning::${label} isn't ready, so it isn't used yet: ${result.problems.join('; ')}. Fix that, then run this again.`);
-  }
-  const ready = { ...keys };
-  if (checks.brevo && !checks.brevo.ok) ready.BREVO_API_KEY = '';
-  if (checks.mailjet && !checks.mailjet.ok) { ready.MAILJET_API_KEY = ''; ready.MAILJET_SECRET_KEY = ''; }
-  const services = servicesFrom({ resendKey, keys: ready });
-  const more = [];
-  if (services.includes('brevo')) more.push({ name: 'BREVO_API_KEY', value: keys.BREVO_API_KEY });
-  if (services.includes('mailjet')) more.push({ name: 'MAILJET_API_KEY', value: keys.MAILJET_API_KEY }, { name: 'MAILJET_SECRET_KEY', value: keys.MAILJET_SECRET_KEY });
-  if (more.length) {
-    await call('POST', '/secrets', [...more, { name: 'AUTH_EMAIL_EXPIRES', value: expiresText(current.mailer_otp_exp) }]);
-    changed.push('email services');
-  }
+  const services = servicesFrom({ resendKey });
   let hook = current.hook_send_email_enabled === true ? 'on' : 'off';
   const uri = hookUri(ref);
   if (services.length >= 2) {
@@ -463,11 +438,11 @@ export async function push({ ref, token, resendKey = '', keys = {}, from = '', f
   log(`Site URL: ${after.site_url || '(none)'}; sign-up code: ${after.mailer_otp_length ?? '?'} digits, lasts ${expiresText(after.mailer_otp_exp).replace(/^in /, '')}`);
   log(`New passwords: at least ${after.password_min_length ?? '?'} characters; leaked passwords ${after.password_hibp_enabled ? 'refused' : 'allowed'}`);
   log(`Sending through: ${after.smtp_host ? after.smtp_host : 'Supabase\'s built-in email (team members only)'}`);
-  log(`Email services set up: ${services.join(', ') || 'none'}; sign-up codes ${hook === 'on' ? 'go through them in turn (sendAuthEmail)' : `use Supabase's sender${services.length < 2 ? ' (a second service switches the hook on)' : ''}`}`);
+  log(`Email service: ${services.join(', ') || 'none'}; sign-up codes ${hook === 'on' ? 'go through sendAuthEmail (Resend)' : 'use Supabase SMTP (Resend)'}`);
   return {
     services: services.join(' ') || 'none',
     hook,
-    checks: Object.entries(checks).map(([name, r]) => `${name}:${r.ok ? 'ok' : r.problems.length + ' problem' + (r.problems.length === 1 ? '' : 's')}`).join(' ') || 'none',
+    checks: 'none',
     changed,
     templates: sender ? 'live' : 'waiting for Resend',
     otp: after.mailer_otp_length ?? '?',
@@ -529,24 +504,19 @@ async function main(argv) {
     const ref = process.env.PROJECT_REF;
     const token = process.env.SUPABASE_ACCESS_TOKEN || '';
     const resendKey = process.env.RESEND_API_KEY || '';
-    const keys = {
-      BREVO_API_KEY: process.env.BREVO_API_KEY || '',
-      MAILJET_API_KEY: process.env.MAILJET_API_KEY || '',
-      MAILJET_SECRET_KEY: process.env.MAILJET_SECRET_KEY || '',
-    };
     if (!token) {
       console.log('::notice::Skipped: add the SUPABASE_ACCESS_TOKEN repository secret.');
       await report(ref, { result: 'skipped', why: 'no SUPABASE_ACCESS_TOKEN secret' });
       return;
     }
     try {
-      const done = await push({ ref, token, resendKey, keys, from: process.env.EMAIL_FROM || '' });
+      const done = await push({ ref, token, resendKey, from: process.env.EMAIL_FROM || '' });
       await report(ref, {
         result: done.templates === 'live' ? 'ok' : 'waiting-for-resend',
         changed: done.changed.join(' ') || 'nothing', templates: done.templates, services: done.services, hook: done.hook, checks: done.checks, otp: done.otp, smtp: done.smtp, perHour: done.perHour, minPassword: done.minPassword, leaked: done.leaked, redirects: done.redirects,
       });
     } catch (error) {
-      const hide = (t) => [token, resendKey, ...Object.values(keys)].filter(Boolean).reduce((s, x) => s.split(x).join('***'), String(t));
+      const hide = (t) => [token, resendKey].filter(Boolean).reduce((s, x) => s.split(x).join('***'), String(t));
       await report(ref, { result: 'failed', error: hide(error?.message || error) });
       throw error;
     }

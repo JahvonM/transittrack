@@ -375,9 +375,8 @@ describe("a database rule's answer reaches the person", () => {
   });
 });
 
-// Emails go through the free services in turn (base44/shared/emailProviders.ts):
-// Resend, then Brevo, then Mailjet, each up to its count for the day.
-describe("emails through the free services in turn", () => {
+// Email uses Resend only; the paid plan's quota is enforced by Resend.
+describe("emails through Resend", () => {
   const KEYS = { RESEND_API_KEY: "re_test", BREVO_API_KEY: "brevo_test", MAILJET_API_KEY: "mj_key", MAILJET_SECRET_KEY: "mj_secret" };
   // answers: provider -> (call number) => Response; counts: the database's counts.
   function mail({ keys = KEYS, answers = {}, counts = {}, limits = {}, countDown = false } = {}) {
@@ -413,7 +412,7 @@ describe("emails through the free services in turn", () => {
   }
   const email = { to: "pat@test.invalid", subject: "Hello", body: "<p>Hi</p>" };
 
-  it("sends through Resend first, in each service's own format", async () => {
+  it("sends through Resend even when legacy provider credentials exist", async () => {
     const m = mail();
     expect(await m.core.SendEmail(email)).toEqual({ ok: true, provider: "resend" });
     expect(m.sent).toHaveLength(1);
@@ -422,50 +421,33 @@ describe("emails through the free services in turn", () => {
     expect(m.counted).toEqual({ resend: 1 });
   });
 
-  it("moves on before a service's daily limit, and marks one that says it is full", async () => {
+  it("does not enforce the old 95-email cap or fall back when Resend refuses", async () => {
     const m = mail({ counts: { resend: 95 } });
-    expect(await m.core.SendEmail(email)).toMatchObject({ provider: "brevo" });
-    expect(m.sent.map((s) => s.id)).toEqual(["brevo"]);
-    expect(m.sent[0].headers["api-key"]).toBe("brevo_test");
-    expect(m.sent[0].body).toEqual({ sender: { name: "McSween Transport", email: "no-reply@mcsweenstransport.com" }, to: [{ email: "pat@test.invalid" }], subject: "Hello", htmlContent: "<p>Hi</p>" });
+    expect(await m.core.SendEmail(email)).toMatchObject({ provider: "resend" });
+    expect(m.sent.map((s) => s.id)).toEqual(["resend"]);
+    expect(m.counted.resend).toBe(96);
 
     const full = mail({ answers: { resend: () => Response.json({ name: "daily_quota_exceeded", message: "You have reached your daily email sending quota." }, { status: 429 }) } });
-    expect(await full.core.SendEmail(email)).toMatchObject({ provider: "brevo" });
+    await expect(full.core.SendEmail(email)).rejects.toMatchObject({ status: 502 });
     expect(full.returned).toEqual([{ p_provider: "resend", p_full: true }]);
-    expect(full.counted).toEqual({ resend: 0, brevo: 1 });
-    // Resend is then skipped for the rest of the day.
-    await full.core.SendEmail(email);
-    expect(full.sent.map((s) => s.id)).toEqual(["resend", "brevo", "brevo"]);
+    expect(full.counted).toEqual({ resend: 0 });
+    expect(full.sent.map((s) => s.id)).toEqual(["resend"]);
   });
 
-  it("'too fast' or a server error moves this email on, but keeps the service for the next", async () => {
-    const m = mail({ answers: { resend: (n) => (n === 1 ? Response.json({ name: "rate_limit_exceeded" }, { status: 429 }) : null), brevo: () => new Response("oops", { status: 500 }) } });
-    expect(await m.core.SendEmail(email)).toMatchObject({ provider: "mailjet" });
-    expect(m.returned).toEqual([{ p_provider: "resend", p_full: false }, { p_provider: "brevo", p_full: false }]);
-    expect(await m.core.SendEmail(email)).toMatchObject({ provider: "resend" });
-  });
-
-  it("checks Mailjet's answer for each email, and sends plain text as text", async () => {
-    const m = mail({ keys: { MAILJET_API_KEY: "mj_key", MAILJET_SECRET_KEY: "mj_secret" }, answers: { mailjet: (n) => (n === 1 ? Response.json({ Messages: [{ Status: "error", Errors: [{ ErrorMessage: "x" }] }] }) : null) } });
+  it("reports Resend failures without trying another provider", async () => {
+    const m = mail({ answers: { resend: () => new Response("oops", { status: 500 }) } });
     await expect(m.core.SendEmail(email)).rejects.toMatchObject({ status: 502 });
-    expect(m.returned).toEqual([{ p_provider: "mailjet", p_full: false }]);
-    await m.core.SendEmail({ ...email, body: "Line one\nLine two" });
-    expect(m.sent[1].headers.Authorization).toBe("Basic " + Buffer.from("mj_key:mj_secret").toString("base64"));
-    expect(m.sent[1].body).toEqual({ Messages: [{ From: { Email: "no-reply@mcsweenstransport.com", Name: "McSween Transport" }, To: [{ Email: "pat@test.invalid" }], Subject: "Hello", TextPart: "Line one\nLine two" }] });
+    expect(m.returned).toEqual([{ p_provider: "resend", p_full: false }]);
+    expect(m.sent.map((s) => s.id)).toEqual(["resend"]);
   });
 
-  it("uses only the services that are set up, and says so when none is", async () => {
+  it("requires a Resend key even when legacy provider keys are present", async () => {
     const m = mail({ keys: { BREVO_API_KEY: "b", MAILJET_API_KEY: "only-half" } });
-    expect(await m.core.SendEmail(email)).toMatchObject({ provider: "brevo" });
+    await expect(m.core.SendEmail(email)).rejects.toMatchObject({ status: 503 });
+    expect(m.sent).toEqual([]);
     const none = mail({ keys: {} });
     await expect(none.core.SendEmail(email)).rejects.toMatchObject({ status: 503 });
     expect(none.sent).toEqual([]);
-  });
-
-  it("fails only when every service is full or refuses", async () => {
-    const m = mail({ counts: { resend: 95, brevo: 290, mailjet: 190 } });
-    await expect(m.core.SendEmail(email)).rejects.toMatchObject({ status: 502, message: "The email could not be sent" });
-    expect(m.sent).toEqual([]);
   });
 
   it("still sends when today's count can't be reached", async () => {
@@ -473,12 +455,10 @@ describe("emails through the free services in turn", () => {
     expect(await m.core.SendEmail(email)).toMatchObject({ provider: "resend" });
   });
 
-  it("tells Admin today's count for each service", async () => {
+  it("reports Resend usage without advertising a local daily limit", async () => {
     const m = mail({ keys: { RESEND_API_KEY: "r", BREVO_API_KEY: "b" }, counts: { resend: 40 } });
-    expect(await m.core.EmailUsage()).toEqual({ known: true, services: [
-      { id: "resend", label: "Resend", per_day: 100, safe_limit: 95, configured: true, sent: 40, full: false },
-      { id: "brevo", label: "Brevo", per_day: 300, safe_limit: 290, configured: true, sent: 0, full: false },
-      { id: "mailjet", label: "Mailjet", per_day: 200, safe_limit: 190, configured: false, sent: 0, full: false },
+    expect(await m.core.EmailUsage()).toEqual({ known: true, quota_managed: true, services: [
+      { id: "resend", label: "Resend", per_day: null, safe_limit: null, configured: true, sent: 40, full: false },
     ] });
   });
 });

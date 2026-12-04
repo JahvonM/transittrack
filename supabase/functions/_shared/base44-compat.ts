@@ -519,11 +519,9 @@ async function upload(bucket: 'public' | 'private', file: Blob & { name?: string
 }
 
 // ---------- email ----------
-// Each email goes through the free email services in turn (emailProviders.ts):
-// the first one set up that has room today, and the next one when it is full,
-// refuses or is down. Today's count per service lives in the database
-// (tt_email_take), so every function and the sign-up code hook share it. If
-// the count can't be reached the email is still sent.
+// Every email goes through Resend. Today's usage count lives in the database
+// for Admin → Notifications, but never blocks a send. If the count can't be
+// reached the email is still sent.
 
 async function emailCount(fn: 'tt_email_take' | 'tt_email_return' | 'tt_email_usage', body: Record<string, unknown>): Promise<unknown> {
   const res = await runtime.fetch(`${supabaseUrl()}/rest/v1/rpc/${fn}`, {
@@ -548,9 +546,11 @@ async function sendEmail(input: { to?: string; subject?: string; body?: string; 
   const budget = Number(input.timeout_ms) > 0 ? Number(input.timeout_ms) : 0;
   const started = Date.now();
   for (const provider of providers) {
-    let counted = true;
+    let counted = false;
     try {
-      if ((await emailCount('tt_email_take', { p_provider: provider.id, p_limit: provider.safeLimit })) !== true) continue;
+      const countLimit = provider.safeLimit ?? 100000;
+      counted = (await emailCount('tt_email_take', { p_provider: provider.id, p_limit: countLimit })) === true;
+      if (!counted && provider.safeLimit !== null) continue;
     } catch {
       counted = false;
       console.error(`[email] ${provider.id}: today's count unavailable; sending anyway`);
@@ -584,6 +584,7 @@ async function emailUsage() {
   try { rows = ((await emailCount('tt_email_usage', {})) as Row[]) || []; } catch { known = false; }
   return {
     known,
+    quota_managed: EMAIL_PROVIDERS.some((p) => configured.has(p.id) && p.safeLimit === null),
     services: EMAIL_PROVIDERS.map((p) => {
       const row = Array.isArray(rows) ? rows.find((r) => r?.provider === p.id) : null;
       return { id: p.id, label: p.label, per_day: p.perDay, safe_limit: p.safeLimit, configured: configured.has(p.id), sent: Number(row?.sent) || 0, full: row?.full === true };

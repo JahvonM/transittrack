@@ -39,7 +39,7 @@ To people:
 - going home: company pickup;
 - your bus is approaching.
 
-Sign-up codes and the reset-password email itself come from the sign-in service (Base44), not from the app.
+Sign-up codes, password resets and account invitations are configured in Supabase Auth and sent through Resend.
 
 ## What this branch changes
 

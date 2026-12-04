@@ -2,9 +2,8 @@ import { describe, it, expect } from "vitest";
 import { createHmac, randomBytes } from "node:crypto";
 import { load, mock } from "../../../security-tests/helpers.js";
 
-// Supabase's Send Email Hook (base44/functions/sendAuthEmail): sign-up codes,
-// password resets and invitations go through the same free email services
-// in turn as the app's own emails.
+// Supabase's Send Email Hook (base44/functions/sendAuthEmail): auth emails use
+// the same Resend account as the app's other emails.
 const SECRET_BYTES = randomBytes(32);
 const SECRET = "v1,whsec_" + SECRET_BYTES.toString("base64");
 
