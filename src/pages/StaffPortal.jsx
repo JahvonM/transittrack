@@ -648,7 +648,7 @@ export default function StaffPortal() {
           mapOpen={mapOpen} setMapOpen={setMapOpen} bookedTrips={upcomingTrips} cancelledTrips={cancelledTrips} pickupName={pickupName} eta={eta}
           logout={()=>{clearPassengerSnapshot();logout();}} lastSynced={lastSynced} offline={offline}
           renderMap={() => <Suspense fallback={<div className="h-72 animate-pulse bg-muted" />}>
-            <LiveTransitMap defaultSatellite className="h-80 lg:h-[520px]" vehicles={locatedVehicles}
+            <LiveTransitMap defaultSatellite singleFingerPan className="h-80 lg:h-[520px]" vehicles={locatedVehicles}
               focusVehicleId={busOnMap?.id || myVehicle?.id || null} routes={routes} stops={mapStops}
               road={drawnRoad(timelineRoute)} dropoff={returning ? {name:user?.pickup_name,lat:user?.pickup_lat,lng:user?.pickup_lng} : workplace}
               myStop={stop} nextStopIndex={nextStopIndex} userLocation={userLoc} callout={callout}

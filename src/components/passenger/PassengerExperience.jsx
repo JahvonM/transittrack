@@ -273,7 +273,7 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
     {!riding && etaDetails}
     {STAGES.includes(stage) && <JourneySteps stage={stage} />}
    </section>
-   <Button variant="outline" className="w-full" onClick={()=>setMapOpen(!mapOpen)} aria-expanded={mapOpen}><Map />{mapOpen?"Hide live map":"View live map"}</Button>
+   <button type="button" className="px-message" onClick={()=>setMapOpen(!mapOpen)} aria-expanded={mapOpen}><Map />{mapOpen?"Hide live map":"View live map"}<ChevronRight /></button>
    <AnimatePresence initial={false}>{mapOpen && <motion.section key="map" className="px-map-view" aria-label="Live journey map" initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}} transition={SPRING}>{renderMap()}</motion.section>}</AnimatePresence>
    {["exited","completed"].includes(stage) && <RideFeedback rideId={stageInfo.rideId} send={cases.send} sending={cases.sending} />}
    {pickupPrompt}
@@ -288,7 +288,7 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
   {view==="journey" && <>
    <header className="px-page-title"><h1>My journey</h1><p>{returning?"To home":"To work"} · Today</p></header>
    <section className="px-panel px-bus-identity"><BusArtwork vehicle={myVehicle} className="h-24 w-28" /><div><h2>{myVehicle?.name || "No bus assigned"}</h2><p>{routeName || "Your company transport"}</p><span className={live?"px-status active":"px-status"}>{status}</span><small>{myVehicle?.last_location_update?`Updated ${lastSeen(myVehicle.last_location_update,now)}`:"Waiting for a bus update"}</small></div></section>
-   <Button variant="outline" className="w-full" onClick={()=>setMapOpen(!mapOpen)} aria-expanded={mapOpen}><Map />{mapOpen?"Hide live map":"View live map"}</Button>
+   <button type="button" className="px-message" onClick={()=>setMapOpen(!mapOpen)} aria-expanded={mapOpen}><Map />{mapOpen?"Hide live map":"View live map"}<ChevronRight /></button>
    <AnimatePresence initial={false}>{mapOpen && <motion.section key="map" className="px-map-view" aria-label="Live journey map" initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}} transition={SPRING}>{renderMap()}</motion.section>}</AnimatePresence>
    <section className="px-panel px-map-action"><h2><Clock />{estimate}{!atStop && kind==="live" && mins!=null?" away":""}</h2>{etaDetails}</section>
    <section className="px-panel"><h2>Your trip today</h2>{journeyPanel}{trustedEta && !atStop && <p className="px-trip-time">Estimated pickup {arrivalClock(mins,now)}</p>}</section>
