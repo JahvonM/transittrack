@@ -138,16 +138,14 @@ describe("sign-in emails", () => {
     await expect(push({ ref: "../x", token, fetchImpl, log })).rejects.toThrow(/project ref/);
   });
 
-  it("hand Brevo and Mailjet to the functions, and switch sign-up codes to the hook once two services are set up", async () => {
-    let config = { ...blankConfig(), smtp_host: "smtp.resend.com" };
-    const secrets = new Map();
-    let functionThere = false;
+  it("uses only Resend and leaves legacy provider keys unused", async () => {
+    let config = { ...blankConfig(), smtp_host: "smtp.resend.com", hook_send_email_enabled: true, hook_send_email_uri: "https://ghqpznxqngvhmkiwcauj.supabase.co/functions/v1/sendAuthEmail" };
+    const secrets = new Map([["BREVO_API_KEY", "old-brevo"], ["MAILJET_API_KEY", "old-mailjet"], ["MAILJET_SECRET_KEY", "old-mailjet-secret"], ["SEND_EMAIL_HOOK_SECRET", "existing-hook"]]);
     const calls = [];
     const fetchImpl = async (url, init) => {
       const body = init.body ? JSON.parse(init.body) : null;
       const path = url.replace("https://api.supabase.com/v1/projects/ghqpznxqngvhmkiwcauj", "");
       calls.push({ path, method: init.method, body });
-      if (path === "/functions/sendAuthEmail") return new Response(functionThere ? "{}" : "not found", { status: functionThere ? 200 : 404 });
       if (path === "/secrets" && init.method === "POST") { for (const x of body) secrets.set(x.name, x.value); return new Response("", { status: 201 }); }
       if (path === "/secrets") return new Response(JSON.stringify([...secrets.keys()].map((name) => ({ name, value: "digest" }))), { status: 200 });
       if (init.method === "PATCH") config = { ...config, ...body, smtp_pass: undefined };
@@ -157,71 +155,16 @@ describe("sign-in emails", () => {
     const log = (line) => lines.push(line);
     const token = "sbp_secrettoken0000000000";
     const resendKey = "re_secretkey000000";
-    const keys = { BREVO_API_KEY: "xkeysib-secret0000", MAILJET_API_KEY: "mjkey0000", MAILJET_SECRET_KEY: "mjsecret0000" };
-    const hookSecret = "v1,whsec_" + Buffer.alloc(32, 7).toString("base64");
-    const checked = [];
-    const checkHook = async (uri, secret) => { checked.push({ uri, secret, at: calls.length }); return true; };
-    let ready = { brevo: { ok: true, problems: [] }, mailjet: { ok: true, problems: [] } };
-    const check = async ({ keys: k }) => Object.fromEntries(Object.entries(ready).filter(([name]) => (name === "brevo" ? k.BREVO_API_KEY : k.MAILJET_API_KEY)));
-    const run = (extra = {}) => push({ ref: "ghqpznxqngvhmkiwcauj", token, resendKey, fetchImpl, log, makeSecret: () => hookSecret, checkHook, check, ...extra });
-
-    // Resend alone: nothing about the hook is touched.
-    const alone = await run();
-    expect(alone).toMatchObject({ services: "resend", hook: "off" });
-    expect(calls.some((c) => c.path.startsWith("/functions"))).toBe(false);
-
-    // Brevo and Mailjet added, but the function isn't on the project yet.
-    calls.length = 0;
-    const waiting = await run({ keys });
-    expect(waiting).toMatchObject({ services: "resend brevo mailjet", hook: "waiting for the function" });
-    expect(secrets.get("BREVO_API_KEY")).toBe(keys.BREVO_API_KEY);
-    expect(secrets.get("MAILJET_SECRET_KEY")).toBe(keys.MAILJET_SECRET_KEY);
-    expect(secrets.get("AUTH_EMAIL_EXPIRES")).toBe("in 1 hour");
-    expect(config.hook_send_email_enabled).toBeUndefined();
-
-    // Once it is there, the hook is switched on with a new secret both sides know.
-    functionThere = true;
-    calls.length = 0;
-    const on = await run({ keys });
-    expect(on.hook).toBe("on");
-    expect(on.changed).toContain("send email hook");
-    expect(secrets.get("SEND_EMAIL_HOOK_SECRET")).toBe(hookSecret);
-    expect(config).toMatchObject({ hook_send_email_enabled: true, hook_send_email_uri: "https://ghqpznxqngvhmkiwcauj.supabase.co/functions/v1/sendAuthEmail", hook_send_email_secrets: hookSecret });
-    const secretPost = calls.findIndex((c) => c.method === "POST" && c.body.some((x) => x.name === "SEND_EMAIL_HOOK_SECRET"));
-    const hookPatch = calls.findIndex((c) => c.method === "PATCH" && "hook_send_email_enabled" in c.body);
-    expect(secretPost).toBeGreaterThan(-1);
-    expect(secretPost).toBeLessThan(hookPatch); // the function knows the secret before Supabase uses it
-    expect(checked).toEqual([{ uri: "https://ghqpznxqngvhmkiwcauj.supabase.co/functions/v1/sendAuthEmail", secret: hookSecret, at: secretPost + 1 }]);
-
-    // A later run leaves a working hook and its secret alone.
-    calls.length = 0;
-    const again = await run({ keys, makeSecret: () => { throw new Error("no new secret wanted"); } });
-    expect(again.hook).toBe("on");
-    expect(again.changed).not.toContain("send email hook");
-
-    // If the function never accepts the new secret, Supabase isn't switched over.
-    config = { ...config, hook_send_email_enabled: false };
-    secrets.delete("SEND_EMAIL_HOOK_SECRET");
-    calls.length = 0;
-    await expect(run({ keys, checkHook: async () => false })).rejects.toThrow(/didn't accept its new secret/);
-    expect(calls.some((c) => c.method === "PATCH" && "hook_send_email_enabled" in c.body)).toBe(false);
-    expect(config.hook_send_email_enabled).toBe(false);
-
-    // A service that isn't ready (its domain not verified yet) isn't used, and the run says why.
-    ready = { brevo: { ok: false, problems: ["mcsweenstransport.com isn't authenticated yet (its DNS records)"] }, mailjet: { ok: true, problems: [] } };
-    secrets.delete("BREVO_API_KEY");
-    calls.length = 0;
-    const partly = await run({ keys });
-    expect(partly).toMatchObject({ services: "resend mailjet", checks: "brevo:1 problem mailjet:ok" });
-    expect(secrets.has("BREVO_API_KEY")).toBe(false);
-    expect(lines.join("\n")).toContain("Brevo isn't ready, so it isn't used yet: mcsweenstransport.com isn't authenticated yet");
-
-    // Mailjet needs both of its keys to count.
-    expect(servicesFrom({ resendKey, keys: { MAILJET_API_KEY: "x" } })).toEqual(["resend"]);
-
-    const printed = lines.join("\n");
-    for (const secret of [token, resendKey, hookSecret, ...Object.values(keys)]) expect(printed).not.toContain(secret);
-    expect(printed).toContain("sign-up codes go through them in turn");
+    const result = await push({ ref: "ghqpznxqngvhmkiwcauj", token, resendKey, fetchImpl, log });
+    expect(result).toMatchObject({ services: "resend", hook: "on" });
+    expect(result.checks).toBe("none");
+    expect(servicesFrom({ resendKey, keys: { BREVO_API_KEY: "old", MAILJET_API_KEY: "old", MAILJET_SECRET_KEY: "old" } })).toEqual(["resend"]);
+    expect(servicesFrom({ keys: { BREVO_API_KEY: "old", MAILJET_API_KEY: "old", MAILJET_SECRET_KEY: "old" } })).toEqual([]);
+    expect(secrets.get("BREVO_API_KEY")).toBe("old-brevo");
+    expect(secrets.get("MAILJET_API_KEY")).toBe("old-mailjet");
+    expect(calls.some((c) => c.path.includes("brevo") || c.path.includes("mailjet"))).toBe(false);
+    expect(lines.join("\n")).toContain("Email service: resend");
+    for (const secret of [token, resendKey, "old-brevo", "old-mailjet", "old-mailjet-secret", "existing-hook"]) expect(lines.join("\n")).not.toContain(secret);
   });
 
   it("check each service's key, domain and sender before using it, without sending anything", async () => {

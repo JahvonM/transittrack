@@ -299,9 +299,7 @@ describe("myNotifications (passenger's own choices)", () => {
   });
 });
 
-// The email account's daily allowance (Resend's free plan: 100 a day, from
-// midnight UTC, shared with Supabase's sign-up codes). On 25 November 2026 the
-// app's own emails used it up and sixteen people couldn't sign up.
+// Legacy daily allowance behavior retained for older deployments.
 describe("daily email allowance", () => {
   const sentToday = (sdk, n, at = new Date().toISOString()) => sdk.tables.NotificationLog.push({ id: "log-" + sdk.tables.NotificationLog.length, key: "signup_invite", channel: "email", sent: n, created_date: at });
   const send = (out) => async (r) => { out.push(r.email); };
@@ -358,6 +356,21 @@ describe("daily email allowance", () => {
     expect(await P.emailAllowance(sdk)).toMatchObject({ limited: false, holding: false });
   });
 
+  it("leaves Resend Pro limits to the provider and never holds app emails", async () => {
+    const sdk = setup();
+    sdk.tables.NotificationSetting.push({ id: "s", key: "email_allowance", enabled: true, blocked_emails: [] });
+    sdk.asServiceRole.integrations.Core.EmailUsage = async () => ({
+      known: false,
+      quota_managed: true,
+      services: [{ id: "resend", label: "Resend", per_day: null, safe_limit: null, sent: 0, configured: true, full: false }],
+    });
+    const out = [];
+    const allowance = await P.emailAllowance(sdk);
+    expect(allowance).toMatchObject({ quota_managed: true, limited: false, holding: false, per_day: null });
+    await P.emailWithPolicy(sdk, "welcome", [{ email: "new@test.invalid" }], send(out));
+    expect(out).toEqual(["new@test.invalid"]);
+  });
+
   it("sends as usual when the day's count can't be read", async () => {
     const sdk = setup();
     sdk.asServiceRole.entities.NotificationLog.filter = async () => { throw new Error("down"); };
@@ -384,9 +397,8 @@ describe("daily email allowance", () => {
   });
 });
 
-// With several free email services, the allowance is theirs together and
-// counts every email, sign-up codes included (EmailUsage, base44-compat.ts).
-describe("daily email allowance across the email services", () => {
+// Legacy deployment allowance behavior for older multi-provider configurations.
+describe("legacy daily email allowance across providers", () => {
   const usage = (services) => async () => ({ known: true, services });
   const svc = (id, label, per_day, safe_limit, sent, extra = {}) => ({ id, label, per_day, safe_limit, sent, configured: true, full: false, ...extra });
   const out = [];

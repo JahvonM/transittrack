@@ -7,12 +7,8 @@
 # through Resend from no-reply@mcsweenstransport.com, to everyone (Supabase's
 # built-in email only reaches the project's team members).
 #
-# More free email services: add BREVO_API_KEY, and MAILJET_API_KEY with
-# MAILJET_SECRET_KEY. The app's emails then go through each in turn, and once
-# two are set up the sign-up codes do too (the sendAuthEmail hook). It runs
-# again after each functions deploy, so the hook switches on once that
-# function is on the project. Adding a secret doesn't start a run: start one
-# from the Actions tab (Run workflow).
+# The app uses Resend only. Adding a secret doesn't start a run: start one from
+# the Actions tab (Run workflow).
 name: Supabase sign-in emails
 
 permissions:
@@ -43,9 +39,6 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
-      MAILJET_API_KEY: ${{ secrets.MAILJET_API_KEY }}
-      MAILJET_SECRET_KEY: ${{ secrets.MAILJET_SECRET_KEY }}
       # The address the emails come from (its domain is verified in Resend).
       EMAIL_FROM: no-reply@mcsweenstransport.com
       PROJECT_REF: ghqpznxqngvhmkiwcauj

@@ -27,7 +27,7 @@ export const NOTIFICATION_TYPES = [
   { key: 'case_update_email', channel: 'email', label: 'Reply to my request (email)', when: 'The office replies to a passenger\'s request or changes its status. Goes to that passenger by email.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'Replies to my requests (email)', passengerWhen: 'An email when the office answers one of your requests.' },
   { key: 'ride_confirmed', channel: 'push', label: 'Boarding and exit confirmed', when: 'A passenger\'s card, QR or code tap on the boarding tablet is recorded: "Boarding confirmed" or "Exit confirmed". Goes to that passenger\'s phone. Not sent for taps a tablet saved offline and sent later.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'Boarding and exit confirmed', passengerWhen: 'A phone alert when your tap on the bus is recorded.' },
   { key: 'company_job_request', channel: 'email', label: 'Company job request', when: 'A company asks for a job (an airport pickup, a transfer…) from its portal.', audiences: ['admin'] },
-  { key: 'sign_in_email', channel: 'email', label: 'Sign-in emails', when: 'Sign-up codes, password reset links and invitations, sent the moment someone asks for one. They go through the email services in turn and are never held back.', audiences: [], locked: true },
+  { key: 'sign_in_email', channel: 'email', label: 'Sign-in emails', when: 'Sign-up codes, password reset links and invitations, sent the moment someone asks for one through Resend.', audiences: [], locked: true },
   { key: 'booking_reply', channel: 'email', label: 'Replies to ride requests', when: 'Whoever asked for a ride, on the website or from a company portal, is told it arrived, was confirmed (with their tracking link), was declined or was cancelled.', audiences: [], locked: true },
   { key: 'account_created', channel: 'email', label: 'New account created', when: 'A newly created account completes its first verified sign-in, including Google and Apple.', audiences: ['admin'] },
   { key: 'welcome', channel: 'email', label: 'Welcome email', when: 'A newly created account completes its first verified sign-in. Goes to that person, with the next steps for setting up the app.', audiences: ['passenger', 'company', 'mechanic', 'admin'] },
@@ -84,17 +84,8 @@ async function ntfOptedOut(base44, policy, emails) {
   } catch { return new Set(); }
 }
 
-// The email account's daily allowance (Admin → Notifications → Daily email
-// allowance). On Resend's free plan the app may send 100 emails a day in all,
-// counted from midnight UTC (8 pm in Grenada), and the sign-up codes and
-// password reset emails Supabase sends come out of the same 100. When they run
-// out, nobody can sign up with an email address until the count starts again:
-// on 25 November 2026 sixteen people couldn't. So once the app's own emails
-// reach `spareFrom` in a day, the ones that can wait are held back and the
-// rest of the day is kept for the codes and for the emails people need.
-// Switched off (a row for this key with enabled false) once the email account
-// has no daily limit. With more than one free service (emailProviders.ts) the
-// allowance is theirs together; see emailAllowance.
+// Legacy daily allowance settings. Resend now enforces its own plan limit;
+// emailAllowance reports provider-managed quota and never blocks a send.
 export const EMAIL_ALLOWANCE = { key: 'email_allowance', perDay: 100, spareFrom: 60, keepSpare: 40 };
 // Held back once the allowance is nearly used: the admins' "new account"
 // alert (they can see new accounts in Admin) and the welcome email.
@@ -107,12 +98,8 @@ export function utcDayStart(now = Date.now()) {
   return d.getTime();
 }
 
-// How much of today's allowance is used. With the free email services in turn
-// (base44/shared/emailProviders.ts) the count is every service's, sign-up
-// codes included, and emails that can wait are held back once fewer than
-// `keepSpare` are left across them all. Without those counts (older setups,
-// tests), it is the app's own emails in the log against one service's 100.
-// If nothing can be read the emails go out as usual.
+// Resend usage is informational only; its plan applies the actual sending cap.
+// Older deployments without provider-managed quota keep their previous allowance.
 export async function emailAllowance(base44, now = Date.now()) {
   let limited = true;
   try {
@@ -120,7 +107,17 @@ export async function emailAllowance(base44, now = Date.now()) {
     limited = row?.enabled !== false;
   } catch { /* unreadable: as if never changed */ }
   let usage = null;
-  try { usage = await base44.asServiceRole.integrations?.Core?.EmailUsage?.(); } catch { usage = null; }
+  try { usage = await base44.asServiceRole.integrations?.Core?.EmailUsage?.(); }
+  catch { usage = { known: false, quota_managed: true, services: [] }; }
+  if (usage?.quota_managed) {
+    const services = Array.isArray(usage.services) ? usage.services : [];
+    const sentToday = services.reduce((n, x) => n + (Number(x?.sent) || 0), 0);
+    return {
+      limited: false, per_day: null, spare_from: null, sent_today: sentToday,
+      holding: false, quota_managed: true,
+      services: services.map((x) => ({ id: x.id, label: x.label, per_day: x.per_day, sent: Number(x.sent) || 0, configured: !!x.configured, full: !!x.full })),
+    };
+  }
   const services = usage?.known && Array.isArray(usage.services) ? usage.services : null;
   const inUse = (services || []).filter((x) => x?.configured);
   if (inUse.length) {

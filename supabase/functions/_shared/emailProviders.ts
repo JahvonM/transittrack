@@ -1,29 +1,15 @@
-// The free email services the app sends through, in the order it tries them.
-//
-// Every email (the app's own and, through the sendAuthEmail hook, Supabase's
-// sign-up codes and password links) goes to the first service that is set up
-// and has room today. A service is skipped once it has sent its `safeLimit`
-// for the day (the app keeps its own count, tt_email_take), and when it
-// refuses or is down the same email goes to the next one. The count is kept by
-// the app because Mailjet doesn't refuse emails over its daily limit: it holds
-// them until the next day, which would make a sign-up code useless.
-//
-// Free plans (November 2026): Resend 100 a day, Brevo 300 a day, Mailjet 200
-// a day. Counts start again at midnight UTC (8 pm in Grenada). `safeLimit`
-// stops a little short of each plan's limit, so a few sends the count missed
-// can't tip a service over.
+// All email uses Resend. Its own plan enforces its sending limit; the app only
+// keeps a usage count for Admin → Notifications and never blocks a send.
 //
 // base44-compat.ts does the sending (it holds the network and the keys); this
 // file only says what each service wants, so it can be tested on its own.
 
 export type EmailMessage = { to: string; subject: string; body: string; fromName: string; fromEmail: string };
-export type Provider = { id: 'resend' | 'brevo' | 'mailjet'; label: string; perDay: number; safeLimit: number; keys: string[] };
+export type Provider = { id: 'resend' | 'brevo' | 'mailjet'; label: string; perDay: number | null; safeLimit: number | null; keys: string[] };
 type Env = { get(name: string): string | undefined };
 
 export const EMAIL_PROVIDERS: Provider[] = [
-  { id: 'resend', label: 'Resend', perDay: 100, safeLimit: 95, keys: ['RESEND_API_KEY'] },
-  { id: 'brevo', label: 'Brevo', perDay: 300, safeLimit: 290, keys: ['BREVO_API_KEY'] },
-  { id: 'mailjet', label: 'Mailjet', perDay: 200, safeLimit: 190, keys: ['MAILJET_API_KEY', 'MAILJET_SECRET_KEY'] },
+  { id: 'resend', label: 'Resend', perDay: null, safeLimit: null, keys: ['RESEND_API_KEY'] },
 ];
 
 const has = (env: Env, name: string) => Boolean(String(env.get(name) ?? '').trim());
@@ -89,10 +75,7 @@ export function accepted(provider: Provider, status: number, text: string): bool
   } catch { return false; }
 }
 
-// A refusal that means "no more today" (rather than a problem with this one
-// email): the service is then skipped until the count starts again. A 429 on
-// its own is only "too fast" (Resend allows a few a second): the email moves
-// on to the next service, but this one stays in use.
+// A refusal that means Resend has reached a sending limit.
 export function outForToday(status: number, text: string): boolean {
   if (status === 402) return true;
   return /quota|out of credits?|not enough credits?|daily (?:sending )?limit|sending limit (?:has been )?reached/i.test(text);

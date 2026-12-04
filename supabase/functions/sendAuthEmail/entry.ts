@@ -5,10 +5,9 @@ import { emailWithPolicy } from '../_shared/notificationPolicy.ts';
 
 // Supabase Auth's Send Email Hook. Instead of sending its emails (the sign-up
 // code, password reset and invitation) itself, Supabase hands each one to this
-// function, which sends it like every other email the app sends: through the
-// free email services in turn (base44/shared/emailProviders.ts), so a code
-// still goes out when one service has run out for the day. On 25 November
-// 2026 sixteen people couldn't sign up because the only service had.
+// function, which sends it through the same Resend account as every other app
+// email. Resend applies its plan limit; the app doesn't cap sends or switch
+// providers.
 //
 // Only Supabase may call it: each call is signed with the hook's secret
 // (Standard Webhooks: webhook-id, webhook-timestamp, webhook-signature) and
@@ -23,8 +22,7 @@ import { emailWithPolicy } from '../_shared/notificationPolicy.ts';
 
 const MAX_BODY = 64 * 1024;
 const MAX_AGE_SECONDS = 5 * 60;
-// Supabase waits only a few seconds for the hook; every service tried has to
-// fit in this.
+// Supabase waits only a few seconds for the hook.
 const SEND_WITHIN_MS = 3500;
 
 // Which email each kind of request gets.

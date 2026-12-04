@@ -84,43 +84,19 @@ test.describe('admin notifications',()=>{
   await expect(kinds.getByRole('button',{name:/Maintenance due/})).toContainText('Off');
  });
 
- test('shows the day\'s email allowance, and says when emails that can wait are held back',async({page})=>{
-  const {calls}=await admin(page,{allowance:{limited:true,per_day:100,spare_from:60,sent_today:64,holding:true}});
-  await page.goto('/admin/notifications');
-  const panel=page.getByRole('region',{name:'Daily email allowance'});
-  await expect(panel).toContainText('sign-up codes come out of the same 100');
-  await expect(panel).toContainText('64 of 100 sent by the app today');
-  await expect(panel.getByText('Holding back new-account alerts and welcome emails')).toBeVisible();
-  await shot(page,'n-06-allowance');
-  // After moving to a paid plan with no daily limit.
-  await panel.getByRole('switch',{name:'My email account has a daily limit'}).click();
-  await expect.poll(()=>calls.find(c=>c.action==='allowance')).toEqual({action:'allowance',limited:false});
-  await expect(panel).toContainText('No daily limit: every email goes out.');
-  await expect(panel.getByText(/Holding back/)).toHaveCount(0);
-  await page.setViewportSize({width:390,height:844});
-  await expect(panel).toBeVisible();
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
- });
-
- test('shows each email service\'s count when there are several',async({page})=>{
-  await admin(page,{allowance:{limited:true,per_day:600,spare_from:535,sent_today:131,left:444,holding:false,services:[
-   {id:'resend',label:'Resend',per_day:100,sent:95,configured:true,full:true},
-   {id:'brevo',label:'Brevo',per_day:300,sent:36,configured:true,full:false},
-   {id:'mailjet',label:'Mailjet',per_day:200,sent:0,configured:false,full:false},
+ test('shows Resend-managed usage without an app-level daily cap',async({page})=>{
+  await admin(page,{allowance:{limited:false,quota_managed:true,per_day:null,spare_from:null,sent_today:64,holding:false,services:[
+   {id:'resend',label:'Resend',per_day:null,sent:64,configured:true,full:false},
   ]}});
   await page.goto('/admin/notifications');
   const panel=page.getByRole('region',{name:'Daily email allowance'});
-  await expect(panel).toContainText('Emails go out through Resend, then Brevo, then Mailjet');
-  const list=panel.getByRole('list',{name:'Email services'});
-  await expect(list.getByRole('listitem').nth(0)).toContainText('Full for today');
-  await expect(list.getByRole('listitem').nth(1)).toContainText('36 of 300 today');
-  await expect(list.getByRole('listitem').nth(2)).toContainText('Not set up');
-  await expect(panel).toContainText('131 of 600 used today');
-  await expect(panel.getByText(/Holding back/)).toHaveCount(0);
-  await shot(page,'n-07-services');
+  await expect(panel).toContainText('The app does not set a daily cap');
+  await expect(panel).toContainText('64 sent today');
+  await expect(panel.getByRole('switch')).toHaveCount(0);
+  await shot(page,'n-06-allowance');
   await page.setViewportSize({width:390,height:844});
+  await expect(panel).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
-  await shot(page,'n-08-services-phone');
  });
 
  test('sends a test email to the admin',async({page})=>{
