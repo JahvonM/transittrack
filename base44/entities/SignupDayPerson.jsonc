@@ -1,0 +1,38 @@
+{
+  "name": "SignupDayPerson",
+  "type": "object",
+  "description": "A person's sign-up status captured for one named sign-up day. Server-only; read and written through nfcCards.",
+  "required": [
+    "company_id",
+    "signup_day_id",
+    "person_ref"
+  ],
+  "properties": {
+    "company_id": { "type": "string" },
+    "signup_day_id": { "type": "string" },
+    "person_ref": { "type": "string" },
+    "person_name": { "type": "string" },
+    "email": { "type": "string" },
+    "phone": { "type": "string" },
+    "employee_id": { "type": "string" },
+    "registered": { "type": "boolean" },
+    "app": { "type": "string" },
+    "pickup": { "type": "boolean" },
+    "pickup_name": { "type": "string" },
+    "pickup_lat": { "type": ["number", "null"] },
+    "pickup_lng": { "type": ["number", "null"] },
+    "card": { "type": "string" },
+    "card_tail": { "type": "string" },
+    "bus": { "type": "string" },
+    "vehicle_id": { "type": "string" },
+    "helper_name": { "type": "string" },
+    "invite_sent_at": { "type": "string", "format": "date-time" },
+    "invite_sent_by": { "type": "string" }
+  },
+  "rls": {
+    "read": { "user_condition": { "role": "admin" } },
+    "create": { "user_condition": { "role": "admin" } },
+    "update": { "user_condition": { "role": "admin" } },
+    "delete": { "user_condition": { "role": "admin" } }
+  }
+}

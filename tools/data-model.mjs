@@ -54,6 +54,7 @@ const META = new Set(["id", "created_date", "updated_date", "created_by", "creat
 // *_id fields that don't simply name their table (vehicle_id → Vehicle does).
 const LINKS = {
   device_id: "KioskDevice",
+  signup_day_id: "SignupDay",
   template_id: "InspectionTemplate",
   shift_id: "DriverShift",
   role_id: "AccessRole",

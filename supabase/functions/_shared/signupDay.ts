@@ -37,6 +37,17 @@ const emailOf = (v) => {
 export const signupRef = (p) => (emailOf(p.email) ? 'email:' + emailOf(p.email) : p.key);
 
 const CARD = { 'Card Issued': 'issued', Expired: 'expired', Revoked: 'stopped' };
+const dayTotals = (people) => {
+  const counts = { total: people.length, signed_count: 0, app_count: 0, pickup_count: 0, card_count: 0, ready_count: 0 };
+  for (const person of people) {
+    if (person.registered) counts.signed_count++;
+    if (person.app) counts.app_count++;
+    if (person.pickup) counts.pickup_count++;
+    if (person.card === 'issued') counts.card_count++;
+    if (person.registered && person.app && person.pickup && person.card === 'issued') counts.ready_count++;
+  }
+  return counts;
+};
 
 export async function signupDay(base44, user, body, { companyFilter, loadPeople, linkedStaffIds, audit }) {
   const sr = base44.asServiceRole.entities;
@@ -50,15 +61,73 @@ export async function signupDay(base44, user, body, { companyFilter, loadPeople,
   const now = Date.now();
 
   const staffOf = async () => (await loadPeople(base44, companyId)).people.filter((p) => p.type === 'staff' && p.company_id === companyId);
-  const helps = async () => (await sr.SignupHelp.filter({ company_id: companyId }, '-updated_date', 3000)).filter((h) => h.company_id === companyId);
+  const daysOf = async () => (await sr.SignupDay.filter({ company_id: companyId }, '-started_at', 500)).filter((d) => d.company_id === companyId);
+  const days = await daysOf();
+  const activeDay = days.filter((d) => d.active).sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))[0] || null;
+  const dayPeople = async (dayId) => (await sr.SignupDayPerson.filter({ company_id: companyId, signup_day_id: dayId }, 'person_name', 5000))
+    .filter((p) => p.company_id === companyId && p.signup_day_id === dayId);
+  let activeMemberRefs;
+  const memberRefsOfActiveDay = async () => {
+    if (!activeDay) return new Set();
+    if (!activeMemberRefs) activeMemberRefs = dayPeople(activeDay.id).then((rows) => new Set(rows.map((row) => row.person_ref)));
+    return activeMemberRefs;
+  };
+  const helps = async () => (await sr.SignupHelp.filter({ company_id: companyId }, '-updated_date', 5000))
+    .filter((h) => h.company_id === companyId && (activeDay ? h.signup_day_id === activeDay.id : !h.signup_day_id));
   const fresh = (h) => !!h?.helper_id && Date.parse(h.claimed_at) > now - SIGNUP_CLAIM_MS;
+  const addToDay = async (person) => {
+    if (!activeDay) return;
+    const ref = signupRef(person);
+    const members = await memberRefsOfActiveDay();
+    if (members.has(ref)) return;
+    try {
+      await sr.SignupDayPerson.create({
+        company_id: companyId, signup_day_id: activeDay.id, person_ref: ref,
+        person_name: person.name || '', email: emailOf(person.email), phone: person.phone || '',
+        employee_id: person.employee_id || '',
+      });
+    } catch (error) {
+      if (!(await dayPeople(activeDay.id)).some((row) => row.person_ref === ref)) throw error;
+    }
+    members.add(ref);
+  };
+  const peopleState = (staff, rows, tokens) => {
+    const alerts = new Set(tokens.map((t) => emailOf(t.email)).filter(Boolean));
+    return staff.map((p) => {
+      const ref = signupRef(p);
+      const h = rows.find((r) => r.person_ref === ref);
+      const email = emailOf(p.email);
+      const app = p.registered && email && alerts.has(email) ? 'alerts' : h?.has_app_at ? 'ticked' : '';
+      return {
+        key: p.key, ref, name: p.name, email: p.email || '', phone: p.phone || '', employee_id: p.employee_id || '',
+        registered: !!p.registered, app,
+        pickup: p.pickup_lat != null && p.pickup_lng != null, pickup_name: p.pickup_name || '',
+        pickup_lat: p.pickup_lat ?? null, pickup_lng: p.pickup_lng ?? null,
+        card: CARD[p.status] || '', card_tail: p.card?.card_uid ? String(p.card.card_uid).slice(-4) : '',
+        bus: p.assigned_vehicle || '', vehicle_id: p.vehicle_id || '',
+        helper: fresh(h) ? { name: h.helper_name || 'Someone', mine: h.helper_id === user.id, since: h.claimed_at } : null,
+        invite_sent_at: h?.invite_sent_at || null, invite_sent_by: h?.invite_sent_by || '',
+      };
+    });
+  };
+  const snapshotRows = (day, people) => people.map((p) => ({
+    company_id: companyId, signup_day_id: day.id, person_ref: p.ref, person_name: p.name || '',
+    email: emailOf(p.email), phone: p.phone || '', employee_id: p.employee_id || '',
+    registered: !!p.registered, app: p.app || '', pickup: !!p.pickup, pickup_name: p.pickup_name || '',
+    pickup_lat: p.pickup_lat, pickup_lng: p.pickup_lng, card: p.card || '', card_tail: p.card_tail || '',
+    bus: p.bus || '', vehicle_id: p.vehicle_id || '', helper_name: p.helper?.name || '',
+    invite_sent_at: p.invite_sent_at || null, invite_sent_by: p.invite_sent_by || '',
+  }));
   // Find the person on this hotel's list, or say they aren't on it.
   const personFor = async (ref) => {
     const want = text(ref, 200);
-    return want ? (await staffOf()).find((p) => signupRef(p) === want) || null : null;
+    if (!want) return null;
+    const staff = await staffOf();
+    if (activeDay && !(await dayPeople(activeDay.id)).some((row) => row.person_ref === want)) return null;
+    return staff.find((p) => signupRef(p) === want) || null;
   };
   const save = async (existing, ref, person, data) => {
-    const row = { company_id: companyId, person_ref: ref, person_name: person.name, ...data };
+    const row = { company_id: companyId, signup_day_id: activeDay?.id || '', person_ref: ref, person_name: person.name, ...data };
     return existing ? sr.SignupHelp.update(existing.id, row) : sr.SignupHelp.create(row);
   };
   // Emails one person their setup link. Returns a status word for the page:
@@ -81,6 +150,68 @@ export async function signupDay(base44, user, body, { companyFilter, loadPeople,
   const noJoinCode = () => Response.json({ error: 'This hotel has no join code yet. Make one in Admin → Companies first.', code: 'no_join_code' }, { status: 409 });
 
   switch (body.action) {
+    case 'signup_start_day': {
+      const name = text(body.name, 120);
+      if (!name) return Response.json({ error: 'Give this sign-up day a name' }, { status: 400 });
+      const staff = await staffOf();
+      const [rows, tokens] = await Promise.all([helps(), sr.PushToken.list('-updated_date', 5000)]);
+      let previous = null;
+      if (activeDay) {
+        const members = await dayPeople(activeDay.id);
+        const memberRefs = new Set(members.map((row) => row.person_ref));
+        const people = peopleState(staff.filter((person) => memberRefs.has(signupRef(person))), rows, tokens);
+        const counts = dayTotals(people);
+        const endedAt = new Date(now).toISOString();
+        const snapshots = snapshotRows(activeDay, people);
+        const membersByRef = new Map(members.map((row) => [row.person_ref, row]));
+        for (const snapshot of snapshots) {
+          const member = membersByRef.get(snapshot.person_ref);
+          if (member) await sr.SignupDayPerson.update(member.id, snapshot);
+        }
+        await sr.SignupDay.update(activeDay.id, { active: false, ended_at: endedAt, ...counts });
+        previous = { ...activeDay, active: false, ended_at: endedAt, ...counts };
+      } else if (!days.length && staff.length) {
+        // The first named day starts from the old, all-company list. Keep that
+        // list and its existing progress as a readable, clearly labelled history item.
+        const legacyRows = (await sr.SignupHelp.filter({ company_id: companyId }, '-updated_date', 5000))
+          .filter((row) => row.company_id === companyId && !row.signup_day_id);
+        const people = peopleState(staff, legacyRows, tokens);
+        const counts = dayTotals(people);
+        previous = await sr.SignupDay.create({
+          company_id: companyId, name: 'Previous sign-up list', active: false,
+          ended_at: new Date(now).toISOString(), ...counts,
+        });
+        const snapshots = snapshotRows(previous, people);
+        if (snapshots.length) await sr.SignupDayPerson.bulkCreate(snapshots);
+        for (const row of legacyRows) await sr.SignupHelp.update(row.id, { signup_day_id: previous.id });
+      }
+      const day = await sr.SignupDay.create({
+        company_id: companyId, name, active: true, started_at: new Date(now).toISOString(),
+        ended_at: null, total: 0, signed_count: 0, app_count: 0, pickup_count: 0, card_count: 0, ready_count: 0,
+      });
+      await audit(base44, user, { action: 'create', entity: 'SignupDay', record_id: day.id, page: '/admin/signup-day',
+        summary: `Started sign-up day ${name} for ${company.name || 'the hotel'}` });
+      return Response.json({ ok: true, day, previous });
+    }
+
+    case 'signup_history': {
+      const dayId = text(body.day_id, 80);
+      if (!dayId) return Response.json({ error: 'Choose a previous sign-up day' }, { status: 400 });
+      const day = (await sr.SignupDay.get(dayId).catch(() => null));
+      if (!day || day.company_id !== companyId) return Response.json({ error: 'Sign-up day not found' }, { status: 404 });
+      if (day.active) return Response.json({ error: 'That sign-up day is still active' }, { status: 409 });
+      const people = (await dayPeople(day.id)).map((p) => ({
+        ref: p.person_ref, name: p.person_name || '', email: p.email || '', phone: p.phone || '',
+        employee_id: p.employee_id || '', registered: !!p.registered, app: p.app || '',
+        pickup: !!p.pickup, pickup_name: p.pickup_name || '', pickup_lat: p.pickup_lat ?? null,
+        pickup_lng: p.pickup_lng ?? null, card: p.card || '', card_tail: p.card_tail || '',
+        bus: p.bus || '', vehicle_id: p.vehicle_id || '',
+        helper: p.helper_name ? { name: p.helper_name, mine: false } : null,
+        invite_sent_at: p.invite_sent_at || null, invite_sent_by: p.invite_sent_by || '',
+      }));
+      return Response.json({ day, people });
+    }
+
     case 'signup_remove': {
       const person = await personFor(body.person_ref);
       if (!person) return Response.json({ error: 'Passenger not found in this company' }, { status: 404 });
@@ -174,6 +305,12 @@ export async function signupDay(base44, user, body, { companyFilter, loadPeople,
         if (newRef !== oldRef) Object.assign(patch, { person_ref: newRef, invite_sent_at: null, invite_sent_by: '' });
         await sr.SignupHelp.update(help.id, patch);
       }
+      if (activeDay) {
+        const member = (await dayPeople(activeDay.id)).find((row) => row.person_ref === oldRef);
+        if (member) await sr.SignupDayPerson.update(member.id, {
+          person_ref: newRef, person_name: name, email, phone, employee_id: person.employee_id || '',
+        });
+      }
       if (changed.length) {
         await audit(base44, user, { action: 'update', entity: person.source === 'user' ? 'User' : 'Contact',
           record_id: person.id, page: '/admin/signup-day',
@@ -182,26 +319,12 @@ export async function signupDay(base44, user, body, { companyFilter, loadPeople,
       return Response.json({ ok: true, person_ref: newRef });
     }
     case 'signup_state': {
-      const [staff, rows, tokens, vehicles, routes] = await Promise.all([staffOf(), helps(), sr.PushToken.list('-updated_date', 5000), sr.Vehicle.filter({ company_id: companyId }, 'name', 500), sr.Route.filter({ company_id: companyId }, '-created_date', 200)]);
+      const [directory, rows, tokens, vehicles, routes] = await Promise.all([staffOf(), helps(), sr.PushToken.list('-updated_date', 5000), sr.Vehicle.filter({ company_id: companyId }, 'name', 500), sr.Route.filter({ company_id: companyId }, '-created_date', 200)]);
+      const members = activeDay ? await dayPeople(activeDay.id) : [];
+      const memberRefs = new Set(members.map((row) => row.person_ref));
+      const staff = activeDay ? directory.filter((person) => memberRefs.has(signupRef(person))) : directory;
       const routeOf = new Map(routes.filter((r) => r.company_id === companyId).map((r) => [r.id, r]));
-      // A person whose account gets alerts has the app on their phone.
-      const alerts = new Set(tokens.map((t) => emailOf(t.email)).filter(Boolean));
-      const people = staff.map((p) => {
-        const ref = signupRef(p);
-        const h = rows.find((r) => r.person_ref === ref);
-        const email = emailOf(p.email);
-        const app = p.registered && email && alerts.has(email) ? 'alerts' : h?.has_app_at ? 'ticked' : '';
-        return {
-          key: p.key, ref, name: p.name, email: p.email || '', phone: p.phone || '', employee_id: p.employee_id || '',
-          registered: !!p.registered, app,
-          pickup: p.pickup_lat != null && p.pickup_lng != null, pickup_name: p.pickup_name || '',
-          pickup_lat: p.pickup_lat ?? null, pickup_lng: p.pickup_lng ?? null,
-          card: CARD[p.status] || '', card_tail: p.card?.card_uid ? String(p.card.card_uid).slice(-4) : '',
-          bus: p.assigned_vehicle || '', vehicle_id: p.vehicle_id || '',
-          helper: fresh(h) ? { name: h.helper_name || 'Someone', mine: h.helper_id === user.id, since: h.claimed_at } : null,
-          invite_sent_at: h?.invite_sent_at || null, invite_sent_by: h?.invite_sent_by || '',
-        };
-      });
+      const people = peopleState(staff, rows, tokens);
       return Response.json({
         company: { id: company.id, name: company.name || '', join_code: company.access_code || '' },
         // The hotel's buses, so a helper can put someone on one with their pickup.
@@ -210,6 +333,8 @@ export async function signupDay(base44, user, body, { companyFilter, loadPeople,
           const r = routeOf.get(v.route_id);
           return { id: v.id, name: v.name || 'Bus', route: r ? { id: r.id, name: r.name || 'Route', path: Array.isArray(r.path) ? r.path : [] } : null };
         }),
+        day: activeDay,
+        history: days.filter((d) => !d.active).sort((a, b) => Date.parse(b.ended_at || b.started_at) - Date.parse(a.ended_at || a.started_at)),
         people, me: helperName, claim_minutes: SIGNUP_CLAIM_MS / 60_000, at: new Date(now).toISOString(),
       });
     }
@@ -255,6 +380,7 @@ export async function signupDay(base44, user, body, { companyFilter, loadPeople,
       const staff = await staffOf();
       const same = staff.find((p) => email ? emailOf(p.email) === email : !emailOf(p.email) && p.name.trim().toLowerCase() === name.toLowerCase());
       if (same) {
+        await addToDay(same);
         const status = wantsInvite ? await invite(same, await helps()) : undefined;
         return Response.json({ ok: true, existing: true, person_ref: signupRef(same), name: same.name, invite: status });
       }
@@ -264,6 +390,7 @@ export async function signupDay(base44, user, body, { companyFilter, loadPeople,
       });
       await audit(base44, user, { action: 'create', entity: 'Contact', record_id: contact.id, page: '/admin/signup-day', summary: `Sign-up day: added ${name} to ${company.name || 'the hotel'}` });
       const ref = email ? 'email:' + email : `contact:${contact.id}`;
+      await addToDay({ key: `contact:${contact.id}`, name, email, phone: text(body.phone, 40), employee_id: text(body.employee_id, 40) });
       let status;
       if (wantsInvite) {
         const person = await personFor(ref);
@@ -282,15 +409,27 @@ export async function signupDay(base44, user, body, { companyFilter, loadPeople,
       const emails = new Set(staff.map((p) => emailOf(p.email)).filter(Boolean));
       const names = new Set(staff.filter((p) => !emailOf(p.email)).map((p) => p.name.trim().toLowerCase()));
       const add = [], skipped = [];
-      rows.forEach((row, i) => {
+      for (const [i, row] of rows.entries()) {
         const name = text(row?.name, 120), typed = text(row?.email, 160), email = emailOf(typed);
-        if (!name) return skipped.push({ row: i + 1, reason: 'No name' });
-        if (typed && !email) return skipped.push({ row: i + 1, name, reason: 'Email looks wrong' });
-        if (email ? emails.has(email) : names.has(name.toLowerCase())) return skipped.push({ row: i + 1, name, reason: 'Already on the list' });
+        if (!name) { skipped.push({ row: i + 1, reason: 'No name' }); continue; }
+        if (typed && !email) { skipped.push({ row: i + 1, name, reason: 'Email looks wrong' }); continue; }
+        const existing = staff.find((person) => email ? emailOf(person.email) === email
+          : !emailOf(person.email) && person.name.trim().toLowerCase() === name.toLowerCase());
+        if (email ? emails.has(email) : names.has(name.toLowerCase())) {
+          if (existing) await addToDay(existing);
+          skipped.push({ row: i + 1, name, reason: 'Already on the list' });
+          continue;
+        }
         if (email) emails.add(email); else names.add(name.toLowerCase());
         add.push({ name, email, phone: text(row?.phone, 40), employee_id: text(row?.employee_id, 40), type: 'staff', company_id: companyId, company_name: company.name || '' });
-      });
-      if (add.length) await sr.Contact.bulkCreate(add);
+      }
+      const created = add.length ? await sr.Contact.bulkCreate(add) : [];
+      for (const contact of created || []) {
+        await addToDay({
+          key: `contact:${contact.id}`, name: contact.name, email: contact.email,
+          phone: contact.phone, employee_id: contact.employee_id,
+        });
+      }
       if (add.length) await audit(base44, user, { action: 'create', entity: 'Contact', page: '/admin/signup-day', summary: `Sign-up day: added ${add.length} staff to ${company.name || 'the hotel'} from a list` });
       // The people with an email address, for the page to send setup emails to in turns.
       return Response.json({ ok: true, added: add.length, skipped, invite_refs: add.filter((p) => p.email).map((p) => 'email:' + p.email) });
@@ -302,7 +441,10 @@ export async function signupDay(base44, user, body, { companyFilter, loadPeople,
       if (!refs.length) return Response.json({ error: 'Choose who to email' }, { status: 400 });
       if (refs.length > INVITES_PER_CALL) return Response.json({ error: `Send at most ${INVITES_PER_CALL} at a time` }, { status: 400 });
       if (!company.access_code) return noJoinCode();
-      const [staff, rows] = await Promise.all([staffOf(), helps()]);
+      const [directory, rows] = await Promise.all([staffOf(), helps()]);
+      const members = activeDay ? await dayPeople(activeDay.id) : [];
+      const memberRefs = new Set(members.map((row) => row.person_ref));
+      const staff = activeDay ? directory.filter((person) => memberRefs.has(signupRef(person))) : directory;
       const results = [];
       for (const ref of refs) {
         const person = staff.find((p) => signupRef(p) === ref);

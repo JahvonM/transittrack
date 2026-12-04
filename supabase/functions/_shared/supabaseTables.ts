@@ -58,6 +58,8 @@ export const SUPABASE_TABLES: Record<string, string> = {
   RouteTravelTimes: "route_travel_times",
   SignInDevice: "sign_in_device",
   SignupAlert: "signup_alert",
+  SignupDay: "signup_day",
+  SignupDayPerson: "signup_day_person",
   SignupHelp: "signup_help",
   StaffCheckIn: "staff_check_in",
   TabletRecordingSession: "tablet_recording_session",

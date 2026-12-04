@@ -189,6 +189,25 @@ export default async function(req: Request) {
     let contact = contacts[0];
     if (contact) await retry429(async () => db.Contact.update(contact.id, { name, phone: phone || contact.phone || '', employee_id: employeeId || contact.employee_id || '' }));
     else contact = await retry429(async () => db.Contact.create({ name, email, phone, employee_id: employeeId, type: 'staff', company_id: company.id, company_name: company.name || '' }));
+    const activeDays = (await retry429(async () => db.SignupDay.filter({ company_id: company.id, active: true }, '-started_at', 5)))
+     .filter((day: any) => day.company_id === company.id && day.active)
+     .sort((a: any, b: any) => Date.parse(b.started_at) - Date.parse(a.started_at));
+    if (activeDays[0]) {
+     const members = (await retry429(async () => db.SignupDayPerson.filter({ company_id: company.id, signup_day_id: activeDays[0].id }, '-created_date', 10)))
+      .filter((person: any) => person.company_id === company.id && person.signup_day_id === activeDays[0].id);
+     if (!members.some((person: any) => person.person_ref === 'email:' + email)) {
+      try {
+       await retry429(async () => db.SignupDayPerson.create({
+        company_id: company.id, signup_day_id: activeDays[0].id, person_ref: 'email:' + email,
+        person_name: name, email, phone: phone || contact.phone || '', employee_id: employeeId || contact.employee_id || '',
+       }));
+      } catch (error) {
+       const existing = (await retry429(async () => db.SignupDayPerson.filter({ company_id: company.id, signup_day_id: activeDays[0].id }, '-created_date', 10)))
+        .some((person: any) => person.company_id === company.id && person.signup_day_id === activeDays[0].id && person.person_ref === 'email:' + email);
+       if (!existing) throw error;
+      }
+     }
+    }
     const result: any = { ok: true, person_ref: 'email:' + email, company_code: company.access_code || '' };
     // An account for them, unless they have one already.
     const existing = (await retry429(async () => db.User.filter({ email }, '-updated_date', 5))).filter((u: any) => emailOf(u.email) === email);

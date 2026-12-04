@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isReady, parseStaffList, progress, stepsOf, visiblePeople } from "../signupDay.js";
+import { csvText, isReady, parseStaffList, peopleCsvRows, progress, stepsOf, summaryCsvRows, visiblePeople } from "../signupDay.js";
 
 const ready = { name: "Ana", registered: true, app: "alerts", pickup: true, card: "issued" };
 const half = { name: "Ben", registered: true, app: "", pickup: true, card: "" };
@@ -37,5 +37,22 @@ describe("sign-up day page", () => {
       { name: "Ben Charles", email: "ben@test.invalid", phone: "", employee_id: "" },
     ]);
     expect(parseStaffList("\n\n")).toEqual([]);
+  });
+
+  it("exports totals and per-person sign-in, pickup and card status as CSV", () => {
+    const rows = [
+      { name: 'Ana "AJ"', email: "ana@example.com", registered: true, app: "alerts", pickup: true, pickup_name: "Grand Anse", card: "issued", card_tail: "CCDD" },
+      { name: "Ben", registered: false, pickup: false, card: "" },
+    ];
+    expect(peopleCsvRows(rows)).toEqual([
+      ["Name", "Email", "Phone", "Employee ID", "Signed in", "App", "Pickup set", "Pickup details", "Card status", "Card last four", "Bus"],
+      ['Ana "AJ"', "ana@example.com", undefined, undefined, "Yes", "Yes", "Yes", "Grand Anse", "issued", "CCDD", undefined],
+      ["Ben", undefined, undefined, undefined, "No", "No", "No", "", "", undefined, undefined],
+    ]);
+    expect(summaryCsvRows({ name: "December list" }, rows)).toEqual([
+      ["Sign-up day", "December list"], ["Started", ""], ["Total people", 2],
+      ["Signed in", 1], ["App", 1], ["Pickup", 1], ["Card issued", 1], ["All set", 1],
+    ]);
+    expect(csvText([["Name", 'Ana "AJ"']])).toBe('"Name","Ana ""AJ"""');
   });
 });

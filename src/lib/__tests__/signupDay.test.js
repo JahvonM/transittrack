@@ -45,6 +45,54 @@ describe("sign-up day", () => {
     expect(JSON.stringify(body)).not.toContain("04AABBCCDD");
   });
 
+  it("starts a named empty day and keeps the previous list and each person's status in history", async () => {
+    const sdk = hotel();
+    sdk.tables.SignupHelp = [{
+      id: "cal-help", company_id: "a", person_ref: "contact:cal", person_name: "Cal Noel",
+      has_app_at: new Date().toISOString(), has_app_by: "Helper",
+    }];
+    const contactsBefore = structuredClone(sdk.tables.Contact);
+    const usersBefore = structuredClone(sdk.tables.User);
+    const cardsBefore = structuredClone(sdk.tables.NfcCard);
+
+    const started = await call(sdk, { action: "signup_start_day", company_id: "a", name: "December sign-up" });
+    expect(started.status).toBe(200);
+    expect(started.body.day).toMatchObject({ name: "December sign-up", active: true });
+
+    const current = (await call(sdk, { action: "signup_state", company_id: "a" })).body;
+    expect(current.day.name).toBe("December sign-up");
+    expect(current.people).toEqual([]);
+    expect(current.history).toHaveLength(1);
+    expect(current.history[0]).toMatchObject({ name: "Previous sign-up list", total: 3, signed_count: 1, app_count: 2, pickup_count: 1, card_count: 1 });
+
+    const history = await call(sdk, { action: "signup_history", company_id: "a", day_id: current.history[0].id });
+    expect(history.status).toBe(200);
+    expect(history.body.people).toHaveLength(3);
+    expect(byName(history.body, "Ana Joseph")).toMatchObject({ registered: true, app: "alerts" });
+    expect(byName(history.body, "Ben Charles")).toMatchObject({ pickup: true, pickup_name: "Grand Anse", card: "issued", card_tail: "CCDD" });
+    expect(byName(history.body, "Cal Noel")).toMatchObject({ app: "ticked" });
+    expect(sdk.tables.Contact).toEqual(contactsBefore);
+    expect(sdk.tables.User).toEqual(usersBefore);
+    expect(sdk.tables.NfcCard).toEqual(cardsBefore);
+  });
+
+  it("archives a named day separately before starting another empty day", async () => {
+    const sdk = hotel();
+    await call(sdk, { action: "signup_start_day", company_id: "a", name: "First day" });
+    await call(sdk, { action: "signup_add", company_id: "a", name: "Ben Charles", email: "ben@test.invalid" });
+    await call(sdk, { action: "signup_app", company_id: "a", person_ref: "email:ben@test.invalid", has_app: true });
+
+    const second = await call(sdk, { action: "signup_start_day", company_id: "a", name: "Second day" });
+    expect(second.status).toBe(200);
+    const state = (await call(sdk, { action: "signup_state", company_id: "a" })).body;
+    expect(state.day.name).toBe("Second day");
+    expect(state.people).toEqual([]);
+    const first = state.history.find((day) => day.name === "First day");
+    expect(first).toMatchObject({ total: 1, app_count: 1 });
+    const history = await call(sdk, { action: "signup_history", company_id: "a", day_id: first.id });
+    expect(byName(history.body, "Ben Charles")).toMatchObject({ app: "ticked", registered: false });
+  });
+
   it("shows who is helping whom, and stops a second helper taking the same person unless they take over", async () => {
     const sdk = hotel();
     expect((await call(sdk, { action: "signup_claim", company_id: "a", person_ref: "email:ben@test.invalid" })).body.ok).toBe(true);
@@ -164,6 +212,12 @@ describe("sign-up day", () => {
 
   it("keeps a hotel manager to their own hotel", async () => {
     const sdk = hotel("company");
+    const started = await call(sdk, { action: "signup_start_day", name: "Manager's day" });
+    expect(started.status).toBe(200);
+    const previousDay = started.body.previous;
+    expect((await call(sdk, { action: "signup_history", day_id: previousDay.id })).status).toBe(200);
+    sdk.tables.SignupDay.push({ id: "other-day", company_id: "b", name: "Other", active: false });
+    expect((await call(sdk, { action: "signup_history", day_id: "other-day" })).status).toBe(404);
     const own = await call(sdk, { action: "signup_state" });
     expect(own.status).toBe(200);
     expect(own.body.company.id).toBe("a");
@@ -173,6 +227,7 @@ describe("sign-up day", () => {
       { action: "signup_add", company_id: "b", name: "Sneaky" },
       { action: "signup_import", company_id: "b", rows: [{ name: "Sneaky" }] },
       { action: "signup_claim", company_id: "b", person_ref: "email:other@test.invalid" },
+      { action: "signup_start_day", company_id: "b", name: "Sneaky day" },
     ]) expect((await call(sdk, body)).status).toBe(403);
     // Someone from another hotel can't be claimed through your own hotel either.
     expect((await call(sdk, { action: "signup_claim", person_ref: "email:other@test.invalid" })).status).toBe(404);
@@ -183,6 +238,7 @@ describe("sign-up day", () => {
     const sdk = hotel(role);
     expect((await call(sdk, { action: "signup_state", company_id: "a" })).status).toBe(403);
     expect((await call(sdk, { action: "signup_add", company_id: "a", name: "X" })).status).toBe(403);
+    expect((await call(sdk, { action: "signup_start_day", company_id: "a", name: "No access" })).status).toBe(403);
     expect(sdk.writes).toEqual([]);
   });
 });
