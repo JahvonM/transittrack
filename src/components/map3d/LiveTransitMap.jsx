@@ -144,6 +144,7 @@ function FullMap({
   topCard = null, // full screen: where you're going, across the top
   overlay = null, // desktop-only panel over the inline map (e.g. other buses)
   defaultSatellite = false,
+  singleFingerPan = false,
   variant = "preview", // "preview" (on a scrolling page) | "page" (fills a screen) | "wall" (office display: read-only, no controls)
   dark = null, // an office display's own Light/Dark, instead of the app's
   wallLabel = null, // office display: (vehicle) => { text, stale } shown beside each bus
@@ -344,15 +345,15 @@ function FullMap({
     if (!host || !mapEl) return undefined;
     host.appendChild(mapEl);
     mapRef.current?.resize();
-    // On the scrolling home page one finger scrolls the page; full screen is all map.
-    try { setCooperativeGestures(mapRef.current, variant === "preview" && !fullscreen); } catch { /* older engine */ }
+    // Passenger live maps allow one-finger panning in both inline and full-screen views.
+    try { setCooperativeGestures(mapRef.current, variant === "preview" && !fullscreen && !singleFingerPan); } catch { /* older engine */ }
     if (!fullscreen) return undefined;
     const onKey = (e) => { if (e.key === "Escape") setFullscreen(false); };
     window.addEventListener("keydown", onKey);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prevOverflow; };
-  }, [fullscreen, mapEl]);
+  }, [fullscreen, mapEl, variant, singleFingerPan]);
 
   // --- Data -> map ----------------------------------------------------------
   useEffect(() => {

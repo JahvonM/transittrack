@@ -397,7 +397,7 @@ test.describe('phone tour',()=>{
  const looks=[{look:'dark'},{look:'light',light:true},{look:'light-ocean',light:true,accent:'ocean'},{look:'dark-sunset',accent:'sunset'}];
  for(const {look,light=false,accent=null} of looks)test(`every passenger screen fits an iPhone (${look})`,async({page})=>{
   if(accent)await page.addInitScript(a=>localStorage.setItem('tt-accent',a),accent);
-  await passengerShowcase(page,{pickup:'Morne Rouge',light});
+  await passengerShowcase(page,{pickup:null,light});
   // The page really is light or dark, and the highlight follows the colour theme.
   const rgb=sel=>page.locator(sel).first().evaluate((el,prop)=>getComputedStyle(el)[prop],'backgroundColor');
   const lum=c=>{const [r,g,b]=c.match(/\d+/g).map(Number);return (r*299+g*587+b*114)/1000;};
