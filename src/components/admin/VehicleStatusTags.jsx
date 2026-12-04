@@ -17,7 +17,7 @@ export default function VehicleStatusTags({ vehicle, now = Date.now(), className
       </StatusChip>
       {!online && (
         <span className="text-caption text-muted-foreground">
-          {lastUpdate.ageMs == null ? "No GPS update received" : `Last GPS update ${formatAge(lastUpdate.ageMs)}${lastUpdate.ageMs < 10000 ? "" : " ago"}`}
+          {lastUpdate.ageMs == null ? "No GPS update received" : `Last GPS update ${formatAge(lastUpdate.ageMs)}`}
         </span>
       )}
     </div>
