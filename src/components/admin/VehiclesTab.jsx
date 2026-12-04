@@ -14,6 +14,7 @@ import VehicleHistoryDialog from "./VehicleHistoryDialog";
 import VehicleFormDialog from "@/components/VehicleFormDialog";
 import { VehicleModelThumb } from "@/components/VehicleModelPicker";
 import { getModel, modelIdFor } from "@/lib/vehicleModels";
+import VehicleStatusTags from "@/components/admin/VehicleStatusTags";
 
 const VEHICLE_COLS = [
   { key: "name", label: "Name" },
@@ -44,6 +45,11 @@ export default function VehiclesTab({ vehicles, companies, routes, onChange, fau
   }, [searchParams, setSearchParams]);
   const [editing, setEditing] = useState(null);
   const [historyVehicle, setHistoryVehicle] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
   // The bus (or the driver's buses) picked here or in the Drivers and Driver
   // shifts tabs: shown outlined, and kept when switching tabs.
   const [busFocus, setBusFocus] = useAdminFocus("bus");
@@ -113,7 +119,7 @@ export default function VehiclesTab({ vehicles, companies, routes, onChange, fau
           { value: "all", label: "All", count: vehicles.length },
           { value: "on_trip", label: "On trip", count: count("on_trip") },
           { value: "idle", label: "Idle", count: count("idle") },
-          { value: "offline", label: "Offline", count: count("offline") },
+          { value: "offline", label: "Off duty", count: count("offline") },
         ]} />
       </div>
 
@@ -152,7 +158,7 @@ export default function VehiclesTab({ vehicles, companies, routes, onChange, fau
                       <h2 className="min-w-0 truncate text-title-sm font-bold">
                         {v.name}
                       </h2>
-                      <StatusChip status={bucket(v)} tone={bucket(v) === "on_trip" ? "success" : "neutral"} />
+                      <VehicleStatusTags vehicle={v} now={now} />
                     </div>
                     <p className="truncate text-body-sm text-muted-foreground">{details.join(" · ") || "No details yet"}</p>
                     {v.vin && <p className="truncate text-caption text-muted-foreground">VIN {v.vin}</p>}
