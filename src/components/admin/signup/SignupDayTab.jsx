@@ -1,14 +1,15 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ClipboardCheck, Hand, MapPin, Nfc, QrCode, Search, Smartphone, Tablet, Upload, UserCheck, UserPlus } from "lucide-react";
+import { Check, ChevronDown, ClipboardCheck, Download, Hand, MapPin, Nfc, QrCode, Search, Smartphone, Tablet, Upload, UserCheck, UserPlus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/use-toast";
 import { EmptyState, PageActions, PageIntro, Segmented } from "@/components/admin/kit";
 import BusLoader from "@/components/BusLoader";
-import { INVITE_BATCH, STEPS, inviteText, progress, stepsOf, isReady, visiblePeople } from "@/lib/signupDay";
+import { csvText, INVITE_BATCH, peopleCsvRows, STEPS, inviteText, progress, stepsOf, isReady, summaryCsvRows, visiblePeople } from "@/lib/signupDay";
 import SignupPersonSheet from "./SignupPersonSheet";
 import { AddPersonDialog, ImportListDialog, TableQr } from "./SignupDialogs";
 // The map loads only when someone opens it (the map library is large).
@@ -22,9 +23,25 @@ import { justSignedUp, typingNow } from "@/lib/signupKiosk";
 // helper is with whom. The list refreshes every few seconds.
 
 const HOTEL_KEY = "tt-signup-hotel";
+const ACTIVE_DAY = "__active_day__";
 const REFRESH_MS = 5000;
 const STEP_ICONS = { signed: UserCheck, app: Smartphone, pickup: MapPin, card: Nfc };
 const errorText = (e, fallback) => e?.response?.data?.error || e?.message || fallback;
+const filePart = (value) => String(value || "sign-up-day").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sign-up-day";
+const dateLabel = (value) => value ? new Date(value).toLocaleDateString() : "";
+
+function downloadCsv(name, rows) {
+  const blob = new Blob(["\uFEFF", csvText(rows)], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 function StepMarks({ person }) {
   const s = stepsOf(person);
@@ -67,7 +84,7 @@ function PersonRow({ person, onOpen, isNew = false }) {
   const helper = person.helper;
   return (
     <li>
-      <button type="button" onClick={() => onOpen(person.ref)}
+      <button type="button" onClick={() => onOpen(person.ref)} disabled={!!person.readOnly}
         className={`flex min-h-[64px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-700 hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isNew ? "bg-success/10" : ""}`}>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2"><span className="truncate font-semibold">{person.name}</span>{isNew && <span className="shrink-0 rounded-full bg-success/15 px-2 py-0.5 text-caption font-medium text-success">Just signed up</span>}</span>
@@ -86,13 +103,19 @@ export default function SignupDayTab() {
   const [hotels, setHotels] = useState(null);
   const [hotelId, setHotelId] = useState(() => { try { return localStorage.getItem(HOTEL_KEY) || ""; } catch { return ""; } });
   const [state, setState] = useState(null);
+  const [selectedDayId, setSelectedDayId] = useState("");
+  const [historyState, setHistoryState] = useState(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [view, setView] = useState("todo");
   const [layout, setLayout] = useState("list");
   const [query, setQuery] = useState("");
   const [openRef, setOpenRef] = useState("");
   const [dialog, setDialog] = useState(""); // add | import | qr
+  const [dayName, setDayName] = useState("");
+  const [startingDay, setStartingDay] = useState(false);
   const loading = useRef(false);
+  const historyRequest = useRef(0);
   // The sign-up iPads (from their panel): who is typing now, and who just finished.
   const [kiosks, setKiosks] = useState([]);
   const [fresh, setFresh] = useState({}); // email -> when they signed up on an iPad
@@ -132,7 +155,11 @@ export default function SignupDayTab() {
     }
   }, [hotelId, call]);
 
-  useEffect(() => { setState(null); setOpenRef(""); setLoadError(""); }, [hotelId]);
+  useEffect(() => {
+    historyRequest.current++;
+    setState(null); setOpenRef(""); setLoadError("");
+    setSelectedDayId(""); setHistoryState(null);
+  }, [hotelId]);
   // Every helper's screen follows the others every few seconds while it's open.
   useEffect(() => {
     if (!hotelId) return undefined;
@@ -142,6 +169,29 @@ export default function SignupDayTab() {
     document.addEventListener("visibilitychange", onShow);
     return () => { clearInterval(tick); document.removeEventListener("visibilitychange", onShow); };
   }, [hotelId, load]);
+
+  const selectDay = async (value) => {
+    const requestId = ++historyRequest.current;
+    setOpenRef("");
+    setLoadError("");
+    if (value === ACTIVE_DAY) {
+      setSelectedDayId("");
+      setHistoryState(null);
+      setHistoryLoading(false);
+      return;
+    }
+    setSelectedDayId(value);
+    setHistoryState(null);
+    setHistoryLoading(true);
+    try {
+      const result = await call("signup_history", { day_id: value });
+      if (historyRequest.current === requestId) setHistoryState(result);
+    } catch (e) {
+      if (historyRequest.current === requestId) setLoadError(errorText(e, "Couldn't load that sign-up day."));
+    } finally {
+      if (historyRequest.current === requestId) setHistoryLoading(false);
+    }
+  };
 
   const lastKiosks = useRef([]);
   const onKiosks = useCallback((list) => {
@@ -169,17 +219,6 @@ export default function SignupDayTab() {
     return () => clearInterval(id);
   }, [fresh]);
 
-  const people = state?.people || [];
-  const counts = useMemo(() => progress(people), [people]);
-  const shown = useMemo(() => visiblePeople(people, view, query), [people, view, query]);
-  // On the iPads now and not on the list yet (or still going through it).
-  const typing = useMemo(() => (query.trim() || !["todo", "all"].includes(view) ? [] : typingNow(kiosks)
-    .filter((who) => !who.email || !people.some((p) => String(p.email || "").toLowerCase() === who.email && !fresh[who.email]))), [kiosks, people, view, query, fresh]);
-  const freshFirst = useMemo(() => [...shown].sort((a, b) => Number(!!fresh[String(b.email || "").toLowerCase()]) - Number(!!fresh[String(a.email || "").toLowerCase()])), [shown, fresh]);
-  const viewCount = (v) => visiblePeople(people, v).length;
-  const open = people.find((p) => p.ref === openRef) || null;
-  const hotel = state?.company || hotels?.find((h) => h.id === hotelId) || null;
-
   const add = async (form) => {
     const res = await call("signup_add", form);
     toast({ title: res.existing ? `${res.name} is already on the list` : `${res.name} added`, description: res.invite ? inviteText(res.invite, res.name) : undefined });
@@ -206,6 +245,37 @@ export default function SignupDayTab() {
     await load();
     return { ...res, invites };
   };
+  const startDay = async () => {
+    if (!dayName.trim()) return;
+    setStartingDay(true);
+    try {
+      await call("signup_start_day", { name: dayName.trim() });
+      setDialog("");
+      setDayName("");
+      setSelectedDayId("");
+      setHistoryState(null);
+      toast({ title: "New sign-up day started", description: "The previous list is saved in history." });
+      await load();
+    } catch (e) {
+      toast({ title: "Couldn't start the sign-up day", description: errorText(e, "Check the connection and try again."), variant: "destructive" });
+    } finally { setStartingDay(false); }
+  };
+
+  const historical = !!selectedDayId;
+  const displayState = historical ? historyState : state;
+  const people = displayState?.people || [];
+  const counts = useMemo(() => progress(people), [people]);
+  const shown = useMemo(() => visiblePeople(people, view, query), [people, view, query]);
+  const typing = useMemo(() => (query.trim() || !["todo", "all"].includes(view) || historical ? [] : typingNow(kiosks)
+    .filter((who) => !who.email || !people.some((p) => String(p.email || "").toLowerCase() === who.email && !fresh[who.email]))), [kiosks, people, view, query, fresh, historical]);
+  const freshFirst = useMemo(() => [...shown].sort((a, b) => Number(!!fresh[String(b.email || "").toLowerCase()]) - Number(!!fresh[String(a.email || "").toLowerCase()])), [shown, fresh]);
+  const viewCount = (v) => visiblePeople(people, v).length;
+  const open = !historical ? people.find((p) => p.ref === openRef) || null : null;
+  const hotel = state?.company || hotels?.find((h) => h.id === hotelId) || null;
+  const day = historical ? historyState?.day : displayState?.day;
+  const exportName = filePart(day?.name || "current-list");
+  const exportTotals = () => downloadCsv(`${exportName}-totals.csv`, summaryCsvRows(day, people));
+  const exportPeople = () => downloadCsv(`${exportName}-people.csv`, peopleCsvRows(people));
 
   if (hotels === null) return <BusLoader className="py-12" />;
 
@@ -214,9 +284,16 @@ export default function SignupDayTab() {
     <div className="space-y-4 pb-24 lg:pb-0">
       <PageIntro>Run a sign-up day at a hotel. Everyone helping opens this page on their own phone, tablet or laptop and works from the same list, which updates by itself.</PageIntro>
       <PageActions>
-        <Button variant="outline" onClick={() => setDialog("import")} disabled={!hotelId}><Upload className="h-4 w-4" aria-hidden="true" /> Import list</Button>
-        <Button variant="outline" onClick={() => setDialog("add")} disabled={!hotelId}><UserPlus className="h-4 w-4" aria-hidden="true" /> Add person</Button>
-        <Button onClick={() => setDialog("qr")} disabled={!state?.company?.join_code}><QrCode className="h-4 w-4" aria-hidden="true" /> Table QR</Button>
+        {!historical && <>
+          <Button variant="outline" onClick={() => { setDayName(""); setDialog("start"); }} disabled={!hotelId}>Start new sign-up day</Button>
+          <Button variant="outline" onClick={() => setDialog("import")} disabled={!hotelId}><Upload className="h-4 w-4" aria-hidden="true" /> Import list</Button>
+          <Button variant="outline" onClick={() => setDialog("add")} disabled={!hotelId}><UserPlus className="h-4 w-4" aria-hidden="true" /> Add person</Button>
+          <Button onClick={() => setDialog("qr")} disabled={!state?.company?.join_code}><QrCode className="h-4 w-4" aria-hidden="true" /> Table QR</Button>
+        </>}
+        {displayState && <>
+          <Button variant="outline" onClick={exportTotals}><Download className="h-4 w-4" aria-hidden="true" /> Export totals</Button>
+          <Button variant="outline" onClick={exportPeople}><Download className="h-4 w-4" aria-hidden="true" /> Export people CSV</Button>
+        </>}
       </PageActions>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -228,6 +305,20 @@ export default function SignupDayTab() {
           </Select>
         </div>
         {state && (
+          <div className="min-w-[220px] flex-1 sm:max-w-sm">
+            <label htmlFor="signup-day" className="mb-1.5 block text-body-sm font-medium">Sign-up day</label>
+            <Select value={selectedDayId || ACTIVE_DAY} onValueChange={selectDay}>
+              <SelectTrigger id="signup-day"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ACTIVE_DAY}>{state.day ? `Current day: ${state.day.name}` : "Current list (not started)"}</SelectItem>
+                {(state.history || []).map((past) => (
+                  <SelectItem key={past.id} value={past.id}>{past.name}{dateLabel(past.ended_at || past.started_at) ? ` · ${dateLabel(past.ended_at || past.started_at)}` : ""}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        {displayState && (
           <div className="min-w-[220px] flex-1" role="status" aria-live="polite">
             <p className="text-body-sm text-muted-foreground"><span className="font-display text-title-md font-semibold tabular-nums text-foreground">{counts.ready}</span> of {counts.total} all set</p>
             <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
@@ -239,12 +330,14 @@ export default function SignupDayTab() {
 
       {!hotelId ? (
         <EmptyState icon={ClipboardCheck} title="Choose the hotel">Pick the hotel you're signing up today. Everyone helping picks the same one.</EmptyState>
-      ) : !state && !loadError ? (
+      ) : historical && historyLoading ? (
+        <BusLoader className="py-12" />
+      ) : !displayState && !loadError ? (
         <BusLoader className="py-12" />
       ) : (
         <>
           {loadError && <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-body-sm text-danger">{loadError}</p>}
-          {state && (
+          {displayState && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {STEPS.map((st) => {
                 const Icon = STEP_ICONS[st.id];
@@ -258,7 +351,19 @@ export default function SignupDayTab() {
               })}
             </div>
           )}
-          {state && (
+          {displayState && (
+            <section className="rounded-xl border border-border bg-card px-3 py-2.5">
+              <p className="font-semibold">{day?.name || "Current company staff list"}</p>
+              <p className="text-body-sm text-muted-foreground">
+                {historical
+                  ? `Previous sign-up day${dateLabel(day?.ended_at || day?.started_at) ? ` · ${dateLabel(day.ended_at || day.started_at)}` : ""}. Read-only history.`
+                  : day
+                    ? `Started ${dateLabel(day.started_at)}. This list is separate from previous days.`
+                    : "No named day is active. Start a new sign-up day to save this list as history and begin with an empty list."}
+              </p>
+            </section>
+          )}
+          {displayState && !historical && (
             <div>
               <button type="button" onClick={() => setIpadsOpen(!ipadsOpen)} aria-expanded={ipadsOpen} aria-controls="signup-ipads"
                 className={cn("flex w-full items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-left hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -274,16 +379,16 @@ export default function SignupDayTab() {
               </div>
             </div>
           )}
-          {state && !state.company?.join_code && (
+          {displayState && !historical && !state?.company?.join_code && (
             <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-body-sm">{hotel?.name || "This hotel"} has no join code yet, so there's no QR to scan. Make one in Admin → Companies.</p>
           )}
 
-          {state && people.length === 0 ? (
-            <EmptyState icon={UserPlus} title={`No one on ${hotel?.name || "the hotel"}'s list yet`}
-              action={<div className="flex flex-wrap justify-center gap-2"><Button onClick={() => setDialog("import")}>Import their staff list</Button><Button variant="outline" onClick={() => setDialog("add")}>Add a person</Button></div>}>
-              Import the hotel's staff list, add people as they arrive, or put the Table QR out so staff can join by themselves. They appear here as they sign in.
+          {displayState && people.length === 0 ? (
+            <EmptyState icon={UserPlus} title={historical ? "No people in this sign-up day" : day ? "This sign-up day is empty" : `No one on ${hotel?.name || "the hotel"}'s list yet`}
+              action={!historical && <div className="flex flex-wrap justify-center gap-2"><Button onClick={() => setDialog("import")}>Import staff list</Button><Button variant="outline" onClick={() => setDialog("add")}>Add a person</Button></div>}>
+              {historical ? "This saved day has no person records." : "Import staff, add people as they arrive, or put the Table QR out so staff can join by themselves."}
             </EmptyState>
-          ) : state && (
+          ) : displayState && (
             <section className="rounded-2xl border border-border bg-card p-2 sm:p-3" aria-label="Staff">
               <div className="flex flex-wrap items-center gap-2 p-1 pb-3">
                 <Segmented label="Show" size="sm" value={view} onChange={setView} options={[
@@ -301,13 +406,13 @@ export default function SignupDayTab() {
               {layout === "map" ? (
                 <div className="p-1">
                   <Suspense fallback={<BusLoader className="py-12" />}>
-                    <SignupPeopleMap people={shown} buses={state?.buses || []} onOpen={setOpenRef} />
+                    <SignupPeopleMap people={shown} buses={displayState?.buses || []} onOpen={setOpenRef} />
                   </Suspense>
                 </div>
               ) : shown.length || typing.length ? (
                 <ul className="divide-y divide-border/70" aria-live="polite">
                   {typing.map((who) => <TypingRow key={`ipad-${who.id}`} who={who} />)}
-                  {freshFirst.map((p) => <PersonRow key={p.ref} person={p} onOpen={setOpenRef} isNew={!!fresh[String(p.email || "").toLowerCase()]} />)}
+                  {freshFirst.map((p) => <PersonRow key={p.ref} person={historical ? { ...p, readOnly: true } : p} onOpen={setOpenRef} isNew={!historical && !!fresh[String(p.email || "").toLowerCase()]} />)}
                 </ul>
               ) : (
                 <p className="px-3 py-8 text-center text-body-sm text-muted-foreground">
@@ -321,6 +426,22 @@ export default function SignupDayTab() {
 
       {open && <SignupPersonSheet key={open.ref} person={open} company={state?.company} buses={state?.buses || []} call={call}
         onChanged={async (nextRef) => { await load(); if (nextRef) setOpenRef(nextRef); }} onClose={() => setOpenRef("")} />}
+      <Dialog open={dialog === "start"} onOpenChange={(open) => { if (!open && !startingDay) setDialog(""); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Start a new sign-up day</DialogTitle>
+            <DialogDescription>Give this list a name. The current list will be saved in history; the new day starts empty. Staff records and their sign-in, pickup and card details stay in the company directory.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <label htmlFor="signup-day-name" className="text-body-sm font-medium">Name this sign-up day</label>
+            <Input id="signup-day-name" value={dayName} onChange={(event) => setDayName(event.target.value)} maxLength={120} placeholder="For example, December staff sign-up" autoFocus />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialog("")} disabled={startingDay}>Cancel</Button>
+            <Button onClick={startDay} disabled={!dayName.trim() || startingDay}>{startingDay ? "Starting…" : "Start sign-up day"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {dialog === "add" && <AddPersonDialog hotel={hotel?.name} onAdd={add} onClose={() => setDialog("")} />}
       {dialog === "import" && <ImportListDialog hotel={hotel?.name} onImport={importRows} onClose={() => setDialog("")} />}
       {dialog === "qr" && state?.company?.join_code && <TableQr code={state.company.join_code} hotel={state.company.name} onClose={() => setDialog("")} />}

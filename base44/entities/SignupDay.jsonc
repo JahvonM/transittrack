@@ -1,0 +1,53 @@
+{
+  "name": "SignupDay",
+  "type": "object",
+  "description": "A named sign-up day at a company. Server-only; read and written through nfcCards.",
+  "required": [
+    "company_id",
+    "name"
+  ],
+  "properties": {
+    "company_id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "active": {
+      "type": "boolean",
+      "description": "Whether helpers are currently using this sign-up day."
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ended_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "total": {
+      "type": "integer"
+    },
+    "signed_count": {
+      "type": "integer"
+    },
+    "app_count": {
+      "type": "integer"
+    },
+    "pickup_count": {
+      "type": "integer"
+    },
+    "card_count": {
+      "type": "integer"
+    },
+    "ready_count": {
+      "type": "integer"
+    }
+  },
+  "rls": {
+    "read": { "user_condition": { "role": "admin" } },
+    "create": { "user_condition": { "role": "admin" } },
+    "update": { "user_condition": { "role": "admin" } },
+    "delete": { "user_condition": { "role": "admin" } }
+  }
+}

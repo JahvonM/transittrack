@@ -113,6 +113,8 @@ Changing records through entityAccess:
 | [RouteTravelTimes](#routetraveltimes) | `route_travel_times` | entityAccess | — | own company | own company | — | all |
 | [SignInDevice](#signindevice) | `sign_in_device` | server only | — | — | — | — | through other functions |
 | [SignupAlert](#signupalert) | `signup_alert` | server only | — | — | — | — | through other functions |
+| [SignupDay](#signupday) | `signup_day` | server only | — | — | — | — | through other functions |
+| [SignupDayPerson](#signupdayperson) | `signup_day_person` | server only | — | — | — | — | through other functions |
 | [SignupHelp](#signuphelp) | `signup_help` | server only | — | — | — | — | through other functions |
 | [StaffCheckIn](#staffcheckin) | `staff_check_in` | entityAccess | — | — | own company | — | all |
 | [TabletRecordingSession](#tabletrecordingsession) | `tablet_recording_session` | server only | — | — | — | — | through other functions |
@@ -334,7 +336,7 @@ Table `client_error` · read and changed through entityAccess.
 
 Table `company` · read and changed through entityAccess.
 
-**Linked from:** [Advertisement](#advertisement).company_id, [BookingRequest](#bookingrequest).company_id, [Broadcast](#broadcast).company_id, [CardHolder](#cardholder).company_id, [Client](#client).company_id, [CompanyAccessGrant](#companyaccessgrant).company_id, [CompanyMembership](#companymembership).company_id, [Contact](#contact).company_id, [DeviceCredential](#devicecredential).company_id, [Driver](#driver).company_id, [DriverDocument](#driverdocument).company_id, [DriverPinCredential](#driverpincredential).company_id, [DriverRequest](#driverrequest).company_id, [DriverShift](#drivershift).company_id, [DrivingEvent](#drivingevent).company_id, [Fault](#fault).company_id, [GroupMessage](#groupmessage).company_id, [Incident](#incident).company_id, [Inspection](#inspection).company_id, [InspectionResult](#inspectionresult).company_id, [InspectionTemplate](#inspectiontemplate).company_id, [Invoice](#invoice).company_id, [KioskDevice](#kioskdevice).company_id, [LocationPing](#locationping).company_id, [LostItemReport](#lostitemreport).company_id, [MaintenanceSchedule](#maintenanceschedule).company_id, [NfcCard](#nfccard).company_id, [NotificationLog](#notificationlog).company_id, [Part](#part).company_id, [PassengerAccessCredential](#passengeraccesscredential).company_id, [PassengerCase](#passengercase).company_id, [PassengerOneTimeCredential](#passengeronetimecredential).company_id, [PhoneUnlock](#phoneunlock).company_id, [Place](#place).company_id, [PushToken](#pushtoken).company_id, [RideException](#rideexception).company_id, [Route](#route).company_id, [RouteTravelTimes](#routetraveltimes).company_id, [SignupHelp](#signuphelp).company_id, [StaffCheckIn](#staffcheckin).company_id, [TabletRecordingSession](#tabletrecordingsession).company_id, [TabletSupportSession](#tabletsupportsession).company_id, [Trip](#trip).company_id, [User](#user).company_id, [Vehicle](#vehicle).company_id, [VerificationGrant](#verificationgrant).company_id, [Workplace](#workplace).company_id.
+**Linked from:** [Advertisement](#advertisement).company_id, [BookingRequest](#bookingrequest).company_id, [Broadcast](#broadcast).company_id, [CardHolder](#cardholder).company_id, [Client](#client).company_id, [CompanyAccessGrant](#companyaccessgrant).company_id, [CompanyMembership](#companymembership).company_id, [Contact](#contact).company_id, [DeviceCredential](#devicecredential).company_id, [Driver](#driver).company_id, [DriverDocument](#driverdocument).company_id, [DriverPinCredential](#driverpincredential).company_id, [DriverRequest](#driverrequest).company_id, [DriverShift](#drivershift).company_id, [DrivingEvent](#drivingevent).company_id, [Fault](#fault).company_id, [GroupMessage](#groupmessage).company_id, [Incident](#incident).company_id, [Inspection](#inspection).company_id, [InspectionResult](#inspectionresult).company_id, [InspectionTemplate](#inspectiontemplate).company_id, [Invoice](#invoice).company_id, [KioskDevice](#kioskdevice).company_id, [LocationPing](#locationping).company_id, [LostItemReport](#lostitemreport).company_id, [MaintenanceSchedule](#maintenanceschedule).company_id, [NfcCard](#nfccard).company_id, [NotificationLog](#notificationlog).company_id, [Part](#part).company_id, [PassengerAccessCredential](#passengeraccesscredential).company_id, [PassengerCase](#passengercase).company_id, [PassengerOneTimeCredential](#passengeronetimecredential).company_id, [PhoneUnlock](#phoneunlock).company_id, [Place](#place).company_id, [PushToken](#pushtoken).company_id, [RideException](#rideexception).company_id, [Route](#route).company_id, [RouteTravelTimes](#routetraveltimes).company_id, [SignupDay](#signupday).company_id, [SignupDayPerson](#signupdayperson).company_id, [SignupHelp](#signuphelp).company_id, [StaffCheckIn](#staffcheckin).company_id, [TabletRecordingSession](#tabletrecordingsession).company_id, [TabletSupportSession](#tabletsupportsession).company_id, [Trip](#trip).company_id, [User](#user).company_id, [Vehicle](#vehicle).company_id, [VerificationGrant](#verificationgrant).company_id, [Workplace](#workplace).company_id.
 
 **Everyone except admins and company managers gets only:** `name`, `phone`, `logo_url`, `service_types`, `description`.
 
@@ -1334,17 +1336,73 @@ Server-only delivery ledger for new-account admin alerts.
 | `notified_at` | timestamptz |  |
 | `welcome_sent_at` | timestamptz | When the welcome email to the new person went out (or was held back by Admin → Notifications). |
 
+### SignupDay
+
+Table `signup_day` · server functions only.
+
+A named sign-up day at a company. Server-only; read and written through nfcCards.
+
+**Links to:** [Company](#company) (`company_id`).
+
+**Linked from:** [SignupDayPerson](#signupdayperson).signup_day_id, [SignupHelp](#signuphelp).signup_day_id.
+
+| Field | Type | Notes |
+|---|---|---|
+| `company_id` | text | → Company. Required. |
+| `name` | text | Required. |
+| `active` | boolean | Whether helpers are currently using this sign-up day. |
+| `started_at` | timestamptz |  |
+| `ended_at` | timestamptz |  |
+| `total` | bigint |  |
+| `signed_count` | bigint |  |
+| `app_count` | bigint |  |
+| `pickup_count` | bigint |  |
+| `card_count` | bigint |  |
+| `ready_count` | bigint |  |
+
+### SignupDayPerson
+
+Table `signup_day_person` · server functions only.
+
+A person's sign-up status captured for one named sign-up day. Server-only; read and written through nfcCards.
+
+**Links to:** [Company](#company) (`company_id`), [SignupDay](#signupday) (`signup_day_id`), [Vehicle](#vehicle) (`vehicle_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `company_id` | text | → Company. Required. |
+| `signup_day_id` | text | → SignupDay. Required. |
+| `person_ref` | text | Required. |
+| `person_name` | text |  |
+| `email` | text |  |
+| `phone` | text |  |
+| `employee_id` | text | The company's own staff number. |
+| `registered` | boolean |  |
+| `app` | text |  |
+| `pickup` | boolean |  |
+| `pickup_name` | text |  |
+| `pickup_lat` | double precision |  |
+| `pickup_lng` | double precision |  |
+| `card` | text |  |
+| `card_tail` | text |  |
+| `bus` | text |  |
+| `vehicle_id` | text | → Vehicle. |
+| `helper_name` | text |  |
+| `invite_sent_at` | timestamptz |  |
+| `invite_sent_by` | text |  |
+
 ### SignupHelp
 
 Table `signup_help` · server functions only.
 
 Sign-up day at a hotel: which helper is with which staff member, and whether they have the app. Server-only; read and written through nfcCards.
 
-**Links to:** [Company](#company) (`company_id`).
+**Links to:** [Company](#company) (`company_id`), [SignupDay](#signupday) (`signup_day_id`).
 
 | Field | Type | Notes |
 |---|---|---|
 | `company_id` | text | → Company. Required. |
+| `signup_day_id` | text | → SignupDay. The sign-up day this helper progress belongs to; empty for the legacy list. |
 | `person_ref` | text | email:<address>, or the directory key (contact:<id> / user:<id>) for someone with no email. Required. |
 | `person_name` | text |  |
 | `helper_id` | text | The signed-in admin or hotel manager helping them now; empty when nobody is. |
@@ -1585,7 +1643,7 @@ Table `vehicle` · belongs to a company through `driver_id`, then `company_id` �
 
 **Links to:** [Driver](#driver) (`driver_id`), [Company](#company) (`company_id`), [Route](#route) (`route_id`).
 
-**Linked from:** [Broadcast](#broadcast).vehicle_id, [CatalogueGroup](#cataloguegroup).vehicle_id, [CompanyMembership](#companymembership).vehicle_id, [Contact](#contact).vehicle_id, [DeviceCredential](#devicecredential).vehicle_id, [DriverPinCredential](#driverpincredential).vehicle_id, [DriverShift](#drivershift).vehicle_id, [DrivingEvent](#drivingevent).vehicle_id, [Fault](#fault).vehicle_id, [GroupMessage](#groupmessage).vehicle_id, [Incident](#incident).vehicle_id, [Inspection](#inspection).vehicle_id, [InspectionResult](#inspectionresult).vehicle_id, [KioskDevice](#kioskdevice).vehicle_id, [LocationPing](#locationping).vehicle_id, [MaintenanceSchedule](#maintenanceschedule).vehicle_id, [PassengerCase](#passengercase).vehicle_id, [PhoneUnlock](#phoneunlock).vehicle_id, [RideException](#rideexception).vehicle_id, [StaffCheckIn](#staffcheckin).vehicle_id, [TabletRecordingSession](#tabletrecordingsession).vehicle_id, [TabletSupportSession](#tabletsupportsession).vehicle_id, [Trip](#trip).vehicle_id, [VerificationGrant](#verificationgrant).vehicle_id, [WorkshopJob](#workshopjob).vehicle_id.
+**Linked from:** [Broadcast](#broadcast).vehicle_id, [CatalogueGroup](#cataloguegroup).vehicle_id, [CompanyMembership](#companymembership).vehicle_id, [Contact](#contact).vehicle_id, [DeviceCredential](#devicecredential).vehicle_id, [DriverPinCredential](#driverpincredential).vehicle_id, [DriverShift](#drivershift).vehicle_id, [DrivingEvent](#drivingevent).vehicle_id, [Fault](#fault).vehicle_id, [GroupMessage](#groupmessage).vehicle_id, [Incident](#incident).vehicle_id, [Inspection](#inspection).vehicle_id, [InspectionResult](#inspectionresult).vehicle_id, [KioskDevice](#kioskdevice).vehicle_id, [LocationPing](#locationping).vehicle_id, [MaintenanceSchedule](#maintenanceschedule).vehicle_id, [PassengerCase](#passengercase).vehicle_id, [PhoneUnlock](#phoneunlock).vehicle_id, [RideException](#rideexception).vehicle_id, [SignupDayPerson](#signupdayperson).vehicle_id, [StaffCheckIn](#staffcheckin).vehicle_id, [TabletRecordingSession](#tabletrecordingsession).vehicle_id, [TabletSupportSession](#tabletsupportsession).vehicle_id, [Trip](#trip).vehicle_id, [VerificationGrant](#verificationgrant).vehicle_id, [WorkshopJob](#workshopjob).vehicle_id.
 
 **Everyone except admins, company managers and mechanics gets only:** `name`, `type`, `company_id`, `company_name`, `capacity`, `route_id`, `current_lat`, `current_lng`, `speed`, `heading`, `status`, `driver_name`, `image_url`, `model_3d`, `tracking_active`, `last_location_update`, `trip_direction`, `return_pickup_state`, `road_next_stop`.
 

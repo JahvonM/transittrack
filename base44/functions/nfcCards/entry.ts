@@ -604,7 +604,7 @@ export default async function (req) {
 
       // Sign-up day at a hotel (Admin → Sign-up day), for the same people:
       // admins, and a hotel's own approved manager for that hotel only.
-      case 'signup_remove': case 'signup_state': case 'signup_claim': case 'signup_app': case 'signup_add': case 'signup_import': case 'signup_invite': case 'signup_edit':
+      case 'signup_remove': case 'signup_state': case 'signup_claim': case 'signup_app': case 'signup_add': case 'signup_import': case 'signup_invite': case 'signup_edit': case 'signup_start_day': case 'signup_history':
         return await signupDay(base44, user, body, { companyFilter, loadPeople, linkedStaffIds: approvedStaffIds, audit });
 
       default:

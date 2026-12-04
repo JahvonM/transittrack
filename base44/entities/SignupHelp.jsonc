@@ -10,6 +10,10 @@
     "company_id": {
       "type": "string"
     },
+    "signup_day_id": {
+      "type": "string",
+      "description": "The sign-up day this helper progress belongs to; empty for the legacy list."
+    },
     "person_ref": {
       "type": "string",
       "description": "email:<address>, or the directory key (contact:<id> / user:<id>) for someone with no email."

@@ -90,12 +90,17 @@ describe("the admin decides what the iPads show", () => {
 describe("signing up on the iPad", () => {
   it("adds them to the hotel's list, makes their account, joins the company and gives both codes", async () => {
     const sdk = setup();
+    sdk.tables.SignupDay = [{ id: "day-a", company_id: "a", name: "December sign-up", active: true }];
+    sdk.tables.SignupDayPerson = [];
     const ipad = pairedIpad(sdk);
     const res = await call(sdk, { action: "register", ...ipad, name: "Ana Joseph", email: "Ana@Test.invalid", phone: "555" });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ person_ref: "email:ana@test.invalid", company_code: "JOIN12345678" });
     expect(res.body.sign_in_code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     expect(sdk.tables.Contact.find((c) => c.email === "ana@test.invalid")).toMatchObject({ name: "Ana Joseph", company_id: "a", type: "staff" });
+    expect(sdk.tables.SignupDayPerson).toMatchObject([
+      { company_id: "a", signup_day_id: "day-a", person_ref: "email:ana@test.invalid", person_name: "Ana Joseph" },
+    ]);
     const account = sdk.tables.User.find((u) => u.email === "ana@test.invalid");
     expect(account).toMatchObject({ role: "staff", full_name: "Ana Joseph" });
     expect(sdk.tables.CompanyMembership).toContainEqual(expect.objectContaining({ user_id: account.id, company_id: "a", scope: "passenger", active: true }));

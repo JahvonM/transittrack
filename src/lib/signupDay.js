@@ -32,6 +32,40 @@ export function progress(people = []) {
   return counts;
 }
 
+export function csvText(rows = []) {
+  return rows.map((row) => row.map((value) => {
+    const text = value == null ? "" : String(value);
+    return `"${text.replace(/"/g, '""')}"`;
+  }).join(",")).join("\r\n");
+}
+
+export function peopleCsvRows(people = []) {
+  return [
+    ["Name", "Email", "Phone", "Employee ID", "Signed in", "App", "Pickup set", "Pickup details", "Card status", "Card last four", "Bus"],
+    ...people.map((person) => [
+      person.name, person.email, person.phone, person.employee_id,
+      person.registered ? "Yes" : "No", person.app ? "Yes" : "No",
+      person.pickup ? "Yes" : "No",
+      [person.pickup_name, person.pickup_lat, person.pickup_lng].filter((value) => value != null && value !== "").join(" · "),
+      person.card || "", person.card_tail, person.bus,
+    ]),
+  ];
+}
+
+export function summaryCsvRows(day, people = []) {
+  const counts = progress(people);
+  return [
+    ["Sign-up day", day?.name || "Current list"],
+    ["Started", day?.started_at || ""],
+    ["Total people", counts.total],
+    ["Signed in", counts.signed],
+    ["App", counts.app],
+    ["Pickup", counts.pickup],
+    ["Card issued", counts.card],
+    ["All set", counts.ready],
+  ];
+}
+
 // view: all | todo (not ready, nobody else helping) | mine | ready
 export function visiblePeople(people = [], view = "all", query = "") {
   const term = String(query || "").trim().toLowerCase();
