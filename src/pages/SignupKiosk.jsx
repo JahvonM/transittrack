@@ -103,10 +103,11 @@ function Countdown({ onEnd }) {
   const [left, setLeft] = useState(Math.round(DONE_MS / 1000));
   useEffect(() => { const id = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000); return () => clearInterval(id); }, []);
   useEffect(() => { if (left === 0) onEnd(); }, [left, onEnd]);
+  const remaining = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   return (
     <span className="sk-countdown">
       <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" style={{ animationDuration: `${DONE_MS}ms` }} /></svg>
-      Back to the start in {left}s
+      Back to the start in {remaining}
     </span>
   );
 }
