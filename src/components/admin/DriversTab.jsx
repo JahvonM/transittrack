@@ -347,7 +347,7 @@ function AssignedVehicleRow({ vehicle: v, driverId, routes, now, onUnassign, onS
   );
 }
 
-function DriverCard({ driver, vehicles, companies, routes, docs = [], onDocsChanged, onAssign, onUnassign, onSetStatus, onSetRoute, onSetPin, onSaved, onRemove, focused = false, onPick }) {
+function DriverCard({ driver, vehicles, companies, routes, now, docs = [], onDocsChanged, onAssign, onUnassign, onSetStatus, onSetRoute, onSetPin, onSaved, onRemove, focused = false, onPick }) {
   const [editOpen, setEditOpen] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
   const assigned = vehicles.filter((v) => driverOwnsBus(v, driver));
@@ -629,6 +629,7 @@ export default function DriversTab({ drivers, vehicles, companies, routes, onCha
               vehicles={vehicles}
               companies={companies}
               routes={routes}
+              now={now}
               onAssign={assign}
               onUnassign={unassign}
               onSetStatus={setStatus}
