@@ -1280,9 +1280,10 @@ export default async function(req) {
         if(!Array.isArray(body.points) || body.points.length>300 || !body.points.length) return Response.json({error:'GPS batch must contain 1 to 300 points'},{status:400});
         const nowMs = Date.now();
         const points = (Array.isArray(body.points) ? body.points : []).slice(0, 300)
-          .map((p) => ({ t: new Date(p?.t).getTime(), lat: p?.lat, lng: p?.lng, speed: p?.speed ?? 0 }))
+          .map((p) => ({ t: new Date(p?.t).getTime(), lat: p?.lat, lng: p?.lng, speed: p?.speed ?? 0, heading: p?.heading }))
           .filter((p) => Number.isFinite(p.t) && p.t <= nowMs + 60_000 && p.t >= nowMs - 72 * 3600_000
-            && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180 && Number.isFinite(p.speed) && p.speed>=0 && p.speed<=100)
+            && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180 && Number.isFinite(p.speed) && p.speed>=0 && p.speed<=100
+            && (p.heading == null || (Number.isFinite(p.heading) && p.heading >= 0 && p.heading <= 360)))
           .sort((a, b) => a.t - b.t);
         if(points.length!==body.points.length) return Response.json({error:'Invalid GPS point; batch retained'},{status:400});
 
@@ -1317,6 +1318,7 @@ export default async function(req) {
         if (newest.t > lastSeen) {
           await base44.asServiceRole.entities.Vehicle.update(vehicleId, {
             current_lat: newest.lat, current_lng: newest.lng, speed: Number.isFinite(newest.speed) ? newest.speed : 0,
+            ...(Number.isFinite(newest.heading) ? { heading: newest.heading % 360 } : {}),
             last_location_update: new Date(newest.t).toISOString(),
           }).catch(() => {});
         }
