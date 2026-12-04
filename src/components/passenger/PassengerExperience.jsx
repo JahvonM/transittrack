@@ -1,7 +1,7 @@
 import { pickupArrival } from "@/lib/pickupArrival";
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Accessibility, Bell, BellOff, Building2, CalendarClock, ChevronRight, Clock, CreditCard, Home, LifeBuoy, LogOut, Map, MapPin, Megaphone, MessageCircle, PackageSearch, QrCode, ShieldCheck, TriangleAlert, Wifi, X, Share2 } from "lucide-react";
+import { Accessibility, Bell, BellOff, Building2, CalendarClock, ChevronRight, Clock, CreditCard, Home, LifeBuoy, LogOut, Map, MapPin, Megaphone, MessageCircle, PackageSearch, QrCode, ShieldCheck, TriangleAlert, Wifi, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { confirmAction } from "@/components/ConfirmHost";
@@ -16,8 +16,7 @@ import usePassengerAccount, { useJourneyShare, usePassengerCases, usePassengerRi
 import { CaseList, CaseSheet, RequestForm, RideFeedback } from "./PassengerRequests";
 import { ETA_QUALITY_TEXT, STAGES, alertKey, etaQuality, firstTime, journeyStage, stopsLeftTo } from "@/lib/journeyStage";
 import { routeProgress } from "@/components/TripProgress";
-import { RIDE_STATE_TEXT, TODAY_STATE_TEXT, groupRides, todayRides, upcomingAndCancelled } from "@/lib/myRides";
-import { patternSkips, patternText } from "../../../base44/shared/ridePattern.ts";
+import { patternSkips } from "../../../base44/shared/ridePattern.ts";
 import { accountName, nameInitials } from "@/lib/userName";
 import { arrivalClock, clock, lastSeen } from "./passengerState";
 import { fetchDrivingRoute, haversineKm } from "@/lib/geo";
@@ -32,6 +31,7 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import "./passengerExperience.css";
 import "./passengerApple.css";
 import HowToVideo from "@/components/HowToVideo";
+import MyRidesPage from "./MyRidesPage";
 
 // Apple-style motion: a critically damped spring (no bounce) for things that
 // open and close; it can be reversed mid-way without a jump.
@@ -232,6 +232,11 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
   try{await account.reportLost();toast({title:"Card disabled",description:"Your transport team has the replacement request."});}
   catch(e){toast({title:"Couldn't report the card",description:e.message,variant:"destructive"});}
  };
+ const rideAgain=async()=>{
+  if(!(await confirmAction({title:"Ride on these days again?",description:"Your driver will expect you on these days again from today. The office is told.",confirmLabel:"Ride again"})))return;
+  try{await cases.send({action:"end_pattern"});toast({title:"You're back on these days",description:"Your driver expects you from today."});}
+  catch(e){toast({title:"Couldn't change that",description:errorData(e).error || "Check your connection and try again.",variant:"destructive"});}
+ };
  // Neighbours' pickups along the road share one stop: say where to meet.
  const shareNote=!returning && sharedStop && (sharedStop.shared_with>0 || sharedStop.moved_m>15)
   ? (sharedStop.moved_m>15 ? `Meet at ${sharedStop.name}, ${sharedStop.moved_m} m from your spot` : `Meet at ${sharedStop.name}`)
@@ -305,39 +310,27 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
    <section className="px-panel"><h2><CreditCard />NFC card</h2>{account.loading?<p role="status">Checking your issued card…</p>:account.error?<><p role="alert">{account.error}</p><Button onClick={()=>account.retry()} variant="outline">Retry card details</Button></>:<><p className={account.summary?.card?.active?"px-positive":""}>{account.summary?.card?.issued?"Issued · ":""}{account.summary?.card?.status || "Not issued"}</p><p>{account.summary?.card?.active?"Tap your card on the boarding tablet.":"Your transport team can issue or replace your card."}</p><Button disabled={!account.summary?.card?.active || account.reporting} variant="outline" className="w-full" onClick={lostCard}><TriangleAlert />Report lost card</Button></>}</section>
    <div className="px-panel px-settings-list"><Row icon={CalendarClock} title="My rides" sub="Today's rides and your boarding history" to="/rides"/></div>
   </>}
-  {view==="rides" && <>
-   <header className="px-page-title"><h1>My rides</h1><p>Your regular transport and the rides you've taken</p></header>
-   <section className="px-panel" aria-labelledby="px-rides-today"><h2 id="px-rides-today"><CalendarClock />Today</h2>
-    <ul className="px-ride-list">{todayRides({bus:myVehicle,pickup:homeName || pickupName,destination:workplace?.name || company.name,returning,skip,late,lateUntil,daysOff}).map(r=><li key={r.key} aria-current={r.current?"step":undefined}><span><strong>{r.label}{r.current?" · next":""}</strong><small>{r.from || "Your pickup"} to {r.to || "your destination"}{r.bus?` · ${r.bus}`:""}</small></span><b className={`px-ride-state ${r.state}`}>{TODAY_STATE_TEXT[r.state]}{r.regular?" (regular)":""}{r.lateUntil?` until ${clock(r.lateUntil)}`:""}</b></li>)}</ul>
-    {flagsPanel}
-    <p className="px-ride-note">No booking needed: your rides follow your company's schedule. Tell your driver here if you're not travelling or running late.</p>
-   </section>
-   {(()=>{const lists=upcomingAndCancelled({trips:bookedTrips || [],cancelledTrips,cases:cases.cases,now});const dayText=(item)=>{const t=item.kind==="trip"&&item.at?Date.parse(item.at):Date.parse(item.day+"T12:00:00");return Number.isFinite(t)?new Date(t).toLocaleDateString([], {weekday:"short",day:"numeric",month:"short",...(item.kind==="trip"?{hour:"numeric",minute:"2-digit"}:{})}):"";};return <>
-    <section className="px-panel" aria-labelledby="px-rides-upcoming"><h2 id="px-rides-upcoming"><CalendarClock />Coming up</h2>
-     {lists.upcoming.length?<ul className="px-ride-list">{lists.upcoming.map(i=><li key={i.key}><span><strong>{i.title}</strong><small>{[dayText(i),i.ref].filter(Boolean).join(" · ")}</small></span><b className="px-ride-state scheduled">{i.note}</b></li>)}</ul>:<p className="px-ride-note">Nothing booked or changed. Your regular rides follow your company's schedule.</p>}
-    </section>
-    <section className="px-panel" aria-labelledby="px-rides-regular"><h2 id="px-rides-regular"><CalendarClock />Regular days off</h2>
-     {cases.pattern?<>
-      <p className="px-positive">{patternText(cases.pattern)}</p>
-      <p className="px-ride-note">Approved by the office{cases.pattern.reference?` · ${cases.pattern.reference}`:""}. Your driver doesn't wait for you on these days.</p>
-      <Button variant="outline" disabled={cases.sending} onClick={async()=>{if(!(await confirmAction({title:"Ride on these days again?",description:"Your driver will expect you on these days again from today. The office is told.",confirmLabel:"Ride again"})))return;try{await cases.send({action:"end_pattern"});toast({title:"You're back on these days",description:"Your driver expects you from today."});}catch(e){toast({title:"Couldn't change that",description:errorData(e).error || "Check your connection and try again.",variant:"destructive"});}}}>Ride on these days again</Button>
-     </>:<p className="px-ride-note">None. If you don't ride on some days every week, ask for "Days I don't ride" below. The office confirms it.</p>}
-    </section>
-    {lists.cancelled.length>0 && <section className="px-panel" aria-labelledby="px-rides-cancelled"><h2 id="px-rides-cancelled"><X />Cancelled</h2>
-     <ul className="px-ride-list">{lists.cancelled.map(i=><li key={i.key}><span><strong>{i.title}</strong><small>{[dayText(i),i.ref].filter(Boolean).join(" · ")}</small></span><b className={`px-ride-state ${i.kind==="asked"?"running_late":"not_travelling"}`}>{i.note}</b></li>)}</ul>
-    </section>}
-   </>;})()}
-   <section className="px-panel" aria-labelledby="px-rides-change"><h2 id="px-rides-change"><Clock />Change a ride</h2>
-    <p>Ask for a different time or pickup on one day, or say you won't need the bus on a later day. The office confirms or tells you why not.</p>
-    <RequestForm kinds={["time_change","pickup_change","cancel_ride","regular_days"]} send={cases.send} sending={cases.sending} bookedTrips={bookedTrips} onSent={setOpenCase} />
-   </section>
-   <section className="px-panel px-settings-list" aria-labelledby="px-rides-requests"><h2 id="px-rides-requests" className="px-list-title">My requests{cases.unread>0 && <b className="px-count">{cases.unread}</b>}</h2>
-    <CaseList cases={cases.cases} loading={cases.loading} error={cases.error} retry={cases.retry} onOpen={setOpenCase} empty="No requests yet." />
-   </section>
-   <section className="px-panel" aria-labelledby="px-rides-done"><h2 id="px-rides-done"><Clock />Completed</h2>
-    {rides.loading?<p role="status">Loading your rides…</p>:rides.error?<><p role="alert">{rides.error}</p><Button variant="outline" onClick={()=>rides.retry()}>Try again</Button></>:(()=>{const list=groupRides(rides.events);return list.length?<ul className="px-history">{list.map(r=><li key={r.id}><span className="px-history-dot"/><span><strong>{r.bus}</strong><small>{new Date(r.boardedAt || r.exitedAt).toLocaleDateString([], {weekday:"short",day:"numeric",month:"short"})} · {r.boardedAt?clock(r.boardedAt):"—"}{r.exitedAt?` to ${clock(r.exitedAt)}`:""} · {RIDE_STATE_TEXT[r.state]}</small></span></li>)}</ul>:<p>No rides in the last 60 days. Rides appear here after you tap your card or show your pass on the bus.</p>;})()}
-   </section>
-  </>}
+  {view==="rides" && <MyRidesPage
+   now={now}
+   bus={myVehicle}
+   pickup={homeName || pickupName}
+   destination={workplace?.name || company.name}
+   returning={returning}
+   skip={skip}
+   late={late}
+   lateUntil={lateUntil}
+   daysOff={daysOff}
+   pickupTime={live && !riding && mins!=null ? arrivalClock(mins,now) : null}
+   pickupStop={returning ? workplace?.name || company.name : pickupStop?.name || pickup}
+   currentStatus={hero?.status || status}
+   flagsPanel={flagsPanel}
+   bookedTrips={bookedTrips}
+   cancelledTrips={cancelledTrips}
+   cases={cases}
+   rides={rides}
+   openCase={setOpenCase}
+   onRideAgain={rideAgain}
+  />}
   {view==="help" && <>
    <header className="px-page-title"><h1>Help</h1><p>Report a problem, or follow up something you sent</p></header>
    <section className="px-panel" aria-labelledby="px-howto"><h2 id="px-howto">How-to videos</h2><div className="mt-3 flex flex-wrap gap-2">
