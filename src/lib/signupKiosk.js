@@ -60,7 +60,7 @@ export const looksLikeEmail = (v = "") => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(S
 
 // Starters for naming a pickup spot.
 export const PICKUP_STARTERS = ["Bus stop", "Shop", "Church", "Junction", "Gas station", "School"];
-export const DONE_MS = 25_000;
+export const DONE_MS = 5 * 60_000;
 
 // For the admin's Sign-up day list: who is signing up on an iPad right now,
 // and who has just finished (their codes came up).
