@@ -29,11 +29,12 @@ import { Bus, Camera, Car, Loader2, Pencil, Phone, Plus, Search, Smartphone, Tim
 import { EmptyState, FocusNote, PageActions, StatusChip } from "@/components/admin/kit";
 import useAdminFocus from "@/hooks/useAdminFocus";
 import { cn } from "@/lib/utils";
+import VehicleStatusTags from "@/components/admin/VehicleStatusTags";
 
 const enc = encodeURIComponent;
 
 const STATUSES = [
-  { value: "offline", label: "Offline" },
+  { value: "offline", label: "Off duty" },
   { value: "idle", label: "Idle" },
   { value: "on_trip", label: "On trip" },
   { value: "speeding", label: "Speeding" },
@@ -276,7 +277,7 @@ function EditDriverDialog({ driver, companies, open, onOpenChange, onSaved }) {
   );
 }
 
-function AssignedVehicleRow({ vehicle: v, driverId, routes, onUnassign, onSetStatus, onSetRoute, onSetPin }) {
+function AssignedVehicleRow({ vehicle: v, driverId, routes, now, onUnassign, onSetStatus, onSetRoute, onSetPin }) {
   const [pin, setPin] = useState("");
   const [pinSaving, setPinSaving] = useState(false);
   const [pinMessage, setPinMessage] = useState("");
@@ -295,7 +296,7 @@ function AssignedVehicleRow({ vehicle: v, driverId, routes, onUnassign, onSetSta
           <Link to={`/admin/vehicles?bus=${enc(v.id)}&driver=${enc(driverId || "")}`} className="block truncate font-semibold underline-offset-4 hover:underline" aria-label={`Open ${v.name} in Vehicles`}>{v.name}</Link>
           <div className="truncate text-caption text-muted-foreground">{[v.plate_number, v.company_name].filter(Boolean).join(" · ")}</div>
         </div>
-        <StatusChip status={v.status || "offline"} />
+        <VehicleStatusTags vehicle={v} now={now} />
         <Button variant="ghost" size="icon" className="h-9 w-9 text-danger hover:text-danger" onClick={() => onUnassign(v.id)} aria-label={`Unassign ${v.name}`} title="Unassign">
           <X className="h-4 w-4" />
         </Button>
@@ -432,6 +433,7 @@ function DriverCard({ driver, vehicles, companies, routes, docs = [], onDocsChan
                 vehicle={v}
                 driverId={driver.id}
                 routes={routes}
+                now={now}
                 onUnassign={onUnassign}
                 onSetStatus={onSetStatus}
                 onSetRoute={onSetRoute}
@@ -473,6 +475,11 @@ function DriverCard({ driver, vehicles, companies, routes, docs = [], onDocsChan
 export default function DriversTab({ drivers, vehicles, companies, routes, onChange }) {
   const { toast } = useToast();
   const [docs, setDocs] = useState([]);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
   const loadDocs = () => base44.entities.DriverDocument.list("-updated_date", 1000).then(setDocs).catch(() => {});
   useEffect(() => { loadDocs(); }, []);
 
