@@ -71,6 +71,58 @@
 .px-ride-list{list-style:none;padding:0;margin:0 0 12px}.px-ride-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0}.px-ride-list li+li{border-top:1px solid var(--px-sep)}.px-ride-list li span{min-width:0}.px-ride-list strong{display:block;font-size:14px}.px-ride-list small{display:block;font-size:12px;opacity:.85;overflow-wrap:anywhere}.px-ride-list li[aria-current=step] strong{color:var(--px-tint)}
 .px-ride-state{flex-shrink:0;border-radius:20px;padding:4px 10px;font-size:11px;font-weight:600;background:var(--px-chip);color:var(--px-chip-text)}.px-ride-state.scheduled{background:var(--px-good-bg);color:var(--px-good)}.px-ride-state.running_late{color:var(--px-warn)}.px-ride-state.not_travelling{text-decoration:none;opacity:.9}
 .px-ride-note{margin-top:12px;font-size:12px;opacity:.85}
+.px-rides-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.px-rides-title>div{min-width:0}
+.px-my-schedule-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;flex-shrink:0;padding:0 12px;border:1px solid var(--px-control-border);border-radius:12px;background:var(--px-control);font-size:12px;font-weight:600}
+.px-my-schedule-button svg{width:17px;height:17px;color:var(--px-text2)}
+.px-my-schedule{display:grid;gap:7px}
+.px-my-schedule h2,.px-my-schedule p{margin:0}
+.px-schedule-request{border-top:1px solid var(--px-sep);padding-top:10px;margin-top:3px}
+.px-schedule-request summary{min-height:44px;display:flex;align-items:center;font-size:13px;font-weight:600}
+.px-schedule-request .px-request-form{margin-top:8px}
+.px-rides-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--px-panel-border);border-radius:14px;background:var(--px-panel)}
+.px-rides-tabs button{min-height:42px;border:0;border-radius:10px;background:transparent;color:var(--px-text2);font-size:13px;font-weight:600}
+.px-rides-tabs button[aria-pressed=true]{background:var(--px-fill);color:var(--px-on-tint)}
+.px-rides-content{display:grid;gap:12px}
+.px-today-rides{display:grid;gap:8px}
+.px-today-ride{border:1px solid var(--px-panel-border);border-radius:13px;background:var(--px-cell);overflow:hidden}
+.px-today-ride.is-next{border-color:var(--px-tint);box-shadow:inset 0 0 0 1px var(--px-tint)}
+.px-today-ride>summary{display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:62px;padding:10px 11px;cursor:pointer;list-style:none}
+.px-today-ride>summary::-webkit-details-marker{display:none}
+.px-today-ride>summary>span{min-width:0}
+.px-today-ride>summary strong{display:flex;align-items:center;gap:7px;font-size:14px}
+.px-today-ride>summary small{display:block;font-size:12px;overflow-wrap:anywhere}
+.px-today-ride>summary em{border-radius:20px;padding:3px 7px;background:var(--px-fill);color:var(--px-on-tint);font-size:10px;font-style:normal;font-weight:600}
+.px-today-ride>summary .px-ride-state{max-width:45%;white-space:normal;text-align:center}
+.px-today-ride-details{display:grid;gap:4px;padding:9px 11px 11px;border-top:1px solid var(--px-sep)}
+.px-today-ride-details>p{display:flex;align-items:center;gap:9px;margin:0;font-size:12px}
+.px-today-ride-details>p>svg{width:17px;height:17px;color:var(--px-text2)}
+.px-today-ride-details>p>span{display:flex;align-items:baseline;gap:6px;min-width:0}
+.px-today-ride-details>p strong{font-size:12px}
+.px-today-ride-details>p small{display:inline;overflow-wrap:anywhere}
+.px-today-status{justify-content:space-between;border-top:1px solid var(--px-sep);padding-top:8px;margin-top:4px!important}
+.px-today-actions{margin-top:4px}
+.px-ride-calendar-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.px-ride-calendar-head h2{display:flex;align-items:center;gap:9px;margin:0;font-size:17px}
+.px-ride-calendar-head h2 svg{width:19px;height:19px}
+.px-ride-calendar-head>div{display:flex;gap:4px}
+.px-ride-calendar-head button{display:grid;place-items:center;width:42px;height:42px;border:1px solid var(--px-control-border);border-radius:11px;background:var(--px-control)}
+.px-ride-calendar-head button svg{width:18px;height:18px}
+.px-ride-calendar-month{margin:2px 0 7px!important;font-size:13px!important;font-weight:600;color:var(--px-text)!important}
+.px-ride-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.px-ride-calendar-grid>[role=columnheader]{display:grid;place-items:center;height:30px;font-size:11px;font-weight:600;color:var(--px-text2)}
+.px-ride-calendar-grid>[role=gridcell]{position:relative;display:grid;place-items:center;min-height:43px;min-width:0;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--px-text);font-size:13px;font-weight:500}
+.px-ride-calendar-grid>[role=gridcell].outside-month{color:var(--px-text2);opacity:.5}
+.px-ride-calendar-grid>[role=gridcell][aria-pressed=true]{background:var(--px-fill);color:var(--px-on-tint);font-weight:700}
+.px-ride-calendar-grid>[role=gridcell][aria-label*=", today"]{border-color:var(--px-tint)}
+.px-ride-calendar-grid>[role=gridcell]>i{position:absolute;bottom:3px;width:5px;height:5px;border-radius:50%;background:var(--px-tint);font-size:0;font-style:normal}
+.px-ride-calendar-grid>[role=gridcell][aria-pressed=true]>i{background:currentColor}
+.px-ride-calendar-hint{margin:8px 0 0!important;font-size:11px!important}
+.px-upcoming-day+.px-upcoming-day{border-top:1px solid var(--px-sep);margin-top:4px;padding-top:8px}
+.px-upcoming-day h3{margin:0 0 3px;font-size:13px}
+.px-upcoming-day .px-ride-list{margin-bottom:0}
+.px-rides-content .px-panel>h2{font-size:17px}
+@media(max-width:359px){.px-my-schedule-button{gap:5px;padding:0 8px;font-size:11px}.px-my-schedule-button svg{width:15px}.px-today-ride>summary{align-items:flex-start;flex-direction:column}.px-today-ride>summary .px-ride-state{max-width:none}}
 /* How far to trust the time: words, not just colour. */
 .px-eta-quality{display:inline-flex;align-items:center;gap:6px;margin:2px 0 6px;font-size:11px;font-weight:600;letter-spacing:.02em;opacity:.9}.px-eta-quality::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.7}.px-eta-quality.live::before{background:var(--px-good);opacity:1}.px-eta-quality.last_known{color:var(--px-warn)}
 /* Journey steps: the step in words, with dots beside it. */

@@ -68,6 +68,31 @@ export const TODAY_STATE_TEXT = {
   running_late: "Running late",
 };
 
+export function calendarMonthDays(monthKey) {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthKey || "");
+  if (!match) return [];
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) return [];
+  const offset = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const cells = Math.ceil((offset + count) / 7) * 7;
+  return Array.from({ length: cells }, (_, index) => {
+    const date = index - offset + 1;
+    const day = new Date(Date.UTC(year, month - 1, date)).toISOString().slice(0, 10);
+    return { day, date: Number(day.slice(-2)), inMonth: date >= 1 && date <= count };
+  });
+}
+
+export function shiftCalendarMonth(monthKey, amount) {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthKey || "");
+  if (!match) return monthKey;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (month < 1 || month > 12 || !Number.isInteger(amount)) return monthKey;
+  return new Date(Date.UTC(year, month - 1 + amount, 1)).toISOString().slice(0, 7);
+}
+
 // "Coming up" and "Cancelled" on My rides, from the passenger's booked rides
 // and their own requests. Days are the transit day (YYYY-MM-DD).
 const DAY_MS = 86_400_000;

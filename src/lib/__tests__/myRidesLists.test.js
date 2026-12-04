@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { upcomingAndCancelled } from "@/lib/myRides";
+import { calendarMonthDays, shiftCalendarMonth, upcomingAndCancelled } from "@/lib/myRides";
 
 const now = Date.parse("2026-11-02T12:00:00Z"); // 8:00 AM in Grenada, Mon 2 Nov
 const day = (n) => new Date(now + n * 86_400_000).toISOString().slice(0, 10);
@@ -18,6 +18,24 @@ describe("My rides: coming up and cancelled", () => {
         { id: "c1", kind: "time_change", status: "confirmed", requested_date: day(1), requested_time: "07:15", reference: "TT-AAAAAA" },
         { id: "c2", kind: "time_change", status: "pending", requested_date: day(1), reference: "TT-BBBBBB" },
       ],
+    });
+
+    describe("My rides calendar", () => {
+      it("builds a Sunday-first month grid with adjacent days for alignment", () => {
+        const february = calendarMonthDays("2026-02");
+        expect(february).toHaveLength(28);
+        expect(february[0]).toMatchObject({ day: "2026-02-01", date: 1, inMonth: true });
+
+        const november = calendarMonthDays("2026-11");
+        expect(november[0]).toMatchObject({ day: "2026-11-01", date: 1, inMonth: true });
+        expect(november.at(-1)).toMatchObject({ day: "2026-12-05", date: 5, inMonth: false });
+      });
+
+      it("moves between months and rejects invalid month keys", () => {
+        expect(shiftCalendarMonth("2026-12", 1)).toBe("2027-01");
+        expect(shiftCalendarMonth("2027-01", -1)).toBe("2026-12");
+        expect(calendarMonthDays("2026-13")).toEqual([]);
+      });
     });
     expect(upcoming.map((u) => u.key)).toEqual(["trip:t1", "case:c1", "trip:t2"]);
     expect(upcoming[1]).toMatchObject({ title: "New time 07:15", note: "Confirmed", ref: "TT-AAAAAA" });
