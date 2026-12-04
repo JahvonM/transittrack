@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, RefreshCw, Pencil, Bus, Users, Route, MapPin } from "lucide-react";
+import { ArrowLeft, BellOff, Clock, RefreshCw, Pencil, Bus, Users, Route, MapPin } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,7 +78,7 @@ export default function CompanyWorkspace({ company, tab, onTab, onBack, onChange
      </>}
      {tab==="people" && <Panel title="People in this company">
       <div className="flex flex-wrap gap-2 mb-4"><Input aria-label="Search company people" placeholder="Search name, phone, email, or role…" value={search} onChange={e=>setSearch(e.target.value)} className="max-w-md"/><Button variant="outline" asChild><Link to="/admin/directory">Manage passengers</Link></Button><Button variant="outline" asChild><Link to="/admin/users">Manage user access</Link></Button></div>
-      <Rows items={visible} empty="No matching people.">{p=><div key={p.key} className="flex flex-wrap justify-between gap-2 py-3"><div><p className="font-medium">{p.name}</p><p className="text-sm text-muted-foreground">{[p.email,p.phone].filter(Boolean).join(" · ")||"No contact details"}</p></div><div className="text-sm text-right"><p>{p.kind}</p><p className="text-muted-foreground">{data.vehicles.find(v=>v.id===p.vehicle_id)?.name||""}</p></div></div>}</Rows>
+      <Rows items={visible} empty="No matching people.">{p=><div key={p.key} className="flex flex-wrap justify-between gap-2 py-3"><div><p className="font-medium">{p.name}</p><p className="text-sm text-muted-foreground">{[p.email,p.phone].filter(Boolean).join(" · ")||"No contact details"}</p>{(p.late_active||p.skip_active)&&<div className="mt-1.5 flex flex-wrap gap-1.5">{p.late_active&&<span className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-1 text-xs font-semibold text-warning"><Clock className="h-3 w-3"/>Running late{p.late_until?` until ${new Date(p.late_until).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}`:""}</span>}{p.skip_active&&<span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs font-semibold"><BellOff className="h-3 w-3"/>Skipping today</span>}</div>}</div><div className="text-sm text-right"><p>{p.kind}</p><p className="text-muted-foreground">{data.vehicles.find(v=>v.id===p.vehicle_id)?.name||""}</p></div></div>}</Rows>
      </Panel>}
      {tab==="transport" && <>
       <Panel title="Assigned buses"><p className="mb-3 text-sm text-muted-foreground">Change a bus's route here. Vehicle details and driver assignments are managed in Vehicles.</p><Button variant="outline" asChild><Link to="/admin/vehicles">Manage vehicles</Link></Button>

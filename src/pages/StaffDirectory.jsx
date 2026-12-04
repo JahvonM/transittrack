@@ -7,7 +7,7 @@ import AppLayout from "@/components/AppLayout";
 import PullToRefresh from "@/components/PullToRefresh";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, MessageCircle, Plus, Pencil, Trash2, Nfc, Search, MapPin } from "lucide-react";
+import { BellOff, Clock, Users, MessageCircle, Plus, Pencil, Trash2, Nfc, Search, MapPin } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { EmptyState, FocusNote, PageActions, Segmented, StatusChip } from "@/components/admin/kit";
 import PassengerPanel from "@/components/admin/PassengerPanel";
@@ -227,6 +227,8 @@ export default function StaffDirectory() {
                         <StatusChip tone={c.type === "staff" ? "info" : "neutral"} dot={false}>{TYPE_LABEL[c.type] || c.type}</StatusChip>
                         {c.status && c.status !== "Unassigned" && <StatusChip tone={c.status === "Card Issued" ? "success" : "warning"} dot={false}><Nfc className="h-3.5 w-3.5" aria-hidden="true" /> {c.status === "Card Issued" ? "Card issued" : c.status + " card"}</StatusChip>}
                         {c.registered && <StatusChip tone="neutral" dot={false}>Email account</StatusChip>}
+                        {c.late_active && <StatusChip tone="warning" dot={false}><Clock className="h-3.5 w-3.5" aria-hidden="true" /> Running late{c.late_until ? ` until ${new Date(c.late_until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</StatusChip>}
+                        {c.skip_active && <StatusChip tone="neutral" dot={false}><BellOff className="h-3.5 w-3.5" aria-hidden="true" /> Skipping today</StatusChip>}
                       </div>
                       {!c.company_id && <p className="mt-1 text-caption text-warning">Company membership needed before card issuing</p>}
                     </div>

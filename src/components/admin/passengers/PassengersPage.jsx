@@ -24,7 +24,7 @@ import {
 } from "@/components/admin/cardIssuing";
 import PersonPanel, { TYPE_LABEL, place } from "@/components/admin/passengers/PersonPanel";
 import BackupPanel from "@/components/admin/passengers/BackupPanel";
-import { ChevronRight, ClipboardList, DatabaseBackup, IdCard, ImageIcon, LogIn, LogOut, Nfc, Plus, RefreshCw, Search, ShieldCheck, UserPlus, Users, Usb } from "lucide-react";
+import { BellOff, ChevronRight, ClipboardList, Clock, DatabaseBackup, IdCard, ImageIcon, LogIn, LogOut, Nfc, Plus, RefreshCw, Search, ShieldCheck, UserPlus, Users, Usb } from "lucide-react";
 import HowToVideo from "@/components/HowToVideo";
 
 const KIND_LABEL = { all: "All", staff: "Company passengers", passenger: "Other passengers" };
@@ -391,6 +391,12 @@ export default function PassengersPage({ mode = "directory", refreshTick = 0 }) 
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-semibold">{c.name}</span>
                             <span className="block truncate text-body-sm text-muted-foreground">{[companyName(c) || "No company", c.assigned_vehicle || "No bus", pickup ? "Pickup: " + pickup : "No pickup"].join(" · ")}</span>
+                            {(c.late_active || c.skip_active) && (
+                              <span className="mt-1 flex flex-wrap gap-1.5">
+                                {c.late_active && <StatusChip tone="warning" dot={false}><Clock className="h-3.5 w-3.5" aria-hidden="true" /> Running late{c.late_until ? ` until ${new Date(c.late_until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</StatusChip>}
+                                {c.skip_active && <StatusChip tone="neutral" dot={false}><BellOff className="h-3.5 w-3.5" aria-hidden="true" /> Skipping today</StatusChip>}
+                              </span>
+                            )}
                           </span>
                           <span className="hidden shrink-0 sm:inline-flex">
                             <StatusChip tone={cardChipTone(c.status)} dot={false}><Nfc className="h-3.5 w-3.5" aria-hidden="true" /> {c.status === "Card Issued" ? "Card issued" : c.status && c.status !== "Unassigned" ? c.status + " card" : "No card"}</StatusChip>

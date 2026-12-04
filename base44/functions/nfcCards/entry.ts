@@ -53,6 +53,7 @@ function randomDigits(len) {
 
 const normalizeUid = (v) => String(v || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
 const clean = (v, max = 120) => String(v ?? '').replace(/[\u0000-\u001F\u007F<>]/g, '').trim().slice(0, max);
+const flagActive = (on, until) => !!on && !!until && Date.parse(until) > Date.now();
 
 const ACCESS_BY_ROLE = {
   Driver: 'DEPOT_DRIVER_ZONE',
@@ -134,14 +135,17 @@ async function loadPeople(base44, companyFilter) {
       employee_id: c.employee_id || u.employee_id || '', company_id: c.company_id || '', company_name: c.company_name || '', phone: c.phone || u.phone || '', photo_url: u.photo_url || '', registered: !!u.id,
       pickup_name: c.pickup_name || u.pickup_name || '', pickup_lat: c.pickup_lat ?? u.pickup_lat, pickup_lng: c.pickup_lng ?? u.pickup_lng, dropoff_name: c.dropoff_name || '', dropoff_lat: c.dropoff_lat, dropoff_lng: c.dropoff_lng,
       vehicle_id: c.vehicle_id || '', assigned_vehicle: (c.vehicle_id && vehicleName.get(c.vehicle_id)) || c.vehicle_name || '',
-      legacy_tag: (useAccount ? u.nfc_tag_id : c.nfc_card_tag) || '', access_code: c.access_code || '' });
+      legacy_tag: (useAccount ? u.nfc_tag_id : c.nfc_card_tag) || '', access_code: c.access_code || '',
+      late_active: flagActive(u.late_snooze_active, u.late_until), late_until: u.late_until || null,
+      skip_active: flagActive(u.skip_pickup_today, u.skip_pickup_until), skip_until: u.skip_pickup_until || null });
   }
   for (const [email, u] of staffUsers) {
     if (contactEmails.has(u.company_id + ':' + email) || !inCompany(u.company_id)) continue;
     people.push({ source: 'user', id: u.id, type: 'staff', role: 'Staff', name: u.display_name || u.full_name || u.email, email: u.email || '',
       employee_id: u.employee_id || '', company_id: u.company_id || '', company_name: companyName.get(u.company_id) || '', phone: u.phone || '', photo_url: u.photo_url || '', registered: true,
       pickup_name: u.pickup_name || '', pickup_lat: u.pickup_lat, pickup_lng: u.pickup_lng, vehicle_id: u.vehicle_id || '', assigned_vehicle: vehicleName.get(u.vehicle_id) || u.vehicle_name || '', legacy_tag: u.nfc_tag_id || '',
-      access_code: '' });
+      access_code: '', late_active: flagActive(u.late_snooze_active, u.late_until), late_until: u.late_until || null,
+      skip_active: flagActive(u.skip_pickup_today, u.skip_pickup_until), skip_until: u.skip_pickup_until || null });
   }
   for (const h of holders) {
     if (!inCompany(h.company_id)) continue;
@@ -319,7 +323,7 @@ export default async function (req) {
         return Response.json(await loadPeople(base44, companyFilter));
       case 'directory': {
         const { people, vehicles } = await loadPeople(base44, companyFilter);
-        const fields = ['key','source','id','name','email','phone','photo_url','company_id','company_name','employee_id','vehicle_id','assigned_vehicle','pickup_name','pickup_lat','pickup_lng','registered','status','directory_type','dropoff_name','dropoff_lat','dropoff_lng'];
+        const fields = ['key','source','id','name','email','phone','photo_url','company_id','company_name','employee_id','vehicle_id','assigned_vehicle','pickup_name','pickup_lat','pickup_lng','registered','status','directory_type','dropoff_name','dropoff_lat','dropoff_lng','late_active','late_until','skip_active','skip_until'];
         return Response.json({
           people: people.filter(p => p.type === 'staff').map(p => Object.fromEntries(fields.filter(k => p[k] !== undefined).map(k => [k,p[k]]))),
           vehicles,

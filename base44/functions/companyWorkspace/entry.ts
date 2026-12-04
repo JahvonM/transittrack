@@ -28,7 +28,9 @@ export default async function(req) {
   for(let at=0;at<ids.length;at+=100) users.push(...await db.User.filter({id:{$in:ids.slice(at,at+100)}},'-updated_date',100));
   const people=memberships.flatMap(m=>{
    const u=users.find(u=>u.id===m.user_id);
-   return u?[{id:m.id,user_id:u.id,name:u.display_name||u.full_name||u.email||'Member',email:u.email||'',phone:u.phone||'',scope:m.scope,vehicle_id:m.vehicle_id||''}]:[];
+   const lateActive=!!u?.late_snooze_active&&!!u?.late_until&&Date.parse(u.late_until)>Date.now();
+   const skipActive=!!u?.skip_pickup_today&&!!u?.skip_pickup_until&&Date.parse(u.skip_pickup_until)>Date.now();
+   return u?[{id:m.id,user_id:u.id,name:u.display_name||u.full_name||u.email||'Member',email:u.email||'',phone:u.phone||'',scope:m.scope,vehicle_id:m.vehicle_id||'',late_active:lateActive,late_until:u.late_until||null,skip_active:skipActive,skip_until:u.skip_pickup_until||null}]:[];
   });
   return Response.json({
    vehicles:pick(rows.Vehicle,'id name plate_number capacity status route_id driver_name driver_email in_service'),
