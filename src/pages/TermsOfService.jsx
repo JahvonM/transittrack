@@ -6,7 +6,7 @@ import { cancellationRule } from "@/lib/appSupport";
 // The Terms of Service (app /terms and the website's /terms). The contact
 // details and the free-cancellation rule come from Admin -> Settings ->
 // Business details; anything not set there is simply left out.
-export const TERMS_UPDATED = "9 November 2026";
+export const TERMS_UPDATED = "5 December 2026";
 
 export default function TermsOfService() {
   const { details, whatsapp } = useBusinessContact();
@@ -43,7 +43,7 @@ export default function TermsOfService() {
 
     <LegalSection title="Staff transport and boarding">
       <p>Use only the account, card and codes given to you. Keep them safe, and tell your company’s transport office at once about a lost card or anything that looks like misuse.</p>
-      <p>When you get on the bus, tap your card, show your QR code or type your code on the boarding tablet, and check its screen says it was recorded. Where the bus records getting off too, tap again when you get off. Sending a code to the bus by Bluetooth is not proof you boarded until the tablet confirms it.</p>
+      <p>When you get on the bus, tap your card, show your QR code or type your code on the boarding tablet, and check its screen says it was recorded. Where the bus records getting off too, tap again when you get off. Sending a code to the bus by Bluetooth or sound is not proof you boarded until the tablet confirms it.</p>
       <p>Buses can run from home pickup spots to the workplace or the other way round. Check the direction, your pickup point and the service details, and tell the transport office if anything is wrong.</p>
     </LegalSection>
 
