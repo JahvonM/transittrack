@@ -1,0 +1,17 @@
+{
+  "name": "mcsween-transport-phone",
+  "private": true,
+  "description": "McSween Transport: the App Store app for passengers. Its screens are built from the website (npm run build:supabase in the repo root) and carried inside the app; there is no server address. Plugins resolve from the repo root's node_modules.",
+  "dependencies": {
+    "@capacitor-community/bluetooth-le": "^6.1.0",
+    "@capacitor-community/keep-awake": "^5.0.1",
+    "@capacitor/app": "^6.0.1",
+    "@capacitor/browser": "^6.0.6",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/geolocation": "^6.0.1",
+    "@capacitor/ios": "^6.1.2",
+    "@capacitor/push-notifications": "^6.0.2",
+    "@capacitor/splash-screen": "^6.0.2",
+    "@capacitor/status-bar": "^6.0.1"
+  }
+}

@@ -3,11 +3,11 @@
 > **Three native apps come from this repo:**
 > - **McSween Kiosk** (`android/`, kiosk flavor): the managed bus tablet. Buses get the release build, `:app:assembleKioskRelease` (made on GitHub, see [docs/kiosk-apk-from-github.md](docs/kiosk-apk-from-github.md)); `:app:assembleKioskDebug` is for test tablets.
 > - **McSween Driver** (`android/` store flavor + `driver-app/ios`): the Google Play / App Store app for a driver's own phone. See [docs/store-app.md](docs/store-app.md).
-> - The passenger phone app (`ios/`, and the sections below).
+> - **McSween Transport**, the passenger phone app (`passenger-app/`, iPhone project in `passenger-app/ios`, and the sections below). Its screens are carried inside the app; see "How the phone app loads TransitTrack".
 
 This project is wrapped with [Capacitor](https://capacitorjs.com), which turns the
-existing web app into real native iOS and Android projects (`ios/` and `android/`).
-Whenever the web app changes, rebuild and re-sync those native shells:
+existing web app into real native iOS and Android projects (`passenger-app/ios`, `driver-app/ios` and `android/`).
+Whenever the web app changes, rebuild and re-sync those native shells (`npm run cap:sync` does Android and the passenger iPhone app):
 
 ```bash
 npm run build
@@ -27,26 +27,43 @@ npx cap sync
 **iOS — requires a Mac with Xcode** (Apple doesn't allow building/signing anywhere else).
 If you don't have a Mac, a cloud Mac build service like
 [Codemagic](https://codemagic.io) or [EAS Build](https://expo.dev/eas) can do this step for you.
-1. `npx cap open ios` (or open `ios/App/App.xcworkspace` in Xcode — note `.xcworkspace`, not `.xcodeproj`, once CocoaPods has run).
-2. Run `pod install` inside `ios/App` the first time (requires [CocoaPods](https://cocoapods.org)).
+1. `npm run cap:ios` (or open `passenger-app/ios/App/App.xcworkspace` in Xcode — note `.xcworkspace`, not `.xcodeproj`, once CocoaPods has run).
+2. Run `pod install` inside `passenger-app/ios/App` the first time (requires [CocoaPods](https://cocoapods.org)).
 3. Set your Bundle Identifier and Signing Team in Xcode's project settings.
 4. You'll need an [Apple Developer account](https://developer.apple.com/programs/) ($99/year).
 5. Product > Archive, then submit through App Store Connect.
 
 ## How the phone app loads TransitTrack
 
-`capacitor.config.json` sets `server.url` to the live site
-(`https://eager-transit-track-go.base44.app`). The phone app opens the live
-site inside its own window, so:
+The passenger app carries its screens inside it. `passenger-app/capacitor.config.json`
+has no `server.url`: `npm run build:supabase` builds the website into `dist/`, and
+`npm run cap:passenger` (or `cap:ios`, which also opens Xcode) copies it into
+`passenger-app/ios/App/App/public`. On the phone the screens live at
+`capacitor://localhost`, so the app opens without the website, keeps working on a
+weak connection, and isn't a website in a frame (App Store guideline 4.2).
 
-- sign-in, server calls and cookies work exactly as on the website (a bundled
-  copy would run from `capacitor://localhost`, where the app's relative `/api`
-  calls and the sign-in return address don't work);
-- every Publish reaches the phone app straight away; a new store build is only
-  needed when native parts change (plugins, permissions, icons).
+- Server calls go to Supabase by its full address, as on the website. The edge
+  functions allow `capacitor://localhost` (`DEFAULT_ORIGINS` in
+  `supabase/functions/_shared/base44-compat.ts`); if an `ALLOWED_ORIGINS` secret is
+  ever set, it must include it.
+- Anything that leaves the phone points at the website: links in emails (sign-up,
+  password reset), QR codes and links for other devices, and the sign-in page
+  opened in the phone's browser. They use `siteOrigin()` (`src/lib/appOrigin.js`),
+  which is the website inside the app and the page's own address everywhere else.
+- Inside the app the website's "newer version, reload" steps are off (a reload
+  brings the same screens back) and no service worker is registered.
+- New screens reach the app with a new store build. (Next step: the app
+  downloads newer screens itself, checked before use.)
+- `npm run cap:passenger` must run from the repo root's scripts (it changes into
+  `passenger-app/`); a plain `cap sync` in the repo root now only syncs Android.
 
-If the site moves to another address (a custom domain), change `server.url`
-and `allowNavigation` and ship a new store build.
+The bus tablets (McSween Kiosk) and McSween Driver still open the live website
+(`capacitor.config.json` in the repo root, `driver-app/capacitor.config.json`):
+nothing about them changes.
+
+GitHub Actions → **Passenger app** builds it on every pull request that touches
+it: it checks the screens are inside and there is no website address, builds for
+the iPhone simulator, opens it there and keeps a screenshot.
 
 **Sign-in inside the app:** email/password signs in inside the app. Google
 blocks its sign-in page inside apps' web views, so in the phone app
@@ -82,11 +99,12 @@ Web Bluetooth (Chrome on Android) or the "show your QR" note.
   `BLUETOOTH_SCAN` as `neverForLocation` so Android 12+ only asks for
   "Nearby devices".
 - After pulling: `npm install`, `npx cap sync`, then `pod install` in
-  `ios/App` on the Mac/Codemagic.
+  `passenger-app/ios/App` on the Mac/Codemagic.
 
 ## App identity
 
-- `appId` is currently `com.transittrack.app` (in `capacitor.config.json`) — this is
+- The passenger app's `appId` is currently `com.transittrack.app` (in `passenger-app/capacitor.config.json`
+  and the Xcode project), the same id the bus tablet app uses on Android — this is
   a placeholder. Change it to whatever reverse-domain ID you want to publish under
   *before* your first store submission; it can't be changed after you publish.
 - Icons/splash screens were generated from the app's existing logo
@@ -105,7 +123,7 @@ permission on both platforms, which invites significantly stricter store review
 (Google requires an in-app disclosure + written justification; Apple scrutinizes
 it closely too). Decide that deliberately before adding it — see the comments
 next to the relevant permission blocks in `android/app/src/main/AndroidManifest.xml`
-and `ios/App/App/Info.plist`.
+and `passenger-app/ios/App/App/Info.plist`.
 
 ## Push notifications
 
@@ -127,14 +145,14 @@ For the Capacitor Android build:
 **iPhone.** The code side is in place; it goes through Firebase like
 Android and the website, so the server needs no Apple keys:
 
-- `ios/App/App/AppDelegate.swift` starts Firebase and swaps Apple's APNs
+- `passenger-app/ios/App/App/AppDelegate.swift` starts Firebase and swaps Apple's APNs
   token for this phone's Firebase token before the app sees it (Capacitor's
   "Push Notifications with Firebase" guide). Firebase starts only when
-  `ios/App/App/firebase/GoogleService-Info.plist` is in the build; without it
+  `passenger-app/ios/App/App/firebase/GoogleService-Info.plist` is in the build; without it
   the app still runs and says notifications need setup.
-- `ios/App/Podfile` adds `FirebaseMessaging ~> 11.15` (the last line that
+- `passenger-app/ios/App/Podfile` adds `FirebaseMessaging ~> 11.15` (the last line that
   supports iOS 13, the app's minimum).
-- `ios/App/App/App.entitlements` turns on the Push Notifications capability.
+- `passenger-app/ios/App/App/App.entitlements` turns on the Push Notifications capability.
 - `src/lib/nativePush.js` never saves a raw APNs token (64 hex characters),
   so a build without the swap can't claim notifications work.
 - The server adds `apns.payload.aps.sound = default` (iPhone alerts are
@@ -149,7 +167,7 @@ Still to do (needs the Apple Developer account and the Firebase console):
 2. Firebase console, project `transit-track-1e9e4` → Project settings →
    **Add app** → iOS → bundle ID (the final one, `com.transittrack.app`
    for now) → download `GoogleService-Info.plist` → put it in
-   `ios/App/App/firebase/`. It isn't a secret and can be committed.
+   `passenger-app/ios/App/App/firebase/`. It isn't a secret and can be committed.
 3. Firebase → Project settings → **Cloud Messaging** → Apple app
    configuration → upload the `.p8` with its Key ID and Team ID.
 4. Build on a Mac/Codemagic (`npm install`, `npx cap sync ios`,

@@ -1,0 +1,64 @@
+# McSween Transport: the App Store app for passengers (passenger-app/).
+# Its screens are built from the website and carried inside the app, so it
+# opens without the website and doesn't look like a website in a frame.
+#
+# On pull requests that touch it, and by hand: build the screens, put them in
+# the iPhone project, check there is no website address in the app, build it
+# for the iPhone simulator (no signing), open it there and keep a screenshot of
+# what it shows (Actions → the run → Artifacts).
+name: Passenger app
+on:
+  pull_request:
+    paths: ['passenger-app/**', 'package.json', 'package-lock.json', 'src/lib/appOrigin.js', '.github/workflows/passenger-app.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the screens
+        run: npm run build:supabase
+      - name: Put them in the iPhone project
+        working-directory: passenger-app
+        run: npx cap sync ios
+      - name: Check the screens are inside and there is no website address
+        run: |
+          node -e "
+            const fs = require('fs');
+            const c = JSON.parse(fs.readFileSync('passenger-app/ios/App/App/capacitor.config.json', 'utf8'));
+            if (c.server && c.server.url) { console.error('The passenger app must carry its screens: server.url is set to ' + c.server.url); process.exit(1); }
+            fs.accessSync('passenger-app/ios/App/App/public/index.html');
+            console.log('Screens are inside the app (' + fs.readdirSync('passenger-app/ios/App/App/public/assets').length + ' files in assets); no website address.');
+          "
+      - name: Pick an iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "SIM=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Build for the simulator (no signing)
+        working-directory: passenger-app/ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug \
+            -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build | tail -40
+          test "${PIPESTATUS[0]}" = 0
+      - name: Open it and take a screenshot
+        run: |
+          xcrun simctl install "$SIM" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/App.app"
+          xcrun simctl launch "$SIM" com.transittrack.app
+          sleep 30
+          mkdir -p shots
+          xcrun simctl io "$SIM" screenshot shots/passenger-app-first-screen.png
+      - uses: actions/upload-artifact@v6
+        with:
+          name: passenger-app-simulator
+          path: shots/
+          if-no-files-found: error
