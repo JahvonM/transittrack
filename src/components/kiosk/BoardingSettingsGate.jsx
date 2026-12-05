@@ -130,7 +130,7 @@ export default function BoardingSettingsGate({ open, onClose, deviceId, invoke, 
             sections={[
               { id: "reader", label: "Card reader", content: <UsbNfcPanel /> },
               { id: "bluetooth", label: "Bluetooth boarding", content: <BoardingBluetoothPanel /> },
-              { id: "sound", label: "Sound boarding (trial)", content: <SoundBoardingPanel /> },
+              { id: "sound", label: "Sound boarding", content: <SoundBoardingPanel /> },
               { id: "connection", label: "Connection", content: <><TabletNetworkPanel boarding /><NativeNetworkPanel boarding /><TabletCellularPanel /></> },
               { id: "startup", label: "Startup", content: <><TabletRecoveryPanel /><Button asChild variant="outline" className="w-full"><Link to="/tablet?choose=1">Choose tablet screen</Link></Button></> },
               { id: "diagnostics", label: "Diagnostics", content: <BoardingDiagnosticsPanel device={device} online={online} /> },

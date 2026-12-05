@@ -1,20 +1,19 @@
 import React, { useState } from "react";
 import { CheckCircle2, Loader2, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { playBoardingChirp, soundBoardingSupported, soundPayload, soundTrialOn } from "@/lib/soundBoarding";
+import { playBoardingChirp, soundBoardingSupported, soundPayload } from "@/lib/soundBoarding";
 
-// Sound boarding (trial), next to the Bluetooth backup. Shows only on phones
-// that opened a ?soundtrial=on link, and only on buses whose validator has the
-// trial switched on will anything hear it.
+// Sound boarding, next to the Bluetooth backup: the phone plays its boarding
+// code as a short beep that the bus's boarding phone hears (tablet app 2.4,
+// build 15 and later). Useful for phones without NFC, or when the QR won't scan.
 export default function SoundBoardButton({ qrToken }) {
   const [state, setState] = useState({ kind: "idle" });
-  const [trial] = useState(() => soundTrialOn());
-  if (!trial || !qrToken || !soundPayload(qrToken)) return null;
+  if (!qrToken || !soundPayload(qrToken)) return null;
   const supported = soundBoardingSupported();
-  const send = async (audible = false) => {
-    setState({ kind: "sending", audible });
+  const send = async () => {
+    setState({ kind: "sending" });
     try {
-      await playBoardingChirp(qrToken, { audible });
+      await playBoardingChirp(qrToken);
       setState({ kind: "sent" });
     } catch (e) {
       setState({ kind: "error", message: e?.message || "The sound didn't play. Show your QR instead." });
@@ -22,23 +21,18 @@ export default function SoundBoardButton({ qrToken }) {
   };
   return (
     <div className="space-y-2 rounded-lg border p-3 text-left">
-      <p className="flex items-center gap-2 text-sm font-medium"><Volume2 className="h-4 w-4 text-primary" aria-hidden="true" /> Trial: board with sound</p>
+      <p className="flex items-center gap-2 text-sm font-medium"><Volume2 className="h-4 w-4 text-primary" aria-hidden="true" /> Board with sound</p>
       {supported ? (
         <>
-          <p className="text-xs text-muted-foreground">Turn your volume up. Hold the bottom of your phone close to the bus validator, then tap the button. It plays a short high-pitched sound for about a second.</p>
-          <Button variant="outline" className="h-12 w-full text-base" disabled={state.kind === "sending"} onClick={() => send(false)}>
-            {state.kind === "sending" && !state.audible ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Volume2 className="mr-2 h-4 w-4" />}
-            {state.kind === "sending" && !state.audible ? "Playing…" : "Board with sound"}
+          <p className="text-xs text-muted-foreground">Turn your volume up and hold your phone close to the bus's boarding phone, then tap. It plays a short beep.</p>
+          <Button variant="outline" className="h-12 w-full text-base" disabled={state.kind === "sending"} onClick={send}>
+            {state.kind === "sending" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Volume2 className="mr-2 h-4 w-4" />}
+            {state.kind === "sending" ? "Playing…" : "Board with sound"}
           </Button>
-          <Button variant="ghost" className="h-11 w-full" disabled={state.kind === "sending"} onClick={() => send(true)}>
-            {state.kind === "sending" && state.audible ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Volume2 className="mr-2 h-4 w-4" />}
-            {state.kind === "sending" && state.audible ? "Playing…" : "Try the audible sound"}
-          </Button>
-          <p className="text-xs text-muted-foreground">The audible sound is a louder, lower beep that more validators can hear.</p>
           {state.kind === "sent" && (
             <p role="status" className="flex items-start gap-2 rounded-lg bg-success/10 p-2 text-sm">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-              <span>Sound sent. Your name shows on the validator if it heard you: tap Boarding or Exiting there. If not, try again a little closer.</span>
+              <span>Sound sent. Your name shows on the boarding phone if it heard you: tap Boarding or Exiting there. If not, try again a little closer.</span>
             </p>
           )}
           {state.kind === "error" && <p role="alert" className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{state.message}</p>}

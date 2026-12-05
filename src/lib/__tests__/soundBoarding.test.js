@@ -7,8 +7,8 @@ vi.mock("@capacitor/core", () => ({
   registerPlugin: () => ({}),
 }));
 
-import { crc16, soundPayload, codeFromPayload, chirpSamples, soundTrialOn, PAYLOAD_BYTES, PROTOCOL, AUDIBLE_PROTOCOL } from "../soundBoarding.js";
-import { validNativeSoundCode, levelPercent, MICROPHONES } from "../nativeSoundBoarding.js";
+import { crc16, soundPayload, codeFromPayload, chirpSamples, PAYLOAD_BYTES, PROTOCOL, AUDIBLE_PROTOCOL } from "../soundBoarding.js";
+import { validNativeSoundCode, levelPercent, MICROPHONES, switchOnOnce } from "../nativeSoundBoarding.js";
 
 const CODE = "tt-code:" + "0123456789abcdef".repeat(4);
 
@@ -44,7 +44,7 @@ describe("sound boarding: what the phone sends", () => {
     expect(codeFromPayload(payload.slice(0, 33))).toBeNull();
   });
 
-  it("makes a chirp of about a second that ggwave decodes back to the same code", async () => {
+  it("makes a beep of about a second that ggwave decodes back to the same code", async () => {
     const gg = await ggwave();
     gg.disableLog();
     const samples = chirpSamples(gg, soundPayload(CODE), 48000);
@@ -66,6 +66,9 @@ describe("sound boarding: what the phone sends", () => {
     }
     gg.free(rx);
     expect(heard).toBe(CODE);
+    // Passengers' phones play the audible beep: the boarding phones'
+    // microphones filter out the ultrasonic one.
+    expect(Array.from(samples)).toEqual(Array.from(chirpSamples(gg, soundPayload(CODE), 48000, AUDIBLE_PROTOCOL)));
     expect(PROTOCOL).toBe("GGWAVE_PROTOCOL_ULTRASOUND_FASTEST");
   });
 
@@ -96,16 +99,6 @@ describe("sound boarding: what the phone sends", () => {
     expect(listen(true)).toBe(CODE);
     expect(listen(false)).toBeNull();   // build 14 validators only hear the high chirp
   });
-
-  it("shows the trial button only on phones that opened the trial link", () => {
-    const store = new Map();
-    const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
-    expect(soundTrialOn({ search: "" }, storage)).toBe(false);
-    expect(soundTrialOn({ search: "?soundtrial=on" }, storage)).toBe(true);
-    expect(soundTrialOn({ search: "?tab=pass" }, storage)).toBe(true);
-    expect(soundTrialOn({ search: "?soundtrial=off" }, storage)).toBe(false);
-    expect(soundTrialOn({ search: "?soundtrial=on" }, { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } })).toBe(false);
-  });
 });
 
 describe("sound boarding: the validator's hearing bars", () => {
@@ -129,5 +122,23 @@ describe("sound boarding: what the validator passes to the boarding screen", () 
       { at: now - 31000 }, { at: now + 5000 }, { at: "soon" }, { id: 5 }])
       expect(validNativeSoundCode({ ...heard, ...bad }, now)).toBe(false);
     expect(validNativeSoundCode(null, now)).toBe(false);
+  });
+});
+
+describe("sound boarding: switching on by itself once per boarding phone", () => {
+  const storage = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
+  const plugin = (enabled) => { const calls = []; return { calls, getState: async () => ({ available: true, enabled }), setEnabled: async v => { calls.push(v); } }; };
+  it("switches on the first time only", async () => {
+    const s = storage(), p = plugin(false);
+    expect(await switchOnOnce(p, s)).toBe(true);
+    expect(p.calls).toEqual([{ enabled: true }]);
+    // Turned off later (or the microphone was refused): stays off.
+    expect(await switchOnOnce(plugin(false), s)).toBe(false);
+  });
+  it("leaves a device alone that's already on, or can't do it", async () => {
+    expect(await switchOnOnce(plugin(true), storage())).toBe(false);
+    const p = { getState: async () => ({ available: false }), setEnabled: async () => { throw new Error("no"); } };
+    expect(await switchOnOnce(p, storage())).toBe(false);
+    expect(await switchOnOnce(plugin(false), null)).toBe(false);
   });
 });
