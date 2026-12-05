@@ -50,13 +50,18 @@ jobs:
           xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug \
             -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build | tail -40
           test "${PIPESTATUS[0]}" = 0
-      - name: Open it and take a screenshot
+      - name: Open it, check it loads its own screens, and take a screenshot
         run: |
           xcrun simctl install "$SIM" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/App.app"
-          xcrun simctl launch "$SIM" com.transittrack.app
-          sleep 30
           mkdir -p shots
+          # The app's own messages (Capacitor's and the screens' console) go to these files.
+          xcrun simctl launch --stdout="$PWD/shots/app-output.txt" --stderr="$PWD/shots/app-errors.txt" "$SIM" com.transittrack.app
+          sleep 30
           xcrun simctl io "$SIM" screenshot shots/passenger-app-first-screen.png
+          echo "---- what the app said"; grep -h "⚡️" shots/app-output.txt shots/app-errors.txt | cut -c1-300 | head -80 || true
+          # It must load the screens carried inside it, and its web view must have loaded them.
+          grep -q "Loading app at capacitor://localhost" shots/app-output.txt shots/app-errors.txt || { echo "::error::The app didn't load its own screens (no 'Loading app at capacitor://localhost')."; exit 1; }
+          grep -q "WebView loaded" shots/app-output.txt shots/app-errors.txt || { echo "::error::The app's web view didn't finish loading its screens."; exit 1; }
       - uses: actions/upload-artifact@v6
         with:
           name: passenger-app-simulator
