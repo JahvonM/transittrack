@@ -35,4 +35,14 @@ public class TabletControlPolicyTest {
         assertFalse(TabletControlPolicy.token(id));
         assertTrue(TabletControlPolicy.token(id + id));
     }
+    @Test public void backgroundGpsBlocksOnlyWhileFresh() {
+        long m = 60000;
+        assertFalse(TabletControlPolicy.gpsBusy(false, 1, 1, 100 * m));
+        assertTrue(TabletControlPolicy.gpsBusy(true, 10 * m, 0, 19 * m));
+        assertFalse(TabletControlPolicy.gpsBusy(true, 10 * m, 0, 20 * m));
+        assertTrue(TabletControlPolicy.gpsBusy(true, 10 * m, 30 * m, 39 * m));
+        assertFalse(TabletControlPolicy.gpsBusy(true, 10 * m, 30 * m, 41 * m));
+        assertTrue(TabletControlPolicy.gpsBusy(true, 0, 0, 100 * m));
+        assertTrue(TabletControlPolicy.gpsBusy(true, 10 * m, 0, 5 * m));
+    }
 }
