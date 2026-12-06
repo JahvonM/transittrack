@@ -5,6 +5,8 @@ import { mockFleet } from "./helpers/fleetFixture.js";
 // personal rides screen that replaced the link to the admin bookings page.
 
 const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
+// My rides has Today, Upcoming and History tabs; past rides are under History.
+const historyTab = (page) => page.getByRole("group", { name: "My rides sections" }).getByRole("button", { name: "History", exact: true }).click();
 
 async function passenger(page, events = []) {
   const session = await mockFleet(page, { role: "staff" });
@@ -35,23 +37,27 @@ test("My rides shows today's regular rides and completed rides, newest first", a
   const today = page.getByRole("region", { name: "Today" });
   await expect(today.getByText("To work", { exact: false }).first()).toBeVisible();
   await expect(today.getByText("Scheduled").first()).toBeVisible();
-  const done = page.getByRole("region", { name: "Completed" });
-  await expect(done.getByRole("listitem")).toHaveCount(2);
-  await expect(done.getByRole("listitem").first()).toContainText("Completed");
   // Not travelling today is recorded for both rides, and stays visible.
   await today.getByRole("button", { name: /Skip today/ }).click();
   await expect(page.getByText("Skipping today's pickup").first()).toBeVisible();
   await expect(today.getByText("Not travelling", { exact: true })).toHaveCount(2);
+  // Completed rides, newest first, are under History.
+  await historyTab(page);
+  const done = page.getByRole("region", { name: "Ride history" });
+  await expect(done.getByRole("listitem")).toHaveCount(2);
+  await expect(done.getByRole("listitem").first()).toContainText("Completed");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test("My rides explains an empty history and a failed load with a retry", async ({ page }) => {
   await passenger(page, []);
   await page.goto("/rides");
+  await historyTab(page);
   await expect(page.getByText(/No rides in the last 60 days/)).toBeVisible();
   let fail = true;
   await page.route("**/functions/v1/passengerAccount", (r) => (fail ? r.fulfill({ status: 503, json: { error: "Could not load your card details." } }) : r.fulfill({ json: { events: [] } })));
   await page.goto("/rides");
+  await historyTab(page);
   await expect(page.getByRole("alert")).toBeVisible();
   fail = false;
   await page.getByRole("button", { name: "Try again" }).click();
