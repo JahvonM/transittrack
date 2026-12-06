@@ -1,3 +1,4 @@
+import { siteOrigin } from "@/lib/appOrigin";
 // Company join QR: the QR holds a link to /join with the company's existing
 // access code after "#", so the code never reaches a server log. Scanning it
 // only fills in the code; the passenger still signs in, and the code is
@@ -11,7 +12,7 @@ const INVITE_KEY = "tt_pending_company_invite";
 const INVITE = /^[a-f0-9]{64}$/;
 
 export function companyJoinUrl(code) {
-  return `${window.location.origin}/join#code=${encodeURIComponent(code)}`;
+  return `${siteOrigin()}/join#code=${encodeURIComponent(code)}`;
 }
 
 // Reads #code= (or a setup link's #invite=) from the current URL, keeps it

@@ -15,6 +15,7 @@
 import { AuthClient } from '@supabase/auth-js';
 import { HEIC_PROBLEM, photoForUpload } from '../lib/cleanPhoto.js';
 import { signedInAtFromToken } from '../lib/privacy.js';
+import { siteOrigin } from '../lib/appOrigin.js';
 
 export const BACKEND = 'supabase';
 
@@ -337,7 +338,7 @@ export function createBackend() {
       const { data, error } = await sb().auth.signUp({
         email: String(email || '').trim(),
         password,
-        options: { data: full_name ? { full_name } : undefined, emailRedirectTo: `${window.location.origin}/login` },
+        options: { data: full_name ? { full_name } : undefined, emailRedirectTo: `${siteOrigin()}/login` },
       });
       if (error) throw emailError(error, CODE_NOT_SENT);
       // Supabase answers a repeat sign-up without saying so; this is how it shows.
@@ -392,7 +393,8 @@ export function createBackend() {
       // with a one-time key that is only used when the new password is saved, so
       // it works in any browser and mail scanners that open links can't spend it.
       const { error } = await sbRecovery().auth.resetPasswordForEmail(String(email || '').trim(), {
-        redirectTo: window.location.origin,
+        // The website, also from the phone app (its own pages live on the phone).
+        redirectTo: siteOrigin(),
       });
       if (error) throw authError(error);
     },

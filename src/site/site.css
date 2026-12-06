@@ -1,6 +1,6 @@
 /* The public website (mcsweenstransport.com). Its own look, kept apart from
-   the app: everything here sits under .mcs. The font (Archivo) loads only on
-   these pages (SiteApp).
+   the app: everything here sits under .mcs. The font (Archivo) comes with the
+   app (src/fonts.css) and downloads only where it is used.
 
    The look follows a speedboat site the owner liked: deep sea-blue, white
    type, big full-screen photos, one wide heavy headline, white pill buttons

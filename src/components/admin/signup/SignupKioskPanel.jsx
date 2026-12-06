@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/use-toast";
 import { MAX_VIDEO_BYTES, pairLink } from "@/lib/signupKiosk";
+import { siteOrigin } from "@/lib/appOrigin";
 
 // Admin → Sign-up day → Sign-up iPads: connect iPads by QR, watch what each
 // one is typing as it is typed, and choose what they show (functions signupKiosk).
@@ -18,7 +19,7 @@ const errorText = (e, fallback) => e?.response?.data?.error || e?.message || fal
 
 function PairQr({ code, expiresAt, onClose }) {
   const [png, setPng] = useState("");
-  const link = pairLink(window.location.origin, code);
+  const link = pairLink(siteOrigin(), code);
   useEffect(() => { QRCode.toDataURL(link, { width: 480, margin: 1 }).then(setPng).catch(() => setPng("")); }, [link]);
   return (
     <div className="space-y-3 rounded-xl border border-primary/40 bg-primary/5 p-4">
@@ -27,7 +28,7 @@ function PairQr({ code, expiresAt, onClose }) {
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close the QR"><X className="h-4 w-4" /></Button>
       </div>
       {png ? <img src={png} alt="QR to connect a sign-up iPad" className="h-56 w-56 rounded-lg bg-white p-2" /> : <div className="h-56 w-56 animate-pulse rounded-lg bg-muted" />}
-      <p className="text-body-sm text-muted-foreground">It opens the sign-up screen and connects by itself. Or open <b>{window.location.origin}/kiosk/signup</b> on the iPad and scan it there. Works until {new Date(expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.</p>
+      <p className="text-body-sm text-muted-foreground">It opens the sign-up screen and connects by itself. Or open <b>{siteOrigin()}/kiosk/signup</b> on the iPad and scan it there. Works until {new Date(expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.</p>
     </div>
   );
 }
@@ -202,7 +203,7 @@ export default function SignupKioskPanel({ hotelId, onKiosks }) {
         <summary className="cursor-pointer font-semibold">Setting up an iPad, and locking it to the sign-up screen</summary>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
           <li>Plug the iPad in and connect it to Wi-Fi.</li>
-          <li>Make it full screen: on the iPad open <b>{window.location.origin}/kiosk/signup</b> in Safari, tap Share, then <b>Add to Home Screen</b>, then Add. Open the new <b>Sign-up</b> icon: it fills the screen with no Safari bars.</li>
+          <li>Make it full screen: on the iPad open <b>{siteOrigin()}/kiosk/signup</b> in Safari, tap Share, then <b>Add to Home Screen</b>, then Add. Open the new <b>Sign-up</b> icon: it fills the screen with no Safari bars.</li>
           <li>Connect it from inside that icon: tap <b>Add an iPad</b> here and point the iPad at the QR on this screen (the Sign-up icon opens its own camera). A Home Screen icon keeps its own connection, so an iPad connected in Safari is connected again this way.</li>
           <li>Keep the screen on: Settings → Display &amp; Brightness → Auto-Lock → Never.</li>
           <li>Lock it to this screen: Settings → Accessibility → Guided Access → turn it on and set a passcode.</li>
