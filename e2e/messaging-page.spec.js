@@ -6,7 +6,10 @@ import { test, expect } from '@playwright/test';
 // everyone start from New chat. On a phone the list and the chat take turns.
 const SHOTS = process.env.TT_SHOT_DIR || '';
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
-const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+// The page's clock is held at 11 in the morning, Grenada time, so a message
+// from five minutes ago is always "Today", whenever the test runs.
+const NOW = new Date('2026-11-10T15:00:00Z');
+const ago = (minutes) => new Date(NOW.getTime() - minutes * 60_000).toISOString();
 
 const vehicles = [
   { id: 'bus-a', name: 'Bus A', driver_name: 'Kofi', driver_email: 'kofi@test.invalid', company_id: 'c1', company_name: 'Island Transit Co.', status: 'idle' },
@@ -24,12 +27,13 @@ async function open(page, { width = 1440, height = 900 } = {}) {
     { id: 'b2', type: 'info', message: 'On my way', is_reply: true, driver_email: 'kofi@test.invalid', driver_name: 'Kofi', vehicle_name: 'Bus A', created_date: ago(30) },
   ];
   const created = { group: [], broadcast: [] };
-  await page.addInitScript(() => {
+  await page.clock.setFixedTime(NOW);
+  await page.addInitScript((since) => {
     localStorage.setItem('sb-localhost-auth-token', JSON.stringify({ access_token: 'isolated-test-session', refresh_token: 'test-refresh-token', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user: { id: 'admin-test' } }));
     localStorage.setItem('tt-map-engine', 'basic');
     // Messaging was first opened on this computer yesterday.
-    localStorage.setItem('tt-chat-read', JSON.stringify({ __since: new Date(Date.now() - 86_400_000).toISOString() }));
-  });
+    localStorage.setItem('tt-chat-read', JSON.stringify({ __since: since }));
+  }, ago(24 * 60));
   await page.route('https://api.mapbox.com/**', (r) => r.fulfill({ status: 404, body: '' }));
   await page.route('**/api/**', (r) => {
     const url = r.request().url();
@@ -39,12 +43,12 @@ async function open(page, { width = 1440, height = 900 } = {}) {
       if (body.entity === 'AdminBootstrap') return r.fulfill({ json: { result: { datasets: Object.fromEntries(body.datasets.map((k) => [k, k === 'vehicles' ? vehicles : []])), errors: {} } } });
       if (body.entity === 'Vehicle') return r.fulfill({ json: { result: vehicles } });
       if (body.entity === 'GroupMessage' && body.operation === 'create') {
-        const m = { ...body.data, id: `g-new-${created.group.length}`, created_date: new Date().toISOString() };
+        const m = { ...body.data, id: `g-new-${created.group.length}`, created_date: NOW.toISOString() };
         created.group.push(body.data); groupMessages.unshift(m);
         return r.fulfill({ json: { result: m } });
       }
       if (body.entity === 'Broadcast' && body.operation === 'create') {
-        const b = { ...body.data, id: `b-new-${created.broadcast.length}`, created_date: new Date().toISOString() };
+        const b = { ...body.data, id: `b-new-${created.broadcast.length}`, created_date: NOW.toISOString() };
         created.broadcast.push(body.data); broadcasts.unshift(b);
         return r.fulfill({ json: { result: b } });
       }
