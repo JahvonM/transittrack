@@ -57,7 +57,11 @@ jobs:
           # The app's own messages (Capacitor's and the screens' console) go to these
           # files, unbuffered as in Xcode, so they're there while it runs.
           SIMCTL_CHILD_NSUnbufferedIO=YES xcrun simctl launch --stdout="$PWD/shots/app-output.txt" --stderr="$PWD/shots/app-errors.txt" "$SIM" com.transittrack.app
-          sleep 30
+          # Wait until the web view says it has loaded the screens (at most 90 s),
+          # then give them a few seconds to draw.
+          for i in $(seq 1 90); do grep -q "WebView loaded" shots/app-output.txt shots/app-errors.txt 2>/dev/null && break; sleep 1; done
+          if grep -q "WebView loaded" shots/app-output.txt shots/app-errors.txt 2>/dev/null; then echo "Web view loaded after about ${i}s."; else echo "::warning::The web view hadn't reported loading after 90s."; fi
+          sleep 8
           xcrun simctl io "$SIM" screenshot shots/passenger-app-first-screen.png
           echo "---- what the app said"
           cat shots/app-output.txt shots/app-errors.txt 2>/dev/null | grep -v "^\s*$" | cut -c1-300 | head -80 || true
