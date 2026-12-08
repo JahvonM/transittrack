@@ -1,16 +1,29 @@
-# McSween Transport: the App Store app for passengers (passenger-app/).
+# McSween Transport: the App Store and Google Play app for passengers.
+# iPhone: passenger-app/ios. Android: android/ (the "passenger" flavor).
 # Its screens are built from the website and carried inside the app, so it
 # opens without the website and doesn't look like a website in a frame.
 #
 # On pull requests that touch it, and by hand: build the screens, put them in
-# the iPhone project, check there is no website address in the app, build it
-# for the iPhone simulator (no signing), open it there and keep a screenshot of
-# what it shows (Actions → the run → Artifacts).
+# each app, check there is no website address in it, build it (no store
+# signing), open it in the iPhone simulator and an Android emulator and keep a
+# screenshot of what each shows (Actions → the run → Artifacts). The Android
+# test copy (debug-signed .apk) installs on any Android phone for trying it.
+# Run it by hand (Actions → Passenger app → Run workflow) for the store files:
+#  - Android: a signed .aab for Play Console, when the STORE_KEYSTORE_* secrets
+#    are set (the same upload key as McSween Driver);
+#  - iPhone: sent straight to TestFlight when "Send the iPhone build" is ticked
+#    and the APPSTORE_* secrets are set.
+# Secrets are typed into GitHub, never into the repo. See docs/passenger-store-app.md.
 name: Passenger app
 on:
   pull_request:
-    paths: ['passenger-app/**', 'package.json', 'package-lock.json', 'src/lib/appOrigin.js', 'tools/passenger-app/**', '.github/workflows/passenger-app.yml']
+    paths: ['passenger-app/**', 'android/**', 'package.json', 'package-lock.json', 'src/lib/appOrigin.js', 'src/lib/phoneSignIn.js', 'tools/passenger-app/**', '.github/workflows/passenger-app.yml']
   workflow_dispatch:
+    inputs:
+      upload_ios:
+        description: Send the iPhone build to TestFlight
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -79,3 +92,118 @@ jobs:
           name: passenger-app-simulator
           path: shots/
           if-no-files-found: error
+      - name: Send to TestFlight
+        if: github.event_name == 'workflow_dispatch' && inputs.upload_ios
+        working-directory: passenger-app/ios/App
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          KEY_P8: ${{ secrets.APPSTORE_KEY_P8 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$KEY_ID" ] || [ -z "$ISSUER_ID" ] || [ -z "$KEY_P8" ] || [ -z "$TEAM_ID" ]; then
+            echo "::error::Add APPSTORE_KEY_ID, APPSTORE_ISSUER_ID, APPSTORE_KEY_P8 and APPLE_TEAM_ID in GitHub first (docs/passenger-store-app.md)."; exit 1
+          fi
+          key="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s' "$KEY_P8" > "$key"
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" "${auth[@]}" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="${{ github.run_number }}" archive | tail -30
+          test "${PIPESTATUS[0]}" = 0
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" "${auth[@]}" | tail -30
+          test "${PIPESTATUS[0]}" = 0
+          rm -f "$key"
+          echo "Sent build ${{ github.run_number }} to App Store Connect. It shows in TestFlight after Apple processes it."
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: npm ci
+      - name: Build the screens
+        run: npm run build:supabase
+      - name: Put them in the Android project
+        run: npx cap sync android
+      - name: Use the Play upload key (only when the secrets are set)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.STORE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "STORE_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Build McSween Transport for Android
+        env:
+          STORE_KEYSTORE_PASSWORD: ${{ secrets.STORE_KEYSTORE_PASSWORD }}
+          STORE_KEY_ALIAS: ${{ secrets.STORE_KEY_ALIAS }}
+          STORE_KEY_PASSWORD: ${{ secrets.STORE_KEY_PASSWORD }}
+        run: bash android/gradlew -p android :app:assemblePassengerDebug :app:assemblePassengerRelease :app:bundlePassengerRelease --no-daemon
+      - name: Check the screens are inside and there are no kiosk or driver parts
+        run: |
+          apk=$(ls android/app/build/outputs/apk/passenger/release/*.apk | head -1)
+          aapt2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          "$aapt2" dump badging "$apk" | head -3
+          "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$RUNNER_TEMP/manifest.txt"
+          grep -q 'com.mcsweenstransport.app' "$RUNNER_TEMP/manifest.txt"
+          for part in BIND_DEVICE_ADMIN BIND_ACCESSIBILITY_SERVICE category.HOME REQUEST_INSTALL_PACKAGES WRITE_SECURE_SETTINGS \
+                      FOREGROUND_SERVICE ACCESS_BACKGROUND_LOCATION RECEIVE_BOOT_COMPLETED KioskBootReceiver KioskWatchdogService \
+                      RearDashcam DriverLocationService DriverTrackingRecoveryReceiver com.transittrack.kioskhelper; do
+            if grep -q "$part" "$RUNNER_TEMP/manifest.txt"; then echo "::error::The passenger app must not contain $part"; exit 1; fi
+          done
+          grep -q 'com.transittrack.app' "$RUNNER_TEMP/manifest.txt" || { echo "::error::The sign-in link (com.transittrack.app://signin) is missing"; exit 1; }
+          unzip -p "$apk" assets/capacitor.config.json > "$RUNNER_TEMP/config.json"
+          node -e "
+            const c = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));
+            if (c.server && c.server.url) { console.error('The passenger app must carry its screens: server.url is set to ' + c.server.url); process.exit(1); }
+            if (c.appId !== 'com.mcsweenstransport.app') { console.error('Wrong app config in the passenger app: ' + c.appId); process.exit(1); }
+          " "$RUNNER_TEMP/config.json"
+          unzip -l "$apk" | grep -q 'assets/public/index.html'
+          echo "Screens are inside the app; no website address; no kiosk or driver parts."
+          mkdir -p out && cp android/app/build/outputs/apk/passenger/debug/*.apk out/McSween-Transport-test.apk
+      - name: Let the emulator use the machine's hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Open it in an Android emulator and take a screenshot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash tools/passenger-app/android-first-screen.sh out/McSween-Transport-test.apk out
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: passenger-app-android
+          path: |
+            out/
+            android/app/build/outputs/bundle/passengerRelease/*.aab
+          if-no-files-found: warn
