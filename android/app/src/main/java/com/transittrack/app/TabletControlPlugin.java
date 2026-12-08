@@ -92,6 +92,8 @@ public class TabletControlPlugin extends Plugin {
             out.put("locked", locked()); out.put("temporaryLock", prefs.getBoolean("lease", false));
             out.put("leaseSeconds", Math.max(0, (prefs.getLong("leaseElapsed", 0) - SystemClock.elapsedRealtime()) / 1000));
             out.put("rebootSupported", Build.VERSION.SDK_INT >= 24);
+            // The screen may hand over an update at once (no idle wait, GPS left on).
+            out.put("updateAnytime", true);
             out.put("lastCode", prefs.getString("lastCode", ""));
             call.resolve(out);
         });
@@ -160,7 +162,8 @@ public class TabletControlPlugin extends Plugin {
         if (SystemClock.elapsedRealtime() >= deadline) return "EXPIRED";
         if (!owner()) return "DEVICE_OWNER_REQUIRED";
         if (getActivity().isFinishing() || getActivity().isDestroyed() || !getActivity().hasWindowFocus()) return "APP_NOT_VISIBLE";
-        if (DriverLocationService.tracking() || !device.equals(safeDevice) || !TabletControlPolicy.rebootSafe(safe, safetyAt, interactionAt, SystemClock.elapsedRealtime())) return "TABLET_BUSY";
+        // An update installs whenever an admin sends it (the owner's rule):
+        // no waiting for a parked bus, stopped GPS or an untouched screen.
         return "";
     }
     private String gateOnMain(String device, long deadline) throws InterruptedException {

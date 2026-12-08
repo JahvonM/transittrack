@@ -22,7 +22,7 @@ describe("privileged tablet command policy", () => {
     const now = Date.now(), built = newControl(device, "lock_test", "caller", now);
     const d = { ...device, control_command: built.command, control_status: built.status };
     expect(built.command.id).toMatch(/^[a-f0-9]{32}$/);
-    expect(controlNotice(d, now)).toEqual({ id: built.command.id });
+    expect(controlNotice(d, now)).toEqual({ id: built.command.id, action: built.command.action });
     for (const changed of [{ company_id: "b" }, { vehicle_id: "other" }, { kiosk_type: "bus_boarding" }])
       expect(currentControl({ ...d, ...changed }, now)).toBeNull();
     expect(currentControl(d, now + CONTROL_TTL)).toBeNull();

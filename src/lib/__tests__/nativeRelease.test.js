@@ -87,9 +87,14 @@ describe("configured release lifecycle with isolated catalog", () => {
     const id = (await issued.json()).status.id;
     const claim = () => run({ operation: "claim", command_id: id, device_token: token });
     expect(await (await claim()).json()).toMatchObject({ action: "app_update", release });
-    Object.assign(c.tables.Vehicle[0], { tracking_active: true, last_location_update: new Date().toISOString() });
-    expect(await (await claim()).json()).toMatchObject({ blocked_code: "TABLET_BUSY" });
-    c.tables.Vehicle[0].tracking_active = false; c.tables.User[0].role = "company";
+    // An update goes through whatever the bus is doing: tracking, moving, on shift.
+    Object.assign(c.tables.Vehicle[0], { tracking_active: true, last_location_update: new Date().toISOString(), speed: 12 });
+    c.tables.DriverShift = [{ id: "open", company_id: c.tables.Vehicle[0].company_id, vehicle_id: c.tables.Vehicle[0].id, started_at: new Date().toISOString() }];
+    const busy = await (await claim()).json();
+    expect(busy).toMatchObject({ action: "app_update", release });
+    expect(busy.blocked_code).toBeUndefined();
+    Object.assign(c.tables.Vehicle[0], { tracking_active: false, speed: 0 }); c.tables.DriverShift = [];
+    c.tables.User[0].role = "company";
     expect((await claim()).status).toBe(403);
     c.tables.User[0].role = "admin";
     const report = code => run({ operation: "result", command_id: id, device_token: token, code });
