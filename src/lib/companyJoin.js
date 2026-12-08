@@ -39,6 +39,17 @@ export function hasPendingInvite() {
   try { return INVITE.test(sessionStorage.getItem(INVITE_KEY) || ""); } catch { return false; }
 }
 
+// The pending setup link's key or code, without forgetting it. A screen reads
+// it while drawing: React can throw a first drawing away and draw again, so
+// forgetting it there would lose it. Forget it (take…) once the screen is shown.
+export function peekPendingInvite() {
+  try { const invite = sessionStorage.getItem(INVITE_KEY) || ""; return INVITE.test(invite) ? invite : ""; } catch { return ""; }
+}
+
+export function peekPendingJoinCode() {
+  try { const code = sessionStorage.getItem(KEY) || ""; return CODE.test(code) ? code : ""; } catch { return ""; }
+}
+
 // Returns the pending setup link's key once and forgets it.
 export function takePendingInvite() {
   try {
