@@ -1,4 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+/* The fonts come with the app (fonts.css), not from Google Fonts. */
+@import './fonts.css';
 
 @tailwind base;
 @tailwind components;

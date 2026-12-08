@@ -3,10 +3,11 @@ import QRCode from "qrcode";
 import { Smartphone, X } from "lucide-react";
 import { saveDriverGrant } from "@/lib/deviceAuth";
 import { errorData, httpStatus } from "@/lib/requestError";
+import { siteOrigin } from "@/lib/appOrigin";
 
 const POLL_MS = 2500;
 // The link the phone opens: the driver app's Start screen with the code in.
-export const phoneStartUrl = (code, origin = window.location.origin) => `${origin}/driver-phone/start?code=${encodeURIComponent(code)}`;
+export const phoneStartUrl = (code, origin = siteOrigin()) => `${origin}/driver-phone/start?code=${encodeURIComponent(code)}`;
 const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
 
 /**

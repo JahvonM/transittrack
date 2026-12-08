@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/AuthContext";
 import AppLayout from "@/components/AppLayout";
 import CodeGate from "@/components/CodeGate";
 import AccountWaiting from "@/components/AccountWaiting";
-import { takePendingInvite, takePendingJoinCode, markCompanyLeft, hasLeftCompany } from "@/lib/companyJoin";
+import { peekPendingInvite, peekPendingJoinCode, takePendingInvite, takePendingJoinCode, markCompanyLeft, hasLeftCompany } from "@/lib/companyJoin";
 import { useCompanyAlerts } from "@/components/StaffAlerts";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import useUserLocation from "@/hooks/useUserLocation";
@@ -76,8 +76,14 @@ export default function StaffPortal() {
   // A company join QR scanned in this tab: check its code instead of
   // restoring the saved company (it may be a different company).
   // Or a sign-up day setup link (#invite=), checked the same way.
-  const [joinInvite] = useState(() => takePendingInvite());
-  const [joinCode] = useState(() => (joinInvite ? "" : takePendingJoinCode()));
+  // Read while drawing, forgotten once this screen is shown: React can throw
+  // a first drawing away and draw again, and the code must still be there.
+  const [joinInvite] = useState(() => peekPendingInvite());
+  const [joinCode] = useState(() => (joinInvite ? "" : peekPendingJoinCode()));
+  useEffect(() => {
+    if (joinInvite) takePendingInvite();
+    else if (joinCode) takePendingJoinCode();
+  }, [joinInvite, joinCode]);
   const joining = !!(joinCode || joinInvite);
   // The passenger home as this person last saw it on this device (up to a day
   // old): shown straight away, while the company check and the fresh data load

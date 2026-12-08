@@ -7,6 +7,7 @@ import { companyJoinUrl } from "@/lib/companyJoin";
 import { DONE_MS, IDLE_MS, KIOSK_KEY, PICKUP_STARTERS, POLL_MS, VIDEO_AFTER_MS, VIDEO_LINKS_MS, emailHelp, liveDraft, looksLikeEmail, readKiosk, screenChanged, signInLink } from "@/lib/signupKiosk";
 import useHomeScreenApp from "@/hooks/useHomeScreenApp";
 import { homeScreenPage } from "@/lib/homeScreenPages";
+import { siteOrigin } from "@/lib/appOrigin";
 import "./signupKiosk.css";
 
 const LocationPicker = lazy(() => import("@/components/directory/LocationPicker"));
@@ -378,7 +379,7 @@ export default function SignupKiosk() {
                     <p>On your phone open the app, tap <b>I have a code from the sign-up iPad</b> and type it. It works once, for 7 days</p>
                   </div>
                   <figure className="sk-scan">
-                    <LinkQr link={signInLink(window.location.origin, result.sign_in_code)} label="QR code to sign in on your phone" size={168} />
+                    <LinkQr link={signInLink(siteOrigin(), result.sign_in_code)} label="QR code to sign in on your phone" size={168} />
                     <figcaption>Or scan with your phone camera to sign in now</figcaption>
                   </figure>
                 </div>

@@ -12,6 +12,7 @@ import { installKeyboardHandling } from '@/lib/typingKeyboard'
 import { readHomeScreenCode } from '@/lib/homeScreenSignIn'
 import { storedAccessToken } from 'tt-backend'
 import { base44 } from '@/api/base44Client'
+import { isBundledApp } from '@/lib/appOrigin'
 
 installGlobalErrorReporting()
 installOfflineRunners()
@@ -22,7 +23,8 @@ if (!isSiteHost(window.location.hostname)) captureInstallPrompt(window)
 
 // Save the app on this device so it opens with no WiFi (bus boarding and
 // driver tablets especially). Production builds only - not the editor preview.
-if (import.meta.env.PROD && 'serviceWorker' in navigator && window.self === window.top) {
+// Not in the phone app: its screens are already on the phone.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && window.self === window.top && !isBundledApp()) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {})
   })
