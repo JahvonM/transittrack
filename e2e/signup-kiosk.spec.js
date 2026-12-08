@@ -76,7 +76,7 @@ test("an iPad connects from the QR, and staff sign up with both codes shown", as
   await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page.getByRole("heading", { name: "You're signed up, Ana" })).toBeVisible();
   await expect(page.getByRole("img", { name: /QR code to join Hotel A/ })).toBeVisible();
-  await expect(page.getByText(/Back to the start in \d+s/)).toBeVisible();
+  await expect(page.getByText(/Back to the start in \d+:\d\d/)).toBeVisible();
   if (process.env.TT_SHOT) { await page.waitForTimeout(1200); await page.screenshot({ path: `${process.env.TT_SHOT}-4-done.png` }); }
   await page.getByRole("button", { name: "Finish" }).click();
   await expect(page.getByRole("button", { name: /Get your staff bus/ })).toBeVisible();
