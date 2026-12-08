@@ -51,7 +51,7 @@ export function currentControl(device: Record<string, any>, now = Date.now()) {
 }
 export function controlNotice(device: Record<string, any>, now = Date.now()) {
   const c = currentControl(device, now);
-  return c && device.control_status?.state === 'waiting' ? { id: c.id } : null;
+  return c && device.control_status?.state === 'waiting' ? { id: c.id, action: c.action } : null;
 }
 export function newControl(device: Record<string, any>, action: unknown, adminId: string, now = Date.now()) {
   if (!['lock_test', 'release', 'reboot', 'app_update', 'kiosk_prepare', 'kiosk_enable', 'kiosk_disable', 'kiosk_maintenance'].includes(action as string)) throw new Error('Choose a supported tablet action.');

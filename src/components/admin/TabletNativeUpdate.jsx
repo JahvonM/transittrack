@@ -33,7 +33,7 @@ export default function TabletNativeUpdate({ device, onRefresh }) {
     {message && <p role="status" className="text-sm">{message}</p>}
     {release && <div className="space-y-2 text-sm">
       <p>Available: {release.version_name} · build {release.version_code}</p>
-      <p>Requires managed-device ownership, no active shift, no saved uploads and three minutes idle. Package and signing identity are checked on the tablet.</p>
+      <p>Installs as soon as you send it, even mid-shift: the tablet app closes for about a minute. The tablet must be on with the app open. Tablets on build 16 or older first wait until nobody has touched the screen for 3 minutes. The tablet checks the package and its signature before installing.</p>
       <Button disabled={busy || !h.native_update_available || !h.management_owner || !code || code >= release.version_code || device.paired !== true} onClick={send}>Request native update</Button>
     </div>}
   </section>;

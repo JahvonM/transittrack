@@ -88,7 +88,9 @@ export default async function(req) {
         ...(blocked ? { blocked_code: 'TABLET_BUSY' } : {}),
         ...(active.action === 'lock_test' ? { lease_ms: Date.parse(active.lock_until) - Date.now() } : {}) });
     };
-    if (['reboot', 'app_update'].includes(active.action)) {
+    // An app update installs whenever an admin sends it, whatever the bus is
+    // doing (the owner's rule): only a restart waits for a parked, idle bus.
+    if (active.action === 'reboot') {
       // Server corroborates the local idle/queue gate, including boarding tablets.
       if (!device.vehicle_id) return proof(true);
       const vehicle = await db.Vehicle.get(device.vehicle_id).catch(() => null);
