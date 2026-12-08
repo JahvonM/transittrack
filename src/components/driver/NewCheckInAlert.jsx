@@ -1,6 +1,6 @@
 import { TRANSIT_TIME_ZONE } from "@/lib/localTime";
 import React, { useEffect, useRef } from "react";
-import { User as UserIcon, CreditCard, QrCode, Hash, Search } from "lucide-react";
+import { User as UserIcon, CreditCard, QrCode, Hash, Search, Bluetooth, Volume2 } from "lucide-react";
 
 const AUTO_DISMISS_MS = 6000;
 
@@ -8,6 +8,8 @@ const METHOD_META = {
   nfc: { label: "NFC", Icon: CreditCard },
   qr: { label: "QR", Icon: QrCode },
   code: { label: "CODE", Icon: Hash },
+  bluetooth: { label: "BLUETOOTH", Icon: Bluetooth },
+  sound: { label: "SOUND", Icon: Volume2 },
   manual: { label: "MANUAL", Icon: Search },
 };
 

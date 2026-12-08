@@ -1,29 +1,27 @@
-// Sound boarding (trial): the passenger's phone sends its boarding code as a
-// short ultrasonic chirp that the bus validator hears.
+// Sound boarding: the passenger's phone plays its boarding code as a short
+// beep that the bus's boarding phone hears.
 //
 // The code is the permanent boarding QR code ("tt-code:<64 hex>"), the same
 // one the QR and the Bluetooth backup carry, so the validator and the server
 // check it exactly the same way. On the air: the 32 bytes the hex stands for,
-// then a 2-byte check (CRC-16/CCITT-FALSE). ggwave's ultrasound "fastest"
-// protocol, fixed length (34 bytes): about one second of 15-19.5 kHz sound.
+// then a 2-byte check (CRC-16/CCITT-FALSE). ggwave's audible "fastest"
+// protocol, fixed length (34 bytes): about one second of 1.9-4.5 kHz sound.
+// The trial's ultrasonic version (15-19.5 kHz) wasn't heard by the boarding
+// phones' microphones, which filter high sounds (docs/sound-boarding.md).
 // android/.../SoundBoardingProtocol.java decodes the same bytes.
 //
 // ggwave (MIT) is served from this site (public/vendor/ggwave), so nothing is
 // fetched from anywhere else and it works inside the phone app too.
-//
-// Trial only: the button shows on phones that opened a link with
-// ?soundtrial=on (and goes away with ?soundtrial=off).
 
 export const CODE_BYTES = 32;
 export const PAYLOAD_BYTES = CODE_BYTES + 2;
 // ggwave's ProtocolId.GGWAVE_PROTOCOL_ULTRASOUND_FASTEST.
 export const PROTOCOL = "GGWAVE_PROTOCOL_ULTRASOUND_FASTEST";
-// Trial: an audible chirp (about 1.9-4.5 kHz) for validators whose microphone
-// filters out high sounds. Validators from tablet app 2.4 (build 15) hear both.
+// What passengers' phones play. Boarding phones from tablet app 2.4 (build 15)
+// hear both; build 14 hears only the ultrasonic one.
 export const AUDIBLE_PROTOCOL = "GGWAVE_PROTOCOL_AUDIBLE_FASTEST";
 // ggwave's own loudness, 1-100. The phone's volume still decides how loud it plays.
 export const CHIRP_VOLUME = 50;
-const TRIAL_KEY = "tt.soundBoardingTrial";
 const SCRIPT = "/vendor/ggwave/ggwave.js";
 
 export function crc16(bytes) {
@@ -57,7 +55,7 @@ export function codeFromPayload(bytes) {
 
 // The chirp as audio samples (Float32, -1..1) at `sampleRate`, from a loaded
 // ggwave module.
-export function chirpSamples(ggwave, payload, sampleRate, protocol = PROTOCOL) {
+export function chirpSamples(ggwave, payload, sampleRate, protocol = AUDIBLE_PROTOCOL) {
   const params = ggwave.getDefaultParameters();
   params.payloadLength = PAYLOAD_BYTES;
   params.sampleRateInp = sampleRate;
@@ -107,7 +105,7 @@ export function soundBoardingSupported() {
 // Plays the chirp once. A tap while one is playing waits for that one instead
 // of overlapping it. Resolves when the sound has finished.
 let playing = null;
-export function playBoardingChirp(code, { audible = false } = {}) {
+export function playBoardingChirp(code, { audible = true } = {}) {
   if (playing) return playing;
   const payload = soundPayload(code);
   if (!payload) return Promise.reject(new Error("This boarding pass can't be sent by sound. Show your QR instead."));
@@ -131,20 +129,4 @@ export function playBoardingChirp(code, { audible = false } = {}) {
     }
   })().finally(() => { playing = null; });
   return playing;
-}
-
-// Trial switch on this phone, from the link testers open.
-export function soundTrialOn(location = typeof window !== "undefined" ? window.location : null, storage = safeStorage()) {
-  try {
-    const asked = new URLSearchParams(location?.search || "").get("soundtrial");
-    if (asked === "on") storage?.setItem(TRIAL_KEY, "1");
-    if (asked === "off") storage?.removeItem(TRIAL_KEY);
-    return storage?.getItem(TRIAL_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function safeStorage() {
-  try { return typeof window !== "undefined" ? window.localStorage : null; } catch { return null; }
 }

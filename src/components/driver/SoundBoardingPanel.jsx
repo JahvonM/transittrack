@@ -27,11 +27,12 @@ function Hearing() {
   return <div className="space-y-2 rounded-lg border p-3">
     <Meter label="All sound" db={level.all} peak={level.peakAll} />
     <Meter label="High-pitched sound (the chirp)" db={level.high} peak={level.peakHigh} />
-    <p className="text-xs text-muted-foreground">Play the chirp next to this phone. If only "All sound" moves, this microphone filters out the high chirp: try another microphone below, or the audible chirp.</p>
+    <p className="text-xs text-muted-foreground">Play the beep from a passenger's phone next to this one: the "All sound" bar should jump. If the bar moves but no name comes up, try another microphone below.</p>
   </div>;
 }
 
-// Boarding settings: the sound boarding trial on this device.
+// Boarding settings: sound boarding on this device, with hearing bars and a
+// microphone choice for troubleshooting.
 export default function SoundBoardingPanel() {
   const [state, setState] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
   useEffect(() => {
@@ -48,15 +49,15 @@ export default function SoundBoardingPanel() {
     finally { setBusy(false); }
   };
   return <Card>
-    <CardHeader><CardTitle className="text-base flex items-center gap-2"><Volume2 className="h-5 w-5" aria-hidden="true" /> Sound boarding (trial)</CardTitle></CardHeader>
+    <CardHeader><CardTitle className="text-base flex items-center gap-2"><Volume2 className="h-5 w-5" aria-hidden="true" /> Sound boarding</CardTitle></CardHeader>
     <CardContent className="space-y-3">
       <div className="flex items-center gap-3">
-        <p className="text-sm flex-1">Let passengers send their boarding QR code from their phone's speaker.</p>
+        <p className="text-sm flex-1">Passengers can board by playing a short beep from their phone, next to this one.</p>
         <Switch aria-label="Use sound boarding" checked={!!state.enabled} disabled={busy} onCheckedChange={enabled => run(() => enableSoundBoarding(enabled))} />
       </div>
       <p role="status" className="text-sm">{state.status || "Off"}</p>
       <p className="text-xs text-muted-foreground">Android asks for the microphone. It listens only while this boarding screen is open; sound is decoded on the device and never recorded or sent.</p>
-      <p className="text-xs text-muted-foreground">A heard code still needs verification and Boarding or Exiting confirmation. It's recorded as Bluetooth boarding during the trial.</p>
+      <p className="text-xs text-muted-foreground">A heard code is checked like a QR code, then needs Boarding or Exiting. It's recorded as Sound.</p>
       {state.enabled && state.listening && <Hearing />}
       {state.enabled && <div className="space-y-2">
         <p className="text-sm font-medium">Microphone</p>
