@@ -49,17 +49,23 @@ test('if the reload does not help, it stops and the error is reported once',asyn
 test('a style file that never loads still lets the page open',async({page})=>{
  const state={blocked:0,loads:0,reports:[]};
  page.on('domcontentloaded',()=>{ state.loads++; });
- await page.route(/\/assets\/SiteApp-[^/]+\.css$/,route=>{ state.blocked++; return route.abort(); });
+ // Blocked for the whole browser, the site's service worker included (it
+ // fetches files itself once it's running, after the reload).
+ await page.context().route(/\/assets\/SiteApp-[^/]+\.css$/,route=>{ state.blocked++; return route.abort(); });
  await page.route('**/api/**',route=>{
   const url=route.request().url();
   if(url.includes('/functions/v1/reportClientError')){ state.reports.push(route.request().postDataJSON()); return route.fulfill({json:{ok:true}}); }
   return route.fulfill({json:{id:'test-app',public_settings:{authentication_required:false}}});
  });
  await page.goto('/site');
+ // The page can show for a moment, unstyled, while the reload gets ready, so
+ // wait for the reload before looking at the page.
+ await expect.poll(()=>state.loads,{timeout:20000}).toBe(2);
  await expect(page.getByRole('link',{name:'Request a ride'}).first()).toBeVisible({timeout:20000});
  await expect(page.getByText('Something went wrong')).toHaveCount(0);
- expect(state.loads).toBe(2);
  await expect.poll(()=>state.reports.length).toBe(1);
+ // Only the one reload.
+ expect(state.loads).toBe(2);
  expect(state.reports[0]).toMatchObject({source:'style'});
  expect(state.reports[0].message).toMatch(/^Unable to preload CSS/);
 });
