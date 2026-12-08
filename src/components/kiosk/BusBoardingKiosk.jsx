@@ -408,10 +408,11 @@ export default function BusBoardingKiosk({ invoke, device, directoryInfo, online
   // Backup boarding over Bluetooth (Helper 1.13): a passenger's phone sends the
   // same code as their boarding QR, checked the same way, then confirmed here.
   const bleWaiting = useRef(null);
-  const handleBleCode = async (text) => {
+  // Sound boarding takes the same path and is recorded as "sound".
+  const handleBleCode = async (text, method = "bluetooth") => {
     const decoded = parseCodeQrPayload(text);
     if (!decoded) return;
-    if (busy || lookupStarted.current || !["idle", "qr"].includes(mode)) { bleWaiting.current = { text, at: Date.now() }; return; }
+    if (busy || lookupStarted.current || !["idle", "qr"].includes(mode)) { bleWaiting.current = { text, method, at: Date.now() }; return; }
     bleWaiting.current = null;
     lookupStarted.current = Date.now();
     clearTimeout(resetTimer.current);
@@ -419,7 +420,7 @@ export default function BusBoardingKiosk({ invoke, device, directoryInfo, online
     try {
       const res = await invoke("lookup_code", { code: decoded });
       setUnlocked(true);
-      await presentLookup({ staff: res.staff, next_status: res.next_status, method: "bluetooth", code_type: res.code_type, verification_grant: res.verification_grant }, res);
+      await presentLookup({ staff: res.staff, next_status: res.next_status, method, code_type: res.code_type, verification_grant: res.verification_grant }, res);
     } catch (e) {
       if (handleUnpaired(e)) return;
       setUnlocked(true);
@@ -444,11 +445,11 @@ export default function BusBoardingKiosk({ invoke, device, directoryInfo, online
     const waiting = bleWaiting.current;
     if (!waiting || busy || !["idle", "qr"].includes(mode)) return;
     if (Date.now() - waiting.at > 20000) { bleWaiting.current = null; return; }
-    bleHandler.current(waiting.text);
+    bleHandler.current(waiting.text, waiting.method);
   }, [mode, busy]);
   useEffect(() => startBoardingBluetooth(device?.vehicle_name, text => bleHandler.current(text)), [device?.vehicle_name]);
-  // Sound boarding (trial): a heard code takes the same path as a Bluetooth one.
-  useEffect(() => startSoundBoarding(text => bleHandler.current(text)), []);
+  // Sound boarding: a heard code takes the same path as a Bluetooth one.
+  useEffect(() => startSoundBoarding(text => bleHandler.current(text, "sound")), []);
   // Phones show this bus's name in their Bluetooth list.
   const busName = device?.vehicle_name || "";
   useEffect(() => {

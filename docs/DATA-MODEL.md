@@ -1430,7 +1430,7 @@ Table `staff_check_in` · belongs to a company through `vehicle_id`, then `compa
 | `company_name` | text |  |
 | `vehicle_id` | text | → Vehicle. |
 | `vehicle_name` | text |  |
-| `check_in_method` | text | One of: `nfc`, `qr`, `manual`, `code`, `bluetooth`. Default `"manual"`. |
+| `check_in_method` | text | One of: `nfc`, `qr`, `manual`, `code`, `bluetooth`, `sound`. Default `"manual"`. |
 | `client_request_id` | text | Sent by the device so a retried save isn't made twice. Not sent to the browser. |
 | `person_key` | text | Who tapped, as 'contact:<id>' or 'user:<id>': stays the same when their card is replaced. Set by the server only. |
 | `run_key` | text | The run this tap belongs to: 'shift:<DriverShift id>' while a driver's shift is open on the bus, else 'day:<bus>:<date>'. Set by the server only. |

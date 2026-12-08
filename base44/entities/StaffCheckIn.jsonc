@@ -42,7 +42,8 @@
         "qr",
         "manual",
         "code",
-        "bluetooth"
+        "bluetooth",
+        "sound"
       ],
       "default": "manual"
     },

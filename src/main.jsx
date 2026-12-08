@@ -10,15 +10,11 @@ import { captureInstallPrompt, installContext } from '@/lib/appInstall'
 import { isSiteHost } from '@/lib/bookingSite'
 import { installKeyboardHandling } from '@/lib/typingKeyboard'
 import { readHomeScreenCode } from '@/lib/homeScreenSignIn'
-import { soundTrialOn } from '@/lib/soundBoarding'
 import { storedAccessToken } from 'tt-backend'
 import { base44 } from '@/api/base44Client'
 import { isBundledApp } from '@/lib/appOrigin'
 
 installGlobalErrorReporting()
-// Sound boarding trial link (?soundtrial=on/off): save the switch before the
-// app redirects a signed-in passenger to their home screen and drops it.
-soundTrialOn()
 installOfflineRunners()
 installKeyboardHandling(window)
 // Chrome offers to install the app just after load; keep that offer for the

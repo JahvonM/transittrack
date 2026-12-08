@@ -13,7 +13,7 @@ import LegalContact, { useBusinessContact } from "@/components/legal/LegalContac
 //   live views: 10 minutes, not recorded (tabletSupport, officeDisplay)
 //   dashcam clips: on the tablet only (tabletRecordings)
 //   error reports: src/lib/breadcrumbs.js (never what anyone typed)
-export const PRIVACY_UPDATED = "9 November 2026";
+export const PRIVACY_UPDATED = "5 December 2026";
 
 const List = ({ children }) => <ul className="list-disc space-y-2 pl-5">{children}</ul>;
 const Item = ({ label, children }) => <li><strong className="font-semibold text-foreground">{label}</strong> {children}</li>;
@@ -33,7 +33,7 @@ export default function PrivacyPolicy() {
       <List>
         <Item label="Your account:">your name, email, phone number, profile photo or the avatar you choose, your role, your company and your assigned bus. Your password is handled by the sign-in service, and we never see it. If you sign in with Google or Apple, they confirm who you are and give us your name and email.</Item>
         <Item label="Ride requests from our website:">your name, phone, email, the pickup and drop-off places and time, your flight number, the number of passengers and bags, and any notes. While you fill in the form, your browser keeps what you have typed in that tab until you send it or close the tab.</Item>
-        <Item label="Rides and boarding:">your pickup spot and workplace, your rides and their times, prices for billing, and each time you get on or off a bus, whether by card tap, QR code, typed code or Bluetooth, with the bus and the time.</Item>
+        <Item label="Rides and boarding:">your pickup spot and workplace, your rides and their times, prices for billing, and each time you get on or off a bus, whether by card tap, QR code, typed code, Bluetooth or sound, with the bus and the time.</Item>
         <Item label="Location:">where buses are while they are in service, and where you are only when you choose to share it. See “Location” below.</Item>
         <Item label="Messages and reports:">the messages, photos and voice notes you send, and incident, fault, lost-item and inspection reports.</Item>
         <Item label="Devices:">the app version and device type, a notification token so we can send you alerts and, for bus tablets, their battery, network and health. If the app goes wrong, it sends us an error report with the screen it was on and the last few steps before it. Error reports never include passwords or anything you typed.</Item>
@@ -51,6 +51,7 @@ export default function PrivacyPolicy() {
 
     <LegalSection title="Camera, microphone and dashcam">
       <p>The app uses your camera only when you scan a QR code, take or choose a photo, or start a camera feature yourself. It uses your microphone only while you record a voice message.</p>
+      <p>When you board with sound, your phone plays your boarding code as a short beep. The bus’s boarding phone listens for it with its microphone only while its boarding screen is open. The sound is decoded on that phone and is never recorded, kept or sent anywhere; only the boarding it finds is recorded, as for a QR code.</p>
       <p>Bus tablets have a rear dashcam that records video on the tablet. Clips stay on the tablet and are not uploaded automatically. When its storage is full, older clips are recorded over, except clips an administrator has protected. An administrator can play a clip from the tablet and save a copy.</p>
       <p>Administrators can watch a bus tablet’s screen or camera live, for support and safety, and can show that view on a screen in our office. The tablet shows that it is being viewed and has a Stop button. A live view ends after 10 minutes, and live views are not recorded.</p>
     </LegalSection>
