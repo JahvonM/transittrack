@@ -66,6 +66,21 @@ for(const size of [{width:1280,height:800},{width:1024,height:600}])test('approv
  }
  await page.screenshot({path:'/tmp/tt-driver-landscape-'+size.width+'.png'});
 });
+// 9 Dec 2026: on the Grenville tablet the route card covered the Street button.
+for(const size of [{width:1280,height:800},{width:1024,height:600}])test('the route card never covers the Street/Satellite switch '+size.width,async({page})=>{
+ await page.setViewportSize(size);
+ await openDriver(page,{route:{...route,name:'Grenville Morning Express Route'},workplace:{name:'Six Senses/Intercontinental',lat:12.0,lng:-61.75},vehicle:{...vehicle,current_lat:12.095,current_lng:-61.749,last_location_update:new Date().toISOString()}});
+ const label=await page.locator('.dl-route-label').boundingBox();
+ const street=page.getByRole('button',{name:'Street',exact:true});
+ await expect(street).toBeVisible();
+ const sw=await page.locator('.dl-map-stage .dk-map-style-controls').boundingBox();
+ const apart=label.x+label.width<=sw.x||sw.x+sw.width<=label.x||label.y+label.height<=sw.y||sw.y+sw.height<=label.y;
+ expect(apart).toBe(true);
+ await page.locator('.dl-map-stage').screenshot({path:'/tmp/tt-route-card-'+size.width+'.png'});
+ // And the switch is what a tap there reaches.
+ const b=await street.boundingBox();
+ expect(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest('.dk-map-style-controls')!=null,[b.x+b.width/2,b.y+b.height/2])).toBe(true);
+});
 test('stop choice updates next stop and navigation still opens',async({page})=>{
  await page.setViewportSize({width:1280,height:800});await openDriver(page,{route});
  await page.getByRole('button',{name:'Change stop',exact:true}).click();

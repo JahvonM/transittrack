@@ -14,7 +14,7 @@
  .dl-journey{height:100%;min-height:0;display:grid;grid-template-columns:minmax(0,1.8fr) minmax(345px,1fr);gap:9px;padding:9px 9px 8px;position:relative}
  .dl-map-stage{position:relative;min-width:0;min-height:0;border:1px solid #294d66;border-radius:17px;overflow:hidden;isolation:isolate}
  .dl-map-stage>.dk-overview-map{height:100%;border:0;border-radius:0}
- .dl-route-label{position:absolute;left:18px;top:18px;z-index:450;display:flex;align-items:center;gap:14px;max-width:calc(100% - 95px);background:#061a2be8;border:1px solid #34576b;border-radius:16px;padding:14px 18px;box-shadow:0 6px 16px #0003;pointer-events:none}
+ .dl-route-label{position:absolute;left:18px;top:18px;z-index:450;display:flex;align-items:center;gap:14px;max-width:calc(100% - 300px);background:#061a2be8;border:1px solid #34576b;border-radius:16px;padding:14px 18px;box-shadow:0 6px 16px #0003;pointer-events:none}
  .dl-route-label>svg{width:34px;height:34px;color:#9fd2f0;flex-shrink:0}.dl-route-label>div{min-width:0}.dl-route-label strong{font-size:22px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dl-route-label span{display:block;margin-top:3px;color:#b1cbe1;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .dl-map-caption{position:absolute;left:18px;bottom:18px;z-index:450;display:flex;align-items:center;gap:15px;max-width:calc(100% - 100px);padding:13px 18px;border:1px solid #34576b;border-radius:22px;background:#061a2bea;text-align:left;min-height:70px}
  .dl-map-caption>svg:first-child{color:#d4ebf8;width:36px;height:36px}.dl-map-caption>svg:last-child{width:22px;height:22px;margin-left:12px;color:#b5d7ef}
@@ -154,6 +154,8 @@
 .dk-map-style-controls button[aria-pressed=true]{background:hsl(var(--primary));color:hsl(var(--primary-foreground));font-weight:600}
 .dl-map-stage>.dk-inline-navigating ~ .dl-route-label{display:none}
 .dl-map-stage>.dk-overview-map .dk-map-style-controls{top:14px;left:auto;right:78px}
+ /* The route card stops short of the Street/Satellite switch (9 Dec 2026: it covered "Street"). */
+ .dl-map-stage:has(.dk-map-style-controls>button:nth-child(3)) .dl-route-label{max-width:calc(100% - 440px)}
 .dl-map-stage>.dk-inline-navigating ~ .dl-map-caption{display:none}
 .dk-overview-map .mapboxgl-ctrl button{width:48px;height:48px}
 .dk-overview-map .mapboxgl-ctrl-top-right{top:76px;right:10px}
