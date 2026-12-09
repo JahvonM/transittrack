@@ -15,10 +15,12 @@
 #
 #   tools/passenger-app/update-test.sh <simulator> <App.app> <site B> <site C> <output folder>
 set -euo pipefail
-SIM="$1"; APP="$2"; SITE_B="$3"; SITE_C="$4"; OUT="$5"
+SIM="$1"; APP="$2"; SITE_B="$3"; SITE_C="$4"
+# A full path: the simulator writes the app's output there itself, and it
+# can't resolve a relative one (the launch then fails as "read-only").
+mkdir -p "$5"; OUT="$(cd "$5" && pwd)"
 ID=com.transittrack.app
 PORT=8787
-mkdir -p "$OUT"
 SERVER=""
 
 version() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$1/app-update/latest.json"; }
