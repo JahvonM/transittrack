@@ -43,14 +43,19 @@ android {
             }
         }
     }
-    // Two apps from one project (see src/main/AndroidManifest.xml):
+    // Three apps from one project (see src/main/AndroidManifest.xml):
     //   kiosk: McSween Kiosk, the managed bus tablet (installed by Admin → Set up a device)
     //   store: McSween Driver, on Google Play for a driver's own phone. No kiosk parts.
+    //   passenger: McSween Transport, on Google Play for passengers. Its screens are
+    //     carried inside it (src/passenger/assets/capacitor.config.json has no
+    //     server address), like the iPhone app in passenger-app/. No kiosk or
+    //     driver parts.
     flavorDimensions "edition"
     productFlavors {
         kiosk {
             dimension "edition"
             buildConfigField "boolean", "KIOSK", "true"
+            buildConfigField "boolean", "DRIVER", "true"
             // The bus tablets only accept an update signed with the key already
             // on them: the office PC's Android debug key (docs/kiosk-apk-from-github.md).
             // The release build is signed with that same key, so it installs as a
@@ -68,7 +73,19 @@ android {
             versionCode 1
             versionName "1.0"
             buildConfigField "boolean", "KIOSK", "false"
+            buildConfigField "boolean", "DRIVER", "true"
             // Release builds only; debug builds keep the normal debug key.
+            if (System.getenv("STORE_KEYSTORE_PATH")) signingConfig signingConfigs.storeUpload
+        }
+        passenger {
+            dimension "edition"
+            applicationId "com.mcsweenstransport.app"
+            versionCode 1
+            versionName "1.0"
+            buildConfigField "boolean", "KIOSK", "false"
+            buildConfigField "boolean", "DRIVER", "false"
+            // The same Play upload key as McSween Driver (one key can sign
+            // several apps; Google re-signs each with its own app key).
             if (System.getenv("STORE_KEYSTORE_PATH")) signingConfig signingConfigs.storeUpload
         }
     }

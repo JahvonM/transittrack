@@ -4,9 +4,10 @@ import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
-    // McSween Kiosk (the managed bus tablet) or McSween Driver (the store app
-    // on a driver's own phone). The store app has none of the kiosk parts:
-    // no lock, no hidden settings corner, no hotspot, no card reader.
+    // McSween Kiosk (the managed bus tablet), McSween Driver (the store app on
+    // a driver's own phone) or McSween Transport (the passenger store app).
+    // The store apps have none of the kiosk parts: no lock, no hidden settings
+    // corner, no hotspot, no card reader; the passenger app no driver GPS either.
     static final boolean KIOSK = BuildConfig.KIOSK;
     private TabletScreenRecovery screenRecovery;
     private long cornerStarted;
@@ -19,7 +20,7 @@ public class MainActivity extends BridgeActivity {
             initialPlugins.add(TabletSupportPlugin.class);
             initialPlugins.add(UsbGpsPlugin.class);
         }
-        initialPlugins.add(DriverBackgroundPlugin.class);
+        if (BuildConfig.DRIVER) initialPlugins.add(DriverBackgroundPlugin.class);
         if (KIOSK) {
             initialPlugins.add(UsbNfcPlugin.class);
             initialPlugins.add(BoardingBluetoothPlugin.class);
@@ -30,7 +31,7 @@ public class MainActivity extends BridgeActivity {
             initialPlugins.add(TabletControlPlugin.class);
         }
         initialPlugins.add(SafePushNotificationsPlugin.class);
-        // The store app on a phone stays upright, like the iPhone app; tablets
+        // The store apps on a phone stay upright, like the iPhone apps; tablets
         // turn freely (Android 16 ignores this on tablets anyway).
         if (!KIOSK && getResources().getConfiguration().smallestScreenWidthDp < 600)
             setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);

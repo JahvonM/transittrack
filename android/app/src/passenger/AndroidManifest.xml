@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- McSween Transport (Google Play): the passenger app on a passenger's own
+     phone. Only the shared parts in src/main, without the driver's background
+     GPS: a passenger's phone never tracks a bus. Bluetooth stays (Bluetooth
+     boarding sends the boarding code to the bus), and so do the camera (QR,
+     photos), the microphone (voice messages) and location (pickup spot).
+     No phone backups, as in src/main: the sign-in stays on this phone. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" />
+    <application>
+        <service android:name=".DriverLocationService" tools:node="remove" />
+        <receiver android:name=".DriverTrackingRecoveryReceiver" tools:node="remove" />
+        <!-- Google and Apple sign-in happen in the phone's browser, which hands
+             the sealed session back through this link (src/lib/phoneSignIn.js,
+             PHONE_SIGNIN_SCHEME; the iPhone app registers the same one). -->
+        <activity android:name=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.transittrack.app" android:host="signin" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
