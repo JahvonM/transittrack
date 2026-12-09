@@ -51,11 +51,29 @@ wait_for() { # wait_for <open> <text> <seconds>
   done
   echo "::error::Open $1: waited $3 s for \"$2\"."; show "$1"; exit 1
 }
-launch() { # launch <open>: close the app if it's running, then open it
+diagnose() { # what the simulator knows when the app won't open
+  echo "---- the app as the simulator sees it"
+  xcrun simctl listapps "$SIM" 2>/dev/null | grep -A12 "\"$ID\"" | head -24 || true
+  echo "---- crash reports"
+  ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i "^App" | head -3 | while read -r f; do
+    echo "== $f"; head -60 ~/Library/Logs/DiagnosticReports/"$f"
+  done
+  echo "---- system log (last 3 minutes)"
+  xcrun simctl spawn "$SIM" log show --last 3m --style compact \
+    --predicate 'process == "App" OR eventMessage CONTAINS[c] "com.transittrack.app"' 2>/dev/null | tail -80 || true
+  echo "----"
+}
+launch() { # launch <open>: close the app if it's running, then open it (3 tries)
   xcrun simctl terminate "$SIM" "$ID" >/dev/null 2>&1 || true
   sleep 2
-  SIMCTL_CHILD_NSUnbufferedIO=YES xcrun simctl launch \
-    --stdout="$OUT/launch-$1-out.txt" --stderr="$OUT/launch-$1-err.txt" "$SIM" "$ID" >/dev/null
+  for attempt in 1 2 3; do
+    if SIMCTL_CHILD_NSUnbufferedIO=YES xcrun simctl launch \
+      --stdout="$OUT/launch-$1-out.txt" --stderr="$OUT/launch-$1-err.txt" "$SIM" "$ID"; then return 0; fi
+    echo "::warning::Open $1: the simulator didn't open the app (try $attempt of 3)."
+    [ "$attempt" = 1 ] && diagnose
+    sleep 10
+  done
+  echo "::error::Open $1: the simulator wouldn't open the app."; diagnose; exit 1
 }
 shot() { # shot <name>: the screen must show something
   sleep 6
@@ -68,6 +86,7 @@ VB=$(version "$SITE_B"); VC=$(version "$SITE_C")
 echo "Published first: B = $VB ($(count "$SITE_B") files). Then: C = $VC, broken on purpose."
 
 xcrun simctl install "$SIM" "$APP"
+sleep 5
 
 echo "1. The screens built into the app open; the app finds B and downloads it."
 serve "$SITE_B" B
