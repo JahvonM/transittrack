@@ -44,11 +44,17 @@ function safely(read, fallback) {
   try { return read(); } catch (e) { return typeof fallback === "string" ? e.message : fallback; }
 }
 
+// Entry methods a both-way reader records by itself (tap on, again to get off).
+const AUTO_METHODS = ["nfc", "qr", "sound"];
+
 function Avatar({ name, photoUrl }) {
-  if (photoUrl) return <img src={photoUrl} alt={name} className="tt-passenger-photo w-28 h-28 rounded-2xl object-cover mx-auto shadow-lg ring-4 ring-primary/10" />;
+  // A photo that won't load (an expired link, no connection) shows initials,
+  // not Android's broken-image icon with the name squeezed into the frame.
+  const [failed, setFailed] = useState("");
+  if (photoUrl && failed !== photoUrl) return <img src={photoUrl} alt="" onError={() => setFailed(photoUrl)} className="tt-passenger-photo w-28 h-28 rounded-2xl object-cover mx-auto shadow-lg ring-4 ring-primary/10" />;
   const initials = (name || "?").trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <div className="w-28 h-28 rounded-full bg-gradient-to-br from-primary/25 to-primary/10 text-primary grid place-items-center mx-auto text-4xl font-bold shadow-lg ring-4 ring-primary/10">
+    <div aria-hidden="true" className="tt-passenger-photo w-28 h-28 rounded-2xl bg-gradient-to-br from-primary/25 to-primary/10 text-primary grid place-items-center mx-auto text-4xl font-bold shadow-lg ring-4 ring-primary/10">
       {initials}
     </div>
   );
@@ -317,12 +323,12 @@ export default function BusBoardingKiosk({ invoke, device, directoryInfo, online
 
   // After a card, code, QR or Bluetooth lookup: say it's already recorded,
   // record straight away on a one-direction reader, or ask getting on/off.
-  // A card on a both-way reader records by itself: on, then off at the next
-  // tap (the server or saved list says so with `automatic`). Codes, QR and
-  // Bluetooth still ask.
+  // A card, QR or sound code on a both-way reader records by itself: on, then
+  // off at the next one (the server or saved list says so with `automatic`).
+  // Keypad codes and Bluetooth still ask.
   const presentLookup = async (item, res) => {
     noteRead(item.method);
-    const automatic = res.automatic === true && item.method === "nfc";
+    const automatic = res.automatic === true && AUTO_METHODS.includes(item.method);
     if (res.already) {
       setPending(item);
       setResult({ staff_name: item.staff.full_name, status: res.already.status, already: true, at: res.already.at, canSwitch: (res.reader_mode || "both") === "both" && !automatic, wait: automatic ? boardingTapWait(res.already.status, res.already.at) : "" });
@@ -389,7 +395,7 @@ export default function BusBoardingKiosk({ invoke, device, directoryInfo, online
     setQrHint("");
     setBusy(true);
     try {
-      const res = await invoke("lookup_code", { code: decoded });
+      const res = await invoke("lookup_code", { code: decoded, ...(automaticNfc ? { auto_toggle: true } : {}) });
       if (qrMode.current !== "qr") return;
       setUnlocked(true);
       await presentLookup({ staff: res.staff, next_status: res.next_status, method: "qr", code_type: res.code_type, verification_grant: res.verification_grant }, res);
@@ -418,7 +424,7 @@ export default function BusBoardingKiosk({ invoke, device, directoryInfo, online
     clearTimeout(resetTimer.current);
     setBusy(true);
     try {
-      const res = await invoke("lookup_code", { code: decoded });
+      const res = await invoke("lookup_code", { code: decoded, ...(automaticNfc && method === "sound" ? { auto_toggle: true } : {}) });
       setUnlocked(true);
       await presentLookup({ staff: res.staff, next_status: res.next_status, method, code_type: res.code_type, verification_grant: res.verification_grant }, res);
     } catch (e) {
@@ -495,7 +501,7 @@ export default function BusBoardingKiosk({ invoke, device, directoryInfo, online
         resetSoon(4000);
         return;
       }
-      const record = { staff_name: res.record.staff_name, status: res.record.status, automatic: item.method === "nfc" && automaticNfc };
+      const record = { staff_name: res.record.staff_name, status: res.record.status, automatic: AUTO_METHODS.includes(item.method) && automaticNfc };
       noteStatus(payload.staff_id, res.record.status || status, res.record.boarded_at || payload.occurred_at);
       if (Number.isFinite(res.occupancy)) setOccupancy(res.occupancy);
       if (Number.isFinite(res.today_count)) {
@@ -520,7 +526,7 @@ export default function BusBoardingKiosk({ invoke, device, directoryInfo, online
         } catch (storageError) { setBadgeError(storageError.message); setMode("badge_error"); resetSoon(5000); return; }
         noteStatus(payload.staff_id, status, payload.occurred_at);
         if (payload.code_type === "one_time") burnOneTimeCode(payload.staff_id);
-        setResult({ staff_name: item.staff.full_name, status, offline: true, automatic: item.method === "nfc" && automaticNfc });
+        setResult({ staff_name: item.staff.full_name, status, offline: true, automatic: AUTO_METHODS.includes(item.method) && automaticNfc });
         setMode("result");
         playTone(status === "boarded" ? "accepted" : "exit");
         speak(status === "boarded" ? `Welcome aboard, ${item.staff.full_name.split(" ")[0]}` : `See you later, ${item.staff.full_name.split(" ")[0]}`);
@@ -618,7 +624,7 @@ export default function BusBoardingKiosk({ invoke, device, directoryInfo, online
           </div>
           <p role="status" className="text-3xl font-bold">{boarded ? `Welcome aboard, ${result.staff_name.split(" ")[0]}!` : `See you later, ${result.staff_name.split(" ")[0]}!`}</p>
           <p className="text-base font-semibold">{boarded ? "Boarding recorded" : "Exit recorded"}</p>
-          {boarded && result.automatic && <p className="text-sm text-muted-foreground">Tap your card again when you get off.</p>}
+          {boarded && result.automatic && <p className="text-sm text-muted-foreground">Check in the same way again when you get off.</p>}
           {boarded && result.riderNumber > 0 && (
             <p className="text-sm font-medium text-primary flex items-center justify-center gap-1.5">
               <PartyPopper className="w-4 h-4" /> You're rider #{result.riderNumber} today!
