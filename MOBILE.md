@@ -52,8 +52,8 @@ weak connection, and isn't a website in a frame (App Store guideline 4.2).
   which is the website inside the app and the page's own address everywhere else.
 - Inside the app the website's "newer version, reload" steps are off (a reload
   brings the same screens back) and no service worker is registered.
-- New screens reach the app with a new store build. (Next step: the app
-  downloads newer screens itself, checked before use.)
+- Newer screens reach the app without a store build: see "Newer screens"
+  below.
 - `npm run cap:passenger` must run from the repo root's scripts (it changes into
   `passenger-app/`); a plain `cap sync` in the repo root now only syncs Android.
 
@@ -63,7 +63,47 @@ nothing about them changes.
 
 GitHub Actions → **Passenger app** builds it on every pull request that touches
 it: it checks the screens are inside and there is no website address, builds for
-the iPhone simulator, opens it there and keeps a screenshot.
+the iPhone simulator, and tests screen updates there end to end (below), keeping
+screenshots and what the app said.
+
+### Newer screens (no store build)
+
+When the website is published, the phone app picks up the new screens itself:
+
+1. Every build of the website writes `app-update/latest.json`: each file the app
+   needs, with its SHA-256 fingerprint (`tools/passenger-app/screens-list.mjs`).
+   Nothing else is hosted: the files are the website's own.
+2. The app reads that list from app.mcsweenstransport.com
+   (`src/lib/screenUpdates.js`). If it names screens newer than the ones open, the
+   updater plugin (`@capgo/capacitor-updater`, pinned to 6.53.0) downloads only
+   the files the app doesn't already have and checks each against its
+   fingerprint. A typical publish is about 2 MB.
+3. The new screens open the next time the app is opened or comes back from the
+   background, never in the middle of something.
+4. Every time the screens open they say they're ready once the first screen has
+   drawn (`src/components/PhoneScreensReady.jsx`). Screens that don't within 15
+   seconds are dropped and the ones before reopen, and that version is never
+   tried again. A new store build always starts from the screens inside it.
+
+How often: after a check that finds nothing new, the app waits 6 hours; right
+after a download it looks again on the next open; after an error, 30 minutes.
+
+The updater only talks to the website. Its automatic mode is off and its maker's
+cloud addresses (`updateUrl`, `statsUrl`, `channelUrl`) are empty in
+`passenger-app/capacitor.config.json`; the GitHub check fails if that changes.
+The bus tablets and the Android app don't have it: the root
+`capacitor.config.json` lists their plugins (`android.includePlugins`), so **add a
+new plugin for them to that list**.
+
+**When the screens need something new from the app itself** (a new plugin, or a
+changed one): raise `minAppBuild` in `passenger-app/screens.json` to the build
+number of the store version that has it. Older apps keep the screens they have
+until they're updated from the App Store.
+
+The simulator test (`tools/passenger-app/update-test.sh`) builds the app to look
+at the test machine instead of the website, then: the built-in screens open and
+download newer ones (B); opened again, B shows and downloads broken ones (C);
+opened again, C never says it's ready and the app goes back to B by itself.
 
 **Sign-in inside the app:** email/password signs in inside the app. Google
 blocks its sign-in page inside apps' web views, so in the phone app
