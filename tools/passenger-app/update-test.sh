@@ -51,17 +51,20 @@ wait_for() { # wait_for <open> <text> <seconds>
   done
   echo "::error::Open $1: waited $3 s for \"$2\"."; show "$1"; exit 1
 }
-diagnose() { # what the simulator knows when the app won't open
+diagnose() { # what the simulator knows when the app won't open (never fails the script itself)
+  set +e +o pipefail
   echo "---- the app as the simulator sees it"
-  xcrun simctl listapps "$SIM" 2>/dev/null | grep -A12 "\"$ID\"" | head -24 || true
+  xcrun simctl listapps "$SIM" 2>/dev/null | grep -A6 "\"$ID\"" | head -8
   echo "---- crash reports"
-  ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i "^App" | head -3 | while read -r f; do
-    echo "== $f"; head -60 ~/Library/Logs/DiagnosticReports/"$f"
+  ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5
+  for f in $(ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i "^App" | head -2); do
+    echo "== $f"; head -80 ~/Library/Logs/DiagnosticReports/"$f"
   done
   echo "---- system log (last 3 minutes)"
   xcrun simctl spawn "$SIM" log show --last 3m --style compact \
-    --predicate 'process == "App" OR eventMessage CONTAINS[c] "com.transittrack.app"' 2>/dev/null | tail -80 || true
+    --predicate 'eventMessage CONTAINS[c] "transittrack" OR process == "App"' 2>/dev/null | grep -v "^Timestamp" | tail -120
   echo "----"
+  set -e -o pipefail
 }
 launch() { # launch <open>: close the app if it's running, then open it (3 tries)
   xcrun simctl terminate "$SIM" "$ID" >/dev/null 2>&1 || true
