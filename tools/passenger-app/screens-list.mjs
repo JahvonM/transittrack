@@ -47,8 +47,10 @@ function walk(dir, root = dir, out = []) {
 
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 
-export function buildScreensList(dir, { minAppBuild = 1, built = new Date().toISOString() } = {}) {
-  const version = screensVersion(readFileSync(join(dir, "index.html"), "utf8"));
+// `version` is only given by the simulator test (broken-screens.mjs), whose
+// page has no script to take the name from.
+export function buildScreensList(dir, { minAppBuild = 1, built = new Date().toISOString(), version: named } = {}) {
+  const version = named || screensVersion(readFileSync(join(dir, "index.html"), "utf8"));
   if (!version) return null;
   const files = walk(dir).filter(shouldList).map((file) => {
     const buf = readFileSync(join(dir, file));
