@@ -12,6 +12,7 @@
     "@capacitor/ios": "^6.1.2",
     "@capacitor/push-notifications": "^6.0.2",
     "@capacitor/splash-screen": "^6.0.2",
-    "@capacitor/status-bar": "^6.0.1"
+    "@capacitor/status-bar": "^6.0.1",
+    "@capgo/capacitor-updater": "6.53.0"
   }
 }
