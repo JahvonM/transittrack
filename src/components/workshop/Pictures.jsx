@@ -104,7 +104,7 @@ export function PictureSheet({ editing, guide, group = null, onClose, onDeleted 
         <span className="block text-body-sm font-semibold">Photo</span>
         {form.image_url ? (
           <div className="flex items-center gap-3">
-            <img src={form.image_url} alt="" className="h-24 w-32 rounded-lg border border-border object-cover" />
+            <img src={form.image_url} alt="" loading="lazy" decoding="async" className="h-24 w-32 rounded-lg border border-border object-cover" />
             <Button type="button" variant="ghost" className="h-12 rounded-lg" onClick={() => setForm({ ...form, image_url: "" })}>Remove photo</Button>
           </div>
         ) : (
