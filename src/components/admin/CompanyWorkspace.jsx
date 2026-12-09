@@ -50,7 +50,7 @@ export default function CompanyWorkspace({ company, tab, onTab, onBack, onChange
   <PageIntro>Manage this company's people, transport, and pickups.</PageIntro>
   <div className="flex flex-wrap items-center gap-3">
    <Button variant="ghost" onClick={onBack}><ArrowLeft className="mr-2 h-4 w-4"/>All companies</Button>
-   {company.logo_url && <img src={company.logo_url} alt="" className="h-12 w-12 rounded-xl bg-white object-contain p-1"/>}
+   {company.logo_url && <img src={company.logo_url} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-xl bg-white object-contain p-1"/>}
    <div className="min-w-0 flex-1"><h2 className="text-xl font-semibold break-words">{company.name}</h2><p className="text-sm text-muted-foreground">{company.phone || "No main phone added"}</p></div>
    <Button variant="outline" onClick={()=>setEditing(true)}><Pencil className="mr-2 h-4 w-4"/>Edit details / workplace</Button>
    <Button variant="outline" onClick={load} disabled={loading||!!busy} aria-label="Refresh company"><RefreshCw className="h-4 w-4"/></Button>

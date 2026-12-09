@@ -122,7 +122,7 @@ async function signatureImage(base44, uri) {
   if (!uri) return null;
   const signed = await base44.asServiceRole.integrations.Core.CreateFileSignedUrl({ file_uri: uri, expires_in: 60 });
   if (!signed?.signed_url) return null;
-  const res = await fetch(signed.signed_url);
+  const res = await fetch(signed.signed_url, { signal: AbortSignal.timeout(15000) });
   if (!res.ok) return null;
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (!bytes.length || bytes.length > MAX_SIGNATURE_BYTES) return null;

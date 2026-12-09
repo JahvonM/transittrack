@@ -125,7 +125,7 @@ async function getFcmAccessToken(serviceAccount) {
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', cryptoKey, encoder.encode(signingInput));
   const jwt = `${signingInput}.${base64UrlEncode(signature)}`;
   const res = await fetch(token_uri, {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(15000),
     body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${encodeURIComponent(jwt)}`,
   });
   const data = await res.json();
@@ -137,7 +137,7 @@ async function sendPushToToken(serviceAccountJson, token, payload) {
     const serviceAccount = JSON.parse(serviceAccountJson);
     const accessToken = await getFcmAccessToken(serviceAccount);
     const res = await fetch(`https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15000),
       body: JSON.stringify({ message: { token, notification: { title: payload.title, body: payload.body }, data: payload.data || {}, webpush: { fcm_options: { link: '/' } }, apns: { payload: { aps: { sound: 'default' } } } } }),
     });
     return res.ok;
