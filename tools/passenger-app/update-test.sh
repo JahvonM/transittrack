@@ -9,9 +9,10 @@
 #   C  broken screens published after B: they never say they're ready
 #
 # 1. The app opens A, finds B, downloads only the files it doesn't have.
-# 2. Opened again, it shows B; meanwhile it finds C and downloads it.
-# 3. Opened again, C opens and never says it's ready, so the app goes back
-#    to B by itself, and doesn't try C again.
+# 2. The person leaves the app (it switches to B then) and comes back: B
+#    shows; meanwhile it finds C and downloads it.
+# 3. Left and opened again, C opens and never says it's ready, so the app
+#    goes back to B by itself, and doesn't try C again.
 #
 #   tools/passenger-app/update-test.sh <simulator> <App.app> <site B> <site C> <output folder>
 set -euo pipefail
@@ -80,6 +81,10 @@ launch() { # launch <open>: close the app if it's running, then open it (3 tries
   done
   echo "::error::Open $1: the simulator wouldn't open the app."; diagnose; exit 1
 }
+leave() { # the person leaves the app (opens another one): that's when it switches to newer screens
+  xcrun simctl launch "$SIM" com.apple.Preferences >/dev/null 2>&1 || xcrun simctl launch "$SIM" com.apple.mobilesafari >/dev/null 2>&1 || true
+  sleep 8
+}
 shot() { # shot <name>: the screen must show something
   sleep 6
   xcrun simctl io "$SIM" screenshot "$OUT/$1.png" >/dev/null
@@ -105,15 +110,17 @@ shot 1-built-in
 wait_for 1 "\[screens\] next downloaded $VB" 240
 echo "  Files fetched for B: $(fetched B) of $(count "$SITE_B") (the rest were already in the app)."
 
-echo "2. Opened again, the app shows B. The website now publishes C."
+echo "2. The person leaves the app and comes back: it shows B. The website now publishes C."
 serve "$SITE_C" C
+leave
 launch 2
 wait_for 2 "\[screens-test\] this is B" 90
 wait_for 2 "\[screens\] ready" 60
 shot 2-updated
 wait_for 2 "\[screens\] next downloaded $VC" 240
 
-echo "3. Opened again, C never says it's ready: the app must go back to B by itself."
+echo "3. Left and opened again, C never says it's ready: the app must go back to B by itself."
+leave
 launch 3
 wait_for 3 "\[screens-test\] C opened" 90
 wait_for 3 "\[screens-test\] this is B" 90
