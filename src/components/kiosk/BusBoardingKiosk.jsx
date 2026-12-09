@@ -45,10 +45,13 @@ function safely(read, fallback) {
 }
 
 function Avatar({ name, photoUrl }) {
-  if (photoUrl) return <img src={photoUrl} alt={name} className="tt-passenger-photo w-28 h-28 rounded-2xl object-cover mx-auto shadow-lg ring-4 ring-primary/10" />;
+  // A photo that won't load (an expired link, no connection) shows initials,
+  // not Android's broken-image icon with the name squeezed into the frame.
+  const [failed, setFailed] = useState("");
+  if (photoUrl && failed !== photoUrl) return <img src={photoUrl} alt="" onError={() => setFailed(photoUrl)} className="tt-passenger-photo w-28 h-28 rounded-2xl object-cover mx-auto shadow-lg ring-4 ring-primary/10" />;
   const initials = (name || "?").trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <div className="w-28 h-28 rounded-full bg-gradient-to-br from-primary/25 to-primary/10 text-primary grid place-items-center mx-auto text-4xl font-bold shadow-lg ring-4 ring-primary/10">
+    <div aria-hidden="true" className="tt-passenger-photo w-28 h-28 rounded-2xl bg-gradient-to-br from-primary/25 to-primary/10 text-primary grid place-items-center mx-auto text-4xl font-bold shadow-lg ring-4 ring-primary/10">
       {initials}
     </div>
   );
