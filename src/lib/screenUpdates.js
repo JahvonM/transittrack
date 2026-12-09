@@ -30,7 +30,13 @@ const VERSION = /^index-[A-Za-z0-9_-]{4,40}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/;
 const MAX_FILES = 5000;
-const CHECK_EVERY_MS = 30 * 60_000;
+// How often to look. A typical publish changes about 2 MB of files, so after
+// a check that finds nothing new the app waits 6 hours before the next one.
+// Right after a download it looks again the next time it opens (a newer
+// version may already be out); after an error, not for 30 minutes.
+export const QUIET_MS = 6 * 60 * 60_000;
+export const RETRY_MS = 30 * 60_000;
+const QUIET_KEY = "tt_screens_checked_at";
 
 // A file named in the list: plain names only, never "..", a leading "/" or a
 // hidden file, so a download can only land inside the screens' own folder.
@@ -122,25 +128,44 @@ export async function checkOnce({ updater, app, http, origin = SCREENS_ORIGIN, c
   return { action: "next", reason: waiting ? "already downloaded" : "downloaded", version: list.version };
 }
 
+// Whether to look now: not within 30 minutes of the last try in this run of
+// the app, nor within 6 hours of a check that found nothing new.
+export function shouldCheck({ now, lastAttempt = 0, lastQuiet = 0 }) {
+  if (lastAttempt && now - lastAttempt < RETRY_MS) return false;
+  if (lastQuiet && now - lastQuiet >= 0 && now - lastQuiet < QUIET_MS) return false;
+  return true;
+}
+
+// Results after which there's nothing to do for a while.
+const QUIET_REASONS = new Set(["up to date", "failed before", "needs a newer app"]);
+
+const store = {
+  get: () => { try { return Number(localStorage.getItem(QUIET_KEY)) || 0; } catch { return 0; } },
+  set: (v) => { try { if (v) localStorage.setItem(QUIET_KEY, String(v)); else localStorage.removeItem(QUIET_KEY); } catch { /* ignore */ } },
+};
+
 let ready = false;
 let running = null;
-let lastCheck = 0;
+let lastAttempt = 0;
 
-const log = (...args) => { try { console.info("[screens]", ...args); } catch { /* ignore */ } };
+const log = (...parts) => { try { console.info(`[screens] ${parts.filter(Boolean).join(" ")}`); } catch { /* ignore */ } };
 
-async function check(force = false) {
+async function check() {
   if (running) return running;
-  if (!force && Date.now() - lastCheck < CHECK_EVERY_MS) return null;
+  const now = Date.now();
+  if (!shouldCheck({ now, lastAttempt, lastQuiet: store.get() })) return null;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
-  lastCheck = Date.now();
+  lastAttempt = now;
   running = (async () => {
     try {
       const result = await checkOnce(await plugins());
-      log(result.action, result.reason, result.version || "");
+      log(result.action, result.reason, result.version);
+      if (result.action === "none" && QUIET_REASONS.has(result.reason)) store.set(Date.now());
+      if (result.action === "next") store.set(0);
       return result;
     } catch (error) {
       // Nothing to show: the app keeps the screens it has and tries again later.
-      log("check failed", String(error?.message || error));
+      log("check failed:", String(error?.message || error));
       return null;
     } finally {
       running = null;
@@ -159,11 +184,11 @@ export async function screensReady({ bundled = isBundledApp(), firstCheckDelay =
     const { updater, app } = await plugins();
     await updater.notifyAppReady();
     log("ready", appVersion());
-    setTimeout(() => { check(true); }, firstCheckDelay);
-    app.addListener("resume", () => { check(false); });
+    setTimeout(() => { check(); }, firstCheckDelay);
+    app.addListener("resume", () => { check(); });
     return true;
   } catch (error) {
-    log("ready failed", String(error?.message || error));
+    log("ready failed:", String(error?.message || error));
     return false;
   }
 }
