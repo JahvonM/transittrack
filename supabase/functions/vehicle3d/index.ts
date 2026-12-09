@@ -2,6 +2,7 @@
 // Requires vehicle_3d_scan and vehicle_3d_photo tables and private photo bucket.
 // Supabase secrets are used only inside this Edge Function.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "../_shared/base44-compat.ts";
 
 const URL = Deno.env.get("SUPABASE_URL") || "";
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") || "";
@@ -10,18 +11,14 @@ const PHOTOS_BUCKET = "vehicle-3d-photos";
 const MAX_PHOTOS = 36;
 const SAFE_IMAGE_MIME = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/heic": ".heic", "image/heif": ".heif" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const respond = (body: unknown, status = 200) => Response.json(body, {
-  status,
-  headers: { ...corsHeaders, "cache-control": "no-store" },
-});
-
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+  // Only the app's own sites may call this from a browser (same allowlist as the other functions).
+  const cors = corsHeaders(req.headers.get("Origin"));
+  const respond = (body: unknown, status = 200) => Response.json(body, {
+    status,
+    headers: { ...cors, "cache-control": "no-store" },
+  });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") return respond({ error: "POST required" }, 405);
   if (!URL || !ANON || !SECRET) return respond({ error: "Backend not configured" }, 503);
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");

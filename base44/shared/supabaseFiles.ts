@@ -93,7 +93,7 @@ export async function filePath(table: string, id: string, column: string, source
 async function fileDownload(url: string, max: number) {
   let current = url;
   for (let hop = 0; hop < 4; hop++) {
-    const res = await fetch(current, { redirect: 'manual' });
+    const res = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout(30000) });
     if (res.status >= 300 && res.status < 400) {
       const next = res.headers.get('location');
       await res.body?.cancel().catch(() => {});
@@ -154,7 +154,7 @@ export async function copyOneFile(
   const up = await fetch(`${sb.origin}/storage/v1/object/${where.bucket}/${path.split('/').map(encodeURIComponent).join('/')}`, {
     method: 'POST',
     headers: { ...sb.headers, 'Content-Type': type, 'x-upsert': 'true', 'cache-control': 'max-age=31536000' },
-    body: bytes,
+    body: bytes, signal: AbortSignal.timeout(60000),
   });
   if (!up.ok) {
     const text = await up.text().catch(() => '');
@@ -166,7 +166,7 @@ export async function copyOneFile(
   const record = await fetch(`${sb.origin}/rest/v1/storage_file_copy?on_conflict=source,bucket`, {
     method: 'POST',
     headers: { ...sb.headers, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify([{ source, bucket: where.bucket, path, content_type: type, bytes: bytes.length }]),
+    body: JSON.stringify([{ source, bucket: where.bucket, path, content_type: type, bytes: bytes.length }]), signal: AbortSignal.timeout(15000),
   });
   if (!record.ok) throw new Error('Copied, but could not record it: HTTP ' + record.status);
   await record.body?.cancel().catch(() => {});
@@ -177,7 +177,7 @@ export async function copyOneFile(
 export async function loadFileMap(sb: { origin: string; headers: Record<string, string> }) {
   const map = new Map<string, { bucket: string; path: string }>();
   for (let from = 0; ; from += 1000) {
-    const res = await fetch(`${sb.origin}/rest/v1/storage_file_copy?select=source,bucket,path&order=source`, { headers: { ...sb.headers, Range: `${from}-${from + 999}` } });
+    const res = await fetch(`${sb.origin}/rest/v1/storage_file_copy?select=source,bucket,path&order=source`, { headers: { ...sb.headers, Range: `${from}-${from + 999}` }, signal: AbortSignal.timeout(15000) });
     if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error('Could not read the file list: HTTP ' + res.status); }
     const rows = await res.json();
     for (const r of rows) map.set(fileKey(r.bucket, r.source), { bucket: r.bucket, path: r.path });
