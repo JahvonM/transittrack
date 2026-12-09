@@ -11,8 +11,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // McSween Kiosk's version. Keep it the first versionCode/versionName in
         // this file: the tablet setup scripts in tools/kiosk read the first one.
-        versionCode 16
-        versionName "2.4.1"
+        versionCode 17
+        versionName "2.4.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -2,6 +2,7 @@ package com.transittrack.app;
 import org.junit.Test;
 import static org.junit.Assert.*;
 import java.util.*;
+import android.content.pm.PackageManager;
 public class NativeUpdatePolicyTest {
     Set<String> cert(String v) { return new HashSet<>(Arrays.asList(v)); }
     @Test public void acceptsOnlyOwnHttpsReleasePath() {
@@ -23,6 +24,15 @@ public class NativeUpdatePolicyTest {
         assertFalse(NativeUpdatePolicy.candidate("com.transittrack.app","com.transittrack.app",1,3,2,cert("old"),cert("old"),false));
         assertFalse(NativeUpdatePolicy.candidate("com.transittrack.app","com.transittrack.app",1,2,2,cert("old"),cert("old"),true));
         assertFalse(NativeUpdatePolicy.candidate("com.transittrack.app","com.transittrack.app",1,2,2,Collections.emptySet(),Collections.emptySet(),false));
+    }
+    @Test public void readsADownloadedFilesSignersOnAndroid9To12() {
+        // Android 10 (the driver tablets): both, or the file's signers come back empty.
+        for (int sdk : new int[] { 28, 29, 31, 32, 33, 36 }) {
+            int f = NativeUpdatePolicy.signerFlags(sdk);
+            assertTrue("sdk " + sdk, (f & PackageManager.GET_SIGNATURES) != 0);
+            assertTrue("sdk " + sdk, (f & PackageManager.GET_SIGNING_CERTIFICATES) != 0);
+        }
+        assertEquals(PackageManager.GET_SIGNATURES, NativeUpdatePolicy.signerFlags(27));
     }
     @Test public void requiresExactLengthAndSha256WithinBound() {
         String h = String.join("", Collections.nCopies(64,"a"));
