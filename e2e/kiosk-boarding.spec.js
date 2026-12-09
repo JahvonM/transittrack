@@ -92,7 +92,7 @@ test('card tap boards a passenger and the tablet locks again', async ({ page }) 
   await tap(page);
   // A two-way reader records the card by itself: no "boarding or exiting?".
   await expect(page.getByText(/Welcome aboard, Maria!/)).toBeVisible();
-  await expect(page.getByText('Tap your card again when you get off.')).toBeVisible();
+  await expect(page.getByText('Check in the same way again when you get off.')).toBeVisible();
   await expect(page.getByText('Are you boarding or exiting?')).toHaveCount(0);
   await expect(page.locator('.kiosk-mascot-idle, .kiosk-mascot-arm')).toHaveCount(0);
   await expect(page.getByText('Slide to enter a code', { exact: true })).toBeVisible({ timeout: 6000 });

@@ -71,6 +71,16 @@ describe('permanent personal boarding QR and chosen code', () => {
     expect(f.sdk.tables.Contact[0].access_code).toBe('');
     for (let i = 0; i < 2; i++) expect((await f.tablet({ action: 'lookup_code', code: '583920' })).status).toBe(200);
   });
+  it('records a QR by itself on a both-way reader: on, then off at the next one', async () => {
+    const f = fixture(), pass = await getPass(f);
+    const look = async (extra = {}) => (await f.tablet({ action: 'lookup_code', code: pass.qr_token, ...extra })).json();
+    const first = await look({ auto_toggle: true });
+    expect(first).toMatchObject({ next_status: 'boarded', automatic: true, already: null });
+    expect((await f.tablet({ action: 'check_in', staff_id: first.staff.id, method: 'qr', status: 'boarded', verification_grant: first.verification_grant, client_request_id: 'qr-auto-1', occurred_at: new Date(Date.now() - 10 * 60_000).toISOString() })).status).toBe(200);
+    expect(await look({ auto_toggle: true })).toMatchObject({ next_status: 'off_board', automatic: true, already: null });
+    // A tablet that doesn't ask for it still lets the rider choose.
+    expect((await look()).automatic).toBe(false);
+  });
   it('uses the same QR for both boarding and exiting without consuming it', async () => {
     const f = fixture(), pass = await getPass(f);
     for (const [index, status] of ['boarded', 'off_board'].entries()) {
