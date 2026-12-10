@@ -234,6 +234,17 @@ describe("main admins' areas on the server", () => {
     expect(main.status).toBe(200);
     expect(main.body.result.map((r) => r.id)).toContain("log1");
   });
+  it("front-desk sign-ins (only the Data manager shows them) are read by main admins only", async () => {
+    const sdk = office("admin");
+    sdk.tables.FrontDeskSignIns = [{ id: "fd1", full_name: "Visitor", reason: "Meeting" }];
+    expect((await entity(sdk, { entity: "FrontDeskSignIns", operation: "list" })).status).toBe(403);
+    expect((await entity(sdk, { entity: "FrontDeskSignIns", operation: "get", id: "fd1" })).status).toBe(404);
+    const main = office("main-admin");
+    main.tables.FrontDeskSignIns = [{ id: "fd1", full_name: "Visitor", reason: "Meeting" }];
+    const list = await entity(main, { entity: "FrontDeskSignIns", operation: "list" });
+    expect(list.status).toBe(200);
+    expect(list.body.result.map((r) => r.id)).toEqual(["fd1"]);
+  });
   it("ads: only main admins and company managers (their own) change them; everyone still sees them", async () => {
     const sdk = office("admin");
     expect((await entity(sdk, { entity: "Advertisement", operation: "create", data: { title: "New", active: true } })).status).toBe(403);

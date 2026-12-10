@@ -2,6 +2,7 @@ import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { secrets } from '../_shared/base44-compat.ts';
 import { retry429 } from '../_shared/retry429.ts';
 import { reserveAttempt } from '../_shared/atomicOps.ts';
+import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 
 // Sign-up day iPads (KioskDevice kiosk_type "signup"). Hotel staff sign
 // themselves up on an iPad at the sign-up table; the admin's PC sees what is
@@ -262,6 +263,9 @@ export default async function(req: Request) {
   // ---------- the admin's PC ----------
   const user = await base44.auth.me().catch(() => null);
   if (!user) return fail(401, 'Sign in to continue');
+  // Connecting and removing iPads is a main admin's (shared/mainAdmin.ts);
+  // every admin still runs the sign-up day on the iPads already connected.
+  if (['pair_start', 'remove'].includes(action) && !isMainAdmin(user)) return fail(403, MAIN_ADMINS_ONLY);
   if (action === 'pair_start') {
    const companyId = text(body.company_id, 80);
    if (!(await mayRunHotel(db, user, companyId))) return fail(403, 'You can only connect iPads for your own hotel');
