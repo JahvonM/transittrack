@@ -6,6 +6,7 @@ import { confirmAction } from "@/components/ConfirmHost";
 import { errorData } from "@/lib/requestError";
 import { BottomSheet } from "@/components/staff/StaffSheets";
 import { CASE_KIND_TEXT, caseStatusText, isOpen, readCaseRequest } from "../../../base44/shared/passengerCases.ts";
+import { Skeleton } from "@/components/ui/skeleton";
 import { patternText, WEEKDAY_NAMES } from "../../../base44/shared/ridePattern.ts";
 
 // Passenger requests and support cases: ask for a change or report a problem,
@@ -116,7 +117,7 @@ export function RequestForm({ kinds, send, sending, onSent, bookedTrips = [] }) 
 
 // The passenger's own requests, newest first, with their status.
 export function CaseList({ cases, loading, error, retry, onOpen, empty = "Nothing sent yet." }) {
-  if (loading) return <p role="status">Loading your requests…</p>;
+  if (loading) return <div role="status" aria-label="Loading your requests" className="space-y-3"><Skeleton className="h-20 w-full" /><Skeleton className="h-20 w-full" /></div>;
   if (error) return <><p role="alert">{error}</p><Button variant="outline" onClick={() => retry()}>Try again</Button></>;
   if (!cases.length) return <p>{empty}</p>;
   return (
