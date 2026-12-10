@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Check } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { errorData } from "@/lib/requestError";
+import { haptics } from "@/lib/haptics";
 import {
   AIRPORT_NAME, SITE_SERVICES, bookingBody, bookingProblems, clearRideDraft, grenadaInputFor, isAirportService, loadRideDraft, saveRideDraft,
   withService,
@@ -108,15 +109,18 @@ export default function BookPage() {
     if (Object.keys(problems).length) {
       // The first answer that needs a look, once it is marked.
       setTimeout(() => formRef.current?.querySelector('[aria-invalid="true"]')?.focus(), 0);
+      haptics.error();
       return;
     }
     setSending(true);
     try {
       await base44.functions.invoke("bookingRequest", bookingBody(form, startedAt.current));
       clearRideDraft();
+      haptics.success();
       setSent({ email: form.email.trim(), name: form.name.trim().split(" ")[0] });
       window.scrollTo({ top: 0, behavior: "instant" });
     } catch (error) {
+      haptics.error();
       setFailure(errorData(error).error || "We couldn't send your request. Check your connection and try again.");
     } finally {
       setSending(false);
