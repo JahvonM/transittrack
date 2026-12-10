@@ -60,7 +60,8 @@ import LiveClock from "@/components/LiveClock";
 import AdminAlerts from "@/components/admin/AdminAlerts";
 import { cn } from "@/lib/utils";
 import { PageSlots } from "@/components/admin/kit";
-import { ADMIN_HUBS, ADMIN_MENU, carriedSearch, groupOf, hubOf, hubTarget, menuHome, rememberTab } from "@/lib/adminMenu";
+import { ADMIN_HUBS, adminMenuFor, carriedSearch, groupOf, hubOf, hubTarget, menuHome, rememberTab } from "@/lib/adminMenu";
+import { MAIN_ADMIN_SECTIONS, isMainAdmin } from "@/lib/mainAdmin";
 
 // Every admin section, for its label, its icon and the search box. Where each
 // one sits in the sidebar (alone, as a tab of a hub, or in a folding group) is
@@ -158,7 +159,8 @@ function NavItem({ item, active, onNavigate, current = active === item.id, targe
 
 // The sidebar, laid out by lib/adminMenu.js: the everyday screens at the top
 // (each hub is one link), then folding groups for the rest.
-function SidebarNav({ active: section, onNavigate }) {
+function SidebarNav({ active: section, onNavigate, mainAdmin }) {
+ const menu=adminMenuFor(mainAdmin);
  // Card issuing, card design and the sign-in log open on the Passengers page;
  // Fleet workspace and Fleet health open on Live fleet.
  const active=menuHome(section);
@@ -180,10 +182,10 @@ function SidebarNav({ active: section, onNavigate }) {
    {expanded && <div className="tt-admin-group-items space-y-1">{e.ids.map(id=><NavItem key={id} item={sectionItem(id)} active={active} onNavigate={onNavigate} />)}</div>}
   </div>;
  };
- const split=ADMIN_MENU.indexOf("divider");
+ const split=menu.indexOf("divider");
  return <nav aria-label="Admin" className="tt-admin-nav space-y-1">
-  {ADMIN_MENU.slice(0,split).map(entry)}
-  <div className="tt-admin-nav-secondary space-y-1">{ADMIN_MENU.slice(split+1).map(entry)}</div>
+  {menu.slice(0,split).map(entry)}
+  <div className="tt-admin-nav-secondary space-y-1">{menu.slice(split+1).map(entry)}</div>
  </nav>;
 }
 
@@ -236,7 +238,7 @@ function HubTabs({ hub, active }) {
 }
 
 // Finds any admin section by name, from the top bar.
-function SectionSearch({ onNavigate }) {
+function SectionSearch({ onNavigate, mainAdmin }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const box = useRef(null);
@@ -245,12 +247,13 @@ function SectionSearch({ onNavigate }) {
     const seen = new Set();
     const hubs = ADMIN_HUBS.map((h) => ({ key: "hub:" + h.id, id: h.tabs[0].id, hub: h.id, label: h.label, icon: HUB_ICONS[h.id] }));
     return [...PRIMARY, ...ADMIN_SECTIONS, ...hubs].filter((s) => {
+      if (!mainAdmin && MAIN_ADMIN_SECTIONS.has(s.id)) return false;
       const keys = [s.key || s.id, "label:" + s.label.toLowerCase()];
       if (keys.some((k) => seen.has(k))) return false;
       keys.forEach((k) => seen.add(k));
       return true;
     });
-  }, []);
+  }, [mainAdmin]);
   const needle = q.trim().toLowerCase();
   const results = needle ? all.filter((s) => s.label.toLowerCase().includes(needle) || s.id.includes(needle)).slice(0, 8) : [];
   useEffect(() => {
@@ -332,7 +335,7 @@ export default function AdminShell({ active, onNavigate, children, alertVehicles
         <span>McSween <span className="text-sidebar-primary">Transport</span></span>
       </Link>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-        <SidebarNav active={active} onNavigate={nav} />
+        <SidebarNav active={active} onNavigate={nav} mainAdmin={isMainAdmin(user)} />
       </div>
       <div className="flex shrink-0 items-center gap-3 border-t border-sidebar-border px-4 py-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-sidebar-primary text-body-sm font-bold text-sidebar-primary-foreground" aria-hidden="true"><AccountPicture user={user} initials={initials} /></span>
@@ -360,7 +363,7 @@ export default function AdminShell({ active, onNavigate, children, alertVehicles
             <Menu className="h-5 w-5" aria-hidden="true" />
           </Button>
           <span className="tt-admin-breadcrumb hidden xl:block text-sm text-muted-foreground">Admin <span className="mx-2">/</span> {hub && hub.label !== hub.tabs.find((t) => t.id === active)?.label && <>{hub.label} <span className="mx-2">/</span> </>}{hub?.tabs.find((t) => t.id === active)?.label || current?.label || "Overview"}</span>
-          <SectionSearch onNavigate={nav} />
+          <SectionSearch onNavigate={nav} mainAdmin={isMainAdmin(user)} />
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             <p className="hidden whitespace-nowrap text-body-sm text-muted-foreground md:block">
               {fmtDate()} <LiveClock seconds={false} mono={false} className="ml-1 font-semibold text-foreground" />

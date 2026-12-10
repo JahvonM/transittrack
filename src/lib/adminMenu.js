@@ -1,4 +1,5 @@
 import { WORKSHOP_MAINTENANCE, maintenancePath } from "@/lib/workshopMaintenance";
+import { MAIN_ADMIN_SECTIONS } from "@/lib/mainAdmin";
 
 // The admin sidebar, by section id. Each section's label and icon live with
 // ADMIN_SECTIONS in components/admin/AdminShell.jsx.
@@ -98,6 +99,16 @@ export const ADMIN_MENU = [
   "profile",
   { group: "All tools", ids: ["notifications", "app-errors", "audit", "data"] },
 ];
+
+// The sidebar an admin sees: a main admin sees all of it; other admins see it
+// without the main admins' sections (lib/mainAdmin.js), and a group left
+// empty goes too.
+export function adminMenuFor(mainAdmin) {
+  if (mainAdmin) return ADMIN_MENU;
+  return ADMIN_MENU
+    .map((e) => (e && e.group ? { ...e, ids: e.ids.filter((id) => !MAIN_ADMIN_SECTIONS.has(id)) } : e))
+    .filter((e) => (typeof e === "string" ? !MAIN_ADMIN_SECTIONS.has(e) : !(e.group && !e.ids.length)));
+}
 
 // Sections that are screens of their own, outside the admin area. The menu
 // and the search box open them at their own address. Parts, the Bus library

@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
 
 // Admin-only delivery of the TransitTrack Helper Android app (kiosk-helper/).
 // The APK is signed with the existing helper signing key so it installs as an
@@ -5378,7 +5379,7 @@ export default async function (req) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me().catch(() => null);
-    if (!user || user.role !== 'admin') return Response.json({ error: 'Admins only' }, { status: 403 });
+    if (!isMainAdmin(user)) return Response.json({ error: MAIN_ADMINS_ONLY }, { status: 403 });
     return Response.json({
       file_name: 'TransitTrack-Kiosk-Helper.apk',
       version: VERSION,

@@ -82,7 +82,7 @@ function AlertList({ alerts, limit, onOpenBus, busOf }) {
 // (/admin/fleet-workspace, /admin/health, /admin/location-timeline) open
 // this page with that part already open; ?bus= opens that bus.
 export default function LiveFleetPage({
-  mode = "fleet", vehicles = [], routes = [], kiosks = [], checkIns = [], faults = [], inspections = [], onVehicleUpdate, refreshTick = 0,
+  mode = "fleet", vehicles = [], routes = [], kiosks = [], checkIns = [], faults = [], inspections = [], onVehicleUpdate, refreshTick = 0, showErrors = false,
 }) {
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -124,13 +124,14 @@ export default function LiveFleetPage({
       const since = Date.now() - 24 * 3600000;
       const [d, e] = await Promise.all([
         base44.entities.KioskDevice.list("-last_seen", 500),
-        base44.entities.ClientError.list("-created_date", 300).catch(() => []),
+        // App errors are for main admins only (lib/mainAdmin.js); others see the tablets alone.
+        showErrors ? base44.entities.ClientError.list("-created_date", 300).catch(() => []) : [],
       ]);
       setDevices(d || []);
       setErrors((e || []).filter((x) => new Date(x.created_date).getTime() >= since));
       setLoadedAt(new Date());
     } catch { /* keep what we had */ } finally { setHealthBusy(false); }
-  }, []);
+  }, [showErrors]);
   useEffect(() => { loadHealth(); const t = setInterval(loadHealth, HEALTH_MS); return () => clearInterval(t); }, [loadHealth, refreshTick]);
   // Open shifts and passenger requests waiting: every minute.
   useEffect(() => {

@@ -4,7 +4,7 @@ import { newControl, currentControl, controlCompletion } from "../../../base44/s
 const actions = ["kiosk_prepare", "kiosk_enable", "kiosk_disable", "kiosk_maintenance"];
 const token = "a".repeat(64);
 const device = { id: "tablet-control", company_id: "a", vehicle_id: "bus-a", kiosk_type: "driver", paired: true, status: "active", pairing_code: "TESTPAIR" };
-function fixture(role = "admin") {
+function fixture(role = "main-admin") {
   const c = mock(role);
   c.tables.KioskDevice = [{ ...device, helper_health: { reported_at: new Date().toISOString(), kiosk_available: true, management_owner: true } }];
   c.tables.DeviceCredential = [{ id: "cred", device_id: device.id, company_id: "a", vehicle_id: "bus-a", kiosk_type: "driver", token_hash: digest(token), pairing_code_hash: digest("TESTPAIR"), issued_at: new Date().toISOString(), expires_at: "2099-01-01T00:00:00Z" }];
@@ -13,7 +13,7 @@ function fixture(role = "admin") {
 const run = (c, input) => load("tabletControl", c).default(request({ device_id: device.id, ...input }));
 describe("managed Android kiosk controls", () => {
   it.each(actions)("requires an administrator for %s before device reads", async action => {
-    for (const role of [null, "staff", "driver", "company", "mechanic"]) {
+    for (const role of [null, "staff", "driver", "company", "mechanic", "admin"]) {
       const c = fixture(role);
       expect((await run(c, { operation: "request", action })).status).toBe(403);
       expect(c.reads).toHaveLength(0); expect(c.writes).toHaveLength(0);

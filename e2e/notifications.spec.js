@@ -42,10 +42,10 @@ async function admin(page,{allowance}={}){
   }
   if(url.includes('/functions/v1/entityAccess')) {
    const body=route.request().postDataJSON();
-   const result=body.entity==='User'&&body.operation==='get'?{id:'admin',email:'admin@test.local',full_name:'Ada Admin',role:'admin'}:[];
+   const result=body.entity==='User'&&body.operation==='get'?{id:'admin',email:'admin@test.local',full_name:'Ada Admin',role:'admin',platform_owner:true}:[];
    return route.fulfill({json:{result}});
   }
-  if(url.includes('/functions/v1/entityAccess')&&route.request().postDataJSON()?.entity==='User'&&route.request().postDataJSON()?.id==='me') return route.fulfill({json:{result:{id:'admin',role:'admin',email:'admin@test.local',full_name:'Ada Admin'}}});
+  if(url.includes('/functions/v1/entityAccess')&&route.request().postDataJSON()?.entity==='User'&&route.request().postDataJSON()?.id==='me') return route.fulfill({json:{result:{id:'admin',role:'admin',platform_owner:true,email:'admin@test.local',full_name:'Ada Admin'}}});
   return route.fulfill({json:{id:'test-app',public_settings:{authentication_required:false}}});
  }));
  return {calls,state};

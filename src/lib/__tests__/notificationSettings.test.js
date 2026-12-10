@@ -119,7 +119,7 @@ describe("notification policy", () => {
   });
 });
 
-function adminSetup(role = "admin") {
+function adminSetup(role = "main-admin") {
   const sdk = mock(role);
   sdk.tables.User.push(
     { id: "a2", role: "admin", email: "boss@test.invalid", full_name: "Boss" },
@@ -201,7 +201,8 @@ describe("senders honour the settings", () => {
     const { sdk } = adminSetup();
     sdk.tables.ClientError = [];
     await load("reportClientError", sdk).default(request({ message: "Boom" }));
-    expect(sdk.emails.length).toBe(2);
+    // Only main admins see App errors, so only the main admin (the caller) is emailed, not the other admin.
+    expect(sdk.emails.map((e) => e.to)).toEqual(["caller@test.invalid"]);
     expect(sdk.emails[0].body).toContain("Boom");
   });
 });

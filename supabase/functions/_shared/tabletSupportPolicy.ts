@@ -1,3 +1,4 @@
+import { isMainAdmin, MAIN_ADMINS_ONLY } from './mainAdmin.ts';
 // Server-side policy. actor/device identities must come from authenticated
 // server lookups, never from the request's role, company or capability fields.
 export const SUPPORT_MAX_MS = 10 * 60 * 1000;
@@ -13,6 +14,9 @@ export function supportRequest(actor: any, device: any, capability: string, now 
  authorizeSupportAdmin(actor);
  if(!device?.id || device.status !== 'active' || !device.paired) supportFail(403,'An active paired tablet is required');
  if(!['screen','camera_front','camera_back'].includes(capability)) supportFail(400,'Unsupported viewing capability');
+ // Bus cameras are for every admin (Live fleet); a tablet's own screen is
+ // tablet support, for main admins only (shared/mainAdmin.ts).
+ if(capability === 'screen' && !isMainAdmin(actor)) supportFail(403,MAIN_ADMINS_ONLY);
  // Native permission is still required; requesting a session never activates capture.
  return {device_id:device.id, requested_by:actor.id, capability, state:'requested',
   created_at:new Date(now).toISOString(), expires_at:new Date(now+SUPPORT_MAX_MS).toISOString(),

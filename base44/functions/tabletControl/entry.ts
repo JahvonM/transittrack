@@ -1,6 +1,7 @@
 import { NATIVE_RELEASE, validNativeRelease } from '../../shared/nativeRelease.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { CONTROL_TTL, UPDATE_TTL, controlId, currentControl, newControl, strictControlDevice, controlCompletion } from '../../shared/tabletControl.ts';
+import { isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 // A bus counts as tracking only while it still sends positions: a tablet
 // switched off mid-shift leaves its tracking flag on for days.
@@ -20,7 +21,7 @@ export default async function(req) {
     let admin = null;
     if (['request', 'release'].includes(input.operation)) {
       admin = await base44.auth.me().catch(() => null);
-      if (admin?.role !== 'admin') return reply({ error: 'Admins only' }, 403);
+      if (!isMainAdmin(admin)) return reply({ error: MAIN_ADMINS_ONLY }, 403);
     } else if (!['claim', 'result'].includes(input.operation)) return reply({ error: 'Unknown operation' }, 400);
     const device = await db.KioskDevice.get(deviceId).catch(() => null);
     if (!device) return reply({ error: 'Tablet unavailable' }, 404);
@@ -78,7 +79,7 @@ export default async function(req) {
     const active = currentControl(device, now);
     if (!active || device.control_status?.state !== 'waiting') return reply({ error: 'Command expired or completed' }, 410);
     const requester = await db.User.get(active.requested_by).catch(() => null);
-    if (requester?.role !== 'admin') return reply({ error: 'Administrator access changed' }, 403);
+    if (!isMainAdmin(requester)) return reply({ error: 'Administrator access changed' }, 403);
     if (active.action === 'app_update' && (!validNativeRelease(NATIVE_RELEASE) || active.release_id !== NATIVE_RELEASE.id)) return reply({ error: 'Release withdrawn' }, 410);
     const proof = (blocked = false) => {
       const ttl = Date.parse(active.expires_at) - Date.now();

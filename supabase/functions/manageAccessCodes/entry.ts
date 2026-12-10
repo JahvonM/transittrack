@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 const PAIR_TTL_MS=15*60_000;
 // A driver's own phone: the driver installs the store app first, so its code lasts longer.
 const OWN_PHONE_TTL_MS=7*86400_000;
@@ -59,8 +60,9 @@ export default async function(req) {
    await db.Company.update(company.id,{access_code:code});
    return Response.json({code,permanent:true});
   }
+  // Tablets and driver phones are set up only by a main admin (shared/mainAdmin.ts).
+  if(['renew_pass','issue_pairing','revoke_device','reactivate_device'].includes(body.action)&&!isMainAdmin(user))fail(403,MAIN_ADMINS_ONLY);
   if(body.action==='renew_pass') {
-   if(user.role!=='admin')fail(403,'Only admins can renew a tablet pass');
    if(typeof body.device_id!=='string'||!body.device_id)fail(400,'Device required');
    const device=await getRecord(db,"KioskDevice",body.device_id);if(!device)fail(404,'Device not found');
    if(device.status!=='active'||device.paired!==true)fail(409,'Pair this tablet first');

@@ -1,5 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { newNetworkCommand } from '../../shared/tabletNetwork.ts';
+import { isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
 
 // Admin → Kiosk tablets (admins only):
 //   { device_id, action: 'scan' }                          boarding tablet: list nearby Wi-Fi
@@ -21,7 +22,7 @@ export default async function (req) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me().catch(() => null);
-    if (!user || user.role !== 'admin') return Response.json({ error: 'Admins only' }, { status: 403 });
+    if (!isMainAdmin(user)) return Response.json({ error: MAIN_ADMINS_ONLY }, { status: 403 });
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)) return Response.json({ error: 'Invalid request' }, { status: 400 });
     const deviceId = body.device_id;

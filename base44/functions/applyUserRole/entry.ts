@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { hasMainAdminSwitch } from '../../shared/mainAdmin.ts';
 
 // Self-service role selection is limited to non-privileged roles.
 // The privileged 'company' (fleet operator) role must be granted by an admin
@@ -23,6 +24,10 @@ export default async function applyUserRole(req) {
     // Fetch the authoritative role server-side — never trust the client token's snapshot.
     const fresh = await base44.asServiceRole.entities.User.get(user.id);
     const isAdmin = fresh.role === 'admin';
+    // A main admin stays an admin until the main admin switch is off (Admin → Users).
+    if (hasMainAdminSwitch(fresh)) {
+      return Response.json({ error: 'Switch off main admin first, then change the role' }, { status: 409 });
+    }
     // Only an admin, or a brand-new user (default role) setting their role once during
     // registration, may set it. Anyone already assigned a role must ask an admin.
     // New accounts start with the platform's default role "user", so that counts
