@@ -6,6 +6,7 @@ import { StockChip } from "@/components/admin/partsCatalogueKit";
 import { waLink } from "@/lib/mapbox";
 import { nextStock, orderEmailLink, orderMessage, reorderLines } from "@/lib/workshop";
 import { Notice, ScreenBar, pluralize, useWorkshop } from "@/components/workshop/kit";
+import { haptics } from "@/lib/haptics";
 import { Copy, Mail, MessageCircle, Minus, Plus, Printer } from "lucide-react";
 
 // The reorder list: every part that is low or out of stock, by supplier,
@@ -26,7 +27,7 @@ function SupplierOrder({ group }) {
   const toggle = (id) => setSkip((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(message);
+      await navigator.clipboard.writeText(message); haptics.success();
       toast({ title: "Order copied", description: "Paste it into a message, or read it out on the phone." });
     } catch {
       toast({ title: "Couldn't copy", description: "Use WhatsApp or Email instead.", variant: "destructive" });

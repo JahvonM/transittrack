@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { CaseList, RequestForm } from "./PassengerRequests";
 import { RIDE_STATE_TEXT, TODAY_STATE_TEXT, calendarMonthDays, groupRides, shiftCalendarMonth, todayRides, upcomingAndCancelled } from "@/lib/myRides";
 import { clock } from "./passengerState";
+import { Skeleton } from "@/components/ui/skeleton";
 import { patternText } from "../../../base44/shared/ridePattern.ts";
 
 const DAY_NAMES = ["S", "M", "T", "W", "T", "F", "S"];
@@ -293,7 +294,7 @@ export default function MyRidesPage({
         <section id="px-rides-panel-history" aria-labelledby="px-rides-tab-history" className="px-rides-content">
           <section className="px-panel" aria-labelledby="px-rides-history">
             <h2 id="px-rides-history"><Clock aria-hidden="true" />Ride history</h2>
-            {rides.loading ? <p role="status">Loading your rides…</p> : rides.error ? (
+            {rides.loading ? <div role="status" aria-label="Loading your rides" className="space-y-3"><Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" /></div> : rides.error ? (
               <><p role="alert">{rides.error}</p><Button variant="outline" onClick={() => rides.retry()}>Try again</Button></>
             ) : (() => {
               const history = groupRides(rides.events);

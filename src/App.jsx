@@ -6,6 +6,7 @@ import JourneyLoading from "@/components/JourneyLoading";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import AccessRecovery from '@/components/system/AccessRecovery';
 import ConfirmHost from "@/components/ConfirmHost";
+import TouchHelpers from "@/components/TouchHelpers";
 import OfflineJobsBanner from "@/components/OfflineJobsBanner";
 import PhoneSignInListener from "@/components/PhoneSignInListener";
 import NativeNotificationTaps from "@/components/NativeNotificationTaps";
@@ -311,6 +312,7 @@ function App() {
         </Router>
         <Toaster />
         <ConfirmHost />
+        <TouchHelpers />
       </QueryClientProvider>
     </AuthProvider>
     </ErrorBoundary>

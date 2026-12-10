@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import { EmptyState, Kpi, KpiRow, PageIntro, Panel, Segmented, StatusChip } from "@/components/admin/kit";
 import BusLoader from "@/components/BusLoader";
+import { haptics } from "@/lib/haptics";
 import { describeDevice, errorHint } from "@/lib/appErrorText";
 
 const AREAS = ["Admin", "Passenger app", "Driver tablet", "Boarding tablet", "Driver phone app", "Company manager", "Mechanic"];
@@ -94,7 +95,7 @@ function ErrorDetail({ group, tablets, onChanged }) {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(reportText(group, r, tablets));
+      await navigator.clipboard.writeText(reportText(group, r, tablets)); haptics.success();
       toast({ title: "Copied", description: "Paste it into a message to Claude." });
     } catch {
       toast({ title: "Couldn't copy", description: "Your browser blocked copying. Select the technical details and copy them by hand.", variant: "destructive" });

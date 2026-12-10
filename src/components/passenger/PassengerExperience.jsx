@@ -116,7 +116,7 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
   try{res=await sharing.start();}catch(e){toast({title:"Couldn't make a link",description:errorData(e).error || "Check your connection and try again.",variant:"destructive"});return;}
   const text=`Follow my ride on ${myVehicle?.name || "my bus"}. The link ends when I get off.`;
   try{ if(navigator.share){await navigator.share({title:"My bus journey",text,url:res.url});toast({title:"Journey shared",description:"It ends when you get off, or after 3 hours."});return;} }catch(e){ if(e?.name==="AbortError")return; }
-  try{await navigator.clipboard.writeText(res.url);toast({title:"Link copied",description:"Send it to someone you trust. It ends when you get off, or after 3 hours."});}
+  try{await navigator.clipboard.writeText(res.url); haptics.success();toast({title:"Link copied",description:"Send it to someone you trust. It ends when you get off, or after 3 hours."});}
   catch{toast({title:"Your journey link",description:res.url});}
  };
  const [openCase,setOpenCase]=useState(null);

@@ -118,7 +118,7 @@ export default function CompaniesTab({ companies, onChange }) {
     setTimeout(() => setCopied(null), 1500);
   };
   const remove = async (id) => {
-    if (!(await confirmAction({title:"Delete this company?",description:"The company will be detached from drivers, vehicles and routes; access will be revoked before deletion.",confirmLabel:"Delete company"}))) return;
+    if (!(await confirmAction({title:"Delete this company?",description:"The company will be detached from drivers, vehicles and routes; access will be revoked before deletion.",confirmLabel:"Delete company",hold:true}))) return;
     try {
       const response = await base44.functions.invoke("deleteCompanySafely", {company_id:id});
       if (response.data?.error) throw new Error(response.data.error);
