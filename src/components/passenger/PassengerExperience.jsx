@@ -31,13 +31,14 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import "./passengerExperience.css";
 import "./passengerApple.css";
 import HowToVideo from "@/components/HowToVideo";
+import { haptics } from "@/lib/haptics";
 import MyRidesPage from "./MyRidesPage";
 
 // Apple-style motion: a critically damped spring (no bounce) for things that
 // open and close; it can be reversed mid-way without a jump.
 const SPRING = { type: "spring", bounce: 0, duration: 0.4 };
 // A light tap on phones that can vibrate, for choices the driver will see.
-const tick = () => { try { navigator.vibrate?.(10); } catch { /* no vibration */ } };
+const tick = () => haptics.selection();
 
 function Portrait({ user }) {
  const [failed,setFailed]=useState(false);

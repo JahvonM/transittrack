@@ -1127,3 +1127,15 @@ html.tt-workshop body { background: hsl(var(--background)); }
 /* Admin → Messaging: the conversation's background, a faint dotted pattern
    like a phone chat app's wallpaper, in the theme's own colours. */
 .tt-chat-wall { background-color:hsl(var(--secondary) / .35); background-image:radial-gradient(hsl(var(--foreground) / .06) 1px, transparent 1.2px); background-size:18px 18px; }
+
+/* Button feedback: a quick side-to-side shake when something failed. */
+[data-ui="button"][data-status="error"] { animation: tt-shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+@keyframes tt-shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-4px); }
+  40%, 60% { transform: translateX(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="button"][data-status="error"] { animation: none; outline: 2px solid hsl(var(--destructive)); }
+}
