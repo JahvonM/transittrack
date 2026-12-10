@@ -54,7 +54,7 @@ export default function ShiftCard({ session, invoke, refresh, beforeStart, befor
   };
 
   const end = async () => {
-    if (!(await confirmAction({ title: "End your shift?", description: "Your hours for this shift will be saved.", confirmLabel: "End shift" }))) return;
+    if (!(await confirmAction({ title: "End your shift?", description: "Your hours for this shift will be saved.", confirmLabel: "End shift", slide: true }))) return;
     if (beforeEnd?.()) return;
     setBusy(true);
     try {

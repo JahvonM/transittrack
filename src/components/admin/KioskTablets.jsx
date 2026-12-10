@@ -46,6 +46,7 @@ import {
 import { toast } from "@/components/ui/use-toast";
 import { confirmAction } from "@/components/ConfirmHost";
 import HowToVideo from "@/components/HowToVideo";
+import { haptics } from "@/lib/haptics";
 import { siteOrigin } from "@/lib/appOrigin";
 
 
@@ -192,7 +193,7 @@ export default function KioskTablets({ vehicles, companies, onChange, canManage 
 
   const copy = async (text, id) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(text); haptics.success();
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 1500);
     } catch {

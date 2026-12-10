@@ -1139,3 +1139,14 @@ html.tt-workshop body { background: hsl(var(--background)); }
 @media (prefers-reduced-motion: reduce) {
   [data-ui="button"][data-status="error"] { animation: none; outline: 2px solid hsl(var(--destructive)); }
 }
+
+/* Frosted "glass" surface for floating bars: blurred, lightly tinted, with a thin bright edge. */
+.tt-glass {
+  background: color-mix(in srgb, hsl(var(--background)) 62%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 45%, transparent), 0 -8px 24px -12px rgb(0 0 0 / 0.18);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tt-glass { background: hsl(var(--background) / 0.96); }
+}
