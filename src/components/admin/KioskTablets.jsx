@@ -47,6 +47,7 @@ import { toast } from "@/components/ui/use-toast";
 import { confirmAction } from "@/components/ConfirmHost";
 import HowToVideo from "@/components/HowToVideo";
 import { haptics } from "@/lib/haptics";
+import ListSkeleton from "@/components/ListSkeleton";
 import { siteOrigin } from "@/lib/appOrigin";
 
 
@@ -386,7 +387,7 @@ export default function KioskTablets({ vehicles, companies, onChange, canManage 
       </details>}
 
       {loading ? (
-        <p className="text-muted-foreground">Loading devices…</p>
+        <ListSkeleton label="Loading devices…" />
       ) : devices.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">

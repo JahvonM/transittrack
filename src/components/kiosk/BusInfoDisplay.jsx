@@ -81,7 +81,7 @@ export default function BusInfoDisplay({ device, online, invoke }) {
           {ad && (
             <section className="tt-board-panel tt-info-ad" aria-label="Announcement" aria-live="polite">
               <p><Megaphone size={16} aria-hidden="true" /> Announcement</p>
-              {ad.image_url && <img src={ad.image_url} alt="" />}
+              {ad.image_url && <img loading="lazy" decoding="async" src={ad.image_url} alt="" />}
               <strong>{ad.title}</strong>
               {ad.message && <small>{ad.message}</small>}
             </section>

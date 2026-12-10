@@ -109,7 +109,7 @@ function InfoRail({ occupancy, vehicle, nearestStop, ads, todayCount, directoryI
     <section className="tt-board-panel"><p>Local weather</p><WeatherWidget variant="hero" /></section>
     <section className="tt-board-panel"><p><MapPin size={16} /> Nearest stop</p><strong>{nearestStop?.name || "No stop location yet"}</strong>{nearestStop && <small>{formatEta(nearestStop.mins)}</small>}</section>
     <section className="tt-board-panel" role="status"><p><CloudUpload size={16} /> Saved check-ins</p><strong>{pendingSyncCount} waiting to sync</strong>{syncError && <small className="text-warning">{syncError}</small>}</section>
-    {ads.length > 0 && <section className="tt-board-panel"><p>Announcements</p>{ads.map(ad => <div key={ad.id} className="tt-board-ad">{ad.image_url && <img src={ad.image_url} alt="" />}<div><strong>{ad.title}</strong>{ad.message && <small>{ad.message}</small>}</div></div>)}</section>}
+    {ads.length > 0 && <section className="tt-board-panel"><p>Announcements</p>{ads.map(ad => <div key={ad.id} className="tt-board-ad">{ad.image_url && <img loading="lazy" decoding="async" src={ad.image_url} alt="" />}<div><strong>{ad.title}</strong>{ad.message && <small>{ad.message}</small>}</div></div>)}</section>}
   </aside>;
 }
 

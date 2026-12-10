@@ -25,6 +25,7 @@ import {
 import PersonPanel, { TYPE_LABEL, place } from "@/components/admin/passengers/PersonPanel";
 import BackupPanel from "@/components/admin/passengers/BackupPanel";
 import { BellOff, ChevronRight, ClipboardList, Clock, DatabaseBackup, IdCard, ImageIcon, LogIn, LogOut, Nfc, Plus, RefreshCw, Search, ShieldCheck, UserPlus, Users, Usb } from "lucide-react";
+import ListSkeleton from "@/components/ListSkeleton";
 import HowToVideo from "@/components/HowToVideo";
 
 const KIND_LABEL = { all: "All", staff: "Company passengers", passenger: "Other passengers" };
@@ -69,7 +70,7 @@ function TodaySignIns({ rows, loading, onOpenPerson, onOpenLog, onRefresh }) {
         <h2 id="today-signins" className="flex-1 text-body font-semibold">Today's sign-ins</h2>
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onRefresh} aria-label="Refresh sign-ins"><RefreshCw className="h-4 w-4" /></Button>
       </div>
-      {loading ? <p role="status" className="px-4 py-6 text-center text-body-sm text-muted-foreground">Loading…</p>
+      {loading ? <ListSkeleton label="Loading…" />
         : rows.length === 0 ? <p className="px-4 py-6 text-center text-body-sm text-muted-foreground">Nobody has signed in yet today.</p>
           : (
             <ul className="max-h-[320px] divide-y divide-border overflow-y-auto">
