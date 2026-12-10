@@ -73,6 +73,8 @@ for(const size of [{width:1280,height:800},{width:1024,height:600}])test('the ro
  const label=await page.locator('.dl-route-label').boundingBox();
  const street=page.getByRole('button',{name:'Street',exact:true});
  await expect(street).toBeVisible();
+ // Street is the default view (satellite photos of Grenada are often cloudy).
+ await expect(street).toHaveAttribute('aria-pressed','true');
  const sw=await page.locator('.dl-map-stage .dk-map-style-controls').boundingBox();
  const apart=label.x+label.width<=sw.x||sw.x+sw.width<=label.x||label.y+label.height<=sw.y||sw.y+sw.height<=label.y;
  expect(apart).toBe(true);

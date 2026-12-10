@@ -12,11 +12,15 @@ import { StatusStrip } from "./cockpit/CockpitParts";
 import SosButton from "./SosButton";
 
 // Presentation only: existing session, shift and tracking handlers own all writes.
+const MAP_STYLE_KEY="tt-driver-map-style-v2";
 export default function DriverPortraitDrive({session,vehicle,nav,sharing,shiftActive,directionControl,shiftControl,trackingButton,
  statusItems,attention,panelTop,panelBottom,mapOpen=false,navigationMap,onCloseNavigation,onOpenNavigation,onOpenPassengers,onOpenStops,onOpenMessages,onReportIncident,invoke}) {
  const landscape=useDriverLandscape();
- const [mapStyle,setMapStyle]=useState(()=>{try{return localStorage.getItem("tt-driver-map-style") || "satellite";}catch{return "satellite";}});
- const changeMapStyle=value=>{setMapStyle(value);try{localStorage.setItem("tt-driver-map-style",value);}catch{/* storage optional */}};
+ // Street by default (10 Dec 2026): satellite photos of Grenada are often
+ // cloud-covered. A driver's own choice is kept; the key is new so every tablet
+ // starts on Street once.
+ const [mapStyle,setMapStyle]=useState(()=>{try{return localStorage.getItem(MAP_STYLE_KEY) || "streets";}catch{return "streets";}});
+ const changeMapStyle=value=>{setMapStyle(value);try{localStorage.setItem(MAP_STYLE_KEY,value);}catch{/* storage optional */}};
  const [pickedStop,setPickedStop]=useState(null);
  const [choosing,setChoosing]=useState(false);
  const [target,setTarget]=useState(getNavTarget);
