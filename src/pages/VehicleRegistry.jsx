@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/components/ui/use-toast";
+import ListSkeleton from "@/components/ListSkeleton";
 import { Bus, Car, Wrench, Route as RouteIcon, Pencil, ChevronDown, ChevronUp, ClipboardCheck, Box } from "lucide-react";
 
 // The single place to manage a vehicle AND its assigned driver together — this
@@ -70,7 +71,7 @@ export default function VehicleRegistry() {
   return (
     <AppLayout title="Vehicles & Drivers">
       <div className="space-y-2 max-w-5xl">
-        {loading && <p className="text-muted-foreground">Loading fleet…</p>}
+        {loading && <ListSkeleton label="Loading fleet…" />}
         {!loading && vehicles.length === 0 && (
           <p className="text-muted-foreground py-12 text-center">No vehicles registered.</p>
         )}

@@ -9,6 +9,7 @@ import { jobTypeLabel } from "@/lib/jobs";
 import { STATUS_LABEL } from "@/lib/trip";
 import { TRANSIT_TIME_ZONE } from "@/lib/localTime";
 import { REQUEST_STATUS, busOnMap, jobGroups, serviceName } from "@/lib/companyPortal";
+import ListSkeleton from "@/components/ListSkeleton";
 import { errorData } from "@/lib/requestError";
 
 const LiveTransitMap = lazy(() => import("@/components/map3d/LiveTransitMap"));
@@ -109,7 +110,7 @@ export default function CompanyJobs({ company, trips, vehicles, routes = [] }) {
       <Panel title="Your requests" icon={Inbox} description="Jobs you asked for that McSween Transport hasn't made yet, and any they couldn't take.">
         {error && <p role="alert" className="mb-2 text-body-sm text-danger">{error}</p>}
         {requests === null ? (
-          <p role="status" className="py-4 text-center text-body-sm text-muted-foreground">Loading your requests…</p>
+          <ListSkeleton label="Loading your requests…" />
         ) : open.length === 0 ? (
           <EmptyState icon={CalendarPlus} title="Nothing waiting" className="border-0" action={<Button variant="outline" onClick={() => setAsking(true)}><Plus className="h-4 w-4" /> Request a job</Button>}>
             Ask for an airport pickup, a transfer or a tour. McSween Transport is emailed straight away.

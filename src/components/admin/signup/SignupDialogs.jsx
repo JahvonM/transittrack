@@ -108,7 +108,7 @@ export function AddPersonDialog({ hotel, onAdd, onClose }) {
           {error && <p role="alert" className="text-body-sm text-danger">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-            <Button type="submit" disabled={!form.name.trim()} loading={busy}>Add person</Button>
+            <Button type="submit" disabled={!form.name.trim()} disabledReason="Enter a name first" loading={busy}>Add person</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -184,7 +184,7 @@ export function ImportListDialog({ hotel, onImport, onClose }) {
             {error && <p role="alert" className="text-body-sm text-danger">{error}</p>}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-              <Button onClick={submit} disabled={!rows.length} loading={busy}>Add {rows.length || ""} to the list</Button>
+              <Button onClick={submit} disabled={!rows.length} disabledReason="Add at least one person first" loading={busy}>Add {rows.length || ""} to the list</Button>
             </DialogFooter>
           </div>
         )}
