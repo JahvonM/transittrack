@@ -1,6 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { ROLE_SECTIONS, roleSections, assignedAccessRole, safeRoleRecord } from '../../shared/accessRoles.ts';
 import { ACCESS_ROLES, accessGivenEmail, sendAccountEmail } from '../../shared/accountEmails.ts';
+import { hasMainAdminSwitch, isMainAdmin, mainAdminsOnly, otherMainAdmins } from '../../shared/mainAdmin.ts';
 
 // The standard roles an admin can give in Users & roles.
 const STANDARD_ROLES=['admin','company','driver','staff','mechanic'];
@@ -49,6 +50,12 @@ export default async function(req) {
    if(!STANDARD_ROLES.includes(body.role))return Response.json({error:'Choose a role'},{status:400});
    const target=await db.User.get(body.user_id);
    if(!target)return Response.json({error:'User not found'},{status:404});
+   // A main admin's account is changed only by a main admin, and stays an
+   // admin while the switch is on (switch it off first).
+   if(hasMainAdminSwitch(target)) {
+    if(!isMainAdmin(user))return Response.json({error:'Only a main admin can change a main admin'},{status:403});
+    if(body.role!=='admin')return Response.json({error:'Switch off main admin first, then change the role'},{status:409});
+   }
    const patch={role:body.role};
    let company=null;
    if(body.role==='company' && typeof body.company_id==='string' && body.company_id) {
@@ -65,11 +72,29 @@ export default async function(req) {
    }
    return Response.json({ok:true,emailed});
   }
+  // Main admin switch: only a main admin can give it or take it away, only
+  // to an admin, and never from the last main admin.
+  if(action==='set_main_admin') {
+   const denied=mainAdminsOnly(user);
+   if(denied)return denied;
+   if(typeof body.user_id!=='string' || !body.user_id)return Response.json({error:'Select a user'},{status:400});
+   if(typeof body.on!=='boolean')return Response.json({error:'Choose on or off'},{status:400});
+   const target=await db.User.get(body.user_id);
+   if(!target)return Response.json({error:'User not found'},{status:404});
+   if(body.on && (target.role!=='admin' || target.disabled===true))return Response.json({error:'Make them an admin first'},{status:409});
+   if(!body.on && isMainAdmin(target) && !(await otherMainAdmins(db,target.id)).length)return Response.json({error:'Keep at least one main admin'},{status:409});
+   if((target.platform_owner===true)!==body.on) {
+    await db.User.update(target.id,{platform_owner:body.on});
+    await db.AuditLog.create({actor_email:user.email||'',actor_name:user.display_name||user.full_name||'',actor_role:'admin',action:'update',entity:'User',record_id:target.id,page:'/admin/users',summary:`${body.on?'Made':'Removed'} main admin: ${target.display_name||target.full_name||'an admin'}`}).catch(()=>{});
+   }
+   return Response.json({ok:true,platform_owner:body.on});
+  }
   if(action==='assign') {
    if(typeof body.user_id!=='string')return Response.json({error:'Select a user'},{status:400});
    const target=await db.User.get(body.user_id);
    if(!target)return Response.json({error:'User not found'},{status:404});
    if(target.role==='admin')return Response.json({error:'Full administrators keep full access. Choose a non-admin account.'},{status:403});
+   if(hasMainAdminSwitch(target))return Response.json({error:'Switch off main admin first, then change the role'},{status:409});
    const roleId=typeof body.role_id==='string'?body.role_id:'';
    let role=null;
    if(roleId) {

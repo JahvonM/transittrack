@@ -14,7 +14,10 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/use-toast";
 import { Eye, EyeOff, FileSpreadsheet, FileText, KeyRound, Search, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
-import { EmptyState, PageActions, Segmented } from "@/components/admin/kit";
+import { EmptyState, PageActions, Segmented, StatusChip } from "@/components/admin/kit";
+import { Switch } from "@/components/ui/switch";
+import { confirmAction } from "@/components/ConfirmHost";
+import { hasMainAdminSwitch, isMainAdmin } from "@/lib/mainAdmin";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useConfirmItsYou } from "@/components/admin/privacy/ConfirmItsYou";
 import { looksLikeEmail, maskEmail } from "@/lib/privacy";
@@ -155,6 +158,28 @@ export default function UsersTab({ users, companies, currentUser, onChange }) {
     }
     onChange();
   };
+  // Main admin (lib/mainAdmin.js): only a main admin sees this switch. The
+  // server keeps at least one main admin and refuses anyone else.
+  const youAreMain = isMainAdmin(currentUser);
+  const setMainAdmin = async (u, on) => {
+    const name = accountName(u) || "this admin";
+    if (!(await confirmAction(on ? {
+      title: `Make ${name} a main admin?`,
+      description: "They will also set up kiosk tablets, see app errors, the change history and the data manager, change email and notification settings, manage ads, download the desktop app, and give or take away main admin.",
+      confirmLabel: "Make main admin",
+    } : {
+      title: `Stop ${name} being a main admin?`,
+      description: "They stay an admin for everyday work, without the main admin areas.",
+      confirmLabel: "Switch off",
+    }))) return;
+    try {
+      await base44.functions.invoke("accessRoles", { action: "set_main_admin", user_id: u.id, on });
+      toast({ title: on ? `${name} is now a main admin` : `${name} is no longer a main admin` });
+    } catch (e) {
+      toast({ title: "Couldn't change main admin", description: e?.response?.data?.error || e?.message || "Try again.", variant: "destructive" });
+    }
+    onChange();
+  };
   const setCompany = async (u, companyId) => {
     await base44.entities.User.update(u.id, { company_id: companyId === "none" ? null : companyId });
     onChange();
@@ -273,6 +298,8 @@ export default function UsersTab({ users, companies, currentUser, onChange }) {
               const name = accountName(u);
               // With no name, the email stands in for it, hidden the same way.
               const label = name && !looksLikeEmail(name) ? name : emailOf(u);
+              // Only a main admin changes a main admin's account.
+              const locked = hasMainAdminSwitch(u) && !youAreMain;
               return (
                 <li key={u.id} className="grid grid-cols-1 items-center gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,1.6fr)_160px_minmax(0,1fr)_44px]">
                   <div className="flex min-w-0 items-center gap-3">
@@ -292,7 +319,7 @@ export default function UsersTab({ users, companies, currentUser, onChange }) {
                       </p>
                     </div>
                   </div>
-                  <Select value={u.role} onValueChange={(r) => setRole(u, r)}>
+                  <Select value={u.role} onValueChange={(r) => setRole(u, r)} disabled={locked}>
                     <SelectTrigger className="h-9" aria-label={`Role for ${label}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {Object.entries(ROLE_LABEL).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
@@ -309,12 +336,19 @@ export default function UsersTab({ users, companies, currentUser, onChange }) {
                           ))}
                         </SelectContent>
                       </Select>
+                    ) : u.role === "admin" && youAreMain ? (
+                      <label className="flex min-h-9 items-center gap-2 text-body-sm">
+                        <Switch checked={isMainAdmin(u)} onCheckedChange={(on) => setMainAdmin(u, on)} aria-label={`Main admin: ${label}`} />
+                        Main admin
+                      </label>
+                    ) : isMainAdmin(u) ? (
+                      <StatusChip tone="info">Main admin</StatusChip>
                     ) : (
                       <span className="text-body-sm text-muted-foreground">{companyName(u.company_id) || "Not needed"}</span>
                     )}
                   </div>
                   <div className="flex justify-end">
-                    {u.id !== currentUser?.id && (
+                    {u.id !== currentUser?.id && !locked && (
                       <Button variant="ghost" size="icon" onClick={() => removeUser(u)} aria-label={`Remove ${label}`} title="Remove user" className="text-danger hover:text-danger">
                         <Trash2 className="h-4 w-4" />
                       </Button>

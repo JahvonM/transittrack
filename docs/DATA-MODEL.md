@@ -1594,7 +1594,7 @@ Table `app_user` · read and changed through entityAccess.
 
 **Linked from:** [CompanyAccessGrant](#companyaccessgrant).user_id, [CompanyMembership](#companymembership).user_id, [GroupMessage](#groupmessage).sender_id, [InspectionResult](#inspectionresult).inspector_id, [LostItemReport](#lostitemreport).reporter_id, [MaintenanceSchedule](#maintenanceschedule).assigned_mechanic_id, [PassengerAccessCredential](#passengeraccesscredential).user_id, [PassengerCase](#passengercase).user_id, [PassengerOneTimeCredential](#passengeronetimecredential).user_id, [RoleAssignment](#roleassignment).user_id, [SignInDevice](#signindevice).user_id, [SignupAlert](#signupalert).user_id, [VerificationGrant](#verificationgrant).member_user_id.
 
-**The app only ever gets:** `email`, `full_name`, `role`, `company_id`, `boarding_note`, `display_name`, `phone`, `photo_url`, `home_lat`, `home_lng`, `home_address`, `pickup_lat`, `pickup_lng`, `pickup_name`, `pickup_route_id`, `work_lat`, `work_lng`, `whatsapp_linked`, `skip_pickup_today`, `skip_pickup_until`, `late_snooze_active`, `late_until`, `favorite_stop`, `stop_alerts`, `theme_accent`; admins also get `access_role_id`.
+**The app only ever gets:** `email`, `full_name`, `role`, `company_id`, `platform_owner`, `boarding_note`, `display_name`, `phone`, `photo_url`, `home_lat`, `home_lng`, `home_address`, `pickup_lat`, `pickup_lng`, `pickup_name`, `pickup_route_id`, `work_lat`, `work_lng`, `whatsapp_linked`, `skip_pickup_today`, `skip_pickup_until`, `late_snooze_active`, `late_until`, `favorite_stop`, `stop_alerts`, `theme_accent`; admins also get `access_role_id`.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -1636,6 +1636,7 @@ Table `app_user` · read and changed through entityAccess.
 | `pickup_route_id` | text | → Route. Passenger-confirmed roadside pickup suggestion; separate from their home location. |
 | `pickup_moved` | jsonb | Set by the server when a driver moves this passenger's pickup on the bus road: when, by whom, how far, and the new point. The passenger app shows a note while the pickup is still at that point. Not sent to the browser. |
 | `access_role_id` | text | → AccessRole. Administrative routing hint only. RoleAssignment is the protected source of authorization. |
+| `platform_owner` | boolean | Main admin: an admin who also sets up kiosk tablets, sees app errors, the audit log, raw data and email settings, manages ads and downloads the desktop app. Only a main admin can switch it (accessRoles set_main_admin); it counts only while role is admin. Default `false`. |
 
 ### Vehicle
 

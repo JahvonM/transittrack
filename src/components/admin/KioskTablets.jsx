@@ -154,7 +154,9 @@ function GpsCoordsLine({ device }) {
   );
 }
 
-export default function KioskTablets({ vehicles, companies, onChange }) {
+// canManage: a main admin (lib/mainAdmin.js). Only they set up, pair, update
+// and control tablets; other admins see each tablet's status here.
+export default function KioskTablets({ vehicles, companies, onChange, canManage = false }) {
   const [devices, setDevices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -331,7 +333,7 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
             <div className="text-xs text-muted-foreground">Active</div>
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap border-t pt-3">
+        {canManage ? <div className="flex items-center gap-2 flex-wrap border-t pt-3">
           <Button variant="outline" disabled={downloadingSetup} onClick={() => window.transittrackDesktop?.openSetup ? window.transittrackDesktop.openSetup("tablet").catch(()=>toast({title:"Couldn't open tablet setup",description:"Update McSween Transport Desktop and try again.",variant:"destructive"})) : downloadBundle()}>
             <Download className="w-4 h-4 mr-1" /> {downloadingSetup ? "Preparing setup…" : (window.transittrackDesktop?.openSetup ? "Open tablet setup" : "Setup tool")}
           </Button>
@@ -345,7 +347,11 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
           <Button onClick={() => openCreate()}>
             <Plus className="w-4 h-4 mr-1" /> Register tablet
           </Button>
-        </div>
+        </div> : (
+          <p role="note" className="max-w-md text-sm text-muted-foreground">
+            You can see each tablet's status here. Setting up, pairing, updating and controlling tablets is for the main admin.
+          </p>
+        )}
       </div>
 
       {(passes.needCode > 0 || passes.soon > 0) && (
@@ -354,13 +360,13 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
             {[passes.needCode && `${passes.needCode} ${passes.needCode === 1 ? "tablet needs" : "tablets need"} a new pairing code now`,
               passes.soon && `${passes.soon} ${passes.soon === 1 ? "tablet's pass ends" : "tablets' passes end"} within 30 days`].filter(Boolean).join(" · ")}
           </span>
-          <span className="block text-muted-foreground">Tablet passes last 90 days. Each card below says which one and what to do.</span>
+          <span className="block text-muted-foreground">Tablet passes last 90 days. Each card below says which one{canManage ? " and what to do" : ". Tell the main admin"}.</span>
         </div>
       )}
 
-      <UsbDeviceSetup />
+      {canManage && <UsbDeviceSetup />}
 
-      <details className="rounded-xl border bg-muted/40 px-4 py-3 text-sm">
+      {canManage && <details className="rounded-xl border bg-muted/40 px-4 py-3 text-sm">
         <summary className="cursor-pointer font-medium">Old setup: FreeKiosk and the McSween Helper (.bat file)</summary>
         <ol className="text-muted-foreground list-decimal ml-4 mt-1 space-y-0.5">
           <li>Register the tablet here, then press <b>Setup file</b> on its card. You get one .bat file, filled in with its type, code and bus, with the McSween Helper built in.</li>
@@ -376,7 +382,7 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
           <b>Updating a tablet that's already set up:</b> plug it in, run its Setup file (or the Setup tool) and choose <b>Update</b>.
           The Helper is built into the setup file. Have the existing FreeKiosk PIN and REST API key ready. Sync or export Saved Work first. After updating, verify the Helper version, pairing and device status.
         </p>
-      </details>
+      </details>}
 
       {loading ? (
         <p className="text-muted-foreground">Loading devices…</p>
@@ -385,9 +391,9 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
           <CardContent className="py-12 text-center">
             <Smartphone className="w-10 h-10 mx-auto text-muted-foreground mb-3" />
             <p className="text-muted-foreground mb-4">No kiosk tablets registered yet.</p>
-            <Button onClick={() => openCreate()}>
+            {canManage && <Button onClick={() => openCreate()}>
               <Plus className="w-4 h-4 mr-1" /> Register your first tablet
-            </Button>
+            </Button>}
           </CardContent>
         </Card>
       ) : (
@@ -426,7 +432,7 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
                           <div className="mt-1 text-xs" role={note.tone === "danger" ? "alert" : "status"}>
                             <StatusChip tone={note.tone}>{note.label}</StatusChip>
                             <span className="ml-2 text-muted-foreground">{note.text}</span>
-                            {note.renewable && (
+                            {note.renewable && canManage && (
                               <Button size="sm" variant="outline" className="ml-2 h-7" disabled={busyId === d.id} onClick={() => renewPass(d)} aria-label={`Renew pass for ${d.label}`}>
                                 Renew pass
                               </Button>
@@ -441,9 +447,9 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
                           </div>
                         ); })()}
                         {d.native_tracking_health?.active && <p className="text-sm text-muted-foreground mt-1">Background GPS · {Date.now()-Date.parse(d.native_tracking_health.reported_at)<180000 ? "reporting" : "report is stale"} · {d.native_tracking_health.pending || 0} saved · {d.native_tracking_health.review || 0} need review</p>}
-                        {!own && <TabletNetworkControls device={d} onRefresh={loadDevices} />}
-                        {!own && <TabletGpsControls device={d} onRefresh={loadDevices} />}
-                        {!own && <TabletManagementControls device={d} onRefresh={loadDevices} />}
+                        {canManage && !own && <TabletNetworkControls device={d} onRefresh={loadDevices} />}
+                        {canManage && !own && <TabletGpsControls device={d} onRefresh={loadDevices} />}
+                        {canManage && !own && <TabletManagementControls device={d} onRefresh={loadDevices} />}
                         <GpsCoordsLine device={d} />
                         {!own && helperLinkLost(d) && (
                           <p className="mt-1 text-xs font-semibold text-danger" role="alert">
@@ -461,7 +467,7 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
                       </div>
                     </div>
 
-                    {hasCode && (
+                    {canManage && hasCode && (
                       <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted font-mono text-lg font-bold tracking-widest self-start max-w-full break-all">
                         {d.pairing_code}
                         <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={`Copy pairing code for ${d.label}`} onClick={() => copy(d.pairing_code, d.id)}>
@@ -470,7 +476,7 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
                       </div>
                     )}
 
-                    <div className="flex items-center gap-2 flex-wrap border-t pt-3">
+                    {canManage && <div className="flex items-center gap-2 flex-wrap border-t pt-3">
                       {hasCode && !isRevoked && (
                         <Button size="sm" variant="default" onClick={() => copy(`${siteOrigin()}${d.kiosk_type === "driver" ? "/driver" : "/kiosk"}?code=${d.pairing_code}`, `url-${d.id}`)}>
                           {copiedId === `url-${d.id}` ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -546,7 +552,7 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
                           </AlertDialogFooter>
                         </AlertDialogContent>
                       </AlertDialog>
-                    </div>
+                    </div>}
                   </div>
                 </CardContent>
               </Card>
@@ -555,7 +561,7 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
         </div>
       )}
 
-      <KioskDeviceDialog
+      {canManage && <KioskDeviceDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         companies={companies}
@@ -563,7 +569,7 @@ export default function KioskTablets({ vehicles, companies, onChange }) {
         device={editDevice}
         presetType={presetType}
         onSaved={loadDevices}
-      />
+      />}
     </div>
   );
 }

@@ -15,7 +15,7 @@ describe('approved permanent access and ownership policy',()=>{
   expect((await call(sdk,{entity:'Advertisement',operation:'delete',id:ad.id})).status).toBe(200);
  });
  it('lets admins manage global and company advertisements and assign ownership',async()=>{
-  const sdk=mock('admin');
+  const sdk=mock('main-admin');
   expect((await call(sdk,{entity:'Advertisement',operation:'update',id:'ad',data:{company_id:'b',title:'Assigned'}})).status).toBe(200);
   expect((await call(sdk,{entity:'Advertisement',operation:'delete',id:'ad'})).status).toBe(200);
  });

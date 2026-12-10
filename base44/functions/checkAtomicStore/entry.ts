@@ -1,6 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { secrets } from 'base44:runtime';
 import { createDurableAttemptBudget } from '../../shared/durableAttemptBudget.ts';
+import { isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
 
 // Setup diagnostic only. Does not activate application handlers.
 // Each run leaves one policy and twenty-one synthetic reservation rows.
@@ -16,7 +17,7 @@ export function createCheckAtomicStoreHandler(deps: {
   try { user = await deps.clientFromRequest(req).auth.me(); }
   catch { return Response.json({error:'Sign in required'}, {status:401}); }
   if (!user) return Response.json({error:'Sign in required'}, {status:401});
-  if (user.role !== 'admin') return Response.json({error:'Administrators only'}, {status:403});
+  if (!isMainAdmin(user)) return Response.json({error:MAIN_ADMINS_ONLY}, {status:403});
   let stage = 'configuration';
   let projectMatches: boolean | undefined;
   let keyType: string | undefined;

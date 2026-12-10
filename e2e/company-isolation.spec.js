@@ -21,7 +21,7 @@ async function session(page,role) {
   if(url.includes('/functions/v1/entityAccess')) {
    const body=request.postDataJSON();calls.push(body);
    let result=[];
-   if(body.entity==='User' && body.operation==='get') result={id:'caller',email:'caller@test.local',full_name:'Test Caller',role,company_id:role==='company'?'a':''};
+   if(body.entity==='User' && body.operation==='get') result={id:'caller',email:'caller@test.local',full_name:'Test Caller',role,company_id:role==='company'?'a':'',...(role==='admin'?{platform_owner:true}:{})};
    else if(body.entity==='Vehicle') result=role==='mechanic'?vehicles:[vehicles[0]];
    else if(body.entity==='Company') result=role==='mechanic'?[{id:'a',name:'Company A'},{id:'b',name:'Company B'}]:[{id:'a',name:'Company A'}];
    return route.fulfill({json:{result}});
@@ -396,7 +396,7 @@ test('driver PIN is saved explicitly and retains input after a server failure',a
  let fail=true; const pins=[];
  await page.route('**/functions/v1/entityAccess',withAdminBatch(route=>{
   const b=route.request().postDataJSON(); let result=[];
-  if(b.entity==='User') result={id:'caller',role:'admin',email:'admin@test.invalid'};
+  if(b.entity==='User') result={id:'caller',role:'admin',email:'admin@test.invalid',platform_owner:true};
   if(b.entity==='Driver') result=[{id:'d',full_name:'Test Driver',email:'driver@test.invalid',company_id:'a'}];
   if(b.entity==='Vehicle') result=[{...vehicles[0],driver_email:'driver@test.invalid'}];
   if(b.entity==='Company') result=[{id:'a',name:'Company A'}];
@@ -466,7 +466,7 @@ test('admin sees when a tablet\'s card reader helper cannot reach its screen',as
  const ago=m=>new Date(Date.now()-m*60000).toISOString();
  await page.route('**/functions/v1/entityAccess',withAdminBatch(route=>{
   const b=route.request().postDataJSON(); let result=[];
-  if(b.entity==='User') result={id:'caller',role:'admin',email:'admin@test.invalid'};
+  if(b.entity==='User') result={id:'caller',role:'admin',email:'admin@test.invalid',platform_owner:true};
   if(b.entity==='KioskDevice') result=[
    {id:'tab-broken',label:'bus one',kiosk_type:'bus_boarding',paired:true,status:'active',last_seen:ago(1),helper_health:{version:'1.7',reader:'Connected',reported_at:ago(2500)},app_health:{reader:'usb_reader',online:true,reported_at:ago(1)}},
    {id:'tab-ok',label:'bus two',kiosk_type:'bus_boarding',paired:true,status:'active',last_seen:ago(1),helper_health:{version:'1.7',reader:'Connected',reported_at:ago(1)},app_health:{reader:'usb_reader',online:true,reported_at:ago(1)}}];
@@ -482,7 +482,7 @@ test('tablet details and admin menu stay aligned on narrow screens',async({page}
  await session(page,'admin'); await page.setViewportSize({width:390,height:844});
  await page.route('**/functions/v1/entityAccess',withAdminBatch(route=>{
   const b=route.request().postDataJSON(); let result=[];
-  if(b.entity==='User') result={id:'caller',role:'admin',email:'admin@test.invalid'};
+  if(b.entity==='User') result={id:'caller',role:'admin',email:'admin@test.invalid',platform_owner:true};
   if(b.entity==='KioskDevice') result=[{id:'tablet-test',label:'Bus 2 long tablet name',kiosk_type:'driver',company_name:'Island Transit Company',vehicle_name:'Test vehicle with a long name',paired:true,status:'active',pairing_code:'TESTPAIRCODE12',helper_health:{version:'1.5',battery:79,parked:true,gps:'Not plugged in',reader:'Connected',reported_at:new Date().toISOString()},app_health:{build:'2026-10-04 12:00'}}];
   return route.fulfill({json:{result}});
  }));
@@ -578,7 +578,7 @@ test('message bubble starts a new conversation without prior messages',async({pa
  const sent=[];
  await page.route('**/functions/v1/entityAccess', withAdminBatch(async r=>{
    const b=r.request().postDataJSON();let result=[];
-   if(b.entity==='User')result={id:'caller',email:'caller@test.local',role:'admin'};
+   if(b.entity==='User')result={id:'caller',email:'caller@test.local',role:'admin',platform_owner:true};
    if(b.entity==='Vehicle')result=vehicles;
    if(b.entity==='GroupMessage' && b.operation==='create'){sent.push(b.data);result={...b.data,id:'sent-1',created_date:new Date().toISOString()};}
    return r.fulfill({json:{result}});
@@ -601,7 +601,7 @@ test('fleet history opens latest recorded day for an offline bus and replaces ti
  const recorded='2026-09-30';
  await page.route('**/functions/v1/entityAccess',withAdminBatch(async r=>{
    const b=r.request().postDataJSON();let result=[];
-   if(b.entity==='User')result={id:'caller',role:'admin',email:'caller@test.local'};
+   if(b.entity==='User')result={id:'caller',role:'admin',email:'caller@test.local',platform_owner:true};
    if(b.entity==='Vehicle')result=vehicles;
    if(b.entity==='LocationPing'){
      const pings=[{id:'p1',vehicle_id:'bus-a',lat:12,lng:-61.7,recorded_at:recorded+'T12:00:00Z'},{id:'p2',vehicle_id:'bus-a',lat:12.001,lng:-61.7,recorded_at:recorded+'T12:01:00Z'}];
@@ -658,7 +658,7 @@ test('tablet setup download is one file with the verified helper built in',async
  await page.route('**/functions/v1/helperRelease',r=>r.fulfill({json:{version:'1.7',version_code:8,file_name:'TransitTrack-Kiosk-Helper.apk',sha256:createHash('sha256').update(apk).digest('hex'),apk_base64:apk.toString('base64')}}));
  await page.route('**/functions/v1/entityAccess',withAdminBatch(r=>{
    const b=r.request().postDataJSON();let result=[];
-   if(b.entity==='User')result={id:'caller',role:'admin',email:'admin@test.invalid'};
+   if(b.entity==='User')result={id:'caller',role:'admin',email:'admin@test.invalid',platform_owner:true};
    if(b.entity==='KioskDevice')result=[{id:'tablet-test',label:'Bus 2',kiosk_type:'bus_boarding',paired:true,status:'active',vehicle_name:'Bus 2',pairing_code:'TESTPAIR12'}];
    return r.fulfill({json:{result}});
  }));
@@ -860,7 +860,7 @@ test('admin pages ride out Base44 "too many requests" instead of going blank',as
    const key=`${b.entity}:${b.operation}`;
    if(b.entity!=='User'&&!limited.has(key)){limited.add(key);return r.fulfill({status:429,json:{error:'Too many requests'}});}
    let result=[];
-   if(b.entity==='User')result=b.operation==='get'?{id:'caller',role:'admin',email:'admin@test.invalid'}:[];
+   if(b.entity==='User')result=b.operation==='get'?{id:'caller',role:'admin',email:'admin@test.invalid',platform_owner:true}:[];
    if(b.entity==='KioskDevice')result=[{id:'tablet-test',label:'Bus 2',kiosk_type:'bus_boarding',paired:true,status:'active',vehicle_name:'Bus 2',pairing_code:'TESTPAIR12'}];
    return r.fulfill({json:{result}});
  }));
@@ -959,7 +959,7 @@ test('admin overview filters actual companies and opens existing vehicle form',a
  const now=new Date().toISOString();
  await page.route('**/functions/v1/entityAccess',withAdminBatch(r=>{
   const b=r.request().postDataJSON();let result=[];
-  if(b.entity==='User')result={id:'caller',role:'admin',email:'admin@test.invalid'};
+  if(b.entity==='User')result={id:'caller',role:'admin',email:'admin@test.invalid',platform_owner:true};
   if(b.entity==='Vehicle')result=vehicles;
   if(b.entity==='Company')result=[{id:'a',name:'Company A'},{id:'b',name:'Company B'}];
   if(b.entity==='KioskDevice')result=[

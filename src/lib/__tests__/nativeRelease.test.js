@@ -30,7 +30,7 @@ describe("native kiosk release boundary", () => {
     }
   });
   it("admin can inspect readiness but cannot supply a replacement artifact", async () => {
-    const c = mock("admin"), run = b => load("tabletControl", c).default(request({ device_id: "tablet", ...b }));
+    const c = mock("main-admin"), run = b => load("tabletControl", c).default(request({ device_id: "tablet", ...b }));
     const shipped = NATIVE_RELEASE && { id: NATIVE_RELEASE.id, version_name: NATIVE_RELEASE.version_name, version_code: NATIVE_RELEASE.version_code };
     expect(await (await run({ operation: "release" })).json()).toEqual({ release: shipped });
     expect((await run({ operation: "request", action: "app_update", release_id: release.id, release })).status).toBe(409);
@@ -71,7 +71,7 @@ function releasedHandler(c) {
   return b => exports.default(request({ device_id: "tablet", ...b }));
 }
 function releasedFixture() {
-  const c = mock("admin"), token = "b".repeat(64), d = c.tables.KioskDevice[0];
+  const c = mock("main-admin"), token = "b".repeat(64), d = c.tables.KioskDevice[0];
   d.helper_health = { reported_at: new Date().toISOString(), native_update_available: true, management_owner: true, native_app_package: release.package_name, native_app_code: 1 };
   c.tables.DeviceCredential = [{ device_id: d.id, company_id: d.company_id, vehicle_id: d.vehicle_id, kiosk_type: d.kiosk_type,
     issued_at: new Date().toISOString(), expires_at: "2099-01-01", token_hash: digest(token), pairing_code_hash: digest(d.pairing_code) }];

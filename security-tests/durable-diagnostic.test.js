@@ -7,14 +7,14 @@ it('durable write diagnostic rejects non-admins without any storage operation',a
  }
 });
 it('checks synthetic storage before activation without touching app records',async()=>{
- const c=mock('admin');c.testSecrets={TT_DURABLE_WRITES_ENABLED:'false',TT_ATOMIC_STORE_URL:'https://example.supabase.co',TT_ATOMIC_SERVICE_ROLE_KEY:'sb_secret_synthetic-test-key-never-real'};
+ const c=mock('main-admin');c.testSecrets={TT_DURABLE_WRITES_ENABLED:'false',TT_ATOMIC_STORE_URL:'https://example.supabase.co',TT_ATOMIC_SERVICE_ROLE_KEY:'sb_secret_synthetic-test-key-never-real'};
  const r=await load('checkDurableWrites',c).default(request({}));
  expect(r.status).toBe(200);
  expect(await r.json()).toEqual({ok:true,accepted:1,total:5,replayStable:true,noAutomaticReclaim:true,applicationActivated:false});
  expect(c.writes).toHaveLength(0);expect(c.emails).toHaveLength(0);expect(c.operationRows.size).toBe(1);
 });
 it('does not report success when the RPC is missing or the provider fails',async()=>{
- const c=mock('admin');c.atomicFetch=async()=>Response.json({code:'PGRST202'},{status:404});
+ const c=mock('main-admin');c.atomicFetch=async()=>Response.json({code:'PGRST202'},{status:404});
  const r=await load('checkDurableWrites',c).default(request({}));
  expect(r.status).toBe(503);expect(await r.text()).not.toContain('supabase');
  expect(c.writes).toHaveLength(0);

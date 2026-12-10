@@ -5,7 +5,7 @@ import {webcrypto,createHmac} from "node:crypto";
 import {mock,request,digest} from "./helpers.js";
 const offer="v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=sendonly\r\na=fingerprint:sha-256 "+Array(32).fill("AA").join(":")+"\r\n";
 const answer=offer.replace("sendonly","recvonly");
-function fixture(role="admin") {
+function fixture(role="main-admin") {
  const c=mock(role),modules={};
  const settings={TT_SUPPORT_ENABLED:"true",TT_SUPPORT_TRANSPORT:"webrtc"};
  const secrets={get:n=>settings[n]};

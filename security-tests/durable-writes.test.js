@@ -76,7 +76,7 @@ describe('durable application writes across recreated backend workers',()=>{
  });
  it('caps actual emails across independent workers with several admin recipients',async()=>{
   const c=mock(null);
-  c.tables.User=Array.from({length:3},(_,i)=>({id:'admin-'+i,role:'admin',email:'admin'+i+'@test.invalid'}));
+  c.tables.User=Array.from({length:3},(_,i)=>({id:'admin-'+i,role:'admin',platform_owner:true,email:'admin'+i+'@test.invalid'}));
   const responses=await Promise.all(Array.from({length:12},(_,i)=>load('reportClientError',c).default(request({message:'Different crash '+i}))));
   expect(responses.every(r=>r.status===200)).toBe(true);
   expect(c.emails.length).toBe(5);
@@ -98,13 +98,13 @@ describe('durable conflict and notification semantics',()=>{
   expect(c.tables.InspectionResult).toHaveLength(1);
  });
  it('sends only one alert for simultaneous reports of the same crash',async()=>{
-  const c=mock(null);c.tables.User=[{id:'admin',role:'admin',email:'admin@test.invalid'}];
+  const c=mock(null);c.tables.User=[{id:'admin',role:'admin',platform_owner:true,email:'admin@test.invalid'}];
   const responses=await Promise.all(Array.from({length:10},()=>load('reportClientError',c).default(request({message:'Same crash'}))));
   expect(responses.every(r=>r.status===200)).toBe(true);
   expect(c.emails).toHaveLength(1);
  });
  it('keeps provider delivery failures charged rather than retrying uncertain emails',async()=>{
-  const c=mock(null);c.tables.User=[{id:'admin',role:'admin',email:'admin@test.invalid'}];
+  const c=mock(null);c.tables.User=[{id:'admin',role:'admin',platform_owner:true,email:'admin@test.invalid'}];
   let attempts=0;c.asServiceRole.integrations.Core.SendEmail=async()=>{attempts++;throw new Error('provider response lost');};
   await Promise.all(Array.from({length:10},(_,i)=>load('reportClientError',c).default(request({message:'Crash '+i}))));
   expect(attempts).toBe(5);

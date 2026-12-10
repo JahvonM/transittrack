@@ -25,13 +25,13 @@ async function admin(page){
   const url=route.request().url();
   if(url.includes('/functions/v1/entityAccess')){
    const body=route.request().postDataJSON();let result=[];
-   if(body.entity==='User'&&body.operation==='get') result={id:'admin',email:'admin@test.local',full_name:'Ada Admin',role:'admin'};
+   if(body.entity==='User'&&body.operation==='get') result={id:'admin',email:'admin@test.local',full_name:'Ada Admin',role:'admin',platform_owner:true};
    else if(body.entity==='ClientError'&&body.operation==='update'){updates.push(body);const r=rows.find(x=>x.id===body.id);Object.assign(r,body.data);result=r;}
    else if(body.entity==='ClientError') result=rows;
    else if(body.entity==='KioskDevice') result=[{id:'tab-1',label:'Bus 12 boarding tablet'}];
    return route.fulfill({json:{result}});
   }
-  if(url.includes('/functions/v1/entityAccess')&&route.request().postDataJSON()?.entity==='User'&&route.request().postDataJSON()?.id==='me') return route.fulfill({json:{result:{id:'admin',role:'admin',email:'admin@test.local',full_name:'Ada Admin'}}});
+  if(url.includes('/functions/v1/entityAccess')&&route.request().postDataJSON()?.entity==='User'&&route.request().postDataJSON()?.id==='me') return route.fulfill({json:{result:{id:'admin',role:'admin',platform_owner:true,email:'admin@test.local',full_name:'Ada Admin'}}});
   return route.fulfill({json:{id:'test-app',public_settings:{authentication_required:false}}});
  }));
  return {updates};

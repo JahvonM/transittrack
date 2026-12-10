@@ -5,6 +5,7 @@ import { assignedAccessRole } from '../../shared/accessRoles.ts';
 import { retry429 } from '../../shared/retry429.ts';
 import { assignedBusId } from '../../shared/assignedBus.ts';
 import { stopSharingLeftBus } from '../../shared/busLeft.ts';
+import { hasMainAdminSwitch, isMainAdmin, otherMainAdmins, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
 const ENTITY_FIELDS = {"Company": ["name", "logo_url", "phone", "access_code", "service_types", "description", "boss_phone", "secretary_phone"], "AuditLog": ["actor_email", "actor_name", "actor_role", "action", "entity", "record_id", "summary", "changes", "page", "card_uid", "status"], "Vehicle": ["capacity", "company_id", "company_name", "current_lat", "current_lng", "current_odometer", "driver_email", "driver_name", "driver_pin", "entry_code", "heading", "image_url", "last_location_update", "last_ping_logged_at", "name", "near_stop_id", "plate_number", "remote_tracking_lock", "route_id", "speed", "status", "tracking_active", "trail", "type", "wired_gps_connected", "fleet_number", "make", "model", "year", "vin", "engine", "transmission", "hours", "fuel_type", "last_inspection_date", "in_service", "model_3d", "trip_direction", "return_pickup_state"], "Trip": ["vehicle_id", "vehicle_name", "plate_number", "route_id", "route_name", "company_id", "company_name", "driver_email", "driver_name", "passenger_name", "passenger_phone", "pickup_name", "pickup_lat", "pickup_lng", "dropoff_name", "dropoff_lat", "dropoff_lng", "scheduled_time", "status", "started_at", "arrived_at", "completed_at", "pickup_signature_url", "pickup_signed_by", "pickup_signed_at", "dropoff_signature_url", "dropoff_signed_by", "dropoff_signed_at"], "InspectionResult": ["vehicle_id", "vehicle_name", "company_id", "company_name", "inspection_name", "section_name", "inspection_item", "condition", "fault_found", "fault_description", "photo_url", "repair_required", "notes", "inspector_id", "inspector_name", "inspection_date"], "GroupMessage": ["vehicle_id", "vehicle_name", "company_id", "company_name", "channel", "sender_role", "sender_name", "text", "message_type", "media_url", "edited"], "MaintenanceSettings": ["auto_create_faults", "maintenance_reminder_days", "enable_photo_attachments", "inspection_reminder_days"], "Advertisement": ["title", "message", "image_url", "link", "active", "order"], "PushToken": ["token", "email", "device_id", "role", "company_id"], "LocationPing": ["company_id", "lat", "lng", "recorded_at", "speed", "vehicle_id"], "FrontDeskSignIns": ["full_name", "company_name", "reason", "signature_url", "signed_at"], "ClientError": ["message", "stack", "url", "user_email", "user_role", "user_agent", "source", "device_id", "emailed"], "Driver": ["full_name", "email", "phone", "photo_url", "company_id", "company_name", "employee_id", "nfc_card_uid"], "DriverShift": ["vehicle_id", "vehicle_name", "company_id", "company_name", "driver_name", "driver_email", "device_id", "started_at", "ended_at", "duration_minutes", "notes"], "NfcCard": ["card_uid", "card_type", "holder_type", "holder_source", "holder_id", "holder_name", "employee_id", "role", "assigned_vehicle", "company_id", "company_name", "access_level", "issue_date", "expiry_date", "issued_by", "is_active", "revoked_at", "revoked_by", "revoke_reason"], "Broadcast": ["type", "title", "message", "vehicle_name", "company_id", "company_name", "driver_name", "driver_email", "is_reply", "vehicle_id", "return_pickup"], "KioskDevice": ["company_id", "company_name", "device_info", "update_requested_at", "directory_sent_at", "app_health", "helper_health", "native_tracking_health", "kiosk_type", "label", "last_seen", "paired", "pairing_code", "status", "vehicle_id", "vehicle_name", "pairing_expires_at"], "Route": ["company_id", "company_name", "name", "type", "stops", "active", "path", "path_via", "pickup_merge_m"], "Inspection": ["driver_name", "driver_email", "vehicle_id", "vehicle_name", "company_id", "company_name", "date", "status", "checklist", "odometer_reading", "fuel_level", "needs_service", "service_notes", "template_id", "template_name", "trigger", "results"], "RouteTravelTimes": ["route_id", "route_name", "company_id", "legs", "dwells", "leg_samples", "pings_used", "vehicles_used", "days", "learned_at"], "Fault": ["vehicle_id", "vehicle_name", "company_id", "company_name", "title", "description", "source", "inspection_id", "severity", "status", "photo_url", "repair_required", "reported_by", "resolved_date"], "StaffCheckIn": ["staff_name", "staff_picture_url", "card_tag", "status", "boarded_at", "company_id", "company_name", "vehicle_id", "vehicle_name", "check_in_method"], "CardHolder": ["full_name", "employee_id", "role", "assigned_vehicle", "company_id", "company_name", "notes"], "DrivingEvent": ["company_id", "company_name", "driver_email", "driver_name", "lat", "lng", "occurred_at", "speed_after_kmh", "speed_before_kmh", "type", "vehicle_id", "vehicle_name"], "DriverDocument": ["driver_id", "driver_name", "company_id", "kind", "file_uri", "file_name", "document_number", "expiry_date", "notes"], "Part": ["company_id", "company_name", "part_name", "oem_number", "aftermarket_number", "vehicle_compatibility", "category", "quantity_in_stock", "unit_price", "supplier", "photo_url"], "User": ["role", "company_id", "display_name", "phone", "photo_url", "home_lat", "home_lng", "home_address", "pickup_lat", "pickup_lng", "pickup_name", "pickup_route_id", "pickup_moved", "work_lat", "work_lng", "nfc_tag_id", "access_code", "one_time_code", "one_time_code_expires_at", "whatsapp_linked", "skip_pickup_today", "skip_pickup_until", "late_snooze_active", "late_until", "favorite_stop", "stop_alerts", "theme_accent", "employee_id"], "Workplace": ["name", "company_id", "company_name", "lat", "lng"], "Incident": ["vehicle_id", "vehicle_name", "company_id", "company_name", "driver_name", "driver_email", "type", "details", "occurred_at", "status"], "Contact": ["name", "phone", "email", "type", "nfc_card_tag", "access_code", "company_id", "company_name", "pickup_name", "pickup_lat", "pickup_lng", "dropoff_name", "dropoff_lat", "dropoff_lng", "employee_id", "vehicle_id", "vehicle_name"], "LostItemReport": ["company_id", "company_name", "reporter_name", "reporter_email", "contact", "vehicle_name", "description", "status", "admin_notes"], "InspectionTemplate": ["name", "category", "company_id", "company_name", "frequency_days", "audience", "driver_trigger", "driver_days", "driver_times", "driver_vehicle_ids", "xray_layout", "driver_from_time", "driver_required", "driver_sent_at", "sections"], "MaintenanceSchedule": ["vehicle_id", "vehicle_name", "company_id", "company_name", "service_type", "due_type", "interval_km", "interval_days", "last_service_mileage", "last_service_date", "status", "assigned_mechanic_id", "assigned_mechanic_name", "notes"]};
 function randomAccessCode() {
  const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let code='';
@@ -454,6 +455,11 @@ const CREDENTIALS = new Set(['driver_pin','entry_code','access_code','one_time_c
 const COMPANY_ENTITIES = new Set(['Vehicle','Trip','InspectionResult','GroupMessage','LocationPing','Driver','DriverShift','NfcCard','Broadcast','KioskDevice','Route','Inspection','RouteTravelTimes','Fault','StaffCheckIn','CardHolder','DrivingEvent','DriverDocument','Part','Workplace','Incident','Contact','LostItemReport','InspectionTemplate','MaintenanceSchedule']);
 const PASSENGER_READ = new Set(['Company','Vehicle','Route','RouteTravelTimes','Broadcast','Trip','GroupMessage','Workplace','Advertisement']);
 const COMPANY_READ = new Set([...COMPANY_ENTITIES, 'Company','Advertisement']);
+// Main admins only (shared/mainAdmin.ts): the app's errors and the audit log
+// are read only by them, and kiosk tablets are set up only by them. Other
+// admins see the tablets' status; anyone signed in still writes audit entries.
+const MAIN_ADMIN_READS = new Set(['ClientError','AuditLog']);
+const MAIN_ADMIN_WRITES = new Set(['KioskDevice','ClientError']);
 const PROFILE_FIELDS = new Set(['boarding_note','full_name','display_name','phone','photo_url','home_lat','home_lng','home_address','pickup_lat','pickup_lng','pickup_name','pickup_route_id','work_lat','work_lng','whatsapp_linked','skip_pickup_today','skip_pickup_until','late_snooze_active','late_until','favorite_stop','stop_alerts','theme_accent']);
 // The longest a person's own text may be: a name or note thousands of words
 // long would flood every screen that shows it (the boarding note is on the
@@ -537,6 +543,7 @@ async function visible(db, ctx, name, row) {
  const {user,companies} = ctx;
  if (name === 'Advertisement') return true;
  if (!user) return false;
+ if (MAIN_ADMIN_READS.has(name)) return isMainAdmin(user);
  if (user.role === 'admin') return true;
  if (name === 'User') return row.id === user.id;
  if (name === 'PushToken') return row.email === user.email;
@@ -567,12 +574,13 @@ function project(ctx,name,row) {
  if (!row) return row;
  const role=ctx.user?.role;
  let fields=[...META,...(ENTITY_FIELDS[name] || [])];
- if (name === 'User') fields=[...META,'email','full_name','role','company_id',...PROFILE_FIELDS];
+ if (name === 'User') fields=[...META,'email','full_name','role','company_id','platform_owner',...PROFILE_FIELDS];
  if (name === 'Driver' && role !== 'admin') fields=fields.filter(f=>!['username','auth_user_id','must_change_password'].includes(f));
  if (name === 'Company' && !['admin','company'].includes(role)) fields=[...META,'name','phone','logo_url','service_types','description'];
  if (!['admin','company','mechanic'].includes(role) && name === 'Vehicle') fields=[...META,'name','type','company_id','company_name','capacity','route_id','current_lat','current_lng','speed','heading','status','driver_name','image_url','model_3d','tracking_active','last_location_update','trip_direction','return_pickup_state','road_next_stop'];
  if (!['admin','company'].includes(role) && name === 'Trip') fields=[...META,'company_id','vehicle_id','vehicle_name','route_id','route_name','pickup_name','dropoff_name','scheduled_time','status','started_at','arrived_at','completed_at'];
- const allowCodes=['admin','company'].includes(role) && ['Company','KioskDevice'].includes(name);
+ // Company join codes for admins and the company's managers; tablet pairing codes for main admins.
+ const allowCodes=name==='Company' ? ['admin','company'].includes(role) : name==='KioskDevice' && isMainAdmin(ctx.user);
  const out=scrub(pick(row,fields),allowCodes);
  if(name==='GroupMessage' && row.sender_email) out.created_by=row.sender_email;
  if (name==='User' && row.id===ctx.user?.id) out.company_id=ctx.companies[0] || '';
@@ -719,6 +727,7 @@ async function prepare(db,ctx,name,input,existing=null) {
  if(name==='User') ['full_name','email'].forEach(k=>allowed.add(k));
  for (const key of Object.keys(input)) {
   if(name==='User' && key==='access_role_id') fail(403,'Use custom role assignment');
+  if(name==='User' && key==='platform_owner') fail(403,'Use the main admin switch');
   if(SECURITY_FIELDS[name]?.has(key)) fail(403,'Use server access-code management');
   if(SERVER_ONLY_FIELDS[name]?.has(key)) fail(403,'Set by the driver app only');
   if(ADMIN_ONLY_FIELDS[name]?.has(key) && user.role!=='admin') fail(403,'Administrators only');
@@ -763,6 +772,7 @@ async function prepare(db,ctx,name,input,existing=null) {
  }
  if(name==='Advertisement') {
   if(!['admin','company'].includes(user.role))fail(403,'Advertisement management forbidden');
+  if(user.role==='admin' && !isMainAdmin(user))fail(403,MAIN_ADMINS_ONLY);
   if(user.role==='company') {
    if(existing&&(!existing.company_id||!ctx.companies.includes(existing.company_id)))fail(403,'Own company advertisements only');
    if(!existing&&!data.company_id&&ctx.companies.length===1)data.company_id=ctx.companies[0];
@@ -935,6 +945,7 @@ async function prefetchParents(db, rows, parents) {
 async function listRows(db, ctx, name, operation, body) {
  if(!Object.hasOwn(ENTITY_FIELDS,name)) fail(403,'Entity access denied');
  if(!ctx.user && name!=='Advertisement') fail(401,'Sign in required');
+ if(MAIN_ADMIN_READS.has(name) && !isMainAdmin(ctx.user)) fail(403,MAIN_ADMINS_ONLY);
  const query=cleanQuery(name,operation==='filter' ? body.query||{} : {},ctx.user?.role);
  if(name==='Company' && ctx.user && !['admin','mechanic'].includes(ctx.user.role)) query.id={$in:ctx.companies};
  else if(COMPANY_ENTITIES.has(name) && ctx.user && !['admin','mechanic'].includes(ctx.user.role)) query.company_id={$in:ctx.companies};
@@ -1081,6 +1092,7 @@ export default async function(req) {
   if(!['create','update','delete','bulkCreate'].includes(operation)) fail(400,'Unsupported operation');
   if(!ctx.user) fail(401,'Sign in required');
   if(name==='User' && ['create','delete','bulkCreate'].includes(operation) && ctx.user.role!=='admin') fail(403,'Admins only');
+  if((MAIN_ADMIN_WRITES.has(name) || name==='AuditLog' && operation!=='create') && !isMainAdmin(ctx.user)) fail(403,MAIN_ADMINS_ONLY);
   if(operation==='bulkCreate') {
    if(!Array.isArray(body.data) || body.data.length>500) fail(400,'Invalid batch');
    const data=[];
@@ -1093,6 +1105,13 @@ export default async function(req) {
   if(['update','delete'].includes(operation)) {
    existing=await db[name].get(body.id);
    if(!existing || !(await visible(db,ctx,name,existing))) fail(404,'Record not found');
+   // A main admin's account is changed or removed only by a main admin, stays
+   // an admin while the switch is on, and the last main admin is never removed.
+   if(name==='User' && hasMainAdminSwitch(existing)) {
+    if(!isMainAdmin(ctx.user)) fail(403,'Only a main admin can change a main admin');
+    if(operation==='update' && Object.hasOwn(body.data||{},'role') && body.data.role!=='admin') fail(409,'Switch off main admin first, then change the role');
+    if(operation==='delete' && isMainAdmin(existing) && !(await otherMainAdmins(db,existing.id)).length) fail(409,'Keep at least one main admin');
+   }
   }
   if(operation==='delete') {
    if(name==='Company') fail(409,'Use the protected company deletion workflow');

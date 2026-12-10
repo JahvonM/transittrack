@@ -22,7 +22,7 @@ async function setup(page, { managed = true, release = null, supportEnabled = fa
     if (url.includes("/functions/v1/entityAccess")) {
       if (["create", "update", "delete"].includes(b.operation)) writes.push(b);
       if (b.operation === "update" && b.entity === "KioskDevice" && b.id === device.id) Object.assign(device, b.data);
-      if (b.entity === "User") return r.fulfill({ json: { result: { id: "admin", role: "admin", full_name: "Test Admin" } } });
+      if (b.entity === "User") return r.fulfill({ json: { result: { id: "admin", role: "admin", platform_owner: true, full_name: "Test Admin" } } });
       if (b.entity === "AdminBootstrap") return r.fulfill({ json: { result: { datasets: Object.fromEntries((b.datasets || []).map(key => [key, key === "kiosks" ? [device, ...others] : []])), errors: {} } } });
       if (b.entity === "KioskDevice") return r.fulfill({ json: { result: [device, ...others] } });
       return r.fulfill({ json: { result: [] } });

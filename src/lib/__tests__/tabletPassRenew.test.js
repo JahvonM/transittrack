@@ -9,7 +9,7 @@ const DAY = 86400_000;
 const call = (sdk, body) => load("manageAccessCodes", sdk, []).default(request(body));
 const renew = (sdk, id = "tablet") => call(sdk, { action: "renew_pass", device_id: id });
 
-function setup(role = "admin", { left = 10 * DAY, seen = Date.now() - 60_000, pass = {} } = {}) {
+function setup(role = "main-admin", { left = 10 * DAY, seen = Date.now() - 60_000, pass = {} } = {}) {
   const sdk = mock(role);
   sdk.tables.KioskDevice[0].last_seen = new Date(seen).toISOString();
   sdk.tables.DeviceCredential = [{
@@ -52,7 +52,7 @@ describe("renewing a tablet pass", () => {
     ["a tablet given a new pairing code since", { pass: { pairing_code_hash: digest("OTHER1234567") } }, /changed after it was paired/],
     ["a tablet not online this week", { seen: Date.now() - 8 * DAY }, /online this week/],
   ])("refuses %s and changes nothing", async (_name, opts, message) => {
-    const sdk = setup("admin", opts);
+    const sdk = setup("main-admin", opts);
     const res = await renew(sdk);
     expect(res.status).toBe(409);
     expect((await res.json()).error).toMatch(message);

@@ -2,6 +2,7 @@ import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding, supportFailureCode } from '../_shared/tabletStreaming.ts';
 import { strictControlDevice } from '../_shared/tabletControl.ts';
 import { authorizeSupportAdmin, supportRequest } from '../_shared/tabletSupportPolicy.ts';
+import { isMainAdmin } from '../_shared/mainAdmin.ts';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const terminal=s=>s.ended_at || ['ended','denied','failed','expired'].includes(s.state);
 export default async function(req) {
@@ -53,7 +54,7 @@ export default async function(req) {
   if(terminal(s))return b.operation==='status'?reply({session:publicSupport(s)}):reply({error:'Session ended'},410);
   if(!(Date.parse(s.expires_at)>Date.now())){const ended=await finish(s,'expired');return b.operation==='status'?ended:reply({error:'Session expired'},410);}
   const requester=await db.User.get(s.requested_by).catch(()=>null);
-  if(!config || s.transport!=='webrtc' || requester?.role!=='admin' || !d || d.status!=='active' || !d.paired || !supportBinding(s,d)) {
+  if(!config || s.transport!=='webrtc' || requester?.role!=='admin' || (s.capability==='screen' && !isMainAdmin(requester)) || !d || d.status!=='active' || !d.paired || !supportBinding(s,d)) {
    await finish(s,'ended');return reply({error:'Viewing authorization changed'},403);
   }
   if(b.operation==='status')return reply({session:publicSupport(s),offer_ready:!!s.offer_sdp});
