@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { HOME_SCREEN_PAGES, withHomeScreenApp } from './src/lib/homeScreenPages.js'
+import { readMinAppBuild, writeScreensList } from './tools/passenger-app/screens-list.mjs'
 
 // The app runs on Supabase (src/api/backend.supabase.js). The browser tests
 // (`--mode e2e`) build it the same way but point it at /api on the page's own
@@ -62,6 +63,26 @@ function homeScreenPages() {
   };
 }
 
+// The phone app's list of screens (tools/passenger-app/screens-list.mjs):
+// written last, once every other file (the public folder, the Home Screen
+// pages) is on disk, so its fingerprints are those of the files published.
+function phoneScreensList() {
+  let outDir = 'dist'
+  return {
+    name: 'tt-phone-screens-list',
+    apply: 'build',
+    configResolved(config) { outDir = config.build.outDir },
+    closeBundle: {
+      order: 'post',
+      handler() {
+        const dir = fileURLToPath(new URL(outDir, new URL('./', import.meta.url)))
+        const list = writeScreensList(dir, { minAppBuild: readMinAppBuild(fileURLToPath(new URL('./passenger-app/screens.json', import.meta.url))) })
+        if (!list) this.warn('No app-update/latest.json: the main script was not found in index.html.')
+      },
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   define: {
@@ -78,5 +99,6 @@ export default defineConfig(({ mode }) => ({
     react(),
     offlineManifest(),
     homeScreenPages(),
+    phoneScreensList(),
   ],
 }));

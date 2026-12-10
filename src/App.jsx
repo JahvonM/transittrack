@@ -1,4 +1,5 @@
 import NativeTabletHealth from "@/components/NativeTabletHealth";
+import PhoneScreensReady from "@/components/PhoneScreensReady";
 import KioskAppBoundary from "@/components/KioskAppBoundary";
 import { Toaster } from "@/components/ui/toaster"
 import JourneyLoading from "@/components/JourneyLoading";
@@ -304,6 +305,7 @@ function App() {
           <PhoneSignInListener />
           <NativeNotificationTaps />
           <NativeTabletHealth />
+          <PhoneScreensReady />
           <FirstOpenGate />
           <DesktopDisplayKeeper />
         </Router>

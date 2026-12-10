@@ -25,6 +25,17 @@
         "availableDevices": "Pick your bus",
         "noDeviceFound": "No bus found nearby"
       }
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "updateUrl": "",
+      "channelUrl": "",
+      "appReadyTimeout": 15000,
+      "responseTimeout": 30,
+      "autoDeleteFailed": false,
+      "autoDeletePrevious": true,
+      "resetWhenUpdate": true
     }
   }
 }

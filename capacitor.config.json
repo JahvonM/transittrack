@@ -33,6 +33,16 @@
     }
   },
   "android": {
-    "loggingBehavior": "none"
+    "loggingBehavior": "none",
+    "includePlugins": [
+      "@capacitor-community/bluetooth-le",
+      "@capacitor-community/keep-awake",
+      "@capacitor/app",
+      "@capacitor/browser",
+      "@capacitor/geolocation",
+      "@capacitor/push-notifications",
+      "@capacitor/splash-screen",
+      "@capacitor/status-bar"
+    ]
   }
 }

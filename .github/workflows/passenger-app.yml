@@ -1,22 +1,31 @@
 # McSween Transport: the App Store app for passengers (passenger-app/).
 # Its screens are built from the website and carried inside the app, so it
-# opens without the website and doesn't look like a website in a frame.
+# opens without the website and doesn't look like a website in a frame. When
+# the website is published, the app downloads the newer screens itself
+# (src/lib/screenUpdates.js).
 #
 # On pull requests that touch it, and by hand: build the screens, put them in
-# the iPhone project, check there is no website address in the app, build it
-# for the iPhone simulator (no signing), open it there and keep a screenshot of
-# what it shows (Actions → the run → Artifacts).
+# the iPhone project, check there is no website address in the app and that
+# the updater only talks to the website, build it for the iPhone simulator (no
+# signing), then test screen updates end to end there with this machine
+# standing in for the website (tools/passenger-app/update-test.sh): newer
+# screens download and open, and broken ones are dropped by the app itself.
+# Screenshots and what the app said: Actions → the run → Artifacts.
 name: Passenger app
 on:
   pull_request:
-    paths: ['passenger-app/**', 'package.json', 'package-lock.json', 'src/lib/appOrigin.js', 'tools/passenger-app/**', '.github/workflows/passenger-app.yml']
+    paths: ['passenger-app/**', 'package.json', 'package-lock.json', 'vite.config.js', 'src/lib/appOrigin.js', 'src/lib/screenUpdates.js', 'src/components/PhoneScreensReady.jsx', 'tools/passenger-app/**', '.github/workflows/passenger-app.yml']
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  # Test builds only: the app looks for newer screens on this machine instead
+  # of app.mcsweenstransport.com.
+  VITE_SCREENS_ORIGIN: http://127.0.0.1:8787
 jobs:
   ios:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -24,20 +33,28 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Build the screens
+      - name: Build the screens (A, the ones carried inside the app)
         run: npm run build:supabase
       - name: Put them in the iPhone project
         working-directory: passenger-app
         run: npx cap sync ios
-      - name: Check the screens are inside and there is no website address
+      - name: Check the screens are inside, there is no website address, and the updater only talks to the website
         run: |
           node -e "
             const fs = require('fs');
             const c = JSON.parse(fs.readFileSync('passenger-app/ios/App/App/capacitor.config.json', 'utf8'));
-            if (c.server && c.server.url) { console.error('The passenger app must carry its screens: server.url is set to ' + c.server.url); process.exit(1); }
+            const fail = (m) => { console.error(m); process.exit(1); };
+            if (c.server && c.server.url) fail('The passenger app must carry its screens: server.url is set to ' + c.server.url);
             fs.accessSync('passenger-app/ios/App/App/public/index.html');
-            console.log('Screens are inside the app (' + fs.readdirSync('passenger-app/ios/App/App/public/assets').length + ' files in assets); no website address.');
+            fs.accessSync('dist/app-update/latest.json');
+            const u = (c.plugins || {}).CapacitorUpdater || {};
+            if (u.autoUpdate !== false) fail('The screen updater must not update by itself from its maker\'s cloud (autoUpdate must be false).');
+            for (const k of ['statsUrl', 'updateUrl', 'channelUrl']) if (u[k] !== '') fail('The screen updater must not report to its maker\'s cloud: ' + k + ' must be empty.');
+            if (!(c.packageClassList || []).includes('CapacitorUpdaterPlugin')) fail('The screen updater is missing from the app.');
+            console.log('Screens are inside the app (' + fs.readdirSync('passenger-app/ios/App/App/public/assets').length + ' files in assets); no website address; the updater is in and talks to no one else.');
           "
+      - name: Let this test build reach the stand-in website on this machine (plain http, test build only)
+        run: /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" passenger-app/ios/App/App/Info.plist
       - name: Pick an iPhone simulator
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
@@ -50,32 +67,20 @@ jobs:
           xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug \
             -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build | tail -40
           test "${PIPESTATUS[0]}" = 0
-      - name: Open it, check it shows its own screens, and take a screenshot
+      - name: Make newer screens (B) and broken ones (C) to publish
         run: |
-          xcrun simctl install "$SIM" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/App.app"
-          mkdir -p shots
-          # The app's own messages (Capacitor's and the screens' console) go to these
-          # files, unbuffered as in Xcode, so they're there while it runs.
-          SIMCTL_CHILD_NSUnbufferedIO=YES xcrun simctl launch --stdout="$PWD/shots/app-output.txt" --stderr="$PWD/shots/app-errors.txt" "$SIM" com.transittrack.app
-          # Wait until the web view says it has loaded the screens (at most 90 s),
-          # then give them a few seconds to draw.
-          for i in $(seq 1 90); do grep -q "WebView loaded" shots/app-output.txt shots/app-errors.txt 2>/dev/null && break; sleep 1; done
-          if grep -q "WebView loaded" shots/app-output.txt shots/app-errors.txt 2>/dev/null; then echo "Web view loaded after about ${i}s."; else echo "::warning::The web view hadn't reported loading after 90s."; fi
-          sleep 8
-          xcrun simctl io "$SIM" screenshot shots/passenger-app-first-screen.png
-          echo "---- what the app said"
-          cat shots/app-output.txt shots/app-errors.txt 2>/dev/null | grep -v "^\s*$" | cut -c1-300 | head -80 || true
-          echo "----"
-          # The screen must show something, not a blank page.
-          python3 -I tools/passenger-app/screen-not-blank.py shots/passenger-app-first-screen.png || { echo "::error::The app's first screen is blank."; exit 1; }
-          # Where the app says it loaded from must be the screens carried inside it.
-          if grep -q "Loading app at" shots/app-output.txt shots/app-errors.txt 2>/dev/null; then
-            grep -q "Loading app at capacitor://localhost" shots/app-output.txt shots/app-errors.txt || { echo "::error::The app loaded its screens from somewhere other than inside it."; exit 1; }
-          else
-            echo "::warning::The app didn't report where it loaded from; the screenshot check above still applies."
-          fi
+          # B differs from A by one line, as a small change to the app would.
+          echo 'console.info("[screens-test] this is B");' >> src/main.jsx
+          npm run build:supabase
+          git checkout -- src/main.jsx
+          cp -R dist "$RUNNER_TEMP/site-B"
+          cp -R dist "$RUNNER_TEMP/site-C"
+          node tools/passenger-app/broken-screens.mjs "$RUNNER_TEMP/site-C"
+      - name: Screen updates in the simulator (download, open, drop broken ones)
+        run: tools/passenger-app/update-test.sh "$SIM" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/site-B" "$RUNNER_TEMP/site-C" shots
       - uses: actions/upload-artifact@v6
+        if: always()
         with:
           name: passenger-app-simulator
           path: shots/
-          if-no-files-found: error
+          if-no-files-found: warn
