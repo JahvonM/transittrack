@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/use-toast";
 import { MAX_VIDEO_BYTES, pairLink } from "@/lib/signupKiosk";
 import { siteOrigin } from "@/lib/appOrigin";
+import { useAuth } from "@/lib/AuthContext";
+import { isMainAdmin } from "@/lib/mainAdmin";
 
 // Admin → Sign-up day → Sign-up iPads: connect iPads by QR, watch what each
 // one is typing as it is typed, and choose what they show (functions signupKiosk).
@@ -33,7 +35,7 @@ function PairQr({ code, expiresAt, onClose }) {
   );
 }
 
-function KioskCard({ kiosk, onScreen, onRemove }) {
+function KioskCard({ kiosk, onScreen, onRemove, canManage }) {
   const [message, setMessage] = useState("");
   const draft = kiosk.live?.draft || {};
   const typed = [["Name", draft.name], ["Email", draft.email], ["Phone", draft.phone], ["Staff number", draft.employee_id], ["Pickup spot", draft.pickup_name]].filter(([, v]) => v);
@@ -77,7 +79,7 @@ function KioskCard({ kiosk, onScreen, onRemove }) {
           <Button type="submit" size="sm" variant="outline" disabled={!message.trim()}><MessageSquare className="h-4 w-4" aria-hidden="true" /> Show</Button>
         </form>
       )}
-      <Button size="sm" variant="ghost" className="text-danger" onClick={() => onRemove(kiosk)}><Unplug className="h-4 w-4" aria-hidden="true" /> Disconnect</Button>
+      {canManage && <Button size="sm" variant="ghost" className="text-danger" onClick={() => onRemove(kiosk)}><Unplug className="h-4 w-4" aria-hidden="true" /> Disconnect</Button>}
     </li>
   );
 }
@@ -155,6 +157,10 @@ function KioskVideos({ hotelId }) {
 }
 
 export default function SignupKioskPanel({ hotelId, onKiosks }) {
+  // Connecting and disconnecting iPads is a main admin's (lib/mainAdmin.js);
+  // every admin runs the sign-up day on the iPads already connected.
+  const { user } = useAuth();
+  const canManage = isMainAdmin(user);
   const [kiosks, setKiosks] = useState(null);
   const [pairing, setPairing] = useState(null);
   const call = useCallback(async (action, extra = {}) => (await base44.functions.invoke("signupKiosk", { action, ...extra })).data, []);
@@ -195,11 +201,12 @@ export default function SignupKioskPanel({ hotelId, onKiosks }) {
             <Button size="sm" variant="outline" onClick={() => all({ kind: "none" })}>All: clear</Button>
           </>
         )}
-        <Button size="sm" onClick={add}><Plus className="h-4 w-4" aria-hidden="true" /> Add an iPad</Button>
+        {canManage && <Button size="sm" onClick={add}><Plus className="h-4 w-4" aria-hidden="true" /> Add an iPad</Button>}
       </div>
+      {!canManage && <p role="note" className="text-body-sm text-muted-foreground">You can run the sign-up day on the iPads already connected. Connecting or disconnecting an iPad is for the main admin.</p>}
       {pairing && <PairQr code={pairing.pairing_code} expiresAt={pairing.expires_at} onClose={() => setPairing(null)} />}
       <KioskVideos hotelId={hotelId} />
-      <details className="rounded-xl border border-border p-3 text-body-sm">
+      {canManage && <details className="rounded-xl border border-border p-3 text-body-sm">
         <summary className="cursor-pointer font-semibold">Setting up an iPad, and locking it to the sign-up screen</summary>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
           <li>Plug the iPad in and connect it to Wi-Fi.</li>
@@ -209,10 +216,10 @@ export default function SignupKioskPanel({ hotelId, onKiosks }) {
           <li>Lock it to this screen: Settings → Accessibility → Guided Access → turn it on and set a passcode.</li>
           <li>Back on the sign-up screen, press the top (or home) button three times and tap <b>Start</b>. People can't leave the sign-up screen until you press it three times again and type the passcode.</li>
         </ol>
-      </details>
+      </details>}
       {kiosks === null ? <p className="text-body-sm text-muted-foreground">Loading…</p>
-        : kiosks.length === 0 ? <p className="text-body-sm text-muted-foreground">No iPads yet. Add one, and staff can sign themselves up on it. What they type shows here as they type.</p>
-        : <ul className="grid gap-3 lg:grid-cols-2">{kiosks.map((k) => <KioskCard key={k.id} kiosk={k} onScreen={onScreen} onRemove={onRemove} />)}</ul>}
+        : kiosks.length === 0 ? <p className="text-body-sm text-muted-foreground">{canManage ? "No iPads yet. Add one, and staff can sign themselves up on it. What they type shows here as they type." : "No iPads connected yet. The main admin connects them."}</p>
+        : <ul className="grid gap-3 lg:grid-cols-2">{kiosks.map((k) => <KioskCard key={k.id} kiosk={k} onScreen={onScreen} onRemove={onRemove} canManage={canManage} />)}</ul>}
     </section>
   );
 }

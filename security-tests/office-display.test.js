@@ -34,7 +34,7 @@ function matches(row, query) {
 function client() {
   const tables = {
     User: [
-      {id: 'admin-1', role: 'admin', email: 'boss@test.invalid', full_name: 'Boss'},
+      {id: 'admin-1', role: 'admin', platform_owner: true, email: 'boss@test.invalid', full_name: 'Boss'},
       {id: 'admin-2', role: 'admin', email: 'second@test.invalid', full_name: 'Second'},
       {id: 'staff-1', role: 'staff', email: 'staff@test.invalid', full_name: 'Staff'},
     ],
@@ -123,6 +123,18 @@ describe('managing office displays', () => {
       expect((await call({action, settings: settings(), display_id: 'x'}, null)).status).toBe(401);
     }
     expect(c.tables.OfficeDisplay).toHaveLength(0);
+  });
+
+  it('setting displays up is a main admin\'s; another admin opens, blanks and lists them', async () => {
+    const d = await addDisplay({});
+    for (const action of ['save', 'delete', 'revoke', 'pair_approve']) {
+      const r = await call({action, settings: settings(), display_id: d.id, code: '123456'}, 'admin-2');
+      expect(r.status, action).toBe(403);
+      expect(r.body.error, action).toBe('Only a main admin can do this');
+    }
+    expect(c.tables.OfficeDisplay).toHaveLength(1);
+    expect((await call({action: 'list'}, 'admin-2')).status).toBe(200);
+    expect((await call({action: 'blank', display_id: d.id, blanked: true}, 'admin-2')).status).toBe(200);
   });
 
   it('checks settings against real companies and their buses', async () => {

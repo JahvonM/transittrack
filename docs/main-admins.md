@@ -4,7 +4,7 @@ A **main admin** is an admin with the main admin switch on (`User.platform_owner
 It is McSween Transport's owner, plus anyone the owner adds to help. Other admins
 keep all the everyday work: jobs, buses, drivers, routes, passengers, companies,
 users, the Workshop, reports, Live fleet (bus cameras and saved clips included),
-sign-up iPads and office displays.
+and running sign-up days and office displays on what is already set up.
 
 ## Only main admins
 
@@ -13,7 +13,9 @@ sign-up iPads and office displays.
 | Kiosk tablets: set up, register, pair, renew passes, revoke, remove, send updates, network, GPS and kiosk controls, a tablet's screen | Other admins see Admin → Kiosk tablets as status only (online, battery, version, pass) | `entityAccess` KioskDevice writes and pairing codes, `manageAccessCodes` tablet actions, `tabletControl`, `kioskNetwork`, `helperRelease`, `tabletSupport` screen view |
 | App errors | Hidden; Live fleet doesn't load them | ClientError reads and changes; error emails go to main admins only |
 | Change history | Hidden | AuditLog reads (everyone's edits are still recorded) |
-| Data manager | Hidden | — (it reads the same lists everyday screens use) |
+| Sign-up iPads: connect and disconnect | Other admins run the sign-up day on the iPads already connected (what they show, videos) | `signupKiosk` `pair_start`, `remove` |
+| Office displays: add, change, pair, revoke, delete | Other admins open, blank and close displays and start their cameras | `officeDisplay` `save`, `delete`, `revoke`, `pair_approve` |
+| Data manager | Hidden | Front-desk sign-ins, which only the Data manager shows, are read by main admins only. Its other lists are the ones everyday screens use |
 | Notifications and email settings | Hidden | `notificationSettings` |
 | Ads | Hidden | Advertisement changes by admins (company managers still change their own) |
 | Desktop app download | Hidden | — |
@@ -23,7 +25,7 @@ A hidden section opened from an old link says "Only a main admin can open this".
 The list of sections is `MAIN_ADMIN_SECTIONS` in `src/lib/mainAdmin.js`; the server
 check is `isMainAdmin` in `base44/shared/mainAdmin.ts`. Company managers can no
 longer pair or remove tablets through the server either (they never had a screen
-for it); their company join code is unchanged.
+for it), nor connect sign-up iPads; their company join code is unchanged.
 
 ## Giving or taking away main admin
 
