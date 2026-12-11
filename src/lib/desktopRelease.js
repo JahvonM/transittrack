@@ -1,12 +1,18 @@
-// The newest McSween Transport Desktop installer for Windows, from the public
-// GitHub releases (the same feed the desktop app's own update check reads).
-// Only stable desktop-vX.Y.Z releases count, with an uploaded
-// TransitTrack-Desktop-Setup-X.Y.Z.exe at the expected GitHub address; kiosk
+import { siteOrigin } from "@/lib/appOrigin";
+
+// The newest McSween Transport Desktop installer for Windows, from the
+// website's copy of the GitHub releases (cloudflare/worker.js, the same list
+// the desktop app's own update check reads), so it works with the repository
+// private. Only stable desktop-vX.Y.Z releases count, with an uploaded
+// TransitTrack-Desktop-Setup-X.Y.Z.exe at the expected website address; kiosk
 // builds and anything else are ignored.
 
-export const RELEASES_API = "https://api.github.com/repos/JahvonM/transittrack/releases?per_page=30";
+export const RELEASES_PATH = "/native-releases/desktop-releases.json";
+export const releasesApi = (origin = siteOrigin()) => origin + RELEASES_PATH;
+// The releases on GitHub itself; once the repository is private, only people
+// with access to it (the owner) can open this page.
 export const RELEASES_PAGE = "https://github.com/JahvonM/transittrack/releases";
-const DOWNLOAD_ROOT = "https://github.com/JahvonM/transittrack/releases/download/";
+const downloadRoot = (origin) => `${origin}/native-releases/`;
 
 const parse = (v) => {
   const m = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(v || "");
@@ -19,7 +25,7 @@ export function newerVersion(a, b) {
   return false;
 }
 
-export function newestDesktopRelease(releases) {
+export function newestDesktopRelease(releases, origin = siteOrigin()) {
   if (!Array.isArray(releases)) return null;
   let best = null;
   for (const r of releases) {
@@ -27,7 +33,7 @@ export function newestDesktopRelease(releases) {
     const version = r.tag_name.replace(/^desktop-v/, "");
     if (r.tag_name !== `desktop-v${version}` || !parse(version)) continue;
     const name = `TransitTrack-Desktop-Setup-${version}.exe`;
-    const url = `${DOWNLOAD_ROOT}${encodeURIComponent(r.tag_name)}/${name}`;
+    const url = `${downloadRoot(origin)}${encodeURIComponent(r.tag_name)}/${name}`;
     const asset = Array.isArray(r.assets) && r.assets.find((a) => a?.name === name && a.state === "uploaded" && a.size > 0 && a.browser_download_url === url);
     if (!asset) continue;
     if (best && !newerVersion(version, best.version)) continue;
@@ -40,8 +46,8 @@ export function newestDesktopRelease(releases) {
   return best;
 }
 
-export async function fetchDesktopRelease(fetchImpl = fetch) {
-  const response = await fetchImpl(RELEASES_API, { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" });
-  if (!response.ok) throw new Error(response.status === 403 ? "GitHub is busy right now." : "GitHub didn't answer.");
-  return newestDesktopRelease(await response.json());
+export async function fetchDesktopRelease(fetchImpl = fetch, origin = siteOrigin()) {
+  const response = await fetchImpl(releasesApi(origin), { headers: { Accept: "application/json" }, cache: "no-store" });
+  if (!response.ok) throw new Error(response.status === 503 ? "the download service is busy right now." : "the download service didn't answer.");
+  return newestDesktopRelease(await response.json(), origin);
 }

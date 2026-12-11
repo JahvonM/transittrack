@@ -30,7 +30,7 @@ export default function DesktopAppTab() {
     setError("");
     fetchDesktopRelease()
       .then(setRelease)
-      .catch((e) => { setRelease(null); setError(e?.message || "GitHub didn't answer."); });
+      .catch((e) => { setRelease(null); setError(e?.message || "the download service didn't answer."); });
   }, []);
   useEffect(load, [load]);
   useEffect(() => {
