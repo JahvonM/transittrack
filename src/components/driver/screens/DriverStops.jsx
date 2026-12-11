@@ -90,7 +90,7 @@ function StopEditor({ vehicle, route, stops, onDrawnRoad, invoke, refresh }) {
           <p className="text-body-sm text-muted-foreground">No stop within {EDIT_RADIUS_M} m{nearest ? ` (nearest: ${nearest.stop.name}, ${nearest.d >= 1000 ? `${(nearest.d / 1000).toFixed(1)} km` : `${Math.round(nearest.d)} m`})` : ""}. Add one where the bus is now:</p>
           <label htmlFor="tt-new-stop" className="sr-only">New stop name</label>
           <Input id="tt-new-stop" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Stop name, e.g. Morne Jaloux junction" className="h-12" />
-          <Button type="submit" size="lg" className="w-full" disabled={busy || name.trim().length < 2}>
+          <Button type="submit" size="lg" className="w-full" disabled={busy || name.trim().length < 2} disabledReason={name.trim().length < 2 ? "Enter a name first" : undefined}>
             <MapPinPlus className="h-5 w-5" aria-hidden="true" /> Add a new stop here
           </Button>
         </form>

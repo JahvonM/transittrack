@@ -193,7 +193,7 @@ export default function BulkCardIssue({ people, vehicles, companies, companyName
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button className="h-11 px-6" onClick={start} disabled={!picked.length}>
+          <Button className="h-11 px-6" onClick={start} disabled={!picked.length} disabledReason={"Pick at least one person first"}>
             <Play className="w-4 h-4" /> Start · {picked.length} card{picked.length === 1 ? "" : "s"}
           </Button>
           {!readerReady && <p className="text-xs text-warning">No reader connected — you can still type or scan each card ID.</p>}
