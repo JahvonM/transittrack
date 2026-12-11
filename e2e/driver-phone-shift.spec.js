@@ -121,7 +121,15 @@ test.describe('phone',()=>{
   await shot(page,'s2-05-on-shift');
   await page.getByRole('button',{name:'End shift'}).click();
   await expect(page.getByRole('alertdialog')).toContainText('End your shift?');
-  await page.getByRole('alertdialog').getByRole('button',{name:'End shift'}).click();
+  // Ending a shift is a slider now: a short drag slides back, a full drag confirms.
+  const slider=page.getByRole('alertdialog').getByRole('slider',{name:/slide to end shift/i});
+  const box=await slider.boundingBox();
+  const track=await slider.evaluate(el=>el.parentElement.getBoundingClientRect().width);
+  const y=box.y+box.height/2,x=box.x+box.width/2;
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+track*0.4,y,{steps:6});await page.mouse.up();
+  expect(calls.some(c=>c.action==='end_shift')).toBe(false);
+  await page.waitForTimeout(400); // let the handle finish sliding back
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+track,y,{steps:8});await page.mouse.up();
   await expect(page.getByText('Shift ended').first()).toBeVisible();
   expect(calls.some(c=>c.action==='end_shift')).toBe(true);
  });

@@ -172,7 +172,7 @@ function PairDialog({ display, onClose, onDone }) {
           {error && <p role="alert" className="mb-3 text-body-sm font-semibold text-destructive">{error}</p>}
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-            <Button type="submit" disabled={busy || code.length !== 6}>{busy ? "Pairing…" : "Pair screen"}</Button>
+            <Button type="submit" disabled={busy || code.length !== 6} disabledReason={code.length !== 6 ? "Enter the 6-digit code" : undefined}>{busy ? "Pairing…" : "Pair screen"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

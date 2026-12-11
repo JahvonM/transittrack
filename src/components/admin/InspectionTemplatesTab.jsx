@@ -394,7 +394,7 @@ export default function InspectionTemplatesTab({ templates = [], companies = [],
                     placeholder="New section name"
                     className="h-9"
                   />
-                  <Button variant="outline" onClick={addSection} disabled={!newSectionName.trim()}>
+                  <Button variant="outline" onClick={addSection} disabled={!newSectionName.trim()} disabledReason={"Name the section first"}>
                     <Plus className="w-4 h-4 mr-1.5" /> Add section
                   </Button>
                 </div>

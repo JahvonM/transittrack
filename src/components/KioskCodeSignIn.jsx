@@ -37,7 +37,7 @@ export default function KioskCodeSignIn({ onSignedIn }) {
       <Input id="kiosk-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="K7QM-4P2X"
         autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="one-time-code" className="h-12 font-mono tracking-widest" required />
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <Button type="submit" className="w-full h-12" disabled={busy || code.replace(/[^A-Za-z0-9]/g, "").length !== 8}>
+      <Button type="submit" className="w-full h-12" disabled={busy || code.replace(/[^A-Za-z0-9]/g, "").length !== 8} disabledReason={code.replace(/[^A-Za-z0-9]/g, "").length !== 8 ? "Enter all 8 characters" : undefined}>
         {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" /> : null} Sign in with this code
       </Button>
     </form>

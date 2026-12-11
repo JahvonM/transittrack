@@ -67,7 +67,7 @@ function HistoryCleanup({ row, onDeleted }) {
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={() => setPicked(all ? new Set() : new Set(kinds.map(([t]) => t)))}>{all ? "Clear all" : "Select all"}</Button>
-        <Button size="sm" variant="outline" className="text-danger" disabled={!picked.size || busy} onClick={del}><Trash2 className="h-4 w-4" aria-hidden="true" /> {busy ? "Deleting…" : "Delete selected"}</Button>
+        <Button size="sm" variant="outline" className="text-danger" disabled={!picked.size || busy} disabledReason={!picked.size ? "Select at least one first" : undefined} onClick={del}><Trash2 className="h-4 w-4" aria-hidden="true" /> {busy ? "Deleting…" : "Delete selected"}</Button>
       </div>
     </fieldset>
   );

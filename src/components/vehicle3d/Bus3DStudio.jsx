@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/AuthContext";
 import { deleteAsset, listPhotos, putAsset } from "@/lib/vehicle3dDrafts";
 import { BUS_360_MAX_FRAMES, BUS_360_RECOMMENDED_FRAMES, sortedBus360Frames, validateBus360Photo, wrapBus360Frame, stepBus360FromSwipe } from "@/lib/vehicle360";
+import ListSkeleton from "@/components/ListSkeleton";
 import { optimizeBus360Photo } from "@/lib/vehicle360Optimize";
 
 const CLOUD_ENABLED = import.meta.env.MODE === "supabase" && import.meta.env.VITE_VEHICLE_360_CLOUD_ENABLED === "true";
@@ -204,7 +205,7 @@ export default function Bus3DStudio({ vehicle }) {
         )}
       </div>
       {CLOUD_ENABLED && (
-        <React.Suspense fallback={<p className="text-sm text-muted-foreground">Loading photo sync…</p>}>
+        <React.Suspense fallback={<ListSkeleton rows={2} rowClassName="h-10" label="Loading photo sync…" />}>
           <Bus360CloudPanel
             vehicle={vehicle}
             localKey={localKey}

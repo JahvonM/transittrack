@@ -367,7 +367,7 @@ export default function PassengersPage({ mode = "directory", refreshTick = 0 }) 
                 checked={filtered.some((c) => c.company_id) && filtered.filter((c) => c.company_id).every((c) => selectedKeys.has(c.key))}
                 onCheckedChange={(checked) => setSelectedKeys((prev) => { const next = new Set(prev); for (const c of filtered) if (c.company_id) { if (checked) next.add(c.key); else next.delete(c.key); } return next; })} />Select visible passengers</label>
               <span className="text-sm text-muted-foreground">{selectedPassengers.length} selected</span>
-              <Button size="sm" onClick={bulkIssue} disabled={!selectedPassengers.length}><Nfc className="h-4 w-4" /> Bulk issue cards</Button>
+              <Button size="sm" onClick={bulkIssue} disabled={!selectedPassengers.length} disabledReason={"Select passengers first"}><Nfc className="h-4 w-4" /> Bulk issue cards</Button>
               {selectedKeys.size > 0 && <Button size="sm" variant="ghost" onClick={() => setSelectedKeys(new Set())}>Clear selection</Button>}
             </div>
           )}

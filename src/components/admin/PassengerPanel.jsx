@@ -4,6 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { StatusChip } from "@/components/admin/kit";
+import ListSkeleton from "@/components/ListSkeleton";
 import { BellOff, Bus, ClipboardList, Clock, IdCard, LogIn, LogOut, MapPin, Nfc } from "lucide-react";
 
 const enc = encodeURIComponent;
@@ -79,7 +80,7 @@ export default function PassengerPanel({ person, open, onOpenChange, place, canI
             <Link to={`/admin/checkins?person=${enc(key)}`}>See all</Link>
           </Button>
         )}>
-          {boardings === null ? <p role="status" className="text-body-sm text-muted-foreground">Loading…</p>
+          {boardings === null ? <ListSkeleton rows={2} rowClassName="h-10" label="Loading…" />
             : boardings === "error" ? <p className="text-body-sm text-muted-foreground">Couldn't load their boardings. Try the Sign-in log.</p>
               : !boardings.length ? <p className="text-body-sm text-muted-foreground">No boardings recorded yet.</p>
                 : (

@@ -66,7 +66,7 @@ const Button = React.forwardRef(({ className, variant, size, asChild = false, lo
   const reasonId = React.useId()
   const showReason = !asChild && Boolean(disabledReason) && Boolean(disabled)
   const handleClick = haptic && !asChild ? (event) => { haptics[haptic === "selection" ? "selection" : "tap"](); onClick?.(event) } : onClick
-  return (
+  const button = (
     (<Comp
       className={cn(buttonVariants({ variant, size, className }), showReason && "disabled:pointer-events-auto disabled:cursor-not-allowed")}
       data-ui="button"
@@ -82,10 +82,11 @@ const Button = React.forwardRef(({ className, variant, size, asChild = false, lo
       {asChild ? children : <>
         {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : status === "success" ? <Check className="tt-pop" aria-hidden="true" /> : null}
         {children}
-        {showReason ? <span id={reasonId} className="sr-only">{disabledReason}</span> : null}
       </>}
     </Comp>)
   );
+  // The reason sits next to the button, not inside it, so the button's own name stays the same.
+  return showReason ? <>{button}<span id={reasonId} hidden>{disabledReason}</span></> : button;
 })
 Button.displayName = "Button"
 
