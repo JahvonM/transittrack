@@ -35,6 +35,7 @@ async function open(page, path, me) {
       return r.fulfill({ json: { result: [] } });
     }
     if (url.includes('/functions/v1/accessRoles')) { calls.roles.push(body); return r.fulfill({ json: { ok: true } }); }
+    if (url.includes('/functions/v1/officeDisplay')) return r.fulfill({ json: { displays: [], companies: [{ id: 'c1', name: 'Island Transit Co.' }], vehicles: [], cameras: [], streaming: false, limits: { max_cameras: 4, max_displays: 20 } } });
     if (url.includes('/functions/')) return r.fulfill({ json: { cases: [], items: [] } });
     return r.fulfill({ json: { id: 'test-app', public_settings: { authentication_required: false } } });
   });
@@ -135,4 +136,14 @@ test("another admin doesn't see the switch, and can't change a main admin's row"
   await expect(page.getByRole('combobox', { name: 'Role for Other Admin' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Remove Other Admin' })).toBeVisible();
   await shot(page, 'main-admin-other-users');
+});
+
+test('office displays: another admin runs them; only a main admin adds, changes, pairs or deletes', async ({ page }) => {
+  await open(page, '/admin/office-displays', helper);
+  await expect(page.getByText('You can open, blank and close the displays.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add display' })).toHaveCount(0);
+  await shot(page, 'main-admin-other-displays');
+  await open(page, '/admin/office-displays', owner);
+  await expect(page.getByRole('button', { name: 'Add display' }).first()).toBeVisible();
+  await expect(page.getByText('You can open, blank and close the displays.')).toHaveCount(0);
 });
