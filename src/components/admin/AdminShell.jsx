@@ -51,7 +51,10 @@ import {
   Hourglass,
   ClipboardCheck,
   Tv,
+  Mail,
+  ExternalLink,
 } from "lucide-react";
+import { openCompanyMail } from "@/lib/companyMail";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -183,8 +186,12 @@ function SidebarNav({ active: section, onNavigate, mainAdmin }) {
   </div>;
  };
  const split=menu.indexOf("divider");
+ // Company email sits under Overview: it opens OpenInbox, not an admin page.
+ const mail=<button key="company-mail" type="button" onClick={()=>openCompanyMail()} className="relative flex min-h-[40px] w-full items-center gap-3 rounded-lg px-3 text-left text-body-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground">
+  <Mail className="h-[18px] w-[18px] shrink-0" aria-hidden="true" /><span className="truncate">Mail</span><ExternalLink className="ml-auto h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+ </button>;
  return <nav aria-label="Admin" className="tt-admin-nav space-y-1">
-  {menu.slice(0,split).map(entry)}
+  {menu.slice(0,split).flatMap((e,i)=>i===0?[entry(e),mail]:[entry(e)])}
   <div className="tt-admin-nav-secondary space-y-1">{menu.slice(split+1).map(entry)}</div>
  </nav>;
 }
