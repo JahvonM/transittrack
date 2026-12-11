@@ -4,6 +4,7 @@ import AppLayout from "@/components/AppLayout";
 import PullToRefresh from "@/components/PullToRefresh";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusChip } from "@/components/admin/kit";
+import ListSkeleton from "@/components/ListSkeleton";
 import { Bus, Calendar, Clock, MapPin } from "lucide-react";
 
 export default function RideHistory() {
@@ -24,7 +25,7 @@ export default function RideHistory() {
     <AppLayout title="Ride History">
       <PullToRefresh onRefresh={load} className="max-w-3xl">
       <div className="space-y-3">
-        {loading && <p className="text-muted-foreground">Loading your rides…</p>}
+        {loading && <ListSkeleton label="Loading your rides…" />}
         {!loading && trips.length === 0 && (
           <p className="text-muted-foreground py-12 text-center">No completed rides yet.</p>
         )}

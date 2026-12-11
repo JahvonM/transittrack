@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { NestedPage, PageIntro, Panel, Kpi, KpiRow } from "@/components/admin/kit";
 import { toast } from "@/components/ui/use-toast";
 import CompanyEditDialog from "@/components/CompanyEditDialog";
+import ListSkeleton from "@/components/ListSkeleton";
 import PlanPickupsTab from "./PlanPickupsTab";
 
 const tabs = [["overview","Overview"],["people","People"],["transport","Assigned transport"],["pickups","Pickup planning"]];
@@ -60,7 +61,7 @@ export default function CompanyWorkspace({ company, tab, onTab, onBack, onChange
   </div>
   <section id="company-content" role="tabpanel" aria-labelledby={"company-tab-"+tab} className="space-y-4">
    {error ? <div role="alert" className="rounded-xl border p-5"><p>{error}</p><Button className="mt-3" onClick={load}>Try again</Button></div>
-    : !data ? <p role="status" className="py-10 text-center">Loading company…</p>
+    : !data ? <ListSkeleton label="Loading company…" />
     : <>
      {data.limited && <p role="status" className="rounded-xl border p-3 text-sm">Showing the most recent 1,000 records per category. Counts below cover the loaded records.</p>}
      {tab==="overview" && <>

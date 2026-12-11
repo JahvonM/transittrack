@@ -9,6 +9,7 @@ import { EmptyState, PageIntro, Row, Segmented, StatusChip, Toolbar, LeadIcon } 
 import { errorData } from "@/lib/requestError";
 import { Inbox, Loader2, RefreshCw, Star } from "lucide-react";
 import { CASE_KIND_TEXT, isChange, isOpen, officeStatuses } from "../../../base44/shared/passengerCases.ts";
+import ListSkeleton from "@/components/ListSkeleton";
 import { patternText } from "../../../base44/shared/ridePattern.ts";
 
 // Admin → Passenger support: requests and problems passengers send from the
@@ -120,7 +121,7 @@ export default function PassengerCasesTab() {
       <Toolbar actions={<Button variant="outline" size="sm" onClick={load} disabled={state === "loading" || state === "refreshing"}><RefreshCw className={`h-4 w-4 ${state === "refreshing" ? "animate-spin" : ""}`} />Refresh</Button>}>
         <Segmented label="Show" value={show} onChange={setShow} options={[{ value: "open", label: "Open" }, { value: "all", label: "All" }]} />
       </Toolbar>
-      {state === "loading" ? <p role="status" className="text-muted-foreground">Loading passenger requests…</p>
+      {state === "loading" ? <ListSkeleton label="Loading passenger requests…" />
         : state === "error" ? <EmptyState icon={Inbox} title="Couldn't load requests" action={<Button onClick={load}>Try again</Button>}>{error}</EmptyState>
         : rows.length === 0 ? <EmptyState icon={Inbox} title={show === "open" ? "Nothing waiting" : "No requests yet"}>When a passenger asks for a change or reports a problem, it shows here.</EmptyState>
         : (
