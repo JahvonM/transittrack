@@ -3,6 +3,10 @@
   "type": "object",
   "description": "A short-lived code a driver tablet shows so a driver can start the shift and unlock it from the driver phone app. Server-only; never readable from the app.",
   "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app."
+    },
     "device_id": {
       "type": "string",
       "description": "Driver tablet that showed the code."

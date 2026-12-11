@@ -460,6 +460,35 @@ const COMPANY_READ = new Set([...COMPANY_ENTITIES, 'Company','Advertisement']);
 // admins see the tablets' status; anyone signed in still writes audit entries.
 const MAIN_ADMIN_READS = new Set(['ClientError','AuditLog','FrontDeskSignIns']);
 const MAIN_ADMIN_WRITES = new Set(['KioskDevice','ClientError']);
+// Transport operators (docs/operators.md): admins and mechanics see and change
+// only their own operator's records, and what they create is their
+// operator's. Company managers and passengers are already limited to their
+// companies, which each belong to one operator. Not scoped: the app's errors,
+// the change history and front-desk sign-ins (main admins'), ads (shown to
+// everyone), push tokens (each person's own) and the one maintenance-settings
+// record. An account with no operator yet (before the operators migration has
+// run) is not scoped, exactly as before.
+const NOT_OPERATOR_SCOPED = new Set(['ClientError','AuditLog','FrontDeskSignIns','Advertisement','PushToken','MaintenanceSettings']);
+const operatorScoped = (ctx, name) => Boolean(ctx?.operatorId) && ['admin','mechanic'].includes(ctx.user?.role)
+ && Object.hasOwn(ENTITY_FIELDS, name) && !NOT_OPERATOR_SCOPED.has(name);
+// Links a record can make to another record, which must be the same operator's.
+const OPERATOR_LINKS = {company_id:'Company',vehicle_id:'Vehicle',driver_id:'Driver',route_id:'Route',pickup_route_id:'Route',client_id:'Client',
+ guide_id:'VehicleGuide',job_id:'WorkshopJob',part_id:'Part',trip_id:'Trip',fault_id:'Fault',inspection_id:'Inspection',template_id:'InspectionTemplate',
+ catalogue_group_id:'CatalogueGroup',assigned_mechanic_id:'User'};
+// And lists of links (the models a part fits, the buses a driver checklist is for).
+const OPERATOR_LINK_LISTS = {guide_ids:'VehicleGuide',driver_vehicle_ids:'Vehicle',vehicle_ids:'Vehicle',company_ids:'Company'};
+async function sameOperatorLinks(db, ctx, data) {
+ const links = [];
+ for (const [field, entity] of Object.entries(OPERATOR_LINKS)) if (typeof data[field] === 'string' && data[field]) links.push([entity, data[field]]);
+ for (const [field, entity] of Object.entries(OPERATOR_LINK_LISTS)) {
+  if (!Array.isArray(data[field])) continue;
+  for (const id of data[field].slice(0, 200)) if (typeof id === 'string' && id) links.push([entity, id]);
+ }
+ for (const [entity, id] of links) {
+  const row = await db[entity].get(id).catch(() => null);
+  if (row?.operator_id && row.operator_id !== ctx.operatorId) fail(403, 'That belongs to another operator');
+ }
+}
 const PROFILE_FIELDS = new Set(['boarding_note','full_name','display_name','phone','photo_url','home_lat','home_lng','home_address','pickup_lat','pickup_lng','pickup_name','pickup_route_id','work_lat','work_lng','whatsapp_linked','skip_pickup_today','skip_pickup_until','late_snooze_active','late_until','favorite_stop','stop_alerts','theme_accent']);
 // The longest a person's own text may be: a name or note thousands of words
 // long would flood every screen that shows it (the boarding note is on the
@@ -523,7 +552,7 @@ async function context(base44) {
  const user = await base44.asServiceRole.entities.User.get(session.id);
  if (!user || user.id !== session.id) fail(401,'Sign in required');
  const companies = user.role === 'admin' || user.role === 'mechanic' ? [] : (await memberships(base44.asServiceRole.entities,user)).map(m=>m.company_id);
- return {user,companies,parents:new Map(),companyReads:new Map()};
+ return {user,companies,operatorId:typeof user.operator_id==='string'?user.operator_id:'',parents:new Map(),companyReads:new Map()};
 }
 async function tenantOf(db, name, row, parents = new Map()) {
   if (name === 'Company') return row.id;
@@ -544,6 +573,8 @@ async function visible(db, ctx, name, row) {
  if (name === 'Advertisement') return true;
  if (!user) return false;
  if (MAIN_ADMIN_READS.has(name)) return isMainAdmin(user);
+ // Another operator's record, to an admin or mechanic: as if it isn't there.
+ if (operatorScoped(ctx, name) && row.operator_id && row.operator_id !== ctx.operatorId) return false;
  if (user.role === 'admin') return true;
  if (name === 'User') return row.id === user.id;
  if (name === 'PushToken') return row.email === user.email;
@@ -737,6 +768,12 @@ async function prepare(db,ctx,name,input,existing=null) {
  checkLinks(user, input);
  if(input.client_request_id!==undefined && (existing || typeof input.client_request_id!=='string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(input.client_request_id))) fail(400,'Invalid immutable request ID');
  const data={...input};
+ // An admin's or mechanic's records stay within their operator: links only to
+ // that operator's records, and what they create is that operator's.
+ if(operatorScoped(ctx,name)) {
+  await sameOperatorLinks(db,ctx,data);
+  if(!existing) data.operator_id=ctx.operatorId;
+ }
  if(name==='KioskDevice' && data.display_layout!==undefined && !['auto','tablet','phone','validator','info'].includes(data.display_layout)) fail(400,'Invalid kiosk layout');
  if(name==='KioskDevice' && data.nfc_spot!==undefined && !['auto','above_screen','back_top','back_middle','external'].includes(data.nfc_spot)) fail(400,'Invalid card reader position');
  if(name==='KioskDevice' && data.reader_mode!==undefined && !['both','boarding','exit'].includes(data.reader_mode)) fail(400,'Invalid reader mode');
@@ -947,6 +984,7 @@ async function listRows(db, ctx, name, operation, body) {
  if(!ctx.user && name!=='Advertisement') fail(401,'Sign in required');
  if(MAIN_ADMIN_READS.has(name) && !isMainAdmin(ctx.user)) fail(403,MAIN_ADMINS_ONLY);
  const query=cleanQuery(name,operation==='filter' ? body.query||{} : {},ctx.user?.role);
+ if(operatorScoped(ctx,name)) query.operator_id=ctx.operatorId;
  if(name==='Company' && ctx.user && !['admin','mechanic'].includes(ctx.user.role)) query.id={$in:ctx.companies};
  else if(COMPANY_ENTITIES.has(name) && ctx.user && !['admin','mechanic'].includes(ctx.user.role)) query.company_id={$in:ctx.companies};
  else if(name==='User' && ctx.user?.role!=='admin') query.id=ctx.user.id;
@@ -999,7 +1037,8 @@ export default async function(req) {
    for(const key of new Set(body.datasets)) {
     const spec=ADMIN_READ_SPECS[key];
     try {
-     const rows=await retry429(()=>db[spec.entity].filter(spec.query,spec.sort,spec.limit,0));
+     const query=operatorScoped(ctx,spec.entity) ? {...spec.query,operator_id:ctx.operatorId} : spec.query;
+     const rows=await retry429(()=>db[spec.entity].filter(query,spec.sort,spec.limit,0));
      if(spec.entity==='User' && rows.length) {
       const memberRows=await retry429(()=>db.CompanyMembership.filter({user_id:{$in:rows.map(r=>r.id)},active:true},'-updated_date',5000));
       if(memberRows.length<5000)ctx.membershipRows=new Map(rows.map(r=>[r.id,memberRows.filter(m=>m.user_id===r.id).slice(0,100)]));
