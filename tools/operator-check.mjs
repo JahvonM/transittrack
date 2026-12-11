@@ -1,0 +1,90 @@
+// Transport operators in the database (docs/operators.md). Runs only against
+// an isolated localhost PostgreSQL database, never a hosted project:
+//   TT_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/tt_operator_test node tools/operator-check.mjs
+// Applies every migration in order (except the few that need Supabase's own
+// sign-in, file storage or scheduler), with records already in place before
+// operators existed, then checks:
+//   - every existing record belongs to McSween Transport, the default operator,
+//     and none looks changed (last-updated time, workshop stock) by it;
+//   - the operator migrations are safe to apply twice;
+//   - a new record takes its operator from its company, bus, driver or user,
+//     keeps one the server named, and otherwise falls back to the default.
+import fs from 'node:fs';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import assert from 'node:assert/strict';
+
+const url=process.env.TT_TEST_DATABASE_URL;
+if(!url || !['localhost','127.0.0.1'].includes(new URL(url).hostname) || new URL(url).pathname!=='/tt_operator_test') throw Error('Use isolated localhost database tt_operator_test');
+const args=[url,'-X','-q','-v','ON_ERROR_STOP=1','-At'];
+const sql=async text=>(await promisify(execFile)('psql',[...args,'-c',text],{maxBuffer:4e6})).stdout.trim();
+const dir=new URL('../supabase/migrations/',import.meta.url);
+// Supabase's own sign-in, storage and scheduler: not in a plain database.
+const NEEDS_SUPABASE=['_link_sign_in_accounts.sql','_storage_areas.sql','_private_chat_media.sql','_storage_copy_per_area.sql','_scheduled_jobs_and_gps_cleanup.sql','_lock_pg_net_to_server.sql','_vehicle_3d_staging_schema.sql','_vehicle_3d_scan_fk_indexes.sql','_signup_kiosk_videos.sql'];
+const OPERATOR_MIGRATIONS=['_transport_operators.sql','_operator_backfill.sql'];
+const files=fs.readdirSync(dir).filter(f=>f.endsWith('.sql')).sort().filter(f=>!NEEDS_SUPABASE.some(s=>f.endsWith(s)));
+const before=files.filter(f=>!OPERATOR_MIGRATIONS.some(s=>f.endsWith(s)) && f<files.find(g=>g.endsWith('_transport_operators.sql')));
+const operatorFiles=files.filter(f=>OPERATOR_MIGRATIONS.some(s=>f.endsWith(s)));
+assert.equal(operatorFiles.length,2,'both operator migrations');
+const apply=async f=>{try{return await sql(fs.readFileSync(new URL(f,dir),'utf8'));}catch(e){throw Error(f+': '+(String(e.stderr||e.message).split('\n').find(l=>l.startsWith('ERROR'))||String(e.stderr||e.message).slice(0,300)));}};
+
+await sql("do $$ declare s text; begin for s in select nspname from pg_namespace where nspname not like 'pg\\_%' and nspname <> 'information_schema' loop execute format('drop schema %I cascade', s); end loop; end $$; create schema public;");
+await sql("do $$ begin create role anon; exception when duplicate_object then null; end $$; do $$ begin create role authenticated; exception when duplicate_object then null; end $$; do $$ begin create role service_role bypassrls; exception when duplicate_object then null; end $$;");
+for(const f of before) await apply(f);
+
+// Records from before operators: a company, its bus and driver, a trip, a
+// shelf part used on a workshop job, a passenger.
+await sql(`
+insert into public.company(id,name) values ('co-1','Hotel One');
+insert into public.vehicle(id,name,type,company_id) values ('bus-1','Bus 1','bus','co-1');
+insert into public.driver(id,full_name,company_id) values ('drv-1','Dana','co-1');
+insert into public.trip(id,vehicle_id,company_id,status) values ('trip-1','bus-1','co-1','scheduled');
+insert into public.part(id,part_name,quantity_in_stock) values ('part-1','Oil filter',5);
+insert into public.workshop_job(id,vehicle_kind,vehicle_id,title) values ('job-1','bus','bus-1','Service');
+insert into public.workshop_job_part(id,job_id,part_id,part_name,qty) values ('jp-1','job-1','part-1','Oil filter',2);
+insert into public.app_user(id,email,role,company_id) values ('u-1','rider@test.invalid','staff','co-1');
+update public.trip set updated_date='2026-01-01T00:00:00Z';
+update public.company set updated_date='2026-01-01T00:00:00Z';`);
+const stockBefore=await sql("select quantity_in_stock from public.part where id='part-1'");
+const tripUpdated=await sql("select updated_date from public.trip where id='trip-1'");
+
+for(const f of operatorFiles) await apply(f);
+// Safe to apply twice.
+for(const f of operatorFiles) await apply(f);
+for(const f of files.filter(f=>f>operatorFiles[1])) await apply(f);
+
+assert.equal(await sql("select count(*) from public.transport_operator where is_default"),'1');
+const def=await sql("select id from public.transport_operator where is_default");
+assert.equal(def,'op-mcsween');
+for(const [table,id] of [['company','co-1'],['vehicle','bus-1'],['driver','drv-1'],['trip','trip-1'],['part','part-1'],['workshop_job','job-1'],['workshop_job_part','jp-1'],['app_user','u-1']]) {
+  assert.equal(await sql(`select operator_id from public.${table} where id='${id}'`),def,table);
+}
+const tables=(await sql("select string_agg(table_name,',') from information_schema.columns where table_schema='public' and column_name='operator_id'")).split(',');
+assert.ok(tables.length>=70,'operator column on every business table');
+for(const t of tables) assert.equal(await sql(`select count(*) from public.${t} where operator_id is null`),'0',t);
+assert.equal(await sql("select quantity_in_stock from public.part where id='part-1'"),stockBefore,'stock unchanged by the backfill');
+assert.equal(await sql("select updated_date from public.trip where id='trip-1'"),tripUpdated,'last-updated time unchanged by the backfill');
+console.log('PASS: every existing record belongs to the default operator, nothing looks changed, and the migrations apply twice');
+
+// New records.
+await sql(`
+insert into public.transport_operator(id,name,slug) values ('op-x','Other Transport','other');
+insert into public.company(id,name,operator_id) values ('co-x','Hotel X','op-x');
+insert into public.vehicle(id,name,type,company_id) values ('bus-x','Bus X','bus','co-x');
+insert into public.vehicle(id,name,type,operator_id) values ('bus-x2','Spare X','bus','op-x');
+insert into public.driver(id,full_name,operator_id) values ('drv-x','Xavi','op-x');
+insert into public.trip(id,vehicle_id,company_id,status) values ('trip-x','bus-x','co-x','scheduled');
+insert into public.driver_document(id,driver_id,kind) values ('doc-x','drv-x','license');
+insert into public.location_ping(id,vehicle_id,company_id,lat,lng,recorded_at) values ('ping-x','bus-x2','co-x',12.0,-61.7,now());
+insert into public.workshop_job(id,vehicle_kind,vehicle_id,title) values ('job-x','bus','bus-x2','Brakes');
+insert into public.app_user(id,email,role,company_id) values ('u-x','x@test.invalid','staff','co-x');
+insert into public.company_membership(id,user_id,company_id,scope,active) values ('m-x','u-x','co-x','passenger',true);
+insert into public.role_assignment(id,user_id,role_id) values ('ra-x','u-x','');
+insert into public.place(id,name) values ('place-0','Airport');
+insert into public.trip(id,vehicle_id,company_id,status,operator_id) values ('trip-named','bus-1','co-1','scheduled','op-x');`);
+const expected={company:['co-x','op-x'],vehicle:['bus-x','op-x'],trip:['trip-x','op-x'],driver_document:['doc-x','op-x'],location_ping:['ping-x','op-x'],workshop_job:['job-x','op-x'],app_user:['u-x','op-x'],company_membership:['m-x','op-x'],role_assignment:['ra-x','op-x'],place:['place-0',def]};
+for(const [table,[id,op]] of Object.entries(expected)) assert.equal(await sql(`select operator_id from public.${table} where id='${id}'`),op,table);
+assert.equal(await sql("select operator_id from public.trip where id='trip-named'"),'op-x','an operator the server named is kept');
+assert.equal(await sql("select count(*) from public.transport_operator where is_default"),'1');
+await assert.rejects(sql("insert into public.transport_operator(id,name,is_default) values ('op-y','Y',true)"),/duplicate key/,'only one default operator');
+console.log('PASS: new records take the operator of their company, bus, driver or user, keep a named one, and otherwise the default');

@@ -65,6 +65,7 @@ export const SUPABASE_TABLES: Record<string, string> = {
   TabletRecordingSession: "tablet_recording_session",
   TabletSupportSession: "tablet_support_session",
   TorqueSpec: "torque_spec",
+  TransportOperator: "transport_operator",
   Trip: "trip",
   User: "app_user",
   Vehicle: "vehicle",
