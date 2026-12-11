@@ -670,7 +670,7 @@ export default function BusBoardingKiosk({ invoke, device, directoryInfo, online
               <Delete className="w-5 h-5" aria-hidden="true" />
             </Button>
           </div>
-          <Button className="w-full max-w-xs mx-auto h-12 text-base rounded-2xl" onClick={submitCode} disabled={!code || checkingCode}>
+          <Button className="w-full max-w-xs mx-auto h-12 text-base rounded-2xl" onClick={submitCode} disabled={!code || checkingCode} disabledReason={!code ? "Enter your code first" : undefined}>
             {checkingCode ? "Checking…" : "Submit code"}
           </Button>
         </div>

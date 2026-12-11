@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/use-toast";
 import { MAX_VIDEO_BYTES, pairLink } from "@/lib/signupKiosk";
+import ListSkeleton from "@/components/ListSkeleton";
 import { siteOrigin } from "@/lib/appOrigin";
 
 // Admin → Sign-up day → Sign-up iPads: connect iPads by QR, watch what each
@@ -27,7 +28,7 @@ function PairQr({ code, expiresAt, onClose }) {
         <p className="font-semibold">Scan this with the iPad's camera</p>
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close the QR"><X className="h-4 w-4" /></Button>
       </div>
-      {png ? <img src={png} alt="QR to connect a sign-up iPad" className="h-56 w-56 rounded-lg bg-white p-2" /> : <div className="h-56 w-56 animate-pulse rounded-lg bg-muted" />}
+      {png ? <img loading="lazy" decoding="async" src={png} alt="QR to connect a sign-up iPad" className="h-56 w-56 rounded-lg bg-white p-2" /> : <div className="h-56 w-56 animate-pulse rounded-lg bg-muted" />}
       <p className="text-body-sm text-muted-foreground">It opens the sign-up screen and connects by itself. Or open <b>{siteOrigin()}/kiosk/signup</b> on the iPad and scan it there. Works until {new Date(expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.</p>
     </div>
   );
@@ -138,7 +139,7 @@ function KioskVideos({ hotelId }) {
           {status.kind !== "working" && <button type="button" className="shrink-0 opacity-70 hover:opacity-100" onClick={() => setStatus(null)} aria-label="Dismiss"><X className="h-4 w-4" /></button>}
         </div>
       )}
-      {videos === null ? <p className="text-body-sm text-muted-foreground">Loading…</p> : videos.length === 0 ? <p className="text-body-sm text-muted-foreground">No videos yet.</p> : (
+      {videos === null ? <ListSkeleton rows={2} rowClassName="h-10" label="Loading…" /> : videos.length === 0 ? <p className="text-body-sm text-muted-foreground">No videos yet.</p> : (
         <ul className="grid gap-2 sm:grid-cols-2">
           {videos.map((v) => (
             <li key={v.uri} className={`flex items-center gap-2 rounded-lg p-2 ${v.uri === newUri ? "bg-success/10 ring-1 ring-success/40" : "bg-secondary/60"}`}>
@@ -210,7 +211,7 @@ export default function SignupKioskPanel({ hotelId, onKiosks }) {
           <li>Back on the sign-up screen, press the top (or home) button three times and tap <b>Start</b>. People can't leave the sign-up screen until you press it three times again and type the passcode.</li>
         </ol>
       </details>
-      {kiosks === null ? <p className="text-body-sm text-muted-foreground">Loading…</p>
+      {kiosks === null ? <ListSkeleton rows={2} rowClassName="h-10" label="Loading…" />
         : kiosks.length === 0 ? <p className="text-body-sm text-muted-foreground">No iPads yet. Add one, and staff can sign themselves up on it. What they type shows here as they type.</p>
         : <ul className="grid gap-3 lg:grid-cols-2">{kiosks.map((k) => <KioskCard key={k.id} kiosk={k} onScreen={onScreen} onRemove={onRemove} />)}</ul>}
     </section>

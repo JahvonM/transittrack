@@ -279,7 +279,7 @@ export default function DriverPhone() {
     return res;
   };
   const endShift = async () => {
-    const ok = await confirmAction({ title: "End your shift?", description: `This ends your shift on ${today?.bus?.name || "the bus"} now. Anyone still checked in on the bus is checked out.`, confirmLabel: "End shift" });
+    const ok = await confirmAction({ title: "End your shift?", description: `This ends your shift on ${today?.bus?.name || "the bus"} now. Anyone still checked in on the bus is checked out.`, confirmLabel: "End shift", slide: true });
     if (!ok) return;
     try {
       const { shift } = await callDriverPhone("end_shift", { vehicle_id: busRef.current || undefined });
