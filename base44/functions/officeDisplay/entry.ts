@@ -2,6 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.57';
 import { reserveAttempt } from '../../shared/atomicOps.ts';
 import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding } from '../../shared/tabletStreaming.ts';
 import { supportRequest } from '../../shared/tabletSupportPolicy.ts';
+import { isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
 import {
   FEED_MS, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
   cameraCapable, cleanSettings, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
@@ -10,6 +11,7 @@ import {
 } from '../../shared/officeDisplay.ts';
 
 // Admin → Office displays, and the screens themselves (/display, /display/pair).
+const DISPLAY_SETUP_ACTIONS = ['save', 'delete', 'revoke', 'pair_approve'];
 //
 //   Administrators: list, save, delete, blank, revoke, window_open,
 //     window_renew, window_close, window_close_all, pair_approve,
@@ -269,6 +271,10 @@ export default async function (req: Request) {
     const admin = await base44.auth.me().catch(() => null);
     if (!admin?.id) return json({ error: 'Sign in required' }, 401);
     if (admin.role !== 'admin') return json({ error: 'Administrators only' }, 403);
+    // Setting displays up (add, change, pair, revoke, delete) is a main admin's
+    // (shared/mainAdmin.ts). Every admin still opens, blanks and closes them and
+    // starts their cameras, so the office screens keep running.
+    if (DISPLAY_SETUP_ACTIONS.includes(action) && !isMainAdmin(admin)) return json({ error: MAIN_ADMINS_ONLY }, 403);
     if (!(await reserveAttempt(base44, 'display-admin:' + admin.id, 120, 60_000))) return json({ error: 'Too many changes at once. Wait a moment.' }, 429);
     const load = async (id: unknown) => {
       const key = idOf(id);

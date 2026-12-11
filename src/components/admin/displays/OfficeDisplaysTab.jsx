@@ -12,6 +12,8 @@ import { formatAge } from "@/components/system/status";
 import { LAYOUT_NAMES, clock } from "@/lib/officeDisplay";
 import { desktopDisplays } from "@/lib/officeDisplayDesktop";
 import OfficeDisplayEditor from "./OfficeDisplayEditor";
+import { useAuth } from "@/lib/AuthContext";
+import { isMainAdmin } from "@/lib/mainAdmin";
 
 // Admin → Office displays: office monitors and TVs showing a read-only view.
 // "Monitor on this computer" displays open in their own window from
@@ -78,7 +80,7 @@ function CameraControls({ d, options, busy, act, now }) {
   );
 }
 
-function DisplayCard({ d, options, bridge, win, screens, now, busy, act, onEdit, onPair }) {
+function DisplayCard({ d, options, bridge, win, screens, now, busy, act, onEdit, onPair, canManage }) {
   const [screenId, setScreenId] = useState("");
   useEffect(() => {
     if (screenId && screens.some((s) => s.id === screenId)) return;
@@ -122,7 +124,7 @@ function DisplayCard({ d, options, bridge, win, screens, now, busy, act, onEdit,
           <p className="mt-4 rounded-xl bg-secondary px-3 py-2 text-body-sm">Open this page in McSween Transport Desktop on the computer the TV is connected to, then choose Open.</p>
         )
       )}
-      {d.kind === "paired" && (
+      {d.kind === "paired" && canManage && (
         <div className="mt-4 flex flex-wrap gap-2">
           <Button disabled={busy} onClick={() => onPair(d)}><Link2 className="mr-1.5 h-4 w-4" aria-hidden="true" />{d.connected ? "Pair a different screen" : "Pair a screen"}</Button>
           {d.connected && <Button variant="outline" disabled={busy} onClick={() => act("revoke", d)}><ShieldOff className="mr-1.5 h-4 w-4" aria-hidden="true" />Revoke access</Button>}
@@ -132,11 +134,11 @@ function DisplayCard({ d, options, bridge, win, screens, now, busy, act, onEdit,
       {d.layout === "cameras" && <div className="mt-4"><CameraControls d={d} options={options} busy={busy} act={act} now={now} /></div>}
 
       <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => onEdit(d)}><SquarePen className="mr-1.5 h-4 w-4" aria-hidden="true" />Change</Button>
+        {canManage && <Button variant="outline" size="sm" disabled={busy} onClick={() => onEdit(d)}><SquarePen className="mr-1.5 h-4 w-4" aria-hidden="true" />Change</Button>}
         <Button variant="outline" size="sm" disabled={busy} onClick={() => act("blank", d)}>
           {d.blanked ? <Eye className="mr-1.5 h-4 w-4" aria-hidden="true" /> : <EyeOff className="mr-1.5 h-4 w-4" aria-hidden="true" />}{d.blanked ? "Show screen" : "Blank screen"}
         </Button>
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => act("delete", d)} className="text-destructive"><Trash2 className="mr-1.5 h-4 w-4" aria-hidden="true" />Delete</Button>
+        {canManage && <Button variant="outline" size="sm" disabled={busy} onClick={() => act("delete", d)} className="text-destructive"><Trash2 className="mr-1.5 h-4 w-4" aria-hidden="true" />Delete</Button>}
       </div>
     </Panel>
   );
@@ -196,6 +198,10 @@ function SetupHelp() {
 
 export default function OfficeDisplaysTab() {
   const { toast } = useToast();
+  // Adding, changing, pairing and deleting displays is a main admin's
+  // (lib/mainAdmin.js); every admin opens, blanks and closes them.
+  const { user } = useAuth();
+  const canManage = isMainAdmin(user);
   const bridge = desktopDisplays();
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -279,9 +285,13 @@ export default function OfficeDisplaysTab() {
   return (
     <div>
       <PageIntro>Show a read-only view of the fleet on office monitors and TVs. A display never uses your sign-in, and it only receives what you allow for it.</PageIntro>
-      <PageActions>
-        <Button onClick={() => setEditing({})} disabled={!data || data.displays.length >= (data.limits?.max_displays || 20)}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />Add display</Button>
-      </PageActions>
+      {canManage ? (
+        <PageActions>
+          <Button onClick={() => setEditing({})} disabled={!data || data.displays.length >= (data.limits?.max_displays || 20)}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />Add display</Button>
+        </PageActions>
+      ) : (
+        <p role="note" className="mb-4 text-body-sm text-muted-foreground">You can open, blank and close the displays. Adding, changing, pairing and deleting them is for the main admin.</p>
+      )}
       {loadError && (
         <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-body-sm">
           <span>{loadError}</span>
@@ -289,18 +299,18 @@ export default function OfficeDisplaysTab() {
         </div>
       )}
       {data && !data.displays.length ? (
-        <EmptyState icon={MonitorX} title="No office displays yet" action={<Button onClick={() => setEditing({})}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />Add display</Button>}>
+        <EmptyState icon={MonitorX} title="No office displays yet" action={canManage ? <Button onClick={() => setEditing({})}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />Add display</Button> : null}>
           Add one for a TV on this computer or for a screen elsewhere in the office.
         </EmptyState>
       ) : data && (
         <div className="grid gap-4 xl:grid-cols-2">
           {data.displays.map((d) => (
             <DisplayCard key={d.id} d={d} options={options} bridge={bridge} win={windows.find((w) => w.id === d.id)} screens={screens} now={now}
-              busy={busyId === d.id} act={act} onEdit={setEditing} onPair={setPairing} />
+              busy={busyId === d.id} act={act} onEdit={setEditing} onPair={setPairing} canManage={canManage} />
           ))}
         </div>
       )}
-      <SetupHelp />
+      {canManage && <SetupHelp />}
       <OfficeDisplayEditor open={!!editing} display={editing?.id ? editing : null} options={options} busy={saving} onClose={() => setEditing(null)} onSave={save} />
       <PairDialog display={pairing} onClose={() => setPairing(null)} onDone={async () => { setPairing(null); await load(); toast({ title: "Screen paired", description: "It starts showing the display within a few seconds." }); }} />
     </div>

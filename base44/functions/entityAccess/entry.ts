@@ -455,10 +455,10 @@ const CREDENTIALS = new Set(['driver_pin','entry_code','access_code','one_time_c
 const COMPANY_ENTITIES = new Set(['Vehicle','Trip','InspectionResult','GroupMessage','LocationPing','Driver','DriverShift','NfcCard','Broadcast','KioskDevice','Route','Inspection','RouteTravelTimes','Fault','StaffCheckIn','CardHolder','DrivingEvent','DriverDocument','Part','Workplace','Incident','Contact','LostItemReport','InspectionTemplate','MaintenanceSchedule']);
 const PASSENGER_READ = new Set(['Company','Vehicle','Route','RouteTravelTimes','Broadcast','Trip','GroupMessage','Workplace','Advertisement']);
 const COMPANY_READ = new Set([...COMPANY_ENTITIES, 'Company','Advertisement']);
-// Main admins only (shared/mainAdmin.ts): the app's errors and the audit log
-// are read only by them, and kiosk tablets are set up only by them. Other
+// Main admins only (shared/mainAdmin.ts): the app's errors, the audit log and
+// front-desk sign-ins (only the Data manager shows them) are read only by them, and kiosk tablets are set up only by them. Other
 // admins see the tablets' status; anyone signed in still writes audit entries.
-const MAIN_ADMIN_READS = new Set(['ClientError','AuditLog']);
+const MAIN_ADMIN_READS = new Set(['ClientError','AuditLog','FrontDeskSignIns']);
 const MAIN_ADMIN_WRITES = new Set(['KioskDevice','ClientError']);
 const PROFILE_FIELDS = new Set(['boarding_note','full_name','display_name','phone','photo_url','home_lat','home_lng','home_address','pickup_lat','pickup_lng','pickup_name','pickup_route_id','work_lat','work_lng','whatsapp_linked','skip_pickup_today','skip_pickup_until','late_snooze_active','late_until','favorite_stop','stop_alerts','theme_accent']);
 // The longest a person's own text may be: a name or note thousands of words

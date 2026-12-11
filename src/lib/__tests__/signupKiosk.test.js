@@ -37,15 +37,16 @@ function pairedIpad(sdk, id = "ipad-1", company = "a") {
 }
 
 describe("connecting a sign-up iPad", () => {
-  it("an admin makes a 15-minute pairing code for the hotel's iPad", async () => {
-    const sdk = setup();
+  it("a main admin makes a 15-minute pairing code for the hotel's iPad", async () => {
+    const sdk = setup("main-admin");
     const res = await call(sdk, { action: "pair_start", company_id: "a" });
     expect(res.status).toBe(200);
     expect(res.body.pairing_code).toMatch(/^[A-Z0-9]{12}$/);
     expect(sdk.tables.KioskDevice[0]).toMatchObject({ kiosk_type: "signup", company_id: "a", paired: false, label: "Sign-up iPad 1" });
     expect(Date.parse(res.body.expires_at) - Date.now()).toBeLessThanOrEqual(15 * 60_000);
   });
-  it.each(["staff", "driver", "mechanic"])("a %s cannot", async (role) => {
+  // Connecting iPads is a main admin's (shared/mainAdmin.ts).
+  it.each(["staff", "driver", "mechanic", "company", "admin"])("a %s cannot", async (role) => {
     expect((await call(setup(role), { action: "pair_start", company_id: "a" })).status).toBe(403);
   });
   it("an iPad without its key gets nothing", async () => {
@@ -79,8 +80,14 @@ describe("the admin decides what the iPads show", () => {
     await call(sdk, { action: "live", ...ipad, step: "details", help: "yes", draft: {} });
     expect((await call(sdk, { action: "list", company_id: "a" })).body.kiosks[0].live.help).toBe(false);
   });
-  it("can disconnect an iPad", async () => {
-    const sdk = setup();
+  it("only a main admin can disconnect an iPad; any admin still runs it", async () => {
+    const other = setup("admin");
+    const otherIpad = pairedIpad(other);
+    expect((await call(other, { action: "remove", device_id: "ipad-1" })).status).toBe(403);
+    expect((await call(other, { action: "state", ...otherIpad })).status).toBe(200);
+    expect((await call(other, { action: "screen", device_id: "ipad-1", screen: { kind: "lock" } })).status).toBe(200);
+    expect((await call(other, { action: "list", company_id: "a" })).body.kiosks).toHaveLength(1);
+    const sdk = setup("main-admin");
     const ipad = pairedIpad(sdk);
     await call(sdk, { action: "remove", device_id: "ipad-1" });
     expect((await call(sdk, { action: "state", ...ipad })).status).toBe(401);
