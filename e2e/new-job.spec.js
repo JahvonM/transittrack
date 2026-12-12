@@ -60,7 +60,8 @@ const dialog = (page) => page.getByRole('dialog');
 
 test('the bus list says which buses are free at the job time, with seats; too many guests is flagged', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'New job' }).click();
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'New job' }).click();
   const d = dialog(page);
   await d.getByLabel('Pickup time').fill(`${today}T10:15`);
   await expect(d.getByText('1 of 3 free then')).toHaveAttribute('title', 'From 10:15 AM to 11:45 AM');
@@ -81,7 +82,8 @@ test('the bus list says which buses are free at the job time, with seats; too ma
 
 test('the flight time fills in the pickup time until it is typed by hand', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'New job' }).click();
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'New job' }).click();
   const d = dialog(page);
   // Airport pickup: 30 min after landing.
   await d.getByLabel('Lands at').fill(`${today}T14:05`);
