@@ -31,7 +31,7 @@ describe('Step 7 security boundaries',()=>{
  });
  it('keeps all custom entity direct reads and writes closed except public ad reads',()=>{
   const dir=new URL('../../../base44/entities/',import.meta.url);
-  const serverOnly=new Set(['TabletSupportSession.jsonc','TabletRecordingSession.jsonc']);
+  const serverOnly=new Set(['TabletSupportSession.jsonc','TabletRecordingSession.jsonc','TransportOperator.jsonc']);
   for(const file of fs.readdirSync(dir).filter(file=>file.endsWith('.jsonc')&&file!=='User.jsonc')) {
    const schema=JSON.parse(fs.readFileSync(new URL(file,dir),'utf8'));
    for(const operation of ['read','create','update','delete']) expect(schema.rls[operation],file+' '+operation).toEqual(file==='Advertisement.jsonc'&&operation==='read'?{}:file==='SignupAlert.jsonc'&&operation!=='read'?false:{user_condition:{role:serverOnly.has(file)?'__server_only__':'admin'}});

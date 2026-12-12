@@ -8,6 +8,10 @@
     "person_ref"
   ],
   "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app."
+    },
     "company_id": { "type": "string" },
     "signup_day_id": { "type": "string" },
     "person_ref": { "type": "string" },

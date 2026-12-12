@@ -1,0 +1,56 @@
+{
+  "name": "TransportOperator",
+  "type": "object",
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The operator's trading name, e.g. McSween Transport."
+    },
+    "slug": {
+      "type": "string",
+      "description": "Short unique name for addresses and logs."
+    },
+    "logo_url": {
+      "type": "string",
+      "description": "The operator's logo, shown where the app has a logo slot; McSween Transport's when empty."
+    },
+    "is_default": {
+      "type": "boolean",
+      "default": false,
+      "description": "McSween Transport, the platform owner: every record that existed before operators belongs to it, and a record falls back to it when nothing else names an operator."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "suspended"
+      ],
+      "default": "active"
+    }
+  },
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    }
+  }
+}
