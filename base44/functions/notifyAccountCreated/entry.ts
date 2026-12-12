@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { operatorAdmins } from '../../shared/operators.ts';
 import { reserveAttempt } from '../../shared/atomicOps.ts';
 import { emailWithPolicy } from '../../shared/notificationPolicy.ts';
 import { sendAccountEmail, welcomeEmail } from '../../shared/accountEmails.ts';
@@ -45,7 +46,9 @@ export default async function(req) {
   }
   if (!row.completed) {
    const delivered = new Set(row.delivered_emails || []);
-   const admins = (await db.User.filter({role:'admin'},'-created_date',1000))
+   // The admins of the operator the account belongs to (McSween Transport's
+   // for a new sign-up that has not joined a company yet).
+   const admins = (await operatorAdmins(db,typeof user.operator_id==='string'?user.operator_id:'',1000))
     .filter(admin => admin.email && !delivered.has(admin.email.trim().toLowerCase()));
    if (!admins.length) retry = true;
    else {

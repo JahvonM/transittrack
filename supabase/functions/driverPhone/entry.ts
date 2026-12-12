@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { companyOperator, inOperatorOffice } from '../_shared/operators.ts';
 import { secrets } from '../_shared/base44-compat.ts';
 import { busRoadStops } from '../_shared/routeRiders.ts';
 import { driverKey, driverVehicles, normEmail } from '../_shared/driverPhone.ts';
@@ -159,9 +160,11 @@ async function pushTokensForChannel(base44, channel, companyId) {
   const db = base44.asServiceRole.entities;
   const roles = channel === 'company' ? ['admin', 'company'] : ['admin'];
   const users = await recipientRows(db, 'User', { role: { $in: roles } });
+  // The office of the operator the bus's company belongs to (shared/operators.ts).
+  const op = await companyOperator(db, companyId);
   const tokens = new Set();
   for (const user of users) {
-    if (!user.email) continue;
+    if (!user.email || !inOperatorOffice(user, op)) continue;
     if (user.role === 'company' && !(await approvedCompanies(base44, user, 'manager')).includes(companyId)) continue;
     for (const row of await recipientRows(db, 'PushToken', { email: user.email })) {
       if (typeof row.token === 'string' && row.token) tokens.add(row.token);

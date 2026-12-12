@@ -2,26 +2,31 @@ import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { ROLE_SECTIONS, roleSections, assignedAccessRole, safeRoleRecord } from '../_shared/accessRoles.ts';
 import { ACCESS_ROLES, accessGivenEmail, sendAccountEmail } from '../_shared/accountEmails.ts';
 import { hasMainAdminSwitch, isMainAdmin, mainAdminsOnly, otherMainAdmins } from '../_shared/mainAdmin.ts';
+import { forOperator, forOperatorId } from '../_shared/operators.ts';
 
 // The standard roles an admin can give in Users & roles.
 const STANDARD_ROLES=['admin','company','driver','staff','mechanic'];
 
 export default async function(req) {
  try {
-  const base44=createClientFromRequest(req), db=base44.asServiceRole.entities;
+  const base44=createClientFromRequest(req), all=base44.asServiceRole.entities;
   const session=await base44.auth.me();
   if(!session)return Response.json({error:'Sign in required'},{status:401});
-  const user=await db.User.get(session.id);
+  const user=await all.User.get(session.id);
   if(!user || user.id!==session.id)return Response.json({error:'Sign in required'},{status:401});
   const body=await req.json().catch(()=>({})), action=body.action;
+  // An admin works inside their operator (shared/operators.ts); so does office
+  // staff with a custom role, inside their account's operator.
+  const db=forOperator(all,user);
   if(action==='workspace') {
-   const role=await assignedAccessRole(db,user);
+   const staff=forOperatorId(all,typeof user.operator_id==='string'?user.operator_id:'');
+   const role=await assignedAccessRole(staff,user);
    if(!role || !role.sections.includes(body.section))return Response.json({error:'This screen is not included in your role'},{status:403});
    const spec=ROLE_SECTIONS[body.section];
    if(!spec)return Response.json({error:'Screen unavailable'},{status:403});
    const skip=Number(body.skip || 0);
    if(!Number.isInteger(skip) || skip<0 || skip>100000)return Response.json({error:'Invalid page'},{status:400});
-   const rows=await db[spec.entity].filter({},'-created_date',100,skip);
+   const rows=await staff[spec.entity].filter({},'-created_date',100,skip);
    return Response.json({role,section:body.section,fields:spec.fields,rows:rows.map(row=>safeRoleRecord(row,spec)),more:rows.length===100});
   }
   if(user.role!=='admin')return Response.json({error:'Administrators only'},{status:403});
@@ -82,7 +87,7 @@ export default async function(req) {
    const target=await db.User.get(body.user_id);
    if(!target)return Response.json({error:'User not found'},{status:404});
    if(body.on && (target.role!=='admin' || target.disabled===true))return Response.json({error:'Make them an admin first'},{status:409});
-   if(!body.on && isMainAdmin(target) && !(await otherMainAdmins(db,target.id)).length)return Response.json({error:'Keep at least one main admin'},{status:409});
+   if(!body.on && isMainAdmin(target) && !(await otherMainAdmins(all,target.id)).length)return Response.json({error:'Keep at least one main admin'},{status:409});
    if((target.platform_owner===true)!==body.on) {
     await db.User.update(target.id,{platform_owner:body.on});
     await db.AuditLog.create({actor_email:user.email||'',actor_name:user.display_name||user.full_name||'',actor_role:'admin',action:'update',entity:'User',record_id:target.id,page:'/admin/users',summary:`${body.on?'Made':'Removed'} main admin: ${target.display_name||target.full_name||'an admin'}`}).catch(()=>{});

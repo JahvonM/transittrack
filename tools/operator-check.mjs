@@ -8,7 +8,9 @@
 //     and none looks changed (last-updated time, workshop stock) by it;
 //   - the operator migrations are safe to apply twice;
 //   - a new record takes its operator from its company, bus, driver or user,
-//     keeps one the server named, and otherwise falls back to the default.
+//     keeps one the server named, and otherwise falls back to the default;
+//   - a passenger's, driver's or manager's account moves to the operator of
+//     the company they join; an admin's or mechanic's never moves.
 import fs from 'node:fs';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -51,7 +53,11 @@ const tripUpdated=await sql("select updated_date from public.trip where id='trip
 for(const f of operatorFiles) await apply(f);
 // Safe to apply twice.
 for(const f of operatorFiles) await apply(f);
-for(const f of files.filter(f=>f>operatorFiles[1])) await apply(f);
+const later=files.filter(f=>f>operatorFiles[1]);
+for(const f of later) await apply(f);
+// The later operator migrations are safe to apply twice as well.
+for(const f of later.filter(f=>f.endsWith('_user_follows_company.sql'))) await apply(f);
+assert.equal(later.filter(f=>f.endsWith('_user_follows_company.sql')).length,1,'the account-follows-company migration');
 
 assert.equal(await sql("select count(*) from public.transport_operator where is_default"),'1');
 const def=await sql("select id from public.transport_operator where is_default");
@@ -88,3 +94,18 @@ assert.equal(await sql("select operator_id from public.trip where id='trip-named
 assert.equal(await sql("select count(*) from public.transport_operator where is_default"),'1');
 await assert.rejects(sql("insert into public.transport_operator(id,name,is_default) values ('op-y','Y',true)"),/duplicate key/,'only one default operator');
 console.log('PASS: new records take the operator of their company, bus, driver or user, keep a named one, and otherwise the default');
+
+// Accounts follow the company they join.
+await sql(`insert into public.app_user(id,email,role) values ('u-join','join@test.invalid','staff'),('u-mgr','mgr@test.invalid','company'),('u-adm','adm@test.invalid','admin'),('u-drv','drv@test.invalid','driver');
+insert into public.company_membership(id,user_id,company_id,scope,active) values ('m-join','u-join','co-x','passenger',true),('m-adm','u-adm','co-x','manager',true),('m-off','u-mgr','co-x','manager',false);
+update public.app_user set company_id='co-x' where id in ('u-drv','u-adm');`);
+assert.equal(await sql("select operator_id from public.app_user where id='u-join'"),'op-x','a passenger joining a company moves to its operator');
+assert.equal(await sql("select operator_id from public.app_user where id='u-mgr'"),def,'an inactive membership moves nobody');
+await sql("update public.company_membership set active=true where id='m-off'");
+assert.equal(await sql("select operator_id from public.app_user where id='u-mgr'"),'op-x','a membership switched on moves the manager');
+assert.equal(await sql("select operator_id from public.app_user where id='u-drv'"),'op-x','an account given a company moves to its operator');
+assert.equal(await sql("select operator_id from public.app_user where id='u-adm'"),def,'an admin never moves by themselves');
+await sql("insert into public.company_membership(id,user_id,company_id,scope,active) values ('m-back','u-join','co-1','passenger',true)");
+assert.equal(await sql("select operator_id from public.app_user where id='u-join'"),def,'joining a company of another operator moves them again');
+console.log('PASS: passengers, drivers and managers move to the operator of the company they join; admins never do');
+

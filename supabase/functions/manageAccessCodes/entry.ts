@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { forOperator } from '../_shared/operators.ts';
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 const PAIR_TTL_MS=15*60_000;
 // A driver's own phone: the driver installs the store app first, so its code lasts longer.
@@ -47,16 +48,19 @@ async function authorizeCompany(db,user,id) {
 }
 export default async function(req) {
  try {
-  const base44=createClientFromRequest(req),db=base44.asServiceRole.entities;
+  const base44=createClientFromRequest(req),all=base44.asServiceRole.entities;
   const session=await base44.auth.me().catch(()=>null);if(!session)fail(401,'Sign in required');
-  const user=await getRecord(db,"User",session.id);if(!user||user.id!==session.id||!['admin','company'].includes(user.role))fail(403,'Administrators or approved company managers only');
+  const user=await getRecord(all,"User",session.id);if(!user||user.id!==session.id||!['admin','company'].includes(user.role))fail(403,'Administrators or approved company managers only');
+  // An admin works inside their own operator (shared/operators.ts). Join and
+  // pairing codes stay unique across every operator, so those checks read all.
+  const db=forOperator(all,user);
   const body=await req.json();
   if(body.action==='issue_company') {
    if(typeof body.company_id!=='string'||!body.company_id)fail(400,'Company required');
    const company=await authorizeCompany(db,user,body.company_id);
    if(body.rotate===true&&user.role!=='admin')fail(403,'Only admins can replace a company code');
    if(body.rotate!==true&&/^[A-Z0-9]{12}$/.test(company.access_code||''))return Response.json({code:company.access_code,permanent:true});
-   const code=await uniqueAccessCode(db,'Company','access_code');
+   const code=await uniqueAccessCode(all,'Company','access_code');
    await db.Company.update(company.id,{access_code:code});
    return Response.json({code,permanent:true});
   }
@@ -96,7 +100,7 @@ export default async function(req) {
   if(device.vehicle_id) {
    const vehicle=await getRecord(db,"Vehicle",device.vehicle_id);if(!vehicle||vehicle.company_id!==device.company_id)fail(403,'Vehicle assignment mismatch');
   }
-  const code=await uniqueAccessCode(db,'KioskDevice','pairing_code'),expires_at=new Date(Date.now()+(device.personal===true?OWN_PHONE_TTL_MS:PAIR_TTL_MS)).toISOString();
+  const code=await uniqueAccessCode(all,'KioskDevice','pairing_code'),expires_at=new Date(Date.now()+(device.personal===true?OWN_PHONE_TTL_MS:PAIR_TTL_MS)).toISOString();
   await db.KioskDevice.update(device.id,{status:'active',paired:false,pairing_code:code,pairing_expires_at:expires_at});
   return Response.json({code,expires_at});
  }catch(error){return Response.json({error:error.status?error.message:'Could not manage access code'},{status:error.status||500});}

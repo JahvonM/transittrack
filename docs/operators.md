@@ -38,13 +38,45 @@ maintenance-settings record.
 trigger are tested on a real Postgres by `tools/operator-check.mjs` (CI workflow
 `operators.yml`).
 
+## Server functions, alerts and scheduled jobs (step 3)
+
+The functions an admin or mechanic calls use the same rule through
+`forOperator(db, user)` in `base44/shared/operators.ts`. It wraps the database
+for one operator: lists and searches read only its records, another operator's
+record is "not found", what is created is its, and links to another operator's
+records are refused. For anyone else it is the database unchanged.
+`clientForOperator` does the same for a function that hands its whole client to
+many helpers (cards).
+
+| Area | What changed |
+|---|---|
+| Roles, companies, drivers, billing, bookings, day-off requests, passenger cases, backups, cards, access codes, driver PINs, route stops, tracking links | Their own operator's records only. Each operator numbers its own invoices |
+| Office displays | Admins see their own operator's displays; a display shows only its own operator's buses |
+| Sign-up iPads, front-desk check-ins, tablets (control, network, recordings, remote support) | Their own operator's hotels and tablets only |
+| Company delete and recover | Only a company of their operator, or what one of theirs left behind |
+| Emails and alerts to the office: new bookings and company job requests, passenger cases, new accounts, job progress, driver SOS and dispatch, office messages | To the admins (and for workshop alerts, mechanics) of the operator the record belongs to |
+| Weekly report, inspection and maintenance reminders | One per operator, from its own records, to its own people. Switched-off admins get none. An admin running one by hand gets their own operator's |
+
+Checks that must see every operator still do: usernames, join and pairing
+codes, and card numbers stay unique across the platform. A card held in
+another operator reads as "already assigned to another operator", never by name.
+
+A passenger's, driver's or company manager's account moves to the operator of
+the company they join (`20261212160000_user_follows_company.sql`), so it shows to
+that operator's admins. Admin and mechanic accounts never move by themselves.
+
+Still shared, on purpose: notification and email settings, the app's errors and
+the change history (main admins' platform areas), and the route travel-time
+job (calculations only). Emails still carry the McSween Transport name; an
+operator's own name and logo come with the logo slots.
+
+`npm test` covers this in `src/lib/__tests__/operatorFunctions.test.js`, and
+`tools/operator-check.mjs` checks the account rule on a real Postgres.
+
 ## Still to do before a second operator is added
 
-1. **Other server functions and scheduled jobs.** Functions other than
-   `entityAccess` (reports, backups, Live fleet, messaging, the daily reminders,
-   user roles) still read across operators. Each gets the same split. Until then
-   there is only one operator, so nothing can cross.
-2. **Add operator screen** for main admins: create an operator, invite its first
+1. **Add operator screen** for main admins: create an operator, invite its first
    admin, and switch which operator a main admin is looking at.
-3. **Logo slots**: an operator's logo where the app has one, McSween's when empty.
-4. **Billing** per operator.
+2. **Logo slots**: an operator's name and logo where the app has one, McSween's
+   when empty.
+3. **Billing** per operator.

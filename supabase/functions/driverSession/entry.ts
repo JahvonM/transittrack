@@ -7,6 +7,7 @@ import { nativeReleaseHealth } from '../_shared/nativeRelease.ts';
 import { controlNotice } from '../_shared/tabletControl.ts';
 import { cleanRequestMetrics } from '../_shared/requestMetrics.ts';
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { companyOperator, inOperatorOffice } from '../_shared/operators.ts';
 import { passengerPushTokens } from '../_shared/chatPush.ts';
 import { applyLocationUpdate } from '../_shared/vehicleLocation.ts';
 import { cleanNetworkHealth, networkCheckIn } from '../_shared/tabletNetwork.ts';
@@ -169,9 +170,11 @@ async function pushTokensForChannel(base44, channel, companyId) {
   if (channel === 'company' && companyId) roles.push('company');
   if (channel === 'mechanic') roles.push('mechanic');
   const users = await recipientRows(db, 'User', { role: { $in: roles } });
+  // The office of the operator the bus's company belongs to (shared/operators.ts).
+  const op = await companyOperator(db, companyId);
   const tokens = new Set();
   for (const user of users) {
-    if (!user.email) continue;
+    if (!user.email || !inOperatorOffice(user, op)) continue;
     if (user.role === 'company' && !(await approvedCompanies(base44, user, 'manager')).includes(companyId)) continue;
     for (const row of await recipientRows(db, 'PushToken', { email: user.email })) {
       if (typeof row.token === 'string' && row.token) tokens.add(row.token);

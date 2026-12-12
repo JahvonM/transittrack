@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { forOperator } from '../_shared/operators.ts';
 
 // Admin → Companies → Find records from removed companies: delete the history
 // a removed company left behind (old jobs, faults, messages...), only the kinds
@@ -23,9 +24,11 @@ export default async function(req: Request) {
     const types = Array.isArray(body.types) ? [...new Set(body.types)] : [];
     if (typeof companyId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(companyId)) return Response.json({ error: 'company_id required' }, { status: 400 });
     if (!types.length || types.some((t) => !HISTORY.includes(t as string))) return Response.json({ error: 'Choose which kinds of history to delete' }, { status: 400 });
-    const db = base44.asServiceRole.entities;
-    // Only a company that is really gone.
-    if (await db.Company.get(companyId).catch(() => null)) return Response.json({ error: 'That company still exists. Delete it first.' }, { status: 409 });
+    // Their own operator's records only (shared/operators.ts).
+    const all = base44.asServiceRole.entities, db = forOperator(all, user);
+    // Only a company that is really gone (anyone's: another operator's company
+    // still exists too).
+    if (await all.Company.get(companyId).catch(() => null)) return Response.json({ error: 'That company still exists. Delete it first.' }, { status: 409 });
     const deleted: Record<string, number> = {};
     for (const type of types as string[]) {
       let n = 0;
@@ -37,7 +40,7 @@ export default async function(req: Request) {
       }
       deleted[type] = n;
     }
-    await db.AuditLog.create({
+    await all.AuditLog.create({
       action: 'delete', entity: 'Company', record_id: companyId, page: '/admin/companies',
       actor_email: user.email || '', actor_name: user.full_name || '', actor_role: user.role,
       summary: `Deleted history left by a removed company: ${Object.entries(deleted).map(([t, n]) => `${n} ${t}`).join(', ')}`,

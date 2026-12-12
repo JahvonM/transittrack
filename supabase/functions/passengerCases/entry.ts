@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { forOperator, operatorAdmins } from '../_shared/operators.ts';
 import { secrets } from '../_shared/base44-compat.ts';
 import { reserveAttempt } from '../_shared/atomicOps.ts';
 import { emailWithPolicy, pushWithPolicy } from '../_shared/notificationPolicy.ts';
@@ -124,9 +125,12 @@ export default async function (req) {
     const base44 = createClientFromRequest(req);
     const session = await base44.auth.me().catch(() => null);
     if (!session) return json({ error: 'Sign in required' }, 401);
-    const db = base44.asServiceRole.entities;
-    const user = await db.User.get(session.id).catch(() => null);
+    const all = base44.asServiceRole.entities;
+    const user = await all.User.get(session.id).catch(() => null);
     if (!user) return json({ error: 'Sign in required' }, 401);
+    // An admin works inside their own operator (shared/operators.ts); for
+    // anyone else this is the database unchanged.
+    const db = forOperator(all, user);
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || '');
 
@@ -208,7 +212,8 @@ export default async function (req) {
         await db.GroupMessage.create({ company_id: companyId, vehicle_id: bus.id, vehicle_name: bus.name, channel: 'staff', sender_id: user.id, sender_email: user.email, sender_name: name, sender_role: user.role, text: `I missed my pickup (${row.reference}). Please contact me about this journey.` }).catch(() => {});
       }
       try {
-        const admins = await db.User.filter({ role: 'admin' }, '-created_date', 200);
+        // The admins of the operator the passenger's company belongs to.
+        const admins = await operatorAdmins(db, row.operator_id || '');
         const label = CASE_KIND_TEXT[row.kind] || 'Request';
         const subject = `${label} from ${name} (${row.reference})`;
         const rows = [['Reference', row.reference], ['Company', company?.name || ''], ['Bus', row.vehicle_name || 'None assigned'],
