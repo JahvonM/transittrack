@@ -143,4 +143,22 @@ describe("safe tablet failure diagnostics",()=>{
   const r=await f.call("end",{...b,reason:"failed",failure_code:"CAPTURE_ERROR"});
   expect(r.body.session).toMatchObject({state:"ended",failure_code:null});
  });
+ it("renews a live session's lease only for its own admin, never a requested or ended one",async()=>{
+  const f=fixture(),b=await f.begin("camera_back"),sid={session_id:b.session_id};
+  expect((await f.call("renew",sid)).status).toBe(409);
+  await f.call("prepare",b);await f.call("offer",{...b,sdp:offer});
+  const s=f.c.tables.TabletSupportSession[0];s.expires_at=new Date(Date.now()+30000).toISOString();
+  const r=await f.call("renew",sid);
+  expect(r.status).toBe(200);
+  expect(Date.parse(f.c.tables.TabletSupportSession[0].expires_at)).toBeGreaterThan(Date.now()+300000);
+  expect(f.c.tables.KioskDevice[0].support_request.expires_at).toBe(f.c.tables.TabletSupportSession[0].expires_at);
+  s.requested_by="someone-else";
+  expect((await f.call("renew",sid)).status).toBe(403);
+ });
+ it("does not renew an expired or ended session",async()=>{
+  const f=fixture(),b=await f.begin("camera_back");
+  await f.call("prepare",b);await f.call("offer",{...b,sdp:offer});
+  f.c.tables.TabletSupportSession[0].expires_at=new Date(Date.now()-1000).toISOString();
+  expect((await f.call("renew",{session_id:b.session_id})).status).toBe(410);
+ });
 });

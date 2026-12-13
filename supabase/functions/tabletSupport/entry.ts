@@ -1,7 +1,7 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding, supportFailureCode } from '../_shared/tabletStreaming.ts';
 import { strictControlDevice } from '../_shared/tabletControl.ts';
-import { authorizeSupportAdmin, supportRequest } from '../_shared/tabletSupportPolicy.ts';
+import { authorizeSupportAdmin, supportRequest, renewSupportLease } from '../_shared/tabletSupportPolicy.ts';
 import { isMainAdmin } from '../_shared/mainAdmin.ts';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const terminal=s=>s.ended_at || ['ended','denied','failed','expired'].includes(s.state);
@@ -11,7 +11,7 @@ export default async function(req) {
   if(Number(req.headers.get('Content-Length')||0)>75000)return reply({error:'Request too large'},413);
   const raw=await req.text();if(raw.length>75000)return reply({error:'Request too large'},413);
   let b;try{b=JSON.parse(raw)}catch{return reply({error:'Invalid request'},400)}
-  if(!b || !['config','request','status','viewer','answer','end','prepare','publish','offer','answer_poll','started','pulse','stop'].includes(b.operation))return reply({error:'Invalid operation'},400);
+  if(!b || !['config','request','status','viewer','answer','end','prepare','publish','offer','answer_poll','started','pulse','stop','renew'].includes(b.operation))return reply({error:'Invalid operation'},400);
   const client=createClientFromRequest(req),db=client.asServiceRole.entities;
   const native=['prepare','publish','offer','answer_poll','started','pulse','stop'].includes(b.operation);
   let admin=null;
@@ -58,6 +58,12 @@ export default async function(req) {
    await finish(s,'ended');return reply({error:'Viewing authorization changed'},403);
   }
   if(b.operation==='status')return reply({session:publicSupport(s),offer_ready:!!s.offer_sdp});
+  if(b.operation==='renew') {
+   const next=renewSupportLease(s,admin);
+   await db.TabletSupportSession.update(s.id,{expires_at:next.expires_at});
+   await db.KioskDevice.update(d.id,{support_request:{id:s.id,expires_at:next.expires_at}});
+   return reply({ok:true,session:publicSupport(next)});
+  }
   if(b.operation==='prepare') {
    if(s.state!=='requested')return reply({error:'Request already handled'},409);
    await db.TabletSupportSession.update(s.id,{state:'waiting_permission'});await audit(s,'waiting_permission');
