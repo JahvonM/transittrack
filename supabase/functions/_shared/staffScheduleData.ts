@@ -6,7 +6,7 @@ import { busRoadStops } from './routeRiders.ts';
 import { placeOnRoad } from './pickupStops.ts';
 import {
   DIRECTIONS, DAY_TYPES, addDays, busRunsOn, dayTypeOf, holidayOn, learnedSpeed, runAnchor, runTimes,
-  scheduleToday, shiftOfRider, shiftWindow, weekdayOf,
+  scheduleToday, shiftOfRider, assignmentOf, shiftWindow, weekdayOf,
 } from './staffSchedule.ts';
 
 export async function scheduleRows(db, companyId) {
@@ -105,7 +105,8 @@ export async function riderWeek(db, companyId, rider, now = Date.now()) {
     const date = addDays(today, i);
     const type = dayTypeOf(date, changes);
     const shift = byId.get(shiftOfRider(rider, date, assignments));
-    const day = { date, weekday: weekdayOf(date), day_type: type, holiday: holidayOn(date, changes)?.name || '', shift: null as any, pickup: null as any, dropoff: null as any };
+    const special = assignmentOf(rider, assignments)?.dates?.[date] || '';
+    const day = { date, weekday: weekdayOf(date), day_type: type, holiday: holidayOn(date, changes)?.name || '', special: special ? (special === 'off' ? 'off' : 'changed') : '', shift: null as any, pickup: null as any, dropoff: null as any };
     const window = shift && shift.active !== false ? shiftWindow(shift, type) : null;
     if (window) {
       day.shift = { name: shift.name, start: window.start, end: window.end };

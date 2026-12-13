@@ -165,6 +165,21 @@ export function cleanDays(input: any, shiftIds: Set<string>) {
   }
   return days;
 }
+// One person's changes for single dates (overtime, a swapped shift, a day off):
+// { 'YYYY-MM-DD': StaffShift id | 'off' }. Past dates and dates over a year
+// ahead are dropped; at most 100 kept, soonest first.
+export const MAX_SPECIAL_DATES = 100;
+export function cleanDates(input: any, shiftIds: Set<string>, today: string) {
+  const last = addDays(today, 366);
+  const out: Record<string, string> = {};
+  const keys = Object.keys(input && typeof input === 'object' ? input : {}).filter((d) => validDate(d) && d >= today && d <= last).sort();
+  for (const d of keys) {
+    const v = input[d];
+    if (v === 'off' || (typeof v === 'string' && shiftIds.has(v))) out[d] = v;
+    if (Object.keys(out).length >= MAX_SPECIAL_DATES) break;
+  }
+  return out;
+}
 export const validDate = (s: unknown): s is string => typeof s === 'string' && DATE.test(s) && !Number.isNaN(Date.parse(s + 'T12:00:00Z'));
 
 // ---------- stop times ----------
@@ -252,9 +267,16 @@ export function runAnchor(shift: any, dayType: string, direction: string) {
 export const riderKeys = (r: any) => [r?.user_id && 'user:' + r.user_id, r?.contact_id && 'contact:' + r.contact_id].filter(Boolean);
 
 // The shift a rider works on a date, from the assignments (or '').
-export function shiftOfRider(rider: any, date: string, assignments: any[] = []) {
+export function assignmentOf(rider: any, assignments: any[] = []) {
   const keys = new Set(riderKeys(rider));
-  const row = assignments.find((a) => keys.has(a.person_key) || (a.user_id && a.user_id === rider?.user_id) || (a.contact_id && a.contact_id === rider?.contact_id));
+  return assignments.find((a) => keys.has(a.person_key) || (a.user_id && a.user_id === rider?.user_id) || (a.contact_id && a.contact_id === rider?.contact_id)) || null;
+}
+// A single-date change wins over the person's usual week.
+export function shiftOfRider(rider: any, date: string, assignments: any[] = []) {
+  const row = assignmentOf(rider, assignments);
+  const special = row?.dates?.[date];
+  if (special === 'off') return '';
+  if (special) return special;
   return row?.days?.[String(weekdayOf(date))] || '';
 }
 
