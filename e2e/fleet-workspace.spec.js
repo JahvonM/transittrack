@@ -188,3 +188,26 @@ test('needs attention, saved clips and reports are on the same page', async ({ p
   await expect(page.getByRole('dialog', { name: 'Reports' }).getByRole('link', { name: /Driving reports/ })).toHaveAttribute('href', '/admin/driving-reports');
   expect(errors).toEqual([]);
 });
+
+test('the wall: pick a layout, favourite a bus, and show the map beside the cameras', async ({ page }) => {
+  const { data, errors } = await open(page);
+  const wall = cameras(page);
+  const tiles = wall.getByRole('list', { name: 'Bus tiles' });
+  // Layout is a display preference: 2 x 2 shows four tiles per page at most.
+  await wall.getByLabel('Layout', { exact: true }).selectOption('2x2');
+  expect(await tiles.getByRole('listitem').count()).toBeLessThanOrEqual(4);
+  // Favourites filter.
+  const name = data.vehicles[0].name;
+  await wall.getByLabel('Show', { exact: true }).selectOption('all');
+  await tiles.getByRole('button', { name: `Add ${name} to favourites` }).click();
+  await expect(tiles.getByRole('button', { name: `Remove ${name} from favourites` })).toHaveAttribute('aria-pressed', 'true');
+  await wall.getByLabel('Show', { exact: true }).selectOption('favourites');
+  await expect(tiles.getByRole('listitem')).toHaveCount(1);
+  // The map opens beside the cameras and each tile with a location can be found on it.
+  await wall.getByRole('button', { name: 'Show map' }).click();
+  await expect(wall.getByRole('button', { name: 'Hide map' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(tiles.getByRole('button', { name: `Show ${name} on the map` })).toBeVisible();
+  await wall.getByRole('button', { name: 'Hide map' }).click();
+  await expect(tiles.getByRole('button', { name: `Show ${name} on the map` })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

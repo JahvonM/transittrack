@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Bus, Camera, ChevronLeft, ChevronRight, LayoutGrid, List, Maximize2, Search, Star, Video, X } from "lucide-react";
+import { Bus, Camera, ChevronLeft, ChevronRight, LayoutGrid, List, MapPin, Maximize2, Search, Star, Video, X } from "lucide-react";
 import { EmptyState, Segmented, StatusChip } from "@/components/admin/kit";
 import { TRANSIT_TIME_ZONE } from "@/lib/localTime";
 import { CAMERAS_PER_TABLET, filterBuses, MONITOR_FILTERS, speedText } from "@/lib/fleetWorkspace";
@@ -24,7 +24,7 @@ export const PROTECTION_TONE = { ok: "success", limited: "warning", setup: "warn
 export const tabletKind = (k) => (k.kiosk_type === "driver" ? "Driver" : k.kiosk_type === "bus_boarding" ? "Boarding" : "Signing");
 
 // One bus: its status, what it can show, and a live camera when opened.
-function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picked = false, favourite = false, onFavourite = () => {} }) {
+function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picked = false, favourite = false, onFavourite = () => {}, onLocate = null }) {
   const tile = useRef(null);
   const v = row.vehicle;
   const live = row.location.state === "live";
@@ -34,6 +34,7 @@ function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picke
       <div className="flex items-center gap-2 px-3 pt-2.5">
         <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${live ? "bg-success" : row.location.state === "last_known" ? "bg-warning" : "bg-muted-foreground/40"}`} aria-hidden="true" />
         <button type="button" onClick={() => onOpenBus(v.id)} className="min-w-0 flex-1 truncate text-left font-bold underline-offset-4 hover:underline" aria-label={`Open ${v.name}`}>{v.name}</button>
+        {onLocate && row.location.state !== "unavailable" && <button type="button" onClick={onLocate} aria-label={`Show ${v.name} on the map`} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg hover:bg-accent"><MapPin className="h-4 w-4 text-muted-foreground" aria-hidden="true" /></button>}
         <button type="button" onClick={onFavourite} aria-pressed={favourite} aria-label={favourite ? `Remove ${v.name} from favourites` : `Add ${v.name} to favourites`} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg hover:bg-accent"><Star className={`h-4 w-4 ${favourite ? "fill-warning text-warning" : "text-muted-foreground"}`} aria-hidden="true" /></button>
         <span className="flex shrink-0 items-center gap-1 text-caption text-muted-foreground"><Camera className="h-3.5 w-3.5" aria-hidden="true" />{camera ? `${CAMERAS_PER_TABLET} cams` : "No live camera"}</span>
       </div>
@@ -70,7 +71,7 @@ function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picke
   );
 }
 
-export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pickedId, onOpenBus }) {
+export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pickedId, onOpenBus, onLocate = null }) {
   const [filter, setFilter] = useState(() => { try { return readWallPrefs(localStorage.getItem(WALL_STORAGE_KEY)).filter; } catch { return "all"; } });
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState("grid"); // Tiles or List
@@ -97,6 +98,15 @@ export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pic
     const visible = new Set(onScreen.split(",").filter(Boolean));
     setOpenIds((ids) => (ids.every((id) => visible.has(id)) ? ids : ids.filter((id) => visible.has(id))));
   }, [onScreen]);
+  // A bus picked on the map: go to the page that has its tile and scroll to it.
+  useEffect(() => {
+    if (!pickedId) return;
+    const at = shown.findIndex((r) => r.vehicle.id === pickedId);
+    if (at < 0) return;
+    setPage(Math.floor(at / pageSize));
+    const t = setTimeout(() => document.getElementById("tile-" + pickedId)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 50);
+    return () => clearTimeout(t);
+  }, [pickedId]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasCameras = rows.some((r) => cameraOf(r.vehicle.id));
 
   return (
@@ -119,7 +129,7 @@ export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pic
       {hasCameras && <p role="status" className="text-body-sm text-muted-foreground">{openIds.length > 0 ? `${openIds.length} live view${openIds.length === 1 ? "" : "s"} open.` : "Tap a bus to watch live."} Back camera first; Front camera switches. Each view shows a Stop button on the tablet, stays live until stopped and is logged. Showing {pageSize} tile{pageSize === 1 ? "" : "s"} per page.</p>}
       {pageRows.length === 0 ? <EmptyState icon={Bus} title={rows.length ? "No buses match" : "No buses yet"} /> : layout === "grid" ? (
         <ul className={`grid gap-3 ${gridClassFor(wall.layout)}`} aria-label="Bus tiles">
-          {pageRows.map((r) => <BusTile key={r.vehicle.id} row={r} favourite={favourites.has(r.vehicle.id)} onFavourite={() => setWall((w) => ({ ...w, favourites: toggleFavourite(w.favourites, r.vehicle.id) }))} camera={cameraOf(r.vehicle.id)} open={openIds.includes(r.vehicle.id)} canOpen onOpen={() => open(r.vehicle.id)} onClose={() => close(r.vehicle.id)} onOpenBus={onOpenBus} picked={r.vehicle.id === pickedId} />)}
+          {pageRows.map((r) => <BusTile key={r.vehicle.id} row={r} onLocate={onLocate ? () => onLocate(r.vehicle.id) : null} favourite={favourites.has(r.vehicle.id)} onFavourite={() => setWall((w) => ({ ...w, favourites: toggleFavourite(w.favourites, r.vehicle.id) }))} camera={cameraOf(r.vehicle.id)} open={openIds.includes(r.vehicle.id)} canOpen onOpen={() => open(r.vehicle.id)} onClose={() => close(r.vehicle.id)} onOpenBus={onOpenBus} picked={r.vehicle.id === pickedId} />)}
         </ul>
       ) : (
         <ul className="divide-y divide-border rounded-2xl border border-border bg-card" aria-label="Bus list">
