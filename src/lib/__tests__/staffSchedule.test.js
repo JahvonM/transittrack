@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   easterSunday, grenadaHolidays, holidaysFor, dayTypeOf, cleanShift, cleanDays, runTimes, runAnchor,
-  learnedSpeed, busRunsOn, currentRun, shiftOfRider, clockText, FALLBACK_SPEED_MPS, DWELL_S,
+  learnedSpeed, busRunsOn, currentRun, shiftOfRider, cleanDates, clockText, FALLBACK_SPEED_MPS, DWELL_S,
 } from "../../../base44/shared/staffSchedule.ts";
 
 const shift = (over = {}) => ({ id: "s1", name: "Morning", active: true, arrive_before_min: 10, leave_after_min: 10,
@@ -109,5 +109,18 @@ describe("a bus's day", () => {
     expect(shiftOfRider({ contact_id: "c1" }, "2026-12-19", assignments)).toBe("s2");
     expect(shiftOfRider({ user_id: "u2", contact_id: "c9" }, "2026-12-14", assignments)).toBe("s2");
     expect(shiftOfRider({ user_id: "u3" }, "2026-12-14", assignments)).toBe("");
+  });
+  it("lets a single date win over the usual week", () => {
+    const assignments = [{ person_key: "contact:c1", days: { 1: "s1" }, dates: { "2026-12-14": "off", "2026-12-15": "s2", "2026-12-20": "s3" } }];
+    expect(shiftOfRider({ contact_id: "c1" }, "2026-12-14", assignments)).toBe("");
+    expect(shiftOfRider({ contact_id: "c1" }, "2026-12-15", assignments)).toBe("s2");
+    expect(shiftOfRider({ contact_id: "c1" }, "2026-12-20", assignments)).toBe("s3");
+    expect(shiftOfRider({ contact_id: "c1" }, "2026-12-21", assignments)).toBe("s1");
+  });
+  it("keeps only upcoming dates within a year, on known shifts or off", () => {
+    const ids = new Set(["s1"]);
+    expect(cleanDates({ "2026-12-12": "s1", "2026-12-13": "s1", "2026-12-25": "off", "2026-12-26": "gone", "2028-01-01": "s1", "not-a-date": "s1" }, ids, "2026-12-13"))
+      .toEqual({ "2026-12-13": "s1", "2026-12-25": "off" });
+    expect(cleanDates(null, ids, "2026-12-13")).toEqual({});
   });
 });

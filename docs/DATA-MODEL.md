@@ -1545,7 +1545,7 @@ A work shift at a company (e.g. Morning 7:00-15:00) with its bus pickup and drop
 
 Table `staff_shift_assignment` · server functions only.
 
-Which shift a staff member works on each day of the week. Server-only; read and written through staffSchedule.
+Which shift a staff member works on each day of the week, plus single-date changes. Server-only; read and written through staffSchedule.
 
 **Links to:** [Company](#company) (`company_id`), [User](#user) (`user_id`), [Contact](#contact) (`contact_id`).
 
@@ -1558,6 +1558,7 @@ Which shift a staff member works on each day of the week. Server-only; read and 
 | `contact_id` | text | → Contact. |
 | `person_name` | text |  |
 | `days` | jsonb | { '0'..'6' (0 = Sunday): StaffShift id or '' for no shift }. |
+| `dates` | jsonb | Single-date changes that win over days: { 'YYYY-MM-DD': StaffShift id or 'off' }. |
 
 ### TabletRecordingSession
 
