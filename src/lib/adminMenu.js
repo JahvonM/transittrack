@@ -63,6 +63,7 @@ export const ADMIN_HUBS = [
       { id: "route-planner", label: "Route planner" },
       { id: "route-explorer", label: "Route explorer" },
       { id: "plan-pickups", label: "Plan pickups" },
+      { id: "staff-schedule", label: "Staff schedule" },
       { id: "travel-times", label: "Travel times" },
     ],
   },

@@ -95,6 +95,7 @@ export const ADMIN_SECTIONS = [
   { id: "route-planner", label: "Route planner", icon: MapIcon },
   { id: "route-explorer", label: "Route explorer", icon: Route },
   { id: "plan-pickups", label: "Plan pickups", icon: Users },
+  { id: "staff-schedule", label: "Staff schedule", icon: CalendarClock },
   { id: "travel-times", label: "Travel times", icon: Hourglass },
 
   // The Workshop app (/workshop): parts catalogue, torque values and photos.

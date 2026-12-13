@@ -1,0 +1,57 @@
+{
+  "name": "StaffShiftAssignment",
+  "type": "object",
+  "description": "Which shift a staff member works on each day of the week. Server-only; read and written through staffSchedule.",
+  "required": [
+    "company_id",
+    "person_key"
+  ],
+  "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app."
+    },
+    "company_id": {
+      "type": "string"
+    },
+    "person_key": {
+      "type": "string",
+      "description": "'user:<id>' for an app account or 'contact:<id>' for a directory card."
+    },
+    "user_id": {
+      "type": "string"
+    },
+    "contact_id": {
+      "type": "string"
+    },
+    "person_name": {
+      "type": "string"
+    },
+    "days": {
+      "type": "object",
+      "description": "{ '0'..'6' (0 = Sunday): StaffShift id or '' for no shift }."
+    }
+  },
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

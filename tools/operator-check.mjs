@@ -54,19 +54,32 @@ for(const f of operatorFiles) await apply(f);
 // Safe to apply twice.
 for(const f of operatorFiles) await apply(f);
 const later=files.filter(f=>f>operatorFiles[1]);
-for(const f of later) await apply(f);
+// Tables added after the operators migrations get their operator in a later
+// migration: a staff shift saved before that one takes its company's operator.
+const staffOperators=later.find(f=>f.endsWith('_staff_schedule_operators.sql'));
+assert.ok(staffOperators,'the staff schedule operators migration');
+for(const f of later.filter(f=>f<staffOperators)) await apply(f);
+await sql(`insert into public.staff_shift(id,company_id,name) values ('shift-1','co-1','Morning');
+insert into public.schedule_holiday(id,company_id,date,kind) values ('hol-1','co-1','2026-12-26','removed');
+update public.staff_shift set updated_date='2026-01-01T00:00:00Z';`);
+for(const f of later.filter(f=>f>=staffOperators)) await apply(f);
 // The later operator migrations are safe to apply twice as well.
-for(const f of later.filter(f=>f.endsWith('_user_follows_company.sql'))) await apply(f);
+for(const f of later.filter(f=>f.endsWith('_user_follows_company.sql') || f===staffOperators)) await apply(f);
 assert.equal(later.filter(f=>f.endsWith('_user_follows_company.sql')).length,1,'the account-follows-company migration');
 
 assert.equal(await sql("select count(*) from public.transport_operator where is_default"),'1');
 const def=await sql("select id from public.transport_operator where is_default");
 assert.equal(def,'op-mcsween');
-for(const [table,id] of [['company','co-1'],['vehicle','bus-1'],['driver','drv-1'],['trip','trip-1'],['part','part-1'],['workshop_job','job-1'],['workshop_job_part','jp-1'],['app_user','u-1']]) {
+for(const [table,id] of [['staff_shift','shift-1'],['schedule_holiday','hol-1'],['company','co-1'],['vehicle','bus-1'],['driver','drv-1'],['trip','trip-1'],['part','part-1'],['workshop_job','job-1'],['workshop_job_part','jp-1'],['app_user','u-1']]) {
   assert.equal(await sql(`select operator_id from public.${table} where id='${id}'`),def,table);
 }
 const tables=(await sql("select string_agg(table_name,',') from information_schema.columns where table_schema='public' and column_name='operator_id'")).split(',');
 assert.ok(tables.length>=70,'operator column on every business table');
+// A table with records for a company is a business table: it needs an
+// operator too (a new feature's table that forgot one is caught here).
+const companyTables=(await sql("select string_agg(table_name,',') from information_schema.columns where table_schema='public' and column_name='company_id'")).split(',');
+assert.deepEqual(companyTables.filter(t=>!tables.includes(t)),[],'every table with a company also has an operator');
+assert.equal(await sql("select updated_date from public.staff_shift where id='shift-1'"),'2026-01-01 00:00:00+00','staff shift last-updated time unchanged by the backfill');
 for(const t of tables) assert.equal(await sql(`select count(*) from public.${t} where operator_id is null`),'0',t);
 assert.equal(await sql("select quantity_in_stock from public.part where id='part-1'"),stockBefore,'stock unchanged by the backfill');
 assert.equal(await sql("select updated_date from public.trip where id='trip-1'"),tripUpdated,'last-updated time unchanged by the backfill');
@@ -87,8 +100,11 @@ insert into public.app_user(id,email,role,company_id) values ('u-x','x@test.inva
 insert into public.company_membership(id,user_id,company_id,scope,active) values ('m-x','u-x','co-x','passenger',true);
 insert into public.role_assignment(id,user_id,role_id) values ('ra-x','u-x','');
 insert into public.place(id,name) values ('place-0','Airport');
+insert into public.staff_shift(id,company_id,name) values ('shift-x','co-x','Night');
+insert into public.staff_shift_assignment(id,company_id,person_key,user_id) values ('sa-x','co-x','user:u-x','u-x');
+insert into public.schedule_holiday(id,company_id,date,kind,name) values ('hol-x','co-x','2026-12-31','extra','Hotel party');
 insert into public.trip(id,vehicle_id,company_id,status,operator_id) values ('trip-named','bus-1','co-1','scheduled','op-x');`);
-const expected={company:['co-x','op-x'],vehicle:['bus-x','op-x'],trip:['trip-x','op-x'],driver_document:['doc-x','op-x'],location_ping:['ping-x','op-x'],workshop_job:['job-x','op-x'],app_user:['u-x','op-x'],company_membership:['m-x','op-x'],role_assignment:['ra-x','op-x'],place:['place-0',def]};
+const expected={company:['co-x','op-x'],vehicle:['bus-x','op-x'],trip:['trip-x','op-x'],driver_document:['doc-x','op-x'],location_ping:['ping-x','op-x'],workshop_job:['job-x','op-x'],app_user:['u-x','op-x'],company_membership:['m-x','op-x'],role_assignment:['ra-x','op-x'],staff_shift:['shift-x','op-x'],staff_shift_assignment:['sa-x','op-x'],schedule_holiday:['hol-x','op-x'],place:['place-0',def]};
 for(const [table,[id,op]] of Object.entries(expected)) assert.equal(await sql(`select operator_id from public.${table} where id='${id}'`),op,table);
 assert.equal(await sql("select operator_id from public.trip where id='trip-named'"),'op-x','an operator the server named is kept');
 assert.equal(await sql("select count(*) from public.transport_operator where is_default"),'1');
