@@ -30,7 +30,7 @@ describe("admin menu", () => {
       ["Passenger help", ["support", "lost-items"]],
       // Every report, the master report first.
       ["Reports", ["master-report", "vehicle-logs", "driving-reports", "route-analytics", "fleet-analytics"]],
-      ["Routes", ["route-planner", "route-explorer", "plan-pickups", "travel-times"]],
+      ["Routes", ["route-planner", "route-explorer", "plan-pickups", "staff-schedule", "travel-times"]],
     ]);
   });
 

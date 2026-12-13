@@ -17,6 +17,7 @@ import { reserveAttempt, createOnce, withLock } from '../../shared/atomicOps.ts'
 import { pushWithPolicy, emailWithPolicy } from '../../shared/notificationPolicy.ts';
 import { placeOnRoad, roadPointsToLine } from '../../shared/pickupStops.ts';
 import { busRoadStops } from '../../shared/routeRiders.ts';
+import { busSchedule } from '../../shared/staffScheduleData.ts';
 import { onBoardCount } from '../../shared/boardingEvents.ts';
 import { RIDE_MARK_KINDS, recordRideMark, rideOf } from '../../shared/rideMarks.ts';
 import { patternSkips } from '../../shared/ridePattern.ts';
@@ -1131,7 +1132,11 @@ export default async function(req) {
         const hasDriverPin = light ? null : !!vehicle.driver_pin || !!(await base44.asServiceRole.entities.DriverPinCredential.filter({ vehicle_id: vehicleId }, '-updated_date', 1))[0]?.enabled;
         // A guest-facing signing tablet on this bus (full check-ins only; it rarely changes).
         const hasSigningTablet = light ? null : (await base44.asServiceRole.entities.KioskDevice.filter({ vehicle_id: vehicleId, kiosk_type: 'job_signing', status: 'active' }, '-created_date', 1).catch(() => [])).some((d) => d.paired && d.company_id === companyId);
+        // Today's shift runs for this bus (Admin → Staff schedule): times and
+        // which riders (by id) are on each shift, no names or places.
+        const schedule = light ? null : await busSchedule(base44.asServiceRole.entities, vehicle).catch(() => null);
         const reply = {
+          schedule,
           vehicle: tabletVehicle(vehicle), driver_name: ownDevice ? device.driver_name || vehicle.driver_name || '' : vehicle.driver_name || '', has_driver_pin: hasDriverPin, has_signing_tablet: hasSigningTablet,
           ...(ownDevice ? { personal: true } : {}),
           company_id: companyId, company_name: companyDisplayName, company_logo_url: companyLogoUrl, staff: manifest, route: tabletRoute(route, companyId), road_stops: roadStops, workplace, emergency_contacts: emergencyContacts, ...boardingStats(checkIns),
@@ -1156,7 +1161,7 @@ export default async function(req) {
         if (light) {
           // Left out, so the tablet keeps what the last full check-in sent. A
           // locked tablet still gets an empty passenger list and no stops.
-          for (const key of ['has_driver_pin', 'has_signing_tablet', 'company_name', 'company_logo_url', 'route', 'workplace', 'emergency_contacts', 'inspection_templates', 'recent_inspections']) delete reply[key];
+          for (const key of ['schedule', 'has_driver_pin', 'has_signing_tablet', 'company_name', 'company_logo_url', 'route', 'workplace', 'emergency_contacts', 'inspection_templates', 'recent_inspections']) delete reply[key];
           if (unlocked) { delete reply.staff; delete reply.road_stops; }
           reply.light = true;
         }

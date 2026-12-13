@@ -115,6 +115,7 @@ const ADMIN_PAGES = {
   "route-planner": lazy(() => import("@/pages/RoutePlanner")),
   "route-explorer": lazy(() => import("@/pages/RouteExplorer")),
   "plan-pickups": lazy(() => import("@/components/admin/PlanPickupsTab")),
+  "staff-schedule": lazy(() => import("@/components/admin/StaffScheduleTab")),
   "service-history": lazy(() => import("@/pages/ServiceHistory")),
   "incident-reports": lazy(() => import("@/pages/IncidentReports")),
   "safety-standards": lazy(() => import("@/pages/SafetyStandards")),
