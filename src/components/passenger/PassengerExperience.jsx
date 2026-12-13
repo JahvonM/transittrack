@@ -1,4 +1,5 @@
 import { pickupArrival } from "@/lib/pickupArrival";
+import { useBusCountdown } from "@/lib/busCountdown";
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Accessibility, Bell, BellOff, Building2, CalendarClock, ChevronRight, Clock, CreditCard, Home, LifeBuoy, LogOut, Map, MapPin, Megaphone, MessageCircle, PackageSearch, QrCode, ShieldCheck, TriangleAlert, Wifi, Share2 } from "lucide-react";
@@ -150,6 +151,8 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
  const rideEta=useRideEta(myVehicle,destination,riding && !!fresh,now);
  const rideStops=riding && fresh && timelineRoute?.stops?.length?(()=>{const pts=[...timelineRoute.stops].sort((a,b)=>(a.order??0)-(b.order??0)).filter(x=>x.lat!=null && x.lng!=null);const p=pts.length>1?routeProgress(pts,myVehicle.current_lat,myVehicle.current_lng):null;return stopsLeftTo(pts,p?.nextIndex,destination);})():null;
  const status=["live","arriving"].includes(kind)?arrival?.label || states[kind] || "Bus on the way":states[kind] || "Bus on the way";
+ // The countdown on the iPhone lock screen, while the bus is on its way to the pickup.
+ useBusCountdown({active:!atStop && !riding && kind==="live",mins,bus:myVehicle?.name,stop:pickup,now:nowMs});
  let estimate=!atStop && kind==="live" && mins!=null?`${Math.max(1,Math.round(mins))} min`:status;
  // How far to trust the time shown, said beside it.
  const quality=riding?etaQuality({eta:rideEta,fresh:!!fresh,tracking:!!myVehicle?.tracking_active})
