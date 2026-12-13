@@ -29,6 +29,32 @@
         "suspended"
       ],
       "default": "active"
+    },
+    "plan_name": {
+      "type": "string",
+      "description": "The operator's plan with McSween Transport, e.g. Standard (Admin \u2192 Transport operators \u2192 Billing)."
+    },
+    "monthly_price": {
+      "type": "number",
+      "description": "What the operator pays each month, in its currency."
+    },
+    "currency": {
+      "type": "string",
+      "default": "XCD",
+      "description": "Three-letter currency of the monthly price."
+    },
+    "billing_email": {
+      "type": "string",
+      "description": "Where the operator's bills go."
+    },
+    "billing_note": {
+      "type": "string",
+      "description": "A note about the operator's billing, for main admins."
+    },
+    "paid_until": {
+      "type": "string",
+      "format": "date",
+      "description": "The last day the operator has paid for (Record a month paid moves it on)."
     }
   },
   "rls": {

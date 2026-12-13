@@ -112,9 +112,27 @@ McSween Transport only, on purpose: sign-in, the website, the app stores,
 public ride tracking and shared journeys, the legal pages and the loading
 screen. The logo is set in Admin → Transport operators → Change (an https link).
 
+## Billing (step 6)
+
+Admin → Transport operators shows, for each operator other than McSween
+Transport:
+
+- its plan and monthly price, where its bills go and a note (**Billing**);
+- the last day it has paid for, with **Paid**, **Due soon** (within 7 days),
+  **Overdue** or **No payment yet** (`base44/shared/operatorBilling.ts`);
+- its usage: admins, companies, buses, drivers, passengers and trips this month.
+
+Payments are taken outside the app (bank transfer, card, cash). **Record a month
+paid** moves the paid-until day on a month (from today when they were behind)
+and writes it to the change history. Pause an operator that doesn't pay.
+
+Not built: taking card payments in the app, and sending bills. Both need a
+payment provider account in McSween Transport's name (for example Stripe or
+a local card processor) and the owner's decision on which.
+
 ## Still to do
 
-1. **Billing** per operator.
-2. Bus and sign-up tablets still show McSween Transport's logo (they have no
+1. Bus and sign-up tablets still show McSween Transport's logo (they have no
    signed-in person); they can show their operator's once the tablet pass
    carries it.
+2. Taking payments in the app (see Billing).

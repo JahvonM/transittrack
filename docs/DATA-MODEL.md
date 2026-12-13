@@ -1585,6 +1585,12 @@ Table `transport_operator` · server functions only.
 | `logo_url` | text | The operator's logo, shown where the app has a logo slot; McSween Transport's when empty. |
 | `is_default` | boolean | McSween Transport, the platform owner: every record that existed before operators belongs to it, and a record falls back to it when nothing else names an operator. Default `false`. |
 | `status` | text | One of: `active`, `suspended`. Default `"active"`. |
+| `plan_name` | text | The operator's plan with McSween Transport, e.g. Standard (Admin → Transport operators → Billing). |
+| `monthly_price` | double precision | What the operator pays each month, in its currency. |
+| `currency` | text | Three-letter currency of the monthly price. Default `"XCD"`. |
+| `billing_email` | text | Where the operator's bills go. |
+| `billing_note` | text | A note about the operator's billing, for main admins. |
+| `paid_until` | date | The last day the operator has paid for (Record a month paid moves it on). |
 
 ### Trip
 
