@@ -107,10 +107,11 @@ browser in `e2e/operators.spec.js`.
 ## Logo slots (step 5)
 
 Once someone is signed in, the app's logo spots show their transport operator's
-name and logo (`OperatorLogo`, `OperatorName` in `src/components/OperatorBrand.jsx`):
+name, and its logo beside McSween Transport's, the operator's first
+(`OperatorLogo`, `OperatorName` in `src/components/OperatorBrand.jsx`):
 the admin console, the company portal, the passenger app, the Workshop and the
 parts kiosk, and the driver phone when the driver's company has no logo of its
-own. McSween Transport's logo and name stay when they belong to McSween
+own. McSween Transport's logo stays on its own when they belong to McSween
 Transport, their operator has no logo, or the logo doesn't load.
 
 McSween Transport only, on purpose: sign-in, the website, the app stores,
