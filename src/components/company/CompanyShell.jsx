@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { CalendarPlus, Bus, Contact, LayoutDashboard, LogOut, MapPin, Menu, Route as RouteIcon, Settings, User } from "lucide-react";
+import { CalendarClock, CalendarPlus, Bus, Contact, LayoutDashboard, LogOut, MapPin, Menu, Route as RouteIcon, Settings, User } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -23,6 +23,7 @@ export const COMPANY_NAV = [
   { to: "/manager", label: "Live map", icon: MapPin },
   { to: "/company/vehicles", label: "Buses", icon: Bus },
   { to: "/company/routes", label: "Routes", icon: RouteIcon },
+  { to: "/company/schedule", label: "Staff schedule", icon: CalendarClock },
   { to: "/staff-directory", label: "Passengers", icon: Contact },
 ];
 const PROFILE = { to: "/company/profile", label: "Company profile", icon: User };

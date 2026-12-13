@@ -9,6 +9,8 @@ const TONES = {
   duplicate: [[520, 0, 0.18]],
   refused: [[300, 0, 0.18], [240, 0.22, 0.24]],
   test: [[660, 0, 0.12], [880, 0.14, 0.12], [520, 0.3, 0.18]],
+  // Driver tablet: a scheduled run leaves soon (three rising notes, twice).
+  departure: [[523, 0, 0.14], [659, 0.16, 0.14], [784, 0.32, 0.22], [523, 0.8, 0.14], [659, 0.96, 0.14], [784, 1.12, 0.22]],
 };
 let ctx = null;
 export function playTone(kind) {
