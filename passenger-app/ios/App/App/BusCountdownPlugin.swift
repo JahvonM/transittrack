@@ -1,6 +1,7 @@
 import ActivityKit
 import Capacitor
 import Foundation
+import UIKit
 
 // Starts, moves and ends the lock-screen countdown to the passenger's bus.
 // JavaScript side: src/lib/busCountdown.js.
@@ -12,6 +13,24 @@ public class BusCountdownPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
     ]
+
+    // A countdown whose bus arrived minutes ago has done its job: clear it when
+    // the app starts and each time it comes to the front.
+    public override func load() {
+        guard #available(iOS 16.2, *) else { return }
+        Task { await BusCountdownPlugin.endFinished() }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            Task { await BusCountdownPlugin.endFinished() }
+        }
+    }
+
+    @available(iOS 16.2, *)
+    static func endFinished() async {
+        let cutoff = Date().addingTimeInterval(-300)
+        for activity in Activity<BusCountdownAttributes>.activities where activity.content.state.arrivesAt < cutoff {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+    }
 
     // start({ bus, stop, arrivesAt }): arrivesAt is milliseconds since 1970.
     // Starts the countdown, or moves the one already showing for this bus and stop.
@@ -31,7 +50,7 @@ public class BusCountdownPlugin: CAPPlugin, CAPBridgedPlugin {
             Task {
                 let content = ActivityContent(
                     state: BusCountdownAttributes.ContentState(arrivesAt: arrives),
-                    staleDate: arrives.addingTimeInterval(120)
+                    staleDate: arrives
                 )
                 if let current = Activity<BusCountdownAttributes>.activities.first(where: {
                     $0.attributes.bus == bus && $0.attributes.stop == stop
