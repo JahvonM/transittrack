@@ -40,6 +40,7 @@
       "@capacitor/app",
       "@capacitor/browser",
       "@capacitor/geolocation",
+      "@capacitor/haptics",
       "@capacitor/push-notifications",
       "@capacitor/splash-screen",
       "@capacitor/status-bar"
