@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { forOperator } from '../_shared/operators.ts';
 import { newNetworkCommand } from '../_shared/tabletNetwork.ts';
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 
@@ -28,7 +29,8 @@ export default async function (req) {
     const deviceId = body.device_id;
     if (typeof deviceId !== 'string' || !/^[A-Za-z0-9_-]{6,64}$/.test(deviceId)) return Response.json({ error: 'Choose a tablet' }, { status: 400 });
 
-    const db = base44.asServiceRole.entities;
+    // Their own operator's tablets only (shared/operators.ts).
+    const db = forOperator(base44.asServiceRole.entities, user);
     const device = await db.KioskDevice.get(deviceId).catch(() => null);
     if (!device) return Response.json({ error: 'Tablet not found' }, { status: 404 });
     if (device.status !== 'active' || device.paired !== true) {
