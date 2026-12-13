@@ -6,7 +6,7 @@ import "@/components/driver/driverLandscape.css";
 import "@/components/driver/driverApple.css";
 import useDriverLandscape from "@/hooks/useDriverLandscape";
 import { DriverKioskHeader, DriverKioskMore, DriverKioskPassengers, DriverKioskHistory } from "@/components/driver/DriverPortraitPanels";
-import { directionView } from "@/lib/driverDirection";
+import { directionView, tripDirection } from "@/lib/driverDirection";
 import TripDirectionControl from "@/components/driver/TripDirectionControl";
 import useFutureAppearance from "@/hooks/useFutureAppearance";
 import CompanyBanner from "@/components/CompanyBanner";
@@ -60,6 +60,8 @@ import { idleFor, useTabletUpdates } from "@/lib/tabletUpdate";
 import { applyAdminGpsChoice } from "@/lib/driverGps";
 import { rememberUnlockDay, forgetUnlockDay, unlockDayMarked, localDayKey } from "@/lib/localDay";
 import HowToVideo from "@/components/HowToVideo";
+import { scheduledView, useScheduledRun } from "@/lib/scheduledRun";
+import { RunAlert, RunNow, TodayRuns } from "@/components/driver/DriverTodayRuns";
 
 // "navigate" is kept as an alias: Track and Navigate are one Drive screen.
 // Safety and Profile now live under More (old links still work).
@@ -99,17 +101,21 @@ export default function DriverApp() {
   // Follow the URL (e.g. "Continue" after an inspection goes to /driver/track).
   useEffect(() => { const t = tabFromStage(urlStage); if (t) setActiveTab(t); }, [urlStage]);
   const { session: rawSession, loading, error: sessionError, offline, invoke, refresh } = useDriverSession(deviceId, { chatActive: activeTab === "chat" || activeTab === "more" });
-  const session = useMemo(() => directionView(rawSession), [rawSession]);
+  const directed = useMemo(() => directionView(rawSession), [rawSession]);
   // Re-checked every minute: tracking left on goes stale with no new render.
   const [safetyNow, setSafetyNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setSafetyNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
-  useTabletWorkSafety(deviceId, driverWorkSafe({ session, loading, offline, phoneUnlockOpen, now: safetyNow }));
+  useTabletWorkSafety(deviceId, driverWorkSafe({ session: directed, loading, offline, phoneUnlockOpen, now: safetyNow }));
   const changeDirection = async (direction) => {
     const result = await invoke("set_direction", { direction });
     if (!result?.ok) throw new Error("Couldn't save direction. Try again.");
     patchDriverSession({ vehicle: { ...rawSession.vehicle, trip_direction: direction } });
     await refresh().catch(() => {});
   };
+  // Today's runs (Admin → Staff schedule): the run on now narrows the lists to
+  // its shift and switches the direction once when it starts.
+  const scheduled = useScheduledRun(rawSession?.schedule, tripDirection(rawSession?.vehicle), rawSession ? changeDirection : null);
+  const session = useMemo(() => scheduledView(directed, scheduled.current, scheduled.runs), [directed, scheduled.current, scheduled.runs]);
   useEffect(() => {
     const lock = () => { unlockedDayRef.current = null; setUnlocked(false); };
     window.addEventListener("tt-driver-locked", lock);
@@ -589,9 +595,11 @@ export default function DriverApp() {
             shiftControl={(
               <ShiftCard variant="deck" session={session} invoke={invoke} refresh={refresh} onChange={setShiftOpen} beforeStart={() => beforeShift("start_shift")} beforeEnd={() => beforeShift("end_shift")} />
             )}
-            panelTop={dueInspections.length > 0 ? (
-              <DueInspectionsBanner compact due={dueInspections} onStart={(t) => openInspection(t, { from: "unlock" })} />
-            ) : null}
+            panelTop={(dueInspections.length > 0 || scheduled.runs.length > 0) ? (<>
+              <RunAlert run={scheduled.alert} minute={scheduled.minute} />
+              {!scheduled.alert && <RunNow runs={scheduled.runs} current={scheduled.current} next={scheduled.next} onOpen={() => selectTab("stops")} />}
+              {dueInspections.length > 0 && <DueInspectionsBanner compact due={dueInspections} onStart={(t) => openInspection(t, { from: "unlock" })} />}
+            </>) : null}
             panelBottom={session.trips?.length > 0 ? (
               <DriverTrips
                 compact
@@ -613,6 +621,7 @@ export default function DriverApp() {
                 session={session}
                 invoke={invoke}
                 refresh={refresh}
+                runs={scheduled.runs.length > 0 ? <TodayRuns runs={scheduled.runs} current={scheduled.current} next={scheduled.next} minute={scheduled.minute} /> : null}
                 trips={session.trips?.length > 0 ? <DriverTrips trips={session.trips} vehicle={session.vehicle} signingTablet={!!session.has_signing_tablet} onNameSign={showNameSign} invoke={invoke} refresh={refresh} startSharing={() => invoke("start_tracking").catch(() => {})} /> : null}
                 passengers={<StaffRouteList staff={session.staff || []} vehicle={session.vehicle} nearbyStaff={[]} onAttend={() => {}} />}
               />

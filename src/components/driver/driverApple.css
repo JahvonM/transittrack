@@ -163,3 +163,6 @@
   .tt-driver-reference :is(.dl-trip-panel, .dl-next, .dl-stats > button, .dl-trip-status, .dk-simple-next, .dk-details, .dk-tool, .dk-counts, .dk-passenger-list, .dl-map-caption, .dl-route-label) { border-color: #8fb7cf; }
   .tt-driver-reference { --da-hair: #8fb7cf; --da-glass: #071828; }
 }
+
+/* Staff schedule: the next stop's planned time (Admin -> Staff schedule). */
+.tt-driver-reference .dk-planned { margin-top: 4px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
