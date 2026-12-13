@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Bus, CalendarDays, Clock, Minus, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert, Users } from "lucide-react";
+import { Bus, CalendarDays, CalendarPlus, Clock, Minus, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert, Users } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { confirmAction } from "@/components/ConfirmHost";
 import BusLoader from "@/components/BusLoader";
 import { EmptyState, PageIntro, Panel, Segmented, StatusChip } from "@/components/admin/kit";
-import { clockText, DAY_TYPES } from "../../../base44/shared/staffSchedule.ts";
+import { clockText, DAY_TYPES, scheduleToday } from "../../../base44/shared/staffSchedule.ts";
 
 // Admin → Routes → Staff schedule: shifts with their pickup and drop-off runs
 // (stop times worked out from the route's learned speed, each adjustable),
@@ -79,7 +79,7 @@ export default function StaffScheduleTab({ companyId: fixedCompanyId = "" }) {
       {view === "shifts" && (data.shifts.length === 0
         ? <EmptyState icon={Clock} title="No shifts yet" action={<Button onClick={() => setEditing({})}><Plus className="mr-2 h-4 w-4" />New shift</Button>}>Add a shift such as Morning 7:00 AM – 3:00 PM, then choose the bus for its runs.</EmptyState>
         : <div className="grid items-start gap-4 xl:grid-cols-2">{data.shifts.map((s) => <ShiftCard key={s.id} shift={s} preview={data.previews?.[s.id]} people={data.people} onEdit={() => setEditing(s)} onDelete={() => deleteShift(s)} onSave={saveShift} />)}</div>)}
-      {view === "staff" && <StaffWeeks data={data} call={call} onSaved={(key, days) => setData((prev) => ({ ...prev, people: prev.people.map((p) => (p.key === key ? { ...p, days } : p)) }))} />}
+      {view === "staff" && <StaffWeeks data={data} call={call} onSaved={(key, patch) => setData((prev) => ({ ...prev, people: prev.people.map((p) => (p.key === key ? { ...p, ...patch } : p)) }))} />}
       {view === "holidays" && <Holidays data={data} call={call} apply={apply} />}
       {editing && <ShiftDialog shift={editing} buses={data.buses} workplaces={data.workplaces} onClose={() => setEditing(null)} onSave={async (s) => { await saveShift(s); setEditing(null); }} />}
     </div>
@@ -226,11 +226,12 @@ function StaffWeeks({ data, call, onSaved }) {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState("");
+  const [datesFor, setDatesFor] = useState(null);
   const shiftName = useMemo(() => new Map(data.shifts.map((s) => [s.id, s.name])), [data.shifts]);
   const people = data.people.filter((p) => !search || (p.name + " " + p.bus_name).toLowerCase().includes(search.toLowerCase()));
   const save = async (person, days) => {
     setSaving(person.key);
-    try { const r = await call({ action: "save_assignment", person_key: person.key, days }); onSaved(person.key, r.days); }
+    try { const r = await call({ action: "save_assignment", person_key: person.key, days }); onSaved(person.key, { days: r.days, dates: r.dates || person.dates }); }
     catch (e) { toast({ title: errorText(e, "Couldn't save"), variant: "destructive" }); }
     finally { setSaving(""); }
   };
@@ -251,12 +252,64 @@ function StaffWeeks({ data, call, onSaved }) {
                 <select aria-label={`${p.name}, ${label}`} className={selectClass + " min-w-[92px]"} value={days[d] || ""} disabled={saving === p.key} onChange={(e) => save(p, { ...days, [d]: e.target.value })}>
                   <option value="">Off</option>{data.shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select></td>)}
-              <td className="py-2 pl-2"><Button variant="ghost" size="sm" disabled={saving === p.key || !days[1]} title={days[1] ? `Use ${shiftName.get(days[1])} Tuesday to Friday too` : "Choose Monday first"} onClick={() => save(p, { ...days, 2: days[1], 3: days[1], 4: days[1], 5: days[1] })}>Mon → Fri</Button></td>
+              <td className="py-2 pl-2"><span className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" disabled={saving === p.key || !days[1]} title={days[1] ? `Use ${shiftName.get(days[1])} Tuesday to Friday too` : "Choose Monday first"} onClick={() => save(p, { ...days, 2: days[1], 3: days[1], 4: days[1], 5: days[1] })}>Mon → Fri</Button>
+                <Button variant="outline" size="sm" aria-label={`Dates for ${p.name}`} onClick={() => setDatesFor(p.key)}><CalendarPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />Dates{Object.keys(p.dates || {}).length ? ` · ${Object.keys(p.dates).length}` : ""}</Button>
+              </span></td>
             </tr>;
           })}</tbody>
         </table>
       </div>
+      {datesFor && <PersonDates person={data.people.find((p) => p.key === datesFor)} shifts={data.shifts} call={call} onSaved={(dates) => onSaved(datesFor, { dates })} onClose={() => setDatesFor(null)} />}
     </Panel>
+  );
+}
+
+// One person's single-date changes: overtime, a swapped shift or a day off.
+// They win over the usual week for that date only.
+const DATE_TEXT = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const dateText = (d) => DATE_TEXT.format(new Date(d + "T12:00:00Z"));
+function PersonDates({ person, shifts, call, onSaved, onClose }) {
+  const { toast } = useToast();
+  const [date, setDate] = useState("");
+  const [shiftId, setShiftId] = useState(shifts[0]?.id || "off");
+  const [busy, setBusy] = useState(false);
+  if (!person) return null;
+  const today = scheduleToday();
+  const name = new Map(shifts.map((s) => [s.id, s.name]));
+  const usual = (d) => name.get(person.days?.[String(new Date(d + "T12:00:00Z").getUTCDay())]) || "Off";
+  const send = async (body, done) => {
+    setBusy(true);
+    try { const r = await call({ action: "save_date", person_key: person.key, ...body }); onSaved(r.dates || {}); done?.(); }
+    catch (e) { toast({ title: errorText(e, "Couldn't save"), variant: "destructive" }); }
+    finally { setBusy(false); }
+  };
+  const entries = Object.entries(person.dates || {}).sort(([a], [b]) => a.localeCompare(b));
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
+        <DialogHeader><DialogTitle>Dates for {person.name}</DialogTitle>
+          <DialogDescription>Put {person.name} on a different shift, or give them the day off, for one date. Their usual week stays the same.</DialogDescription></DialogHeader>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); send({ date, shift_id: shiftId }, () => setDate("")); }}>
+          <label className="space-y-1"><span className="block text-body-sm font-semibold">Date</span>
+            <Input type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} required className="w-44" /></label>
+          <label className="min-w-[140px] flex-1 space-y-1"><span className="block text-body-sm font-semibold">Shift that day</span>
+            <select className={selectClass} value={shiftId} onChange={(e) => setShiftId(e.target.value)}>
+              {shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}<option value="off">Day off</option>
+            </select></label>
+          <Button type="submit" disabled={busy || !date}><Plus className="mr-2 h-4 w-4" />Add</Button>
+        </form>
+        {date && <p className="text-caption text-muted-foreground">Usually that day: {usual(date)}</p>}
+        {entries.length === 0 ? <p className="py-2 text-body-sm text-muted-foreground">No changed dates. {person.name} follows their usual week.</p>
+          : <ul className="divide-y" aria-label="Changed dates">{entries.map(([d, v]) => (
+            <li key={d} className="flex items-center gap-2 py-2">
+              <span className="w-36 shrink-0 tabular-nums">{dateText(d)}</span>
+              <span className="min-w-0 flex-1"><span className="font-semibold">{v === "off" ? "Day off" : name.get(v) || "Shift"}</span>
+                <span className="block text-caption text-muted-foreground">Usually {usual(d)}</span></span>
+              <Button variant="ghost" size="sm" aria-label={`Remove change on ${dateText(d)}`} disabled={busy} onClick={() => send({ date: d, shift_id: "" })}><Trash2 className="h-4 w-4" /></Button>
+            </li>))}</ul>}
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -156,4 +156,4 @@
 .px-bus-runs{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1;font-size:13px}
 .px-bus-runs>span{display:block;position:relative;padding-left:21px;overflow-wrap:break-word}.px-bus-runs>.px-bus-shift{padding-left:0}.px-bus-runs svg{position:absolute;left:0;top:2px;width:15px;height:15px;color:var(--px-text2)}
 .px-bus-shift{font-weight:600}.px-bus-runs b{font-variant-numeric:tabular-nums}
-.px-bus-off{font-size:13px;color:var(--px-text2);padding-top:1px}
+.px-bus-day .px-bus-special{color:var(--px-tint)}.px-bus-off{font-size:13px;color:var(--px-text2);padding-top:1px}

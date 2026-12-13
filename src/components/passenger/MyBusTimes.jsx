@@ -9,7 +9,8 @@ import { clockText } from "../../../base44/shared/staffSchedule.ts";
 const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const dayText = (date, i) => (i === 0 ? "Today" : i === 1 ? "Tomorrow" : DAY.format(new Date(date + "T12:00:00Z")));
 
-export default function MyBusTimes() {
+// The next 7 days from the server (null while loading, [] when none).
+export function useMyBusTimes() {
   const [days, setDays] = useState(null);
   useEffect(() => {
     let live = true;
@@ -18,6 +19,20 @@ export default function MyBusTimes() {
       .catch(() => { if (live) setDays([]); });
     return () => { live = false; };
   }, []);
+  return days;
+}
+
+// Today's planned times for the Today card: { pickup, leaves } as clock text.
+export function plannedToday(days, today) {
+  const d = days?.find((x) => x.date === today);
+  if (!d?.shift) return null;
+  return {
+    pickup: d.pickup?.minute != null ? clockText(d.pickup.minute) : "",
+    leaves: d.dropoff ? clockText(d.dropoff.leaves) : "",
+  };
+}
+
+export default function MyBusTimes({ days }) {
   if (!days || !days.some((d) => d.shift)) return null;
   return (
     <section className="px-panel px-bus-times" aria-labelledby="px-bus-times-title">
@@ -25,7 +40,7 @@ export default function MyBusTimes() {
       <ol>
         {days.map((d, i) => (
           <li key={d.date} aria-current={i === 0 ? "date" : undefined}>
-            <span className="px-bus-day"><strong>{dayText(d.date, i)}</strong>{d.holiday && <small>{d.holiday}</small>}</span>
+            <span className="px-bus-day"><strong>{dayText(d.date, i)}</strong>{d.holiday && <small>{d.holiday}</small>}{d.special === "changed" && <small className="px-bus-special">Changed shift</small>}</span>
             {d.shift ? (
               <span className="px-bus-runs">
                 <span className="px-bus-shift">{d.shift.name} · {clockText(d.shift.start)} – {clockText(d.shift.end)}</span>
@@ -34,7 +49,7 @@ export default function MyBusTimes() {
                   : <>Bus reaches work by <b>{clockText(d.pickup.arrive)}</b></>} · {d.pickup.bus_name}</span>}
                 {d.dropoff && <span><Bus aria-hidden="true" />Home bus leaves work <b>{clockText(d.dropoff.leaves)}</b>{d.dropoff.minute != null && d.dropoff.stop_name ? ` · your stop about ${clockText(d.dropoff.minute)}` : ""}</span>}
               </span>
-            ) : <span className="px-bus-off">No shift</span>}
+            ) : <span className="px-bus-off">{d.special === "off" ? "Day off" : "No shift"}</span>}
           </li>
         ))}
       </ol>
