@@ -100,7 +100,7 @@ function StopEditor({ vehicle, route, stops, onDrawnRoad, invoke, refresh }) {
   );
 }
 
-export default function DriverStops({ session, passengers, trips, invoke, refresh }) {
+export default function DriverStops({ session, passengers, trips, runs, invoke, refresh }) {
   const [tab, setTab] = useState("stops");
   const home = session?.trip_direction === "to_home";
   const vehicle = session?.vehicle;
@@ -150,6 +150,7 @@ export default function DriverStops({ session, passengers, trips, invoke, refres
         ))}
       </div>
 
+      {tab === "stops" && runs && <div className="mb-4">{runs}</div>}
       {tab === "stops" && route && <StopEditor vehicle={vehicle} route={route} stops={stops} onDrawnRoad={!!roadStops} invoke={invoke} refresh={refresh} />}
       {tab === "stops" ? (
         stops.length === 0 ? (

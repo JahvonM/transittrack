@@ -14,6 +14,7 @@ import { RIDE_STATE_TEXT, TODAY_STATE_TEXT, calendarMonthDays, groupRides, shift
 import { clock } from "./passengerState";
 import { Skeleton } from "@/components/ui/skeleton";
 import { patternText } from "../../../base44/shared/ridePattern.ts";
+import MyBusTimes from "./MyBusTimes";
 
 const DAY_NAMES = ["S", "M", "T", "W", "T", "F", "S"];
 const transitDayKey = (timestamp) => new Date(timestamp).toLocaleDateString("en-CA", { timeZone: "America/Grenada" });
@@ -196,6 +197,8 @@ export default function MyRidesPage({
           </details>
         </section>
       )}
+
+      <MyBusTimes />
 
       <RideTabs value={tab} onChange={setTab} />
 
