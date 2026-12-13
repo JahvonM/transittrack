@@ -111,12 +111,15 @@ Changing records through entityAccess:
 | [RoleAssignment](#roleassignment) | `role_assignment` | server only | — | — | — | — | through other functions |
 | [Route](#route) | `route` | entityAccess | — | own company | own company | — | all |
 | [RouteTravelTimes](#routetraveltimes) | `route_travel_times` | entityAccess | — | own company | own company | — | all |
+| [ScheduleHoliday](#scheduleholiday) | `schedule_holiday` | server only | — | — | — | — | through other functions |
 | [SignInDevice](#signindevice) | `sign_in_device` | server only | — | — | — | — | through other functions |
 | [SignupAlert](#signupalert) | `signup_alert` | server only | — | — | — | — | through other functions |
 | [SignupDay](#signupday) | `signup_day` | server only | — | — | — | — | through other functions |
 | [SignupDayPerson](#signupdayperson) | `signup_day_person` | server only | — | — | — | — | through other functions |
 | [SignupHelp](#signuphelp) | `signup_help` | server only | — | — | — | — | through other functions |
 | [StaffCheckIn](#staffcheckin) | `staff_check_in` | entityAccess | — | — | own company | — | all |
+| [StaffShift](#staffshift) | `staff_shift` | server only | — | — | — | — | through other functions |
+| [StaffShiftAssignment](#staffshiftassignment) | `staff_shift_assignment` | server only | — | — | — | — | through other functions |
 | [TabletRecordingSession](#tabletrecordingsession) | `tablet_recording_session` | server only | — | — | — | — | through other functions |
 | [TabletSupportSession](#tabletsupportsession) | `tablet_support_session` | server only | — | — | — | — | through other functions |
 | [TorqueSpec](#torquespec) | `torque_spec` | entityAccess | — | — | — | all companies | all |
@@ -346,7 +349,7 @@ Table `client_error` · read and changed through entityAccess.
 
 Table `company` · read and changed through entityAccess.
 
-**Linked from:** [Advertisement](#advertisement).company_id, [BookingRequest](#bookingrequest).company_id, [Broadcast](#broadcast).company_id, [CardHolder](#cardholder).company_id, [Client](#client).company_id, [CompanyAccessGrant](#companyaccessgrant).company_id, [CompanyMembership](#companymembership).company_id, [Contact](#contact).company_id, [DeviceCredential](#devicecredential).company_id, [Driver](#driver).company_id, [DriverDocument](#driverdocument).company_id, [DriverPinCredential](#driverpincredential).company_id, [DriverRequest](#driverrequest).company_id, [DriverShift](#drivershift).company_id, [DrivingEvent](#drivingevent).company_id, [Fault](#fault).company_id, [GroupMessage](#groupmessage).company_id, [Incident](#incident).company_id, [Inspection](#inspection).company_id, [InspectionResult](#inspectionresult).company_id, [InspectionTemplate](#inspectiontemplate).company_id, [Invoice](#invoice).company_id, [KioskDevice](#kioskdevice).company_id, [LocationPing](#locationping).company_id, [LostItemReport](#lostitemreport).company_id, [MaintenanceSchedule](#maintenanceschedule).company_id, [NfcCard](#nfccard).company_id, [NotificationLog](#notificationlog).company_id, [Part](#part).company_id, [PassengerAccessCredential](#passengeraccesscredential).company_id, [PassengerCase](#passengercase).company_id, [PassengerOneTimeCredential](#passengeronetimecredential).company_id, [PhoneUnlock](#phoneunlock).company_id, [Place](#place).company_id, [PushToken](#pushtoken).company_id, [RideException](#rideexception).company_id, [Route](#route).company_id, [RouteTravelTimes](#routetraveltimes).company_id, [SignupDay](#signupday).company_id, [SignupDayPerson](#signupdayperson).company_id, [SignupHelp](#signuphelp).company_id, [StaffCheckIn](#staffcheckin).company_id, [TabletRecordingSession](#tabletrecordingsession).company_id, [TabletSupportSession](#tabletsupportsession).company_id, [Trip](#trip).company_id, [User](#user).company_id, [Vehicle](#vehicle).company_id, [VerificationGrant](#verificationgrant).company_id, [Workplace](#workplace).company_id.
+**Linked from:** [Advertisement](#advertisement).company_id, [BookingRequest](#bookingrequest).company_id, [Broadcast](#broadcast).company_id, [CardHolder](#cardholder).company_id, [Client](#client).company_id, [CompanyAccessGrant](#companyaccessgrant).company_id, [CompanyMembership](#companymembership).company_id, [Contact](#contact).company_id, [DeviceCredential](#devicecredential).company_id, [Driver](#driver).company_id, [DriverDocument](#driverdocument).company_id, [DriverPinCredential](#driverpincredential).company_id, [DriverRequest](#driverrequest).company_id, [DriverShift](#drivershift).company_id, [DrivingEvent](#drivingevent).company_id, [Fault](#fault).company_id, [GroupMessage](#groupmessage).company_id, [Incident](#incident).company_id, [Inspection](#inspection).company_id, [InspectionResult](#inspectionresult).company_id, [InspectionTemplate](#inspectiontemplate).company_id, [Invoice](#invoice).company_id, [KioskDevice](#kioskdevice).company_id, [LocationPing](#locationping).company_id, [LostItemReport](#lostitemreport).company_id, [MaintenanceSchedule](#maintenanceschedule).company_id, [NfcCard](#nfccard).company_id, [NotificationLog](#notificationlog).company_id, [Part](#part).company_id, [PassengerAccessCredential](#passengeraccesscredential).company_id, [PassengerCase](#passengercase).company_id, [PassengerOneTimeCredential](#passengeronetimecredential).company_id, [PhoneUnlock](#phoneunlock).company_id, [Place](#place).company_id, [PushToken](#pushtoken).company_id, [RideException](#rideexception).company_id, [Route](#route).company_id, [RouteTravelTimes](#routetraveltimes).company_id, [ScheduleHoliday](#scheduleholiday).company_id, [SignupDay](#signupday).company_id, [SignupDayPerson](#signupdayperson).company_id, [SignupHelp](#signuphelp).company_id, [StaffCheckIn](#staffcheckin).company_id, [StaffShift](#staffshift).company_id, [StaffShiftAssignment](#staffshiftassignment).company_id, [TabletRecordingSession](#tabletrecordingsession).company_id, [TabletSupportSession](#tabletsupportsession).company_id, [Trip](#trip).company_id, [User](#user).company_id, [Vehicle](#vehicle).company_id, [VerificationGrant](#verificationgrant).company_id, [Workplace](#workplace).company_id.
 
 **Everyone except admins and company managers gets only:** `name`, `phone`, `logo_url`, `service_types`, `description`.
 
@@ -403,7 +406,7 @@ Table `contact` · belongs to a company through `vehicle_id`, then `company_id` 
 
 **Links to:** [Company](#company) (`company_id`), [Vehicle](#vehicle) (`vehicle_id`).
 
-**Linked from:** [PassengerAccessCredential](#passengeraccesscredential).contact_id.
+**Linked from:** [PassengerAccessCredential](#passengeraccesscredential).contact_id, [StaffShiftAssignment](#staffshiftassignment).contact_id.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -1357,6 +1360,22 @@ Table `route_travel_times` · belongs to a company through `company_id` · read 
 | `days` | double precision | How many days of history were used. |
 | `learned_at` | timestamptz |  |
 
+### ScheduleHoliday
+
+Table `schedule_holiday` · server functions only.
+
+A company's change to Grenada's public holidays for the staff schedule: an extra holiday, or a built-in one that runs as a normal day. Server-only; read and written through staffSchedule.
+
+**Links to:** [Company](#company) (`company_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
+| `company_id` | text | → Company. Required. |
+| `date` | date | YYYY-MM-DD. Required. |
+| `name` | text |  |
+| `kind` | text | extra = also a holiday; removed = a built-in holiday that runs as a normal day. One of: `extra`, `removed`. |
+
 ### SignInDevice
 
 Table `sign_in_device` · server functions only.
@@ -1499,6 +1518,46 @@ Table `staff_check_in` · belongs to a company through `vehicle_id`, then `compa
 | `request_hash` | text | Not sent to the browser. |
 | `boarding_grant_hash` | text | Server-only digest binding a boarding authorization to its completed check-in. Sequential replay protection; not an atomic uniqueness constraint. Not sent to the browser. |
 | `device_id` | text | → KioskDevice. Not sent to the browser. |
+
+### StaffShift
+
+Table `staff_shift` · server functions only.
+
+A work shift at a company (e.g. Morning 7:00-15:00) with its bus pickup and drop-off runs. Server-only; read and written through staffSchedule.
+
+**Links to:** [Company](#company) (`company_id`), [Workplace](#workplace) (`workplace_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
+| `company_id` | text | → Company. Required. |
+| `company_name` | text |  |
+| `workplace_id` | text | → Workplace. |
+| `workplace_name` | text |  |
+| `name` | text | Shift name, e.g. Morning. Required. |
+| `active` | boolean |  |
+| `times` | jsonb | Start and end ('HH:MM', Grenada time) per day type: { weekday: {start,end} \| null, weekend: {start,end} \| null, holiday: {start,end} \| null }. null = no shift that day type. |
+| `arrive_before_min` | bigint | Minutes before the start the pickup run arrives at work. |
+| `leave_after_min` | bigint | Minutes after the end the drop-off run leaves work. |
+| `runs` | jsonb | { to_work: { vehicle_id, vehicle_name, adjust: { stopKey: minutes } }, to_home: { ... } }: the bus for each run and the admin's changes to calculated stop times. |
+
+### StaffShiftAssignment
+
+Table `staff_shift_assignment` · server functions only.
+
+Which shift a staff member works on each day of the week. Server-only; read and written through staffSchedule.
+
+**Links to:** [Company](#company) (`company_id`), [User](#user) (`user_id`), [Contact](#contact) (`contact_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
+| `company_id` | text | → Company. Required. |
+| `person_key` | text | 'user:<id>' for an app account or 'contact:<id>' for a directory card. Required. |
+| `user_id` | text | → User. |
+| `contact_id` | text | → Contact. |
+| `person_name` | text |  |
+| `days` | jsonb | { '0'..'6' (0 = Sunday): StaffShift id or '' for no shift }. |
 
 ### TabletRecordingSession
 
@@ -1673,7 +1732,7 @@ Table `app_user` · read and changed through entityAccess.
 
 **Links to:** [Company](#company) (`company_id`), [Route](#route) (`pickup_route_id`), [AccessRole](#accessrole) (`access_role_id`).
 
-**Linked from:** [CompanyAccessGrant](#companyaccessgrant).user_id, [CompanyMembership](#companymembership).user_id, [GroupMessage](#groupmessage).sender_id, [InspectionResult](#inspectionresult).inspector_id, [LostItemReport](#lostitemreport).reporter_id, [MaintenanceSchedule](#maintenanceschedule).assigned_mechanic_id, [PassengerAccessCredential](#passengeraccesscredential).user_id, [PassengerCase](#passengercase).user_id, [PassengerOneTimeCredential](#passengeronetimecredential).user_id, [RoleAssignment](#roleassignment).user_id, [SignInDevice](#signindevice).user_id, [SignupAlert](#signupalert).user_id, [VerificationGrant](#verificationgrant).member_user_id.
+**Linked from:** [CompanyAccessGrant](#companyaccessgrant).user_id, [CompanyMembership](#companymembership).user_id, [GroupMessage](#groupmessage).sender_id, [InspectionResult](#inspectionresult).inspector_id, [LostItemReport](#lostitemreport).reporter_id, [MaintenanceSchedule](#maintenanceschedule).assigned_mechanic_id, [PassengerAccessCredential](#passengeraccesscredential).user_id, [PassengerCase](#passengercase).user_id, [PassengerOneTimeCredential](#passengeronetimecredential).user_id, [RoleAssignment](#roleassignment).user_id, [SignInDevice](#signindevice).user_id, [SignupAlert](#signupalert).user_id, [StaffShiftAssignment](#staffshiftassignment).user_id, [VerificationGrant](#verificationgrant).member_user_id.
 
 **The app only ever gets:** `email`, `full_name`, `role`, `company_id`, `platform_owner`, `boarding_note`, `display_name`, `phone`, `photo_url`, `home_lat`, `home_lng`, `home_address`, `pickup_lat`, `pickup_lng`, `pickup_name`, `pickup_route_id`, `work_lat`, `work_lng`, `whatsapp_linked`, `skip_pickup_today`, `skip_pickup_until`, `late_snooze_active`, `late_until`, `favorite_stop`, `stop_alerts`, `theme_accent`; admins also get `access_role_id`.
 
@@ -1837,6 +1896,8 @@ Table `verification_grant` · server functions only.
 Table `workplace` · belongs to a company through `company_id` · read and changed through entityAccess.
 
 **Links to:** [Company](#company) (`company_id`).
+
+**Linked from:** [StaffShift](#staffshift).workplace_id.
 
 | Field | Type | Notes |
 |---|---|---|
