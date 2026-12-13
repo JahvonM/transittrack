@@ -101,7 +101,7 @@ export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pic
         </label>
         <Segmented size="sm" label="Layout" value={layout} onChange={setLayout} options={[{ value: "grid", label: "Tiles", icon: LayoutGrid }, { value: "list", label: "List", icon: List }]} />
       </div>
-      {hasCameras && <p role="status" className="text-body-sm text-muted-foreground">{openIds.length > 0 ? `${openIds.length} of ${MAX_LIVE_VIEWS} live views open.` : "Live cameras are a trial until they're tested on a bus."} Tap a bus to watch its back camera in its box; Front camera switches. Each view shows a Stop button on the tablet, ends after 10 minutes and is logged.</p>}
+      {hasCameras && <p role="status" className="text-body-sm text-muted-foreground">{openIds.length > 0 ? `${openIds.length} of ${MAX_LIVE_VIEWS} live views open.` : "Live cameras are a trial until they're tested on a bus."} Tap a bus to watch its back camera in its box; Front camera switches. Each view shows a Stop button on the tablet, stays live until stopped and is logged.</p>}
       {pageRows.length === 0 ? <EmptyState icon={Bus} title={rows.length ? "No buses match" : "No buses yet"} /> : layout === "grid" ? (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Bus tiles">
           {pageRows.map((r) => <BusTile key={r.vehicle.id} row={r} camera={cameraOf(r.vehicle.id)} open={openIds.includes(r.vehicle.id)} canOpen={openIds.length < MAX_LIVE_VIEWS} onOpen={() => open(r.vehicle.id)} onClose={() => close(r.vehicle.id)} onOpenBus={onOpenBus} picked={r.vehicle.id === pickedId} />)}

@@ -61,7 +61,11 @@ class TabletSupportPlugin : Plugin() {
      s.watchdog=scope.launch { delay(ttl); finish(s,"expired") }
      // Authorization checks continue while Android permission is pending, too.
      s.pulse=scope.launch {
-      try { while(current===s) { delay(5000); val r=api(s,"pulse"); require(r.optBoolean("ok") && r.optString("id")==s.id && r.optLong("ttl_ms")>0) } }
+      try { while(current===s) { delay(5000); val r=api(s,"pulse"); require(r.optBoolean("ok") && r.optString("id")==s.id && r.optLong("ttl_ms")>0)
+       // The server owns the lease: follow it when the viewing admin renews, never extend it locally.
+       val left=r.getLong("ttl_ms").coerceAtMost(600000)
+       s.deadline=SystemClock.elapsedRealtime()+left
+       s.watchdog?.cancel(); s.watchdog=scope.launch { delay(left); finish(s,"expired") } } }
       catch(e:Exception) { if(current===s) fail(s,e) }
      }
      // The fleet owner authorizes admin requests automatically. Android still owns

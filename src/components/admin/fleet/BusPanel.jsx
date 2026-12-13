@@ -46,7 +46,7 @@ function LiveCamera({ bus, camera }) {
   ) : (
     <div className="space-y-2">
       <Button variant="outline" onClick={() => setWatching(true)} aria-label={`Open live camera: ${bus.name}`}><Video className="h-4 w-4" /> Watch live</Button>
-      <p className="text-caption text-muted-foreground">{CAMERAS_PER_TABLET} cameras: back first, Front camera switches. The tablet shows a Stop button; a view ends after 10 minutes and is logged.</p>
+      <p className="text-caption text-muted-foreground">{CAMERAS_PER_TABLET} cameras: back first, Front camera switches. The tablet shows a Stop button; a view stays live until stopped and is logged.</p>
     </div>
   );
 }

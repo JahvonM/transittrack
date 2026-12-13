@@ -7,6 +7,7 @@ function iceUrl(value:any,kind:string) {
   Number(match[3])<1 || Number(match[3])>65535 || !/^[a-zA-Z0-9]/.test(match[2]))return null;
  return value;
 }
+export const RELAY_CREDENTIAL_MS = 60 * 60 * 1000;
 export function streamingConfig() {
  if(secrets.get('TT_SUPPORT_ENABLED')!=='true' || secrets.get('TT_SUPPORT_TRANSPORT')!=='webrtc') return null;
  const stun=secrets.get('TT_SUPPORT_STUN_URL')?.trim(),turn=secrets.get('TT_SUPPORT_TURN_URL')?.trim(),secret=secrets.get('TT_SUPPORT_TURN_SECRET');
@@ -18,7 +19,9 @@ export async function supportIce(config:any, session:any, side:string, now=Date.
  const iceServers:any[]=[];
  if(config.stun)iceServers.push({urls:[config.stun]});
  if(config.turn) {
-  const expires=Math.ceil((Date.parse(session.expires_at)+60_000)/1000);
+  // Relay credentials outlive one 10-minute lease so a renewed, relayed session keeps its allocation.
+  // Still short-lived and bound to this session id; a renewal never mints a longer one.
+  const expires=Math.ceil((Math.max(Date.parse(session.expires_at),now+RELAY_CREDENTIAL_MS)+60_000)/1000);
   const username=expires+':'+session.id+':'+side;
   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(config.secret),{name:'HMAC',hash:'SHA-1'},false,['sign']);
   const bytes=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(username)));

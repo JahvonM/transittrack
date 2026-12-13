@@ -102,7 +102,7 @@ describe("direct WebRTC tablet viewing handlers",()=>{
   const r=await f.call("publish",b),ice=r.body.iceServers[0];
   expect(r.status).toBe(200);
   expect(ice.credential).toBe(createHmac("sha1",f.settings.TT_SUPPORT_TURN_SECRET).update(ice.username).digest("base64"));
-  expect(Number(ice.username.split(":")[0])).toBeLessThanOrEqual(Math.ceil(Date.now()/1000)+661);
+  const exp=Number(ice.username.split(":")[0]);expect(exp).toBeLessThanOrEqual(Math.ceil(Date.now()/1000)+3661);expect(exp).toBeGreaterThan(Math.floor(Date.now()/1000)+3000);
   expect(JSON.stringify(r)).not.toContain(f.settings.TT_SUPPORT_TURN_SECRET);
  });
  it("fails closed for malformed relay configuration",async()=>{

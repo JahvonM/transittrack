@@ -4,6 +4,7 @@ import { createSupportViewer } from "@/lib/directTabletViewer";
 import React, { useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
+const RENEW_EVERY_MS = 120000;
 const ended = s => ["ended", "expired", "failed", "denied"].includes(s);
 const labels = {screen: "View screen", camera_front: "View front camera", camera_back: "View back camera"};
 async function invoke(operation, extra = {}) {
@@ -43,7 +44,7 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
  };
  useEffect(() => {
   if (!session?.id) return undefined;
-  let cancelled = false, timer, polling = false;
+  let cancelled = false, timer, polling = false, lastRenew = Date.now();
   const generation = epoch.current, isCancelled = () => cancelled || generation !== epoch.current;
   const tick = async () => {
    if(isCancelled() || polling) return;
@@ -54,6 +55,12 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
     const s = result.session; setSession(s);
     if(ended(s.state) || Date.parse(s.expires_at) <= Date.now()) {
      clearRoom(); setLive(false); sessionRef.current = null; return;
+    }
+    // Keep the lease alive while this admin is watching; it ends when they stop, leave or lose permission.
+    if(["connecting","active"].includes(s.state) && Date.now() - lastRenew > RENEW_EVERY_MS) {
+     const renewed = await invoke("renew", {session_id:s.id});
+     if(isCancelled()) return;
+     lastRenew = Date.now(); setSession(renewed.session);
     }
     if(result.offer_ready === true && !room.current && !connecting.current) {
      connecting.current = true;
@@ -103,14 +110,14 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
    </div>
    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Camera">
     {offered.map(([key]) => <button key={key} type="button" aria-pressed={!!active && cap === key} disabled={busy || !ready} onClick={() => switchTo(key)} className={`min-h-9 rounded-lg border px-2.5 text-caption font-semibold disabled:opacity-50 ${active && cap === key ? "border-primary bg-primary/10" : "border-border hover:bg-accent"}`}>{camName(key)}</button>)}
-    {active && <span className="ml-auto text-caption text-muted-foreground">Ends by {new Date(session.expires_at).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}</span>}
+    {active && <span className="ml-auto text-caption text-muted-foreground">Stays live until stopped</span>}
    </div>
    {error && <p role="alert" className="text-caption text-destructive">{error}</p>}
   </section>;
  }
  return <section className={compact ? "space-y-2" : "space-y-3 border rounded-xl p-3"} aria-label="Remote tablet viewing">
   {!compact && <h3 className="font-semibold">Screen & camera</h3>}
-  {!compact && <p className="text-sm text-muted-foreground">Admin-only live viewing. Updated fleet tablets accept requests automatically. Android may still ask for camera or screen-sharing permission. A Stop button stays visible. Live sessions are not recorded here; ends after 10 minutes. Saved dashcam videos are under Saved recordings.</p>}
+  {!compact && <p className="text-sm text-muted-foreground">Admin-only live viewing. Updated fleet tablets accept requests automatically. Android may still ask for camera or screen-sharing permission. A Stop button stays visible. Live viewing continues until you stop it. Live sessions are not recorded here. Saved dashcam videos are under Saved recordings.</p>}
   {enabled === false && <p role="status" className="text-sm">Direct remote viewing is not enabled yet.</p>}
   {enabled === true && !relay && <p className="text-sm">Direct connection mode. Some mobile and Wi-Fi networks need a relay before video can connect.</p>}
   {device.helper_health?.support_transport !== "webrtc" && <p className="text-sm">Requires the direct-viewing kiosk update.</p>}
@@ -118,7 +125,7 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
   {session && <div className="space-y-2">
    <p role="status">{live ? "Live video" : session.state === "requested" ? "Waiting for tablet to check in" : session.state === "waiting_permission" ? "Waiting for tablet startup or Android permission" : ["connecting","active"].includes(session.state) ? "Connecting video…" : "Session " + session.state}</p>
    {session.state === "failed" && session.failure_code && <p role="alert" className="text-sm text-destructive">{tabletSupportFailure(session.failure_code)}</p>}
-   {active && <p className="text-xs">Ends by {new Date(session.expires_at).toLocaleTimeString()}</p>}
+   {active && <p className="text-xs">Stays live until you stop it.</p>}
    <video ref={video} onPlaying={() => { if(room.current && video.current?.readyState >= 2) setLive(true); }} autoPlay playsInline muted aria-label="Tablet live video" className={live ? "w-full max-h-[55dvh] bg-black rounded-lg object-contain" : "hidden"} />
    {active && <Button disabled={busy} variant="destructive" onClick={stop}>Stop viewing</Button>}
   </div>}
