@@ -2,13 +2,14 @@ import {test,expect} from '@playwright/test';
 
 // A screen's file from the old version is gone after a publish: the app
 // reloads itself once into the new version instead of showing an error.
-async function admin(page,{failTimes}){
- const state={blocked:0,loads:0,reports:[]};
+async function admin(page,{failTimes,untilReload=false}){
+ const state={blocked:0,loads:0,docs:0,reports:[]};
+ page.on('request',r=>{ if(r.isNavigationRequest()&&r.frame()===page.mainFrame()) state.docs++; });
  page.on('domcontentloaded',()=>{ state.loads++; });
  await page.addInitScript(()=>{ localStorage.setItem('sb-localhost-auth-token',JSON.stringify({access_token:'mock-authenticated-session',refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:4102444800,user:{id:'test-user'}})); localStorage.setItem('tt-map-engine','basic'); });
  await page.route('https://api.mapbox.com/**',r=>r.fulfill({status:404,body:''}));
  await page.route(/\/assets\/Admin-[^/]+\.js$/,route=>{
-  if(state.blocked<failTimes){ state.blocked++; return route.fulfill({status:404,body:'gone'}); }
+  if(untilReload?state.docs<2:state.blocked<failTimes){ state.blocked++; return route.fulfill({status:404,body:'gone'}); }
   return route.continue();
  });
  await page.route('**/api/**',async route=>{
@@ -26,12 +27,12 @@ async function admin(page,{failTimes}){
 }
 
 test('a missing screen file after a publish reloads once and the screen opens',async({page})=>{
- // The app fetches the admin screen early and again when it opens it, so the
- // old file is missing for both fetches; after the reload the new one is there.
- const state=await admin(page,{failTimes:2});
+ // The old file is missing for every fetch (the app fetches it early and again
+ // when it opens it) until the page has reloaded into the new version.
+ const state=await admin(page,{untilReload:true});
  await page.goto('/admin/app-errors');
  await expect(page.getByRole('heading',{name:'App errors',level:1})).toBeVisible({timeout:20000});
- expect(state.blocked).toBe(2);
+ expect(state.blocked).toBeGreaterThan(0);
  expect(state.loads).toBe(2);
  expect(state.reports).toEqual([]);
 });
