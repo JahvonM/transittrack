@@ -37,7 +37,8 @@ test('dispatch creates an airport pickup and the day board shows it', async ({ p
 
   await page.goto('/admin/trips');
   await expect(page.getByRole('region', { name: 'Bus 12' })).toBeVisible();
-  await page.getByRole('button', { name: 'New job', exact: true }).click();
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'New job' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button', { name: 'Airport pickup' })).toHaveAttribute('aria-pressed', 'true');
   // The airport is filled in as the pickup.
