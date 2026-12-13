@@ -1,6 +1,7 @@
 import { tabletSupportFailure } from "@/lib/tabletSupportFailure";
 import { liveViewStatus, tabletCanStream } from "@/lib/liveViewStatus";
 import { createSupportViewer } from "@/lib/directTabletViewer";
+import { canAutoReconnect, isTransient, reconnectDelay } from "@/lib/viewReconnect";
 import React, { useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,7 @@ const ended = s => ["ended", "expired", "failed", "denied"].includes(s);
 const labels = {screen: "View screen", camera_front: "View front camera", camera_back: "View back camera"};
 async function invoke(operation, extra = {}) {
  const r = await base44.functions.invoke("tabletSupport", {operation, ...extra});
- if (r.data?.error) throw new Error(r.data.error);
+ if (r.data?.error) throw Object.assign(new Error(r.data.error), {server: true});
  return r.data;
 }
 // compact: the video inside a Fleet workspace bus box, with a button per
@@ -20,27 +21,58 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
  const [relay, setRelay] = useState(false), [enabled, setEnabled] = useState(null), [session, setSession] = useState(null);
  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [live, setLive] = useState(false), [cap, setCap] = useState(null);
  const video = useRef(null), room = useRef(null), sessionRef = useRef(null), alive = useRef(false), connecting = useRef(false), epoch = useRef(0);
+ const want = useRef({cap: null, attempts: 0, timer: null}), requestRef = useRef(null);
  const clearRoom = () => { const r = room.current; room.current = null; r?.close(); if (video.current) video.current.srcObject = null; };
  useEffect(() => {
   alive.current = true;
   invoke("config").then(r => { if (alive.current) {setEnabled(r.enabled === true);setRelay(r.relay_configured === true);} }).catch(() => { if (alive.current) setError("Could not check viewing availability."); });
-  return () => { alive.current = false; epoch.current++; clearRoom(); const s = sessionRef.current; sessionRef.current = null; if(s) void invoke("end", {session_id:s.id}).catch(()=>{}); };
+  return () => { alive.current = false; clearTimeout(want.current.timer); want.current.cap = null; epoch.current++; clearRoom(); const s = sessionRef.current; sessionRef.current = null; if(s) void invoke("end", {session_id:s.id}).catch(()=>{}); };
  }, []);
  const stop = async () => {
   const s = sessionRef.current;
+  clearTimeout(want.current.timer); want.current.cap = null;
   epoch.current++; clearRoom(); setLive(false); setBusy(true);
   try { if (s) await invoke("end", {session_id:s.id}); sessionRef.current = null; setSession(null); }
   catch { setError("Viewer closed. Could not confirm tablet shutdown; its authorization check and expiry remain active."); }
   finally { if(alive.current) setBusy(false); }
  };
- const request = async capability => {
+ // Ask for a view. auto: a restart after a dropped connection, not a new tap by the admin.
+ const request = async (capability, auto = false) => {
+  clearTimeout(want.current.timer);
+  if (!auto) want.current.attempts = 0;
+  want.current.cap = canAutoReconnect(capability) ? capability : null;
   setBusy(true); setError(""); setCap(capability);
   try {
    const r = await invoke("request", {device_id:device.id, capability});
-   if(!alive.current) { await invoke("end", {session_id:r.session.id}); return; }
+   if(!alive.current || (auto && want.current.cap !== capability)) { await invoke("end", {session_id:r.session.id}); return; }
    sessionRef.current = r.session; setSession(r.session);
-  } catch(e) { if(alive.current) setError(e.message || "Could not request viewing."); }
+  } catch(e) {
+   if(!alive.current) return;
+   // A network failure or a still-closing earlier session is worth retrying. Anything else the server
+   // refused (permission removed, viewing disabled, tablet not ready) is shown and stops the retries.
+   const transient = isTransient(e);
+   if(auto && transient && want.current.cap === capability) retryLater(capability, "Reconnecting");
+   else { want.current.cap = null; setError(e.message || "Could not request viewing."); }
+  }
   finally { if(alive.current) setBusy(false); }
+ };
+ // Try again later, quietly, until the admin stops viewing. Backs off so a dead network uses no data.
+ const retryLater = (capability, why) => {
+  const w = want.current;
+  if (!alive.current || w.cap !== capability) return;
+  const wait = reconnectDelay(w.attempts++);
+  setError(`${why}… next try in ${Math.round(wait / 1000)}s.`);
+  clearTimeout(w.timer);
+  w.timer = setTimeout(() => { if (alive.current && w.cap === capability) void requestRef.current(capability, true); }, wait);
+ };
+ requestRef.current = request;
+ // The connection is gone. Close it and, for cameras, start again by itself.
+ const lost = (sessionId, why) => {
+  clearRoom(); setLive(false);
+  void invoke("end", {session_id:sessionId}).catch(()=>{});
+  sessionRef.current = null; setSession(null);
+  const capability = want.current.cap;
+  if (capability) retryLater(capability, why); else setError(why);
  };
  useEffect(() => {
   if (!session?.id) return undefined;
@@ -54,6 +86,7 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
     if(isCancelled()) return;
     const s = result.session; setSession(s);
     if(ended(s.state) || Date.parse(s.expires_at) <= Date.now()) {
+     if(want.current.cap && ["ended","expired","failed"].includes(s.state)) { lost(s.id, "Viewing session ended"); return; }
      clearRoom(); setLive(false); sessionRef.current = null; return;
     }
     // Keep the lease alive while this admin is watching; it ends when they stop, leave or lose permission.
@@ -68,7 +101,7 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
       const auth = await invoke("viewer", {session_id:s.id});
       if(isCancelled()) return;
       const r = createSupportViewer({video:video.current,isCancelled,onEnded:()=>{
-       if(!isCancelled()) { setLive(false);setError("Video connection ended. A relay may be needed on this network.");void invoke("end",{session_id:s.id}).catch(()=>{}); }
+       if(!isCancelled()) lost(s.id, "Video connection ended");
       }});
       room.current = r;
       await r.connect(auth, sdp => invoke("answer",{session_id:s.id,sdp}));
@@ -76,7 +109,7 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
      } finally { connecting.current = false; }
     }
    } catch {
-    if(!isCancelled()) { clearRoom(); setLive(false); setError("Viewing connection lost. End this session before trying again."); void invoke("end", {session_id:session.id}).catch(()=>{}); return; }
+    if(!isCancelled()) { lost(session.id, "Viewing connection lost"); return; }
    } finally { polling = false; }
    if(!isCancelled()) timer = setTimeout(tick, 5000);
   };
@@ -103,7 +136,7 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
   const camName = key => (key === "camera_front" ? "Front camera" : key === "camera_back" ? "Back camera" : "Screen");
   return <section className="space-y-2" aria-label="Remote tablet viewing">
    <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
-    <video ref={video} onPlaying={() => { if(room.current && video.current?.readyState >= 2) setLive(true); }} autoPlay playsInline muted aria-label="Tablet live video" className={live ? "h-full w-full object-contain" : "hidden"} />
+    <video ref={video} onPlaying={() => { if(room.current && video.current?.readyState >= 2) { want.current.attempts = 0; setLive(true); } }} autoPlay playsInline muted aria-label="Tablet live video" className={live ? "h-full w-full object-contain" : "hidden"} />
     {live
      ? <span className="absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-full bg-black/65 px-2 py-0.5 text-caption font-semibold text-white"><span className="h-2 w-2 rounded-full bg-danger" aria-hidden="true" />Live · {camName(cap).toLowerCase()}</span>
      : <p role="status" className="absolute inset-0 grid place-items-center p-3 text-center text-body-sm text-white">{liveViewStatus({enabled, device, busy, session})}</p>}
@@ -126,7 +159,7 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
    <p role="status">{live ? "Live video" : session.state === "requested" ? "Waiting for tablet to check in" : session.state === "waiting_permission" ? "Waiting for tablet startup or Android permission" : ["connecting","active"].includes(session.state) ? "Connecting video…" : "Session " + session.state}</p>
    {session.state === "failed" && session.failure_code && <p role="alert" className="text-sm text-destructive">{tabletSupportFailure(session.failure_code)}</p>}
    {active && <p className="text-xs">Stays live until you stop it.</p>}
-   <video ref={video} onPlaying={() => { if(room.current && video.current?.readyState >= 2) setLive(true); }} autoPlay playsInline muted aria-label="Tablet live video" className={live ? "w-full max-h-[55dvh] bg-black rounded-lg object-contain" : "hidden"} />
+   <video ref={video} onPlaying={() => { if(room.current && video.current?.readyState >= 2) { want.current.attempts = 0; setLive(true); } }} autoPlay playsInline muted aria-label="Tablet live video" className={live ? "w-full max-h-[55dvh] bg-black rounded-lg object-contain" : "hidden"} />
    {active && <Button disabled={busy} variant="destructive" onClick={stop}>Stop viewing</Button>}
   </div>}
   {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
