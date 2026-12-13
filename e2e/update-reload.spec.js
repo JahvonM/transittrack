@@ -26,10 +26,12 @@ async function admin(page,{failTimes}){
 }
 
 test('a missing screen file after a publish reloads once and the screen opens',async({page})=>{
- const state=await admin(page,{failTimes:1});
+ // The app fetches the admin screen early and again when it opens it, so the
+ // old file is missing for both fetches; after the reload the new one is there.
+ const state=await admin(page,{failTimes:2});
  await page.goto('/admin/app-errors');
  await expect(page.getByRole('heading',{name:'App errors',level:1})).toBeVisible({timeout:20000});
- expect(state.blocked).toBe(1);
+ expect(state.blocked).toBe(2);
  expect(state.loads).toBe(2);
  expect(state.reports).toEqual([]);
 });
