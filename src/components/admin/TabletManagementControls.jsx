@@ -6,6 +6,7 @@ import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorData } from "@/lib/requestError";
+import { updateHint } from "@/lib/tabletUpdateHint";
 
 const kioskLabels = { kiosk_prepare: "Set recovery PIN", kiosk_enable: "Enable permanent kiosk", kiosk_maintenance: "Unlock maintenance · 10 min", kiosk_disable: "Turn off permanent kiosk" };
 const explanations = {
@@ -53,6 +54,7 @@ export default function TabletManagementControls({ device, onRefresh }) {
         {status && <div role="status" className="rounded-lg bg-muted p-3 text-sm space-y-1">
           <p>{status.action === "app_update" ? "Native app update" : labels[status.action] || "Tablet request"} · {pending ? "Waiting for tablet" : status.state === "waiting" ? "Expired without confirmation" : status.state}</p>
           {status.message && <p>{status.message}</p>}
+          {updateHint(status, health) && <p className="font-medium">{updateHint(status, health)}</p>}
           {status.action === "lock_test" && status.lock_until && <p>Test release deadline: {new Date(status.lock_until).toLocaleTimeString()}.</p>}
           {status.state === "requested" && status.action === "reboot" && <p>Restart completion is not confirmed. Last check-in: {device.last_seen ? new Date(device.last_seen).toLocaleString() : "unknown"}.</p>}
         </div>}

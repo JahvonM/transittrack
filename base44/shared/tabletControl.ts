@@ -25,7 +25,7 @@ export const CONTROL_RESULTS: Record<string, { state: string; message: string; a
   UPDATE_REQUESTED: { state: 'requested', message: 'Android installation requested; installed version is not confirmed yet.', actions: ['app_update'] },
   UPDATE_INSTALLED: { state: 'applied', message: 'Tablet confirmed the expected installed APK version and signing identity.', actions: ['app_update'] },
   UPDATE_FAILED: { state: 'failed', message: 'Native update failed. The existing installation was not uninstalled.', actions: ['app_update'] },
-  UPDATE_INVALID: { state: 'blocked', message: 'APK integrity, package, version or signing identity did not match.', actions: ['app_update'] },
+  UPDATE_INVALID: { state: 'blocked', message: 'The tablet refused the update file: its check of the file, app name, version or signature did not pass.', actions: ['app_update'] },
   UPDATE_CONFIRMATION_REQUIRED: { state: 'blocked', message: 'Android requires local installation approval. Automatic update was abandoned.', actions: ['app_update'] },
   DEVICE_OWNER_REQUIRED: { state: 'blocked', message: 'Android managed-device ownership is required.' },
   TABLET_BUSY: { state: 'blocked', message: 'Tablet is in use, tracking, or has saved work. Finish and sync before retrying.', actions: ['reboot', 'app_update'] },
