@@ -73,7 +73,7 @@ test('one tap starts a bus\'s back camera in its box; the driver tablet\'s camer
   const wall = cameras(page);
   const tiles = wall.getByRole('list', { name: 'Bus tiles' });
   await expect(wall.getByRole('region', { name: 'Remote tablet viewing' })).toHaveCount(0);
-  await expect(wall.getByText(/Live cameras are a trial until they're tested on a bus/)).toBeVisible();
+  await expect(wall.getByText(/Tap a bus to watch live/)).toBeVisible();
   await expect(tiles.getByRole('button', { name: `${data.vehicles[1].name}: no live camera` })).toBeDisabled();
   expect(support.filter((x) => x.operation === 'request')).toEqual([]);
   // One tap: the back camera is asked for straight away, inside the box.
@@ -86,7 +86,7 @@ test('one tap starts a bus\'s back camera in its box; the driver tablet\'s camer
   await expect(cams.getByRole('button', { name: 'Back camera' })).toHaveAttribute('aria-pressed', 'true');
   await expect(cams.getByRole('button', { name: 'Front camera' })).toHaveAttribute('aria-pressed', 'false');
   await expect(viewer.getByRole('button', { name: /screen/i })).toHaveCount(0);
-  await expect(wall.getByText(/1 of 4 live views open/)).toBeVisible();
+  await expect(wall.getByText(/1 live view open/)).toBeVisible();
   await page.screenshot({ path: '/tmp/tt-fleet-one-tap.png' });
   // One tap to change camera: the back view ends, the front one is asked for.
   await cams.getByRole('button', { name: 'Front camera' }).click();
@@ -99,10 +99,10 @@ test('one tap starts a bus\'s back camera in its box; the driver tablet\'s camer
   await expect.poll(() => support.filter((x) => x.operation === 'end').map((x) => x.session_id)).toEqual(['view-1', 'view-2']);
   // A view whose tile is searched off the screen ends and stops counting.
   await tiles.getByRole('button', { name: `Open live camera: ${data.vehicles[0].name}` }).click();
-  await expect(wall.getByText(/1 of 4 live views open/)).toBeVisible();
+  await expect(wall.getByText(/1 live view open/)).toBeVisible();
   await wall.getByLabel('Search buses').fill(data.vehicles[1].name);
   await expect(viewer).toHaveCount(0);
-  await expect(wall.getByText(/live views open/)).toHaveCount(0);
+  await expect(wall.getByText(/live views? open/)).toHaveCount(0);
   await wall.getByLabel('Search buses').fill('');
   await expect(tiles.getByRole('button', { name: `Open live camera: ${data.vehicles[0].name}` })).toBeEnabled();
   await expect.poll(() => support.filter((x) => x.operation === 'end').length).toBe(3);

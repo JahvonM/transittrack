@@ -75,7 +75,6 @@ export const cameraTablets = (kiosks = []) => kiosks.filter((k) => k.kiosk_type 
 
 // Fleet monitoring (Live view tab): what a bus tile and list row say.
 export const MONITOR_PAGE = 9;
-export const MAX_LIVE_VIEWS = 4;
 // Live views each driver tablet offers: its front and back cameras.
 export const CAMERAS_PER_TABLET = 2;
 export function speedText(row) {
