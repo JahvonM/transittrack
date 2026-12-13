@@ -1,7 +1,7 @@
 {
   "name": "StaffShiftAssignment",
   "type": "object",
-  "description": "Which shift a staff member works on each day of the week. Server-only; read and written through staffSchedule.",
+  "description": "Which shift a staff member works on each day of the week, plus single-date changes. Server-only; read and written through staffSchedule.",
   "required": [
     "company_id",
     "person_key"
@@ -26,6 +26,10 @@
     "days": {
       "type": "object",
       "description": "{ '0'..'6' (0 = Sunday): StaffShift id or '' for no shift }."
+    },
+    "dates": {
+      "type": "object",
+      "description": "Single-date changes that win over days: { 'YYYY-MM-DD': StaffShift id or 'off' }."
     }
   },
   "rls": {

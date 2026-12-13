@@ -45,7 +45,7 @@ function adminData() {
       s2: { to_work: { weekday: { no_road: true, depart: null, arrive: at(14, 50), stops: [] } }, to_home: {} },
     },
     people: [
-      { key: 'user:ann', name: 'Ann Lee', bus_name: 'White bus', has_pickup: true, days: { 1: 's1', 2: 's1', 3: 's1', 4: 's1', 5: 's1' } },
+      { key: 'user:ann', name: 'Ann Lee', bus_name: 'White bus', has_pickup: true, days: { 1: 's1', 2: 's1', 3: 's1', 4: 's1', 5: 's1' }, dates: { '2026-12-24': 'off' } },
       { key: 'user:ben', name: 'Ben Cole', bus_name: 'White bus', has_pickup: true, days: { 1: 's1', 2: 's2', 3: 's2' } },
       { key: 'contact:cara', name: 'Cara Diaz', bus_name: 'White bus', has_pickup: true, days: { 1: 's1' } },
       { key: 'user:dev', name: 'Dev Persaud', bus_name: '', has_pickup: false, days: {} },
@@ -69,6 +69,12 @@ async function admin(page) {
       const body = route.request().postDataJSON() || {};
       calls.push(body);
       if (body.action === 'save_assignment') return route.fulfill({ json: { ok: true, days: body.days } });
+      if (body.action === 'save_date') {
+        const person = data.people.find((p) => p.key === body.person_key);
+        person.dates = { ...(person.dates || {}) };
+        if (body.shift_id) person.dates[body.date] = body.shift_id; else delete person.dates[body.date];
+        return route.fulfill({ json: { ok: true, days: person.days, dates: person.dates } });
+      }
       if (body.action === 'save_shift') {
         data.shifts = data.shifts.map((s) => (s.id === body.shift.id ? body.shift : s));
         return route.fulfill({ json: data });
@@ -124,6 +130,30 @@ test.describe('admin', () => {
     await shot(page, 'schedule-admin-holidays');
   });
 
+  test('one person can be on a different shift, or off, for a single date', async ({ page }) => {
+    const calls = await admin(page);
+    await page.goto('/admin/staff-schedule');
+    await page.getByRole('button', { name: /^Staff/ }).first().click();
+    await page.getByRole('button', { name: 'Dates for Ann Lee' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Dates for Ann Lee' });
+    const list = dialog.getByRole('list', { name: 'Changed dates' });
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await expect(list).toContainText('Day off');
+    await expect(list).toContainText('Usually Morning');
+    await dialog.getByLabel('Date', { exact: true }).fill('2026-12-19');
+    await dialog.getByLabel('Shift that day').selectOption({ label: 'Evening' });
+    await expect(dialog).toContainText('Usually that day: Off');
+    await dialog.getByRole('button', { name: 'Add' }).click();
+    await expect.poll(() => calls.find((c) => c.action === 'save_date')).toMatchObject({ person_key: 'user:ann', date: '2026-12-19', shift_id: 's2' });
+    await expect(list.getByRole('listitem')).toHaveCount(2);
+    await expect(list.getByRole('listitem').first()).toContainText('Evening');
+    await shot(page, 'schedule-admin-dates', false);
+    await dialog.getByRole('button', { name: 'Remove change on Thu, 24 Dec 2026' }).click();
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Dates for Ann Lee' })).toContainText('Dates · 1');
+  });
+
   test('a new shift asks for times per kind of day and a bus for each run', async ({ page }) => {
     await admin(page);
     await page.goto('/admin/staff-schedule');
@@ -152,6 +182,8 @@ test('staff see their bus times for the week in My rides', async ({ page }) => {
     dropoff: shift ? { bus_name: 'White bus', stop_name: 'Pickup 1', minute: at(15, 36), leaves: at(15, 10) } : null,
   });
   const days = [day('2026-12-14', 1, true), day('2026-12-15', 2, true), day('2026-12-16', 3, true), day('2026-12-17', 4, true), day('2026-12-18', 5, true), day('2026-12-19', 6, false), day('2026-12-20', 0, false)];
+  days[2] = { ...days[2], special: 'off', shift: null, pickup: null, dropoff: null };
+  days[5] = { ...day('2026-12-19', 6, true), special: 'changed' };
   await page.route('**/functions/v1/staffSchedule', (r) => r.fulfill({ json: { days } }));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/rides');
@@ -159,6 +191,14 @@ test('staff see their bus times for the week in My rides', async ({ page }) => {
   await expect(times).toBeVisible({ timeout: 15000 });
   await expect(times.getByRole('listitem').first()).toContainText('Pickup 6:24');
   await expect(times.getByRole('listitem').first()).toContainText('Home bus leaves work 3:10');
+  await expect(times.getByRole('listitem').nth(2)).toContainText('Day off');
+  await expect(times.getByRole('listitem').nth(5)).toContainText('Changed shift');
+  // Today's card uses the planned times until the bus is live.
+  const today = page.locator('section[aria-labelledby=px-rides-today]');
+  await expect(today).toContainText('6:24 AM (planned)');
+  await today.getByText('Return').click();
+  await expect(today).toContainText('Bus leaves work');
+  await expect(today).toContainText('3:10 PM (planned)');
   await times.scrollIntoViewIfNeeded();
   await shot(page, 'schedule-staff-bus-times');
 });
