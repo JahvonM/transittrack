@@ -16,12 +16,20 @@ export const SHARED_ACROSS_OPERATORS = new Set(['AuditLog', 'FrontDeskSignIns', 
 
 export const OTHER_OPERATOR = 'That belongs to another operator';
 
-// The operator an admin or mechanic works in; '' for everyone else, and for an
-// account with no operator yet (before the operators migration has run), who
-// is not split, exactly as before.
+// The operator a main admin is looking at, when they switched to another one
+// (functions/operators switch); '' otherwise. Their alerts and emails still
+// follow their own operator_id.
+export function viewingOperator(user: any): string {
+  const mainAdmin = user?.role === 'admin' && user?.platform_owner === true && user?.disabled !== true;
+  return mainAdmin && typeof user.viewing_operator_id === 'string' ? user.viewing_operator_id : '';
+}
+
+// The operator an admin or mechanic works in (for a main admin, the one they
+// are looking at); '' for everyone else, and for an account with no operator
+// yet (before the operators migration has run), who is not split, as before.
 export function operatorOf(user: any): string {
   if (!user || !['admin', 'mechanic'].includes(user.role)) return '';
-  return typeof user.operator_id === 'string' ? user.operator_id : '';
+  return viewingOperator(user) || (typeof user.operator_id === 'string' ? user.operator_id : '');
 }
 
 export function splitByOperator(name: string): boolean {
@@ -169,4 +177,21 @@ export async function operatorsToRun(db: any, user: any): Promise<string[]> {
   const rows = await db.TransportOperator.filter({ status: 'active' }, 'created_date', 500).catch(() => []);
   const ids = (rows || []).map((row: any) => row?.id).filter((id: any) => typeof id === 'string' && id);
   return ids.length ? ids : [''];
+}
+
+// A paused operator (Admin → Transport operators → Pause): its admins and
+// mechanics can't use the office screens until a main admin switches it back
+// on. Its buses, tablets and passengers keep working. Main admins are never
+// paused. Remembered for a minute per server instance.
+export const OPERATOR_PAUSED = "Your transport operator's account is paused. Contact McSween Transport.";
+const pausedOperators = new Map<string, { at: number; paused: boolean }>();
+export async function operatorPaused(db: any, user: any): Promise<boolean> {
+  const op = operatorOf(user);
+  if (!op || viewingOperator(user) || (user?.role === 'admin' && user?.platform_owner === true)) return false;
+  const known = pausedOperators.get(op);
+  if (known && Date.now() - known.at < 60_000) return known.paused;
+  const row = await db.TransportOperator.get(op).catch(() => null);
+  const paused = row?.status === 'suspended';
+  pausedOperators.set(op, { at: Date.now(), paused });
+  return paused;
 }

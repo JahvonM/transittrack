@@ -65,6 +65,7 @@ function matches(row,query) {
  return Object.entries(query).every(([key,value])=>{
   if(key==='$or')return value.some(q=>matches(row,q));
   if(key==='$and')return value.every(q=>matches(row,q));
+  if(value && typeof value==='object' && value.$regex!==undefined)return new RegExp(value.$regex,String(value.$options||'').includes('i')?'i':'').test(String(row[key]??''));
   if(value && typeof value==='object')return value.$in?value.$in.includes(row[key]):value.$ne?row[key]!==value.$ne:false;
   return row[key]===value;
  });

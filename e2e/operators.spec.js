@@ -1,0 +1,95 @@
+import { test, expect } from '@playwright/test';
+
+// Transport operators (docs/operators.md): a main admin adds operators, looks
+// at one at a time (with a banner saying so) and switches back; a paused
+// operator's admins see that it is paused instead of their screens.
+const SHOTS = process.env.TT_SHOT_DIR || '';
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+
+const owner = { id: 'admin-test', email: 'owner@test.invalid', full_name: 'Owner Person', role: 'admin', platform_owner: true };
+const helper = { id: 'admin-test', email: 'helper@test.invalid', full_name: 'Helper Person', role: 'admin' };
+const MCSWEEN = { id: 'op-mcsween', name: 'McSween Transport', logo_url: '', status: 'active', is_default: true };
+const ISLAND = { id: 'op-b', name: 'Island Shuttles', logo_url: '', status: 'active', is_default: false };
+
+async function open(page, path, me, { viewing = '', operator = MCSWEEN } = {}) {
+  const calls = [];
+  let state = { viewing };
+  await page.addInitScript((id) => {
+    localStorage.setItem('sb-localhost-auth-token', JSON.stringify({ access_token: 'isolated-test-session', refresh_token: 'test-refresh-token', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user: { id, email: 'admin@test.invalid' } }));
+    localStorage.setItem('tt-map-engine', 'basic');
+  }, me.id);
+  await page.route('https://api.mapbox.com/**', (r) => r.fulfill({ status: 404, body: '' }));
+  await page.route('**/api/**', (r) => {
+    const url = r.request().url();
+    const body = r.request().postDataJSON?.() || {};
+    if (url.includes('/functions/v1/entityAccess')) {
+      if (body.entity === 'User' && body.operation === 'get') return r.fulfill({ json: { result: me } });
+      if (body.entity === 'AdminBootstrap') return r.fulfill({ json: { result: { datasets: Object.fromEntries(body.datasets.map((k) => [k, []])), errors: {} } } });
+      return r.fulfill({ json: { result: [] } });
+    }
+    if (url.includes('/functions/v1/operators')) {
+      calls.push(body);
+      const looking = state.viewing === 'op-b' ? ISLAND : operator;
+      if (body.action === 'current') return r.fulfill({ json: me.platform_owner
+        ? { operator: looking, main_admin: true, viewing: state.viewing, home: 'op-mcsween', operators: [MCSWEEN, ISLAND] }
+        : { operator, main_admin: false } });
+      if (body.action === 'list') return r.fulfill({ json: { viewing: state.viewing, home: 'op-mcsween', operators: [
+        { ...MCSWEEN, slug: 'mcsween', admins: 4, companies: 3, buses: 4 },
+        { ...ISLAND, slug: 'island-shuttles', admins: 1, companies: 1, buses: 2 },
+      ] } });
+      if (body.action === 'switch') { state = { viewing: body.operator_id || '' }; return r.fulfill({ json: { ok: true, viewing: state.viewing } }); }
+      if (body.action === 'create') return r.fulfill({ json: { operator: { id: 'op-new', name: body.name, status: 'active' } } });
+      return r.fulfill({ json: { ok: true } });
+    }
+    if (url.includes('/functions/')) return r.fulfill({ json: { cases: [], items: [] } });
+    return r.fulfill({ json: { id: 'test-app', public_settings: { authentication_required: false } } });
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(path);
+  return calls;
+}
+
+test('a main admin lists operators, adds one, looks at another and comes back', async ({ page }) => {
+  const calls = await open(page, '/admin/operators', owner);
+  await expect(page.getByRole('heading', { name: 'Transport operators' })).toBeVisible();
+  await expect(page.getByText('Island Shuttles').first()).toBeVisible();
+  await expect(page.getByText('Default operator (the platform owner)')).toBeVisible();
+  // McSween Transport is never paused; the others can be.
+  await expect(page.getByRole('button', { name: 'Pause' })).toHaveCount(1);
+  await shot(page, 'operators-list');
+
+  await page.getByRole('button', { name: 'Add operator' }).click();
+  await page.getByLabel('Name').fill('Isle Tours');
+  await page.getByRole('button', { name: 'Add operator' }).last().click();
+  await expect.poll(() => calls.find((c) => c.action === 'create')).toMatchObject({ name: 'Isle Tours' });
+
+  await page.getByRole('button', { name: 'Look at this operator' }).last().click();
+  await expect.poll(() => calls.find((c) => c.action === 'switch')).toMatchObject({ operator_id: 'op-b' });
+  // The console reloads looking at Island Shuttles, and says so.
+  await expect(page.getByText("You're looking at Island Shuttles.")).toBeVisible();
+  await expect(page.getByText('Everything you add or change here is theirs.')).toBeVisible();
+  await shot(page, 'operators-looking-elsewhere');
+  await page.getByRole('button', { name: 'Back to your own' }).click();
+  await expect(page.getByText("You're looking at Island Shuttles.")).toHaveCount(0);
+  expect(calls.filter((c) => c.action === 'switch').at(-1)).toMatchObject({ operator_id: '' });
+});
+
+test('the header switcher lists every operator for a main admin', async ({ page }) => {
+  await open(page, '/admin/overview', owner);
+  await page.getByRole('button', { name: /Transport operator: McSween Transport/ }).click();
+  await expect(page.getByRole('menuitem', { name: /Island Shuttles/ })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /McSween Transport/ })).toBeDisabled();
+});
+
+test('another admin has no Transport operators section or switcher', async ({ page }) => {
+  await open(page, '/admin/operators', helper);
+  await expect(page.getByText('Only a main admin can open this')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Transport operator:/ })).toHaveCount(0);
+});
+
+test("a paused operator's admin sees that it is paused, not the screens", async ({ page }) => {
+  await open(page, '/admin/overview', helper, { operator: { ...ISLAND, status: 'suspended' } });
+  await expect(page.getByRole('alert').filter({ hasText: 'Island Shuttles is paused' })).toBeVisible();
+  await expect(page.getByText('Your buses, tablets and passengers keep working.')).toBeVisible();
+  await shot(page, 'operators-paused');
+});
