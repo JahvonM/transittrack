@@ -890,6 +890,29 @@ html.tt-passenger-app:is(.light,[data-accent]) .tt-bus-filters [aria-pressed="tr
  overflow-y: auto;
 }
 
+/* Phones: dialogs become bottom sheets (see components/ui/dialog.jsx). */
+@keyframes tt-sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes tt-sheet-out { from { transform: translateY(0); } to { transform: translateY(100%); } }
+@media (max-width: 639px) {
+  .tt-safe-dialog[data-sheet="true"] {
+    left: 0; right: 0; top: auto; bottom: 0;
+    width: 100%; max-width: none;
+    transform: none; translate: 0 var(--tt-sheet-drag, 0px);
+    border-width: 1px 0 0; border-radius: 1.25rem 1.25rem 0 0;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 0.75rem);
+    padding-top: 2rem;
+    padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+    animation-fill-mode: both;
+    overscroll-behavior: contain;
+  }
+  .tt-safe-dialog[data-sheet="true"][data-state="open"] { animation: tt-sheet-in 280ms cubic-bezier(.32,.72,0,1); }
+  .tt-safe-dialog[data-sheet="true"][data-state="closed"] { animation: tt-sheet-out 200ms ease-in forwards; }
+  .tt-safe-dialog[data-sheet="true"][data-dragging="true"] { animation: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .tt-safe-dialog[data-sheet="true"][data-state] { animation-duration: 1ms; }
+  }
+}
+
 /* Approved phone/tablet references: presentation only; live data stays in its existing components. */
 .tt-driver-reference,.tt-driver-phone-reference {
   /* The website's look: deep sea-blue, white highlights with dark text on them. */
