@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
 import org.json.JSONArray
+import org.json.JSONObject
 import org.webrtc.*
 import kotlinx.coroutines.*
 import kotlin.coroutines.resume
@@ -49,7 +50,7 @@ class DirectSupportPeer(private val context:Context, private val capability:Stri
    .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext,true,true))
    .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()
  }
- suspend fun offer(ice:JSONArray, projection:Intent?, onStage:(String)->Unit={}):String {
+ suspend fun offer(ice:JSONArray, projection:Intent?, video:JSONObject?=null, onStage:(String)->Unit={}):String {
   val servers=mutableListOf<PeerConnection.IceServer>()
   var requireRelay=false
   require(ice.length()<=4)
@@ -120,8 +121,15 @@ class DirectSupportPeer(private val context:Context, private val capability:Stri
   capturer!!.initialize(texture,context,source!!.capturerObserver)
   track=factory.createVideoTrack("tt-support-video",source)
   val pc=peer!!
-  pc.addTransceiver(track,RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY))
-  capturer!!.startCapture(if(screen)720 else 640,if(screen)1280 else 360,if(screen)10 else 15)
+  val transceiver=pc.addTransceiver(track,RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY))
+  // Cameras follow the quality profile the server sent (default Ultra Eco); screen sharing is unchanged.
+  val cam=CameraVideoSettings.resolve(video?.optInt("height",0)?:0,video?.optInt("fps",0)?:0,video?.optInt("bitrateKbps",0)?:0)
+  if(!screen) try {
+   val sender=transceiver.sender;val params=sender.parameters
+   for(e in params.encodings){e.maxFramerate=cam.fps;if(cam.maxBitrateBps!=null)e.maxBitrateBps=cam.maxBitrateBps}
+   sender.setParameters(params)
+  } catch(_:Exception) {}
+  capturer!!.startCapture(if(screen)720 else cam.width,if(screen)1280 else cam.height,if(screen)10 else cam.fps)
   val offer=createOffer(pc)
   setDescription(pc,offer,true)
   onStage("ICE_GATHERING")

@@ -1,5 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
-import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding, supportFailureCode } from '../_shared/tabletStreaming.ts';
+import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding, supportFailureCode, cameraVideoSettings } from '../_shared/tabletStreaming.ts';
 import { strictControlDevice } from '../_shared/tabletControl.ts';
 import { authorizeSupportAdmin, supportRequest, renewSupportLease } from '../_shared/tabletSupportPolicy.ts';
 import { isMainAdmin } from '../_shared/mainAdmin.ts';
@@ -73,7 +73,7 @@ export default async function(req) {
   if(b.operation==='publish') {
    if(s.state!=='waiting_permission')return reply({error:'Permission request is not active'},409);
    await audit(s,'publisher_authorized');
-   return reply({id:s.id,capability:s.capability,...await supportIce(config,s,'tablet')});
+   return reply({id:s.id,capability:s.capability,video:cameraVideoSettings(s.capability),...await supportIce(config,s,'tablet')});
   }
   if(b.operation==='offer') {
    if(!['waiting_permission','connecting'].includes(s.state))return reply({error:'Invalid state'},409);

@@ -161,4 +161,20 @@ describe("safe tablet failure diagnostics",()=>{
   f.c.tables.TabletSupportSession[0].expires_at=new Date(Date.now()-1000).toISOString();
   expect((await f.call("renew",{session_id:b.session_id})).status).toBe(410);
  });
+ it("tells camera tablets to use Ultra Eco by default, and screen sharing nothing",async()=>{
+  const f=fixture(),cam=await f.begin("camera_back");await f.call("prepare",cam);
+  expect((await f.call("publish",cam)).body.video).toEqual({profile:"ultra_eco",height:240,fps:5,bitrateKbps:50});
+ });
+ it("honours a valid fleet profile and ignores an invalid one",async()=>{
+  const f=fixture();f.settings.TT_CAMERA_PROFILE="eco";
+  const b=await f.begin("camera_back");await f.call("prepare",b);
+  expect((await f.call("publish",b)).body.video).toMatchObject({profile:"eco",bitrateKbps:100});
+  const g=fixture();g.settings.TT_CAMERA_PROFILE="ultra-mega";
+  const c=await g.begin("camera_back");await g.call("prepare",c);
+  expect((await g.call("publish",c)).body.video.profile).toBe("ultra_eco");
+ });
+ it("does not apply a camera profile to screen sharing",async()=>{
+  const f=fixture(),b=await f.begin("screen");await f.call("prepare",b);
+  expect((await f.call("publish",b)).body.video).toBeNull();
+ });
 });

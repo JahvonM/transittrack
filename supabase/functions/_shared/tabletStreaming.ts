@@ -1,4 +1,5 @@
 import { secrets } from './base44-compat.ts';
+import { encoderSettings, isProfileId, DEFAULT_PROFILE } from './cameraProfiles.ts';
 function iceUrl(value:any,kind:string) {
  if(typeof value!=='string' || value.length>256)return null;
  // Explicit operator-owned endpoint only. No embedded password, path, arbitrary query or URL fetched by the backend.
@@ -56,4 +57,13 @@ export function publicSupport(s:any) {
 export function supportBinding(s:any,d:any) {
  return s.device_id===d.id && s.company_id===d.company_id && s.vehicle_id===(d.vehicle_id||'') &&
  s.kiosk_type===d.kiosk_type && d.support_request?.id===s.id;
+}
+
+// Quality for a camera view. Fleet-wide default is Ultra Eco; TT_CAMERA_PROFILE may name another profile.
+// The tablet clamps it to what its own camera supports. Screen sharing is not affected.
+export function cameraVideoSettings(capability:string) {
+ if(capability==='screen')return null;
+ const set=secrets.get('TT_CAMERA_PROFILE');
+ const e=encoderSettings(isProfileId(set)?set:DEFAULT_PROFILE,null);
+ return {profile:e.profile,height:e.height,fps:e.fps,bitrateKbps:e.bitrateKbps};
 }

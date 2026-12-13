@@ -131,7 +131,7 @@ class TabletSupportPlugin : Plugin() {
      s.cameraLease=true
     }
     val peer=DirectSupportPeer(context,s.capability){stage->scope.launch{fail(s,IllegalStateException(),stage)}};s.peer=peer
-    val offer=withTimeout(25000){peer.offer(auth.getJSONArray("iceServers"),projection){s.stage=it}}
+    val offer=withTimeout(25000){peer.offer(auth.getJSONArray("iceServers"),projection,auth.optJSONObject("video")){s.stage=it}}
     ensureCurrent(s)
     s.stage="OFFER"
     require(api(s,"offer",sdp=offer).optBoolean("ok"))
