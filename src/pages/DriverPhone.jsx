@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { cn } from "@/lib/utils";
 import JourneyLoading from "@/components/JourneyLoading";
 import Logo from "@/components/Logo";
+import { OperatorLogo, OperatorName } from "@/components/OperatorBrand";
 import { useToast } from "@/components/ui/use-toast";
 import { requestPushToken, pushPermission, onForegroundMessage } from "@/lib/firebase";
 import { NOTIFICATIONS_ALLOWED_EVENT } from "@/lib/appPermissions";
@@ -327,8 +328,8 @@ export default function DriverPhone() {
     <div className="tt-phone-future tt-driver-phone-reference min-h-[100dvh] bg-background">
       <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-2 backdrop-blur-md safe-area-top">
         <div className="flex min-w-0 items-center gap-2">
-          {me?.company?.logo_url ? <img src={me.company.logo_url} alt="" className="h-8 w-8 rounded-lg object-cover" /> : <Logo />}
-          <span className="truncate font-semibold">{me?.company?.name || "McSween Transport"}</span>
+          {me?.company?.logo_url ? <img src={me.company.logo_url} alt="" className="h-8 w-8 rounded-lg object-cover" /> : <OperatorLogo className="h-8 w-8" />}
+          <span className="truncate font-semibold">{me?.company?.name || <OperatorName />}</span>
         </div>
         <span className="shrink-0 rounded-full bg-secondary px-2.5 py-0.5 text-caption font-semibold">Driver</span>
       </header>
