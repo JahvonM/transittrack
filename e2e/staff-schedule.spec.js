@@ -51,6 +51,7 @@ function adminData() {
       { key: 'user:dev', name: 'Dev Persaud', bus_name: '', has_pickup: false, days: {} },
     ],
     buses: [{ id: 'bus-1', name: 'White bus', route_id: 'r1' }, { id: 'bus-2', name: 'Blue bus', route_id: '' }],
+    notices: [{ key: 'user:ben', name: 'Ben Cole', first: false, changes: ['Tue 15 Dec: Evening', 'Wed 16 Dec: Evening'], count: 2 }, { key: 'user:dev', name: 'Dev Persaud', first: true, changes: [], count: 5 }],
     workplaces: [{ id: 'w1', name: 'Spice Bay Resort' }],
     holidays: { changes: [{ id: 'h1', date: '2026-12-24', name: 'Christmas Eve', kind: 'extra' }], years: [2026, 2027].map((year) => ({ year, built_in: holidays(year), effective: [...holidays(year).map((h) => ({ ...h, built_in: true })), ...(year === 2026 ? [{ date: '2026-12-24', name: 'Christmas Eve', built_in: false }] : [])] })) },
   };
@@ -74,6 +75,25 @@ async function admin(page) {
         person.dates = { ...(person.dates || {}) };
         if (body.shift_id) person.dates[body.date] = body.shift_id; else delete person.dates[body.date];
         return route.fulfill({ json: { ok: true, days: person.days, dates: person.dates } });
+      }
+      if (body.action === 'notify_staff') { data.notices = []; return route.fulfill({ json: { ok: true, sent: 1, no_phone: 1, ...data } }); }
+      if (body.action === 'suggest') {
+        return route.fulfill({ json: { stops: [
+          { key: 'fixed:Gouyave', name: 'Gouyave', planned: at(6, 18), auto: at(6, 18), usual: null, trips: 0, adjust: null },
+          { key: 'pickup:user:ann', name: 'Pickup 1', planned: at(6, 24), auto: at(6, 24), usual: at(6, 28), trips: 9, adjust: 4 },
+          { key: 'fixed:Grand Roy', name: 'Grand Roy', planned: at(6, 31), auto: at(6, 31), usual: null, trips: 0, adjust: null },
+          { key: 'pickup:contact:cara', name: 'Pickup 2', planned: at(6, 37), auto: at(6, 37), usual: at(6, 37), trips: 6, adjust: 0 },
+          { key: 'fixed:Concord', name: 'Concord', planned: at(6, 42), auto: at(6, 42), usual: null, trips: 0, adjust: null }] } });
+      }
+      if (body.action === 'bus_week') {
+        const run = (shift, direction, base, names) => ({ id: shift + ':' + direction, shift_name: shift, direction, depart: base, arrive: base + 32,
+          stops: [['Gouyave', 0, []], ['Pickup 1', 6, names], ['Grand Roy', 13, []], ['Pickup 2', 19, ['Cara Diaz']], ['Concord', 24, []]].map(([name, d, riders]) => ({ name, minute: base + d, riders })) });
+        const days = Array.from({ length: 7 }, (_, i) => {
+          const date = new Date(Date.parse('2026-12-14T12:00:00Z') + i * 86400000).toISOString().slice(0, 10);
+          const weekend = i >= 5;
+          return { date, day_type: weekend ? 'weekend' : 'weekday', holiday: '', runs: [run('Morning', 'to_work', at(weekend ? 7 : 6, 18), ['Ann Lee', 'Ben Cole']), run('Morning', 'to_home', at(weekend ? 14 : 15, 10), ['Ann Lee', 'Ben Cole'])] };
+        });
+        return route.fulfill({ json: { bus: { id: body.bus_id, name: 'White bus' }, route_name: 'Gouyave to Concord', no_road: false, from: body.from, days } });
       }
       if (body.action === 'save_shift') {
         data.shifts = data.shifts.map((s) => (s.id === body.shift.id ? body.shift : s));
@@ -152,6 +172,57 @@ test.describe('admin', () => {
     await expect(list.getByRole('listitem')).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Dates for Ann Lee' })).toContainText('Dates · 1');
+  });
+
+  test('staff whose times changed are told with one press', async ({ page }) => {
+    const calls = await admin(page);
+    await page.goto('/admin/staff-schedule');
+    const bar = page.getByRole('region', { name: 'Staff to tell' });
+    await expect(bar).toContainText('Bus times changed for 2 staff members', { timeout: 15000 });
+    await bar.getByRole('button', { name: 'Show who' }).click();
+    await expect(bar).toContainText('Tue 15 Dec: Evening · Wed 16 Dec: Evening');
+    await expect(bar).toContainText('First bus times');
+    await shot(page, 'schedule-admin-tell-staff', false);
+    await bar.getByRole('button', { name: 'Tell staff' }).click();
+    await expect.poll(() => calls.some((c) => c.action === 'notify_staff')).toBe(true);
+    await expect(page.getByText('Told 1 staff member by phone alert')).toBeVisible();
+    await expect(bar).toHaveCount(0);
+  });
+
+  test('real boarding times can replace the worked-out ones', async ({ page }) => {
+    const calls = await admin(page);
+    await page.goto('/admin/staff-schedule');
+    const pickup = page.getByRole('region', { name: 'Pickup run stop times' }).first();
+    await pickup.getByRole('button', { name: 'Check real times' }).click();
+    await expect.poll(() => calls.find((c) => c.action === 'suggest')).toMatchObject({ shift_id: 's1', direction: 'to_work', day_type: 'weekday' });
+    await expect(pickup).toContainText('1 stop usually differs from the planned time.');
+    await expect(pickup).toContainText('Usually 6:28 AM (9 trips) · 4 min later than planned');
+    await expect(pickup).toContainText('Usually 6:37 AM (6 trips) · matches');
+    await shot(page, 'schedule-admin-real-times', false);
+    await pickup.getByRole('button', { name: 'Use real times' }).click();
+    await expect(pickup).toContainText('+4 min from calculated');
+    await expect(pickup).toContainText('Every stop with enough boarding taps matches its time.');
+    await page.getByRole('button', { name: 'Save stop times' }).click();
+    await expect.poll(() => calls.find((c) => c.action === 'save_shift')?.shift?.runs?.to_work?.adjust).toEqual({ 'pickup:user:ann': 4 });
+  });
+
+  test('a bus timetable for the week opens ready to print', async ({ page }) => {
+    const calls = await admin(page);
+    await page.goto('/admin/staff-schedule');
+    await page.getByRole('button', { name: 'Print timetable' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Print timetable' });
+    await expect(sheet.getByRole('heading', { name: 'White bus timetable' })).toBeVisible({ timeout: 15000 });
+    await expect.poll(() => calls.find((c) => c.action === 'bus_week')).toMatchObject({ bus_id: 'bus-1', from: '2026-12-14' });
+    await expect(sheet).toContainText('Monday 14 December');
+    await expect(sheet).toContainText('Ann Lee, Ben Cole');
+    await expect(sheet.getByRole('table')).toHaveCount(14);
+    await shot(page, 'schedule-admin-print', false);
+    await page.emulateMedia({ media: 'print' });
+    await expect(sheet.getByRole('button', { name: 'Print' })).toBeHidden();
+    if (SHOTS) await page.pdf({ path: `${SHOTS}/schedule-bus-timetable.pdf`, format: 'A4' }).catch(() => {});
+    await page.emulateMedia({ media: 'screen' });
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toHaveCount(0);
   });
 
   test('a new shift asks for times per kind of day and a bus for each run', async ({ page }) => {

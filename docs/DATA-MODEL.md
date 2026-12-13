@@ -1556,6 +1556,8 @@ Which shift a staff member works on each day of the week, plus single-date chang
 | `person_name` | text |  |
 | `days` | jsonb | { '0'..'6' (0 = Sunday): StaffShift id or '' for no shift }. |
 | `dates` | jsonb | Single-date changes that win over days: { 'YYYY-MM-DD': StaffShift id or 'off' }. |
+| `notified_days` | jsonb | What the person was last told by phone alert, per date: { 'YYYY-MM-DD': what that day looked like }. Days that differ are changes still to tell them about. |
+| `notified_at` | timestamptz |  |
 
 ### TabletRecordingSession
 

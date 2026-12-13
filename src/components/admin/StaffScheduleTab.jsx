@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Bus, CalendarDays, CalendarPlus, Clock, Minus, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert, Users } from "lucide-react";
+import { BellRing, Bus, CalendarDays, CalendarPlus, Clock, Gauge, Printer, X, Minus, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert, Users } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +30,7 @@ export default function StaffScheduleTab({ companyId: fixedCompanyId = "" }) {
   const [companyId, setCompanyId] = useState(fixedCompanyId);
   const [view, setView] = useState("shifts");
   const [editing, setEditing] = useState(null); // shift being edited, {} for new
+  const [printing, setPrinting] = useState(false);
 
   const call = useCallback(async (body) => {
     const { data: r } = await base44.functions.invoke("staffSchedule", { ...(companyId ? { company_id: companyId } : {}), ...body });
@@ -73,14 +74,17 @@ export default function StaffScheduleTab({ companyId: fixedCompanyId = "" }) {
             {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>}
           <Button variant="outline" onClick={load}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
+          {data.buses.length > 0 && <Button variant="outline" onClick={() => setPrinting(true)}><Printer className="mr-2 h-4 w-4" />Print timetable</Button>}
           {view === "shifts" && <Button onClick={() => setEditing({})}><Plus className="mr-2 h-4 w-4" />New shift</Button>}
         </div>
       </div>
+      {data.notices?.length > 0 && <TellStaff notices={data.notices} call={call} apply={apply} />}
       {view === "shifts" && (data.shifts.length === 0
         ? <EmptyState icon={Clock} title="No shifts yet" action={<Button onClick={() => setEditing({})}><Plus className="mr-2 h-4 w-4" />New shift</Button>}>Add a shift such as Morning 7:00 AM – 3:00 PM, then choose the bus for its runs.</EmptyState>
-        : <div className="grid items-start gap-4 xl:grid-cols-2">{data.shifts.map((s) => <ShiftCard key={s.id} shift={s} preview={data.previews?.[s.id]} people={data.people} onEdit={() => setEditing(s)} onDelete={() => deleteShift(s)} onSave={saveShift} />)}</div>)}
-      {view === "staff" && <StaffWeeks data={data} call={call} onSaved={(key, patch) => setData((prev) => ({ ...prev, people: prev.people.map((p) => (p.key === key ? { ...p, ...patch } : p)) }))} />}
+        : <div className="grid items-start gap-4 xl:grid-cols-2">{data.shifts.map((s) => <ShiftCard key={s.id} shift={s} preview={data.previews?.[s.id]} people={data.people} call={call} onEdit={() => setEditing(s)} onDelete={() => deleteShift(s)} onSave={saveShift} />)}</div>)}
+      {view === "staff" && <StaffWeeks data={data} call={call} onSaved={(key, patch, notices) => setData((prev) => ({ ...prev, notices: notices || prev.notices, people: prev.people.map((p) => (p.key === key ? { ...p, ...patch } : p)) }))} />}
       {view === "holidays" && <Holidays data={data} call={call} apply={apply} />}
+      {printing && <PrintTimetable buses={data.buses} shifts={data.shifts} company={data.company} call={call} onClose={() => setPrinting(false)} />}
       {editing && <ShiftDialog shift={editing} buses={data.buses} workplaces={data.workplaces} onClose={() => setEditing(null)} onSave={async (s) => { await saveShift(s); setEditing(null); }} />}
     </div>
   );
@@ -88,12 +92,27 @@ export default function StaffScheduleTab({ companyId: fixedCompanyId = "" }) {
 
 // ---------- shifts ----------
 
-function ShiftCard({ shift, preview, people, onEdit, onDelete, onSave }) {
+function ShiftCard({ shift, preview, people, call, onEdit, onDelete, onSave }) {
+  const { toast } = useToast();
+  const [real, setReal] = useState({}); // dir -> { loading, stops: Map }
   const types = DAY_TYPES.filter((t) => shift.times?.[t]);
   const [type, setType] = useState(types[0] || "weekday");
   const [adjust, setAdjust] = useState({ to_work: shift.runs?.to_work?.adjust || {}, to_home: shift.runs?.to_home?.adjust || {} });
   const [saving, setSaving] = useState(false);
   useEffect(() => { setAdjust({ to_work: shift.runs?.to_work?.adjust || {}, to_home: shift.runs?.to_home?.adjust || {} }); }, [shift]);
+  useEffect(() => { setReal({}); }, [type]);
+  const checkReal = async (dir) => {
+    setReal((r) => ({ ...r, [dir]: { loading: true } }));
+    try {
+      const res = await call({ action: "suggest", shift_id: shift.id, direction: dir, day_type: type });
+      setReal((r) => ({ ...r, [dir]: { stops: new Map((res.stops || []).map((x) => [x.key, x])) } }));
+    } catch (e) { setReal((r) => ({ ...r, [dir]: null })); toast({ title: errorText(e, "Couldn't check real times"), variant: "destructive" }); }
+  };
+  const applyReal = (dir) => setAdjust((a) => {
+    const d = { ...a[dir] };
+    for (const x of real[dir]?.stops?.values() || []) if (x.adjust != null) { if (x.adjust) d[x.key] = x.adjust; else delete d[x.key]; }
+    return { ...a, [dir]: d };
+  });
   const dirty = JSON.stringify(adjust) !== JSON.stringify({ to_work: shift.runs?.to_work?.adjust || {}, to_home: shift.runs?.to_home?.adjust || {} });
   const onShift = people.filter((p) => Object.values(p.days || {}).includes(shift.id)).length;
   const nudge = (dir, key, by) => setAdjust((a) => {
@@ -117,7 +136,7 @@ function ShiftCard({ shift, preview, people, onEdit, onDelete, onSave }) {
           <dd className="font-semibold tabular-nums">{shift.times?.[t] ? `${clockText(toMin(shift.times[t].start))} – ${clockText(toMin(shift.times[t].end))}` : "No shift"}</dd></div>)}
       </dl>
       {types.length > 1 && <Segmented size="sm" label={`${shift.name} stop times for`} value={type} onChange={setType} options={types.map((t) => ({ value: t, label: DAY_LABEL[t] }))} />}
-      {["to_work", "to_home"].map((dir) => <RunTimes key={dir} dir={dir} run={shift.runs?.[dir]} plan={preview?.[dir]?.[type]} adjust={adjust[dir]} onNudge={(key, by) => nudge(dir, key, by)} />)}
+      {["to_work", "to_home"].map((dir) => <RunTimes key={dir} dir={dir} run={shift.runs?.[dir]} plan={preview?.[dir]?.[type]} adjust={adjust[dir]} onNudge={(key, by) => nudge(dir, key, by)} real={real[dir]} onCheck={() => checkReal(dir)} onUseReal={() => applyReal(dir)} />)}
       {dirty && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-primary/5 p-3">
         <p className="min-w-0 flex-1 text-body-sm">Stop time changes aren't saved yet.</p>
         <Button variant="ghost" onClick={() => setAdjust({ to_work: shift.runs?.to_work?.adjust || {}, to_home: shift.runs?.to_home?.adjust || {} })}>Undo</Button>
@@ -128,7 +147,7 @@ function ShiftCard({ shift, preview, people, onEdit, onDelete, onSave }) {
 }
 const toMin = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 
-function RunTimes({ dir, run, plan, adjust, onNudge }) {
+function RunTimes({ dir, run, plan, adjust, onNudge, real, onCheck, onUseReal }) {
   const label = DIR_LABEL[dir];
   if (!run?.vehicle_id) return <div className="rounded-xl border border-dashed p-3 text-body-sm text-muted-foreground"><span className="font-semibold text-foreground">{label}:</span> no bus chosen. Use Edit to pick one.</div>;
   if (!plan) return <div className="rounded-xl border p-3 text-body-sm"><span className="font-semibold">{label}</span> · {run.vehicle_name || "Bus"} · no run on these days.</div>;
@@ -141,6 +160,7 @@ function RunTimes({ dir, run, plan, adjust, onNudge }) {
         <p className="flex items-center gap-2 font-semibold"><Bus className="h-4 w-4 text-muted-foreground" aria-hidden="true" />{label} · {run.vehicle_name || "Bus"}</p>
         <p className="text-body-sm tabular-nums text-muted-foreground">{head}</p>
       </div>
+      {!plan.no_road && plan.stops.length > 0 && <RealTimesBar dir={dir} real={real} plan={plan} adjust={adjust} onCheck={onCheck} onUseReal={onUseReal} />}
       {plan.no_road ? <p className="p-3 text-body-sm text-muted-foreground">This bus's route has no drawn road yet, so stop times can't be worked out. Draw it in Route planner.</p>
         : plan.stops.length === 0 ? <p className="p-3 text-body-sm text-muted-foreground">No stops on this bus's road yet.</p>
         : <ol className="divide-y">{plan.stops.map((s) => {
@@ -149,7 +169,8 @@ function RunTimes({ dir, run, plan, adjust, onNudge }) {
           return <li key={s.key} className="flex items-center gap-3 px-3 py-2">
             <span className="w-20 shrink-0 font-semibold tabular-nums">{minutesText(minute)}</span>
             <span className="min-w-0 flex-1"><span className="block truncate">{s.name}</span>
-              <span className="block text-caption text-muted-foreground">{s.riders?.length ? `${s.riders.length} rider${s.riders.length === 1 ? "" : "s"}` : "Route stop"}{extra ? ` · ${extra > 0 ? "+" : ""}${extra} min from calculated` : ""}</span></span>
+              <span className="block text-caption text-muted-foreground">{s.riders?.length ? `${s.riders.length} rider${s.riders.length === 1 ? "" : "s"}` : "Route stop"}{extra ? ` · ${extra > 0 ? "+" : ""}${extra} min from calculated` : ""}</span>
+              {real?.stops?.get(s.key)?.trips > 0 && <RealLine x={real.stops.get(s.key)} minute={minute} />}</span>
             <span className="flex shrink-0 items-center gap-1">
               <Button variant="outline" size="icon" className="h-9 w-9" aria-label={`1 minute earlier at ${s.name}`} onClick={() => onNudge(s.key, -1)}><Minus className="h-4 w-4" /></Button>
               <Button variant="outline" size="icon" className="h-9 w-9" aria-label={`1 minute later at ${s.name}`} onClick={() => onNudge(s.key, 1)}><Plus className="h-4 w-4" /></Button>
@@ -158,6 +179,119 @@ function RunTimes({ dir, run, plan, adjust, onNudge }) {
         })}</ol>}
       {plan.speed_kmh && !plan.no_road && <p className="border-t px-3 py-2 text-caption text-muted-foreground">Worked out at this route's average of {plan.speed_kmh} km/h with 30 seconds at each stop. Use − and + to change a stop by a minute.</p>}
     </section>
+  );
+}
+
+// What riders' taps say about a run's stop times (Admin checks, then may use).
+function RealTimesBar({ dir, real, plan, adjust, onCheck, onUseReal }) {
+  const what = dir === "to_work" ? "boarding taps" : "exit taps";
+  if (!real) return <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2 text-body-sm">
+    <p className="min-w-0 flex-1 text-muted-foreground">Compare these times with riders' {what} from the last 4 weeks.</p>
+    <Button variant="outline" size="sm" onClick={onCheck}><Gauge className="mr-1.5 h-4 w-4" aria-hidden="true" />Check real times</Button></div>;
+  if (real.loading) return <p className="border-b px-3 py-2 text-body-sm text-muted-foreground" role="status">Checking real times…</p>;
+  const found = [...real.stops.values()];
+  const ready = found.filter((x) => x.adjust != null);
+  const differs = ready.filter((x) => x.auto + (adjust?.[x.key] || 0) !== x.usual);
+  const known = new Set(plan.stops.map((s) => s.key));
+  return <div className="flex flex-wrap items-center gap-2 border-b bg-secondary/50 px-3 py-2 text-body-sm" role="status">
+    <p className="min-w-0 flex-1">{ready.length === 0
+      ? `Not enough ${what} yet: each stop needs riders' taps on 3 days of this shift.`
+      : differs.length === 0 ? `Every stop with enough ${what} matches its time.`
+      : `${differs.length} stop${differs.length === 1 ? "" : "s"} usually ${differs.length === 1 ? "differs" : "differ"} from the planned time.`}</p>
+    {differs.length > 0 && known.size > 0 && <Button size="sm" onClick={onUseReal}>Use real times</Button>}
+  </div>;
+}
+function RealLine({ x, minute }) {
+  const off = x.usual - minute;
+  const note = x.adjust == null ? ` · ${x.trips} trip${x.trips === 1 ? "" : "s"}, need 3` : Math.abs(off) <= 0 ? " · matches" : ` · ${Math.abs(off)} min ${off > 0 ? "later" : "earlier"} than planned`;
+  return <span className={"block text-caption " + (x.adjust != null && off ? "font-semibold text-foreground" : "text-muted-foreground")}>Usually {clockText(x.usual)} ({x.trips} trip{x.trips === 1 ? "" : "s"}){note}</span>;
+}
+
+// Staff whose bus times changed since they were last told.
+function TellStaff({ notices, call, apply }) {
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const send = async () => {
+    setBusy(true);
+    try {
+      const r = await call({ action: "notify_staff" });
+      apply(r);
+      toast({ title: r.sent ? `Told ${r.sent} staff member${r.sent === 1 ? "" : "s"} by phone alert` : "Marked as told",
+        description: r.no_phone ? `${r.no_phone} ${r.no_phone === 1 ? "has" : "have"} no phone alerts on, so they'll see the change in My rides.` : undefined });
+    } catch (e) { toast({ title: errorText(e, "Couldn't send"), variant: "destructive" }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="rounded-xl border border-primary/40 bg-primary/5 p-3" aria-label="Staff to tell">
+      <div className="flex flex-wrap items-center gap-2">
+        <BellRing className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+        <p className="min-w-0 flex-1 text-body-sm"><span className="font-semibold">Bus times changed for {notices.length} staff member{notices.length === 1 ? "" : "s"}.</span> They haven't been told yet.</p>
+        <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide" : "Show who"}</Button>
+        <Button size="sm" disabled={busy} onClick={send}>{busy ? "Sending…" : "Tell staff"}</Button>
+      </div>
+      {open && <ul className="mt-2 divide-y text-body-sm">{notices.map((n) => (
+        <li key={n.key} className="py-2"><span className="font-semibold">{n.name}</span>
+          <span className="block text-caption text-muted-foreground">{n.first ? "First bus times" : n.changes.join(" · ") + (n.count > n.changes.length ? ` and ${n.count - n.changes.length} more` : "")}</span></li>))}</ul>}
+    </section>
+  );
+}
+
+// A bus's week of runs, laid out to print or save as PDF.
+const PRINT_DAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+function PrintTimetable({ buses, shifts, company, call, onClose }) {
+  const used = buses.filter((b) => shifts.some((s) => s.runs?.to_work?.vehicle_id === b.id || s.runs?.to_home?.vehicle_id === b.id));
+  const [busId, setBusId] = useState((used[0] || buses[0])?.id || "");
+  const [from, setFrom] = useState(scheduleToday());
+  const [week, setWeek] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!busId) return undefined;
+    let live = true;
+    setWeek(null); setError("");
+    call({ action: "bus_week", bus_id: busId, from }).then((r) => { if (live) setWeek(r); }).catch((e) => { if (live) setError(errorText(e, "Couldn't load the timetable")); });
+    return () => { live = false; };
+  }, [busId, from, call]);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    document.documentElement.classList.add("tt-printing");
+    return () => { window.removeEventListener("keydown", onKey); document.documentElement.classList.remove("tt-printing"); };
+  }, [onClose]);
+  const days = week?.days?.filter((d) => d.runs.length) || [];
+  return (
+    <div className="tt-print-root fixed inset-0 z-50 overflow-y-auto bg-background" role="dialog" aria-modal="true" aria-label="Print timetable">
+      <div className="tt-no-print sticky top-0 z-10 flex flex-wrap items-end gap-2 border-b bg-background p-3">
+        <label className="space-y-1"><span className="block text-body-sm font-semibold">Bus</span>
+          <select className={selectClass + " w-56"} value={busId} onChange={(e) => setBusId(e.target.value)}>{(used.length ? used : buses).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+        <label className="space-y-1"><span className="block text-body-sm font-semibold">Week from</span>
+          <Input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className="w-44" /></label>
+        <span className="flex-1" />
+        <Button onClick={() => window.print()} disabled={!week}><Printer className="mr-2 h-4 w-4" />Print</Button>
+        <Button variant="outline" onClick={onClose}><X className="mr-2 h-4 w-4" />Close</Button>
+      </div>
+      <article className="tt-print-sheet mx-auto max-w-4xl p-6 text-foreground">
+        {error ? <p role="alert">{error}</p> : !week ? <div className="grid place-items-center py-16"><BusLoader label="Loading the timetable…" /></div> : <>
+          <header className="mb-4 border-b pb-3">
+            <h1 className="text-title font-bold">{week.bus.name} timetable</h1>
+            <p className="text-body-sm text-muted-foreground">{[company?.name, week.route_name].filter(Boolean).join(" · ")} · {PRINT_DAY.format(new Date(week.from + "T12:00:00Z"))} to {PRINT_DAY.format(new Date(week.days[6].date + "T12:00:00Z"))}</p>
+            {week.no_road && <p className="mt-1 text-body-sm">This bus's route has no drawn road yet, so only the times at work are shown.</p>}
+          </header>
+          {days.length === 0 ? <p className="text-muted-foreground">No runs for this bus this week.</p> : days.map((d) => (
+            <section key={d.date} className="tt-print-day mb-5">
+              <h2 className="mb-2 text-body font-bold">{PRINT_DAY.format(new Date(d.date + "T12:00:00Z"))}{d.holiday ? ` · ${d.holiday}` : d.day_type === "weekend" ? " · Weekend times" : ""}</h2>
+              <div className="grid gap-3 md:grid-cols-2">{d.runs.map((r) => (
+                <table key={r.id} className="tt-print-run w-full border text-body-sm">
+                  <caption className="border border-b-0 bg-secondary px-2 py-1 text-left font-semibold">{r.shift_name} · {r.direction === "to_home" ? `Drop-off, leaves work ${minutesText(r.depart)}` : `Pickup, at work ${minutesText(r.arrive)}`}</caption>
+                  <tbody>{r.stops.length === 0 ? <tr><td className="px-2 py-1 text-muted-foreground">No stops worked out.</td></tr> : r.stops.map((st, i) => (
+                    <tr key={i} className="border-t align-top"><td className="w-20 px-2 py-1 font-semibold tabular-nums">{minutesText(st.minute)}</td>
+                      <td className="px-2 py-1">{st.name}{st.riders.length > 0 && <span className="block text-caption text-muted-foreground">{st.riders.join(", ")}</span>}</td></tr>))}</tbody>
+                </table>))}</div>
+            </section>))}
+          <p className="mt-6 text-caption text-muted-foreground">Planned times; the bus can be a few minutes early or late. Printed {new Date().toLocaleDateString("en-GB")}.</p>
+        </>}
+      </article>
+    </div>
   );
 }
 
@@ -231,7 +365,7 @@ function StaffWeeks({ data, call, onSaved }) {
   const people = data.people.filter((p) => !search || (p.name + " " + p.bus_name).toLowerCase().includes(search.toLowerCase()));
   const save = async (person, days) => {
     setSaving(person.key);
-    try { const r = await call({ action: "save_assignment", person_key: person.key, days }); onSaved(person.key, { days: r.days, dates: r.dates || person.dates }); }
+    try { const r = await call({ action: "save_assignment", person_key: person.key, days }); onSaved(person.key, { days: r.days, dates: r.dates || person.dates }, r.notices); }
     catch (e) { toast({ title: errorText(e, "Couldn't save"), variant: "destructive" }); }
     finally { setSaving(""); }
   };
@@ -260,7 +394,7 @@ function StaffWeeks({ data, call, onSaved }) {
           })}</tbody>
         </table>
       </div>
-      {datesFor && <PersonDates person={data.people.find((p) => p.key === datesFor)} shifts={data.shifts} call={call} onSaved={(dates) => onSaved(datesFor, { dates })} onClose={() => setDatesFor(null)} />}
+      {datesFor && <PersonDates person={data.people.find((p) => p.key === datesFor)} shifts={data.shifts} call={call} onSaved={(dates, notices) => onSaved(datesFor, { dates }, notices)} onClose={() => setDatesFor(null)} />}
     </Panel>
   );
 }
@@ -280,7 +414,7 @@ function PersonDates({ person, shifts, call, onSaved, onClose }) {
   const usual = (d) => name.get(person.days?.[String(new Date(d + "T12:00:00Z").getUTCDay())]) || "Off";
   const send = async (body, done) => {
     setBusy(true);
-    try { const r = await call({ action: "save_date", person_key: person.key, ...body }); onSaved(r.dates || {}); done?.(); }
+    try { const r = await call({ action: "save_date", person_key: person.key, ...body }); onSaved(r.dates || {}, r.notices); done?.(); }
     catch (e) { toast({ title: errorText(e, "Couldn't save"), variant: "destructive" }); }
     finally { setBusy(false); }
   };
