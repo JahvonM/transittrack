@@ -9,6 +9,33 @@ import { haptics } from "@/lib/haptics"
 
 const Dialog = DialogPrimitive.Root
 
+// On wider screens a dialog grows out of the card or button that was tapped to
+// open it, then settles in the middle. On phones it is a bottom sheet instead.
+let lastOrigin = null
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", (e) => {
+    const from = e.target?.closest?.("[data-expand-from],button,[role=button],a,tr,li,article")
+    lastOrigin = from ? { rect: from.getBoundingClientRect(), at: Date.now() } : null
+  }, true)
+}
+function growFromOrigin(el) {
+  const o = lastOrigin
+  lastOrigin = null
+  if (!el || !o || Date.now() - o.at > 1500 || typeof el.animate !== "function") return
+  if (!window.matchMedia("(min-width: 640px)").matches) return
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  const box = el.getBoundingClientRect()
+  if (!box.width || !box.height || !o.rect.width) return
+  const dx = o.rect.left + o.rect.width / 2 - (box.left + box.width / 2)
+  const dy = o.rect.top + o.rect.height / 2 - (box.top + box.height / 2)
+  const sx = Math.min(1, Math.max(0.08, o.rect.width / box.width))
+  const sy = Math.min(1, Math.max(0.08, o.rect.height / box.height))
+  el.animate(
+    [{ translate: `${dx}px ${dy}px`, scale: `${sx} ${sy}` }, { translate: "0 0", scale: "1 1" }],
+    { duration: 320, easing: "cubic-bezier(.32,.72,0,1)" }
+  )
+}
+
 const DialogTrigger = DialogPrimitive.Trigger
 
 const DialogPortal = DialogPrimitive.Portal
@@ -34,6 +61,7 @@ const DialogContent = React.forwardRef(({ className, children, sheet = true, ...
   const closeRef = React.useRef(null)
   const drag = React.useRef(null)
   const setRefs = (node) => {
+    if (node && !contentRef.current && sheet) growFromOrigin(node)
     contentRef.current = node
     if (typeof ref === "function") ref(node)
     else if (ref) ref.current = node

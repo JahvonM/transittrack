@@ -55,6 +55,15 @@ async function signupDay(page) {
   return { server, errors };
 }
 
+test("on a wide screen a dialog grows out of the button that opened it", async ({ page }) => {
+  await signupDay(page);
+  await page.getByRole("button", { name: "Add person" }).click();
+  const grew = await page.getByRole("dialog").evaluate((el) =>
+    el.getAnimations().some((a) => a.effect.getKeyframes().some((k) => k.scale && k.scale !== "1 1")));
+  expect(grew).toBe(true);
+  await expect(page.getByRole("dialog").getByLabel("Name")).toBeVisible();
+});
+
 test("on a phone a dialog is a bottom sheet you can drag down to close", async ({ page }) => {
   await signupDay(page);
   await page.setViewportSize({ width: 390, height: 844 });
