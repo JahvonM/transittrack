@@ -211,3 +211,29 @@ test('the wall: pick a layout, favourite a bus, and show the map beside the came
   await expect(tiles.getByRole('button', { name: `Show ${name} on the map` })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('the monitor window: full screen, cycling, and cameras start by themselves only there', async ({ page }) => {
+  const { data, errors } = await open(page, { path: '/admin/fleet-workspace?monitor=1' });
+  const support = await liveViewing(page);
+  const wall = cameras(page);
+  const tiles = wall.getByRole('list', { name: 'Bus tiles' });
+  await expect(wall.getByRole('button', { name: 'Open on another screen' })).toHaveCount(0);
+  await expect(wall.getByRole('button', { name: 'Full screen' })).toBeVisible();
+  await expect(wall.getByLabel('Change page automatically')).toBeVisible();
+  expect(support.filter((x) => x.operation === 'request')).toEqual([]);
+  await wall.getByLabel('Start cameras automatically').check();
+  await expect.poll(() => support.filter((x) => x.operation === 'request').map((x) => x.capability)).toEqual(['camera_back']);
+  await expect(tiles.getByRole('button', { name: `Close camera: ${data.vehicles[0].name}` })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the normal window offers a second-screen window and never starts cameras by itself', async ({ page }) => {
+  const { errors } = await open(page);
+  const support = await liveViewing(page);
+  const wall = cameras(page);
+  await expect(wall.getByRole('button', { name: 'Open on another screen' })).toBeVisible();
+  await expect(wall.getByLabel('Start cameras automatically')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(support.filter((x) => x.operation === 'request')).toEqual([]);
+  expect(errors).toEqual([]);
+});

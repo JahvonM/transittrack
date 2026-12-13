@@ -41,6 +41,7 @@ export function readWallPrefs(raw) {
   const layout = WALL_LAYOUTS.some((l) => l.value === p.layout) ? p.layout : "auto";
   const favourites = Array.isArray(p.favourites) ? [...new Set(p.favourites.filter((x) => typeof x === "string" && x.length < 100))].slice(0, 5000) : [];
   const filter = typeof p.filter === "string" && p.filter.length < 40 ? p.filter : "all";
-  return { layout, favourites, filter };
+  const cycle = [0, 15, 30, 60].includes(p.cycle) ? p.cycle : 0;
+  return { layout, favourites, filter, cycle, autoStart: p.autoStart === true };
 }
-export const writeWallPrefs = ({ layout, favourites, filter }) => JSON.stringify({ layout, favourites, filter });
+export const writeWallPrefs = ({ layout, favourites, filter, cycle = 0, autoStart = false }) => JSON.stringify({ layout, favourites, filter, cycle, autoStart });

@@ -11,8 +11,10 @@ describe("camera wall layout", () => {
   });
   it("saves and restores preferences, ignoring bad data", () => {
     const saved = writeWallPrefs({ layout: "3x3", favourites: ["v1", "v2"], filter: "camera" });
-    expect(readWallPrefs(saved)).toEqual({ layout: "3x3", favourites: ["v1", "v2"], filter: "camera" });
-    expect(readWallPrefs("{not json")).toEqual({ layout: "auto", favourites: [], filter: "all" });
-    expect(readWallPrefs(JSON.stringify({ layout: "9x9", favourites: [1, "ok", "ok", {}] }))).toEqual({ layout: "auto", favourites: ["ok"], filter: "all" });
+    expect(readWallPrefs(saved)).toEqual({ layout: "3x3", favourites: ["v1", "v2"], filter: "camera", cycle: 0, autoStart: false });
+    expect(readWallPrefs(writeWallPrefs({ layout: "auto", favourites: [], filter: "all", cycle: 30, autoStart: true }))).toMatchObject({ cycle: 30, autoStart: true });
+    expect(readWallPrefs(JSON.stringify({ cycle: 7, autoStart: "yes" }))).toMatchObject({ cycle: 0, autoStart: false });
+    expect(readWallPrefs("{not json")).toEqual({ layout: "auto", favourites: [], filter: "all", cycle: 0, autoStart: false });
+    expect(readWallPrefs(JSON.stringify({ layout: "9x9", favourites: [1, "ok", "ok", {}] }))).toEqual({ layout: "auto", favourites: ["ok"], filter: "all", cycle: 0, autoStart: false });
   });
 });

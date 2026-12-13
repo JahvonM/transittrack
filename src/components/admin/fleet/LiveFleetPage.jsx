@@ -6,6 +6,7 @@ import useAdminFocus from "@/hooks/useAdminFocus";
 import useUserLocation from "@/hooks/useUserLocation";
 import { useToast } from "@/components/ui/use-toast";
 import { Button } from "@/components/ui/button";
+import { isMonitorWindow } from "@/lib/monitorWindow";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PageActions, StatusChip } from "@/components/admin/kit";
 import { cn } from "@/lib/utils";
@@ -108,6 +109,7 @@ export default function LiveFleetPage({
   const [historyId, setHistoryId] = useState(busFocus || "");
   const [clipsId, setClipsId] = useState("");
   const [cameraView, setCameraView] = useState("live");
+  const monitorWindow = useMemo(() => isMonitorWindow(window.location.search), []);
   const [camMap, setCamMap] = useState(false); // cameras + map together
   const [locateId, setLocateId] = useState("");
 
@@ -358,7 +360,7 @@ export default function LiveFleetPage({
       />
 
       <Sheet open={sheet === "cameras"} onOpenChange={(o) => !o && closeSheet()}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-5xl">
+        <SheetContent side="right" className={cn("w-full overflow-y-auto", monitorWindow ? "sm:max-w-none" : "sm:max-w-5xl")}>
           <SheetHeader className="pb-2 text-left">
             <SheetTitle>Cameras</SheetTitle>
             <SheetDescription>Watch the fleet's cameras, with the map beside them if you like, or play back saved dashcam clips. A bus's name opens it.</SheetDescription>
@@ -390,7 +392,7 @@ export default function LiveFleetPage({
               )}
             </div>
           )}
-          {sheet === "cameras" && cameraView === "live" && <CameraWall rows={rows} cameraOf={cameraOf} cameraIds={cameraIds} alertBusIds={alertBusIds} pickedId={locateId || busFocus} onOpenBus={openBus} onLocate={camMap ? (id) => { setLocateId(id); setFocusN((n) => n + 1); } : null} />}
+          {sheet === "cameras" && cameraView === "live" && <CameraWall rows={rows} cameraOf={cameraOf} cameraIds={cameraIds} alertBusIds={alertBusIds} pickedId={locateId || busFocus} onOpenBus={openBus} monitor={monitorWindow} onLocate={camMap ? (id) => { setLocateId(id); setFocusN((n) => n + 1); } : null} />}
           {sheet === "cameras" && cameraView === "clips" && <SavedClips key={clipsId} tablets={recordingTablets} vehicles={vehicles} initialId={clipsId} />}
         </SheetContent>
       </Sheet>

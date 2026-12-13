@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Bus, Camera, ChevronLeft, ChevronRight, LayoutGrid, List, MapPin, Maximize2, Search, Star, Video, X } from "lucide-react";
+import { Bus, Camera, ChevronLeft, ChevronRight, LayoutGrid, List, MapPin, Maximize2, MonitorUp, Search, Star, Video, X } from "lucide-react";
 import { EmptyState, Segmented, StatusChip } from "@/components/admin/kit";
 import { TRANSIT_TIME_ZONE } from "@/lib/localTime";
 import { CAMERAS_PER_TABLET, filterBuses, MONITOR_FILTERS, speedText } from "@/lib/fleetWorkspace";
+import { CYCLE_OPTIONS, monitorPath, nextPage, secondScreenFeatures } from "@/lib/monitorWindow";
 import { WALL_LAYOUTS, WALL_STORAGE_KEY, gridClassFor, pageSizeFor, readWallPrefs, toggleFavourite, writeWallPrefs } from "@/lib/cameraWallLayout";
 import { PROTECTION_LABEL } from "@/lib/kioskProtection";
 import BusArtwork from "@/components/BusArtwork";
@@ -71,7 +72,7 @@ function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picke
   );
 }
 
-export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pickedId, onOpenBus, onLocate = null }) {
+export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pickedId, onOpenBus, onLocate = null, monitor = false }) {
   const [filter, setFilter] = useState(() => { try { return readWallPrefs(localStorage.getItem(WALL_STORAGE_KEY)).filter; } catch { return "all"; } });
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState("grid"); // Tiles or List
@@ -107,6 +108,33 @@ export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pic
     const t = setTimeout(() => document.getElementById("tile-" + pickedId)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 50);
     return () => clearTimeout(t);
   }, [pickedId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Office monitoring. Cycling moves the wall on by itself; "start cameras automatically" is an
+  // explicit opt-in, in the monitor window only, that opens every camera on the page being shown (each
+  // tablet still shows its Stop button and each start is logged). Both are remembered for this computer.
+  useEffect(() => {
+    if (!wall.cycle || pages <= 1) return undefined;
+    const t = setInterval(() => setPage((p) => nextPage(Math.min(p, pages - 1), pages)), wall.cycle * 1000);
+    return () => clearInterval(t);
+  }, [wall.cycle, pages]);
+  useEffect(() => {
+    if (!monitor || !wall.autoStart || layout !== "grid") return;
+    setOpenIds(pageRows.filter((r) => cameraOf(r.vehicle.id)).map((r) => r.vehicle.id));
+  }, [wall.autoStart, onScreen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Keep the screen awake while this window is a monitor.
+  useEffect(() => {
+    if (!monitor || !navigator.wakeLock) return undefined;
+    let lock = null, stopped = false;
+    const grab = async () => { try { lock = await navigator.wakeLock.request("screen"); } catch { /* not allowed right now */ } };
+    const again = () => { if (!stopped && document.visibilityState === "visible") void grab(); };
+    void grab(); document.addEventListener("visibilitychange", again);
+    return () => { stopped = true; document.removeEventListener("visibilitychange", again); lock?.release?.().catch(() => {}); };
+  }, [monitor]);
+  const openMonitor = async () => {
+    let features = secondScreenFeatures();
+    try { if (window.getScreenDetails) features = secondScreenFeatures((await window.getScreenDetails()).screens); } catch { /* permission refused: open a normal pop-up */ }
+    window.open(monitorPath(), "tt-camera-monitor", features);
+  };
+  const fullScreen = () => { try { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.(); } catch { /* not available here */ } };
   const hasCameras = rows.some((r) => cameraOf(r.vehicle.id));
 
   return (
@@ -124,6 +152,15 @@ export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pic
           <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(0); }} placeholder="Search bus or driver" aria-label="Search buses" className="w-40 bg-transparent outline-none" />
         </label>
+        <label className="sr-only" htmlFor="wall-cycle">Change page automatically</label>
+        <select id="wall-cycle" value={wall.cycle} onChange={(e) => setWall((w) => ({ ...w, cycle: Number(e.target.value) }))} className="h-10 rounded-xl border border-border bg-background px-3 text-body-sm" title="Move to the next page of buses automatically">
+          {CYCLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.value ? `Cycle ${o.label.toLowerCase()}` : "No cycling"}</option>)}
+        </select>
+        {monitor && <label className="flex h-10 items-center gap-2 rounded-xl border border-border bg-background px-3 text-body-sm" title="Opens every camera on the page shown. Each tablet still shows its Stop button and every start is logged. Only in this monitor window.">
+          <input type="checkbox" checked={wall.autoStart} onChange={(e) => setWall((w) => ({ ...w, autoStart: e.target.checked }))} />Start cameras automatically
+        </label>}
+        {!monitor && <button type="button" onClick={openMonitor} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border px-3 text-body-sm font-semibold hover:bg-accent"><MonitorUp className="h-4 w-4" aria-hidden="true" />Open on another screen</button>}
+        <button type="button" onClick={fullScreen} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border px-3 text-body-sm font-semibold hover:bg-accent"><Maximize2 className="h-4 w-4" aria-hidden="true" />Full screen</button>
         <Segmented size="sm" label="View" value={layout} onChange={setLayout} options={[{ value: "grid", label: "Tiles", icon: LayoutGrid }, { value: "list", label: "List", icon: List }]} />
       </div>
       {hasCameras && <p role="status" className="text-body-sm text-muted-foreground">{openIds.length > 0 ? `${openIds.length} live view${openIds.length === 1 ? "" : "s"} open.` : "Tap a bus to watch live."} Back camera first; Front camera switches. Each view shows a Stop button on the tablet, stays live until stopped and is logged. Showing {pageSize} tile{pageSize === 1 ? "" : "s"} per page.</p>}
