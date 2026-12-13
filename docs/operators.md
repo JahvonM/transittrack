@@ -9,8 +9,13 @@ owner: login, the App Store listing and the website stay McSween's, and
 
 ## How records belong to an operator
 
-- `operator_id` is on every business table (70 of them). Not on the app's own
+- `operator_id` is on every business table (73 of them). Not on the app's own
   logs: ClientError, JobRun, VerificationAttempt, OfficeDisplayPairing.
+- A table added later gets it in its own migration, with the same backfill and
+  trigger: the staff schedule's shifts, staff weeks and holiday changes in
+  `20261213145635_staff_schedule_operators.sql`. `tools/operator-check.mjs` fails
+  if any table with a `company_id` has no `operator_id`, so a new feature's
+  table can't be missed.
 - The migration `20261211135200_operator_backfill.sql` gives every record that
   existed before operators to McSween Transport, without touching anything else
   (`updated_date` and stock triggers are switched off while it fills the column).
@@ -50,7 +55,7 @@ many helpers (cards).
 
 | Area | What changed |
 |---|---|
-| Roles, companies, drivers, billing, bookings, day-off requests, passenger cases, backups, cards, access codes, driver PINs, route stops, tracking links | Their own operator's records only. Each operator numbers its own invoices |
+| Roles, companies, drivers, billing, bookings, day-off requests, passenger cases, backups, cards, access codes, driver PINs, route stops, tracking links, staff schedule | Their own operator's records only. Each operator numbers its own invoices |
 | Office displays | Admins see their own operator's displays; a display shows only its own operator's buses |
 | Sign-up iPads, front-desk check-ins, tablets (control, network, recordings, remote support) | Their own operator's hotels and tablets only |
 | Company delete and recover | Only a company of their operator, or what one of theirs left behind |

@@ -1370,6 +1370,7 @@ A company's change to Grenada's public holidays for the staff schedule: an extra
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `company_id` | text | → Company. Required. |
 | `date` | date | YYYY-MM-DD. Required. |
 | `name` | text |  |
@@ -1528,6 +1529,7 @@ A work shift at a company (e.g. Morning 7:00-15:00) with its bus pickup and drop
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `company_id` | text | → Company. Required. |
 | `company_name` | text |  |
 | `workplace_id` | text | → Workplace. |
@@ -1549,6 +1551,7 @@ Which shift a staff member works on each day of the week. Server-only; read and 
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `company_id` | text | → Company. Required. |
 | `person_key` | text | 'user:<id>' for an app account or 'contact:<id>' for a directory card. Required. |
 | `user_id` | text | → User. |

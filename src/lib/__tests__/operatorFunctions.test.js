@@ -273,4 +273,23 @@ describe("admin functions stay inside the admin's operator", () => {
     expect((await run("driverRequests", sdk, { action: "decide", request_id: "req-b", decision: "approved" })).status).toBe(404);
     expect(sdk.tables.DriverRequest.find((r) => r.id === "req-b").status).toBe("pending");
   });
+  it("staff schedule: an admin sees and changes their own operator's companies only", async () => {
+    const sdk = twoOperators();
+    sdk.tables.StaffShift = [{ id: "shift-b", company_id: "b", name: "Night", operator_id: "op-b", runs: {} }];
+    sdk.tables.ScheduleHoliday = [{ id: "hol-b", company_id: "b", date: "2026-12-31", kind: "extra", name: "Party", operator_id: "op-b" }];
+    sdk.tables.StaffShiftAssignment = [];
+    const loaded = await run("staffSchedule", sdk, { action: "load" });
+    expect(loaded.status).toBe(200);
+    expect(loaded.body.companies.map((c) => c.id).sort()).toEqual(["a", "a2"]);
+    expect((await run("staffSchedule", sdk, { action: "load", company_id: "b" })).status).toBe(404);
+    const shift = { name: "Morning", times: { weekday: { start: "07:00", end: "15:00" } }, runs: { to_work: { vehicle_id: "bus-a" } } };
+    expect((await run("staffSchedule", sdk, { action: "save_shift", company_id: "a", shift })).status).toBe(200);
+    expect(sdk.tables.StaffShift.find((r) => r.company_id === "a")).toMatchObject({ name: "Morning", operator_id: "op-a" });
+    // Another operator's shift or holiday: not found, and left alone.
+    expect((await run("staffSchedule", sdk, { action: "save_shift", company_id: "b", shift: { ...shift, id: "shift-b" } })).status).toBe(404);
+    expect((await run("staffSchedule", sdk, { action: "delete_shift", company_id: "a", id: "shift-b" })).status).toBe(404);
+    expect((await run("staffSchedule", sdk, { action: "delete_holiday", company_id: "b", id: "hol-b" })).status).toBe(404);
+    expect(sdk.tables.StaffShift.find((r) => r.id === "shift-b")).toMatchObject({ name: "Night", operator_id: "op-b" });
+    expect(sdk.tables.ScheduleHoliday.map((r) => r.id)).toContain("hol-b");
+  });
 });

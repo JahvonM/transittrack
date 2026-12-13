@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { forOperator } from '../_shared/operators.ts';
 import { riderMembershipLive } from '../_shared/routeRiders.ts';
 import { cleanDays, cleanShift, grenadaHolidays, holidaysFor, scheduleToday, validDate } from '../_shared/staffSchedule.ts';
 import { riderWeek, scheduleRows, shiftPreviews } from '../_shared/staffScheduleData.ts';
@@ -9,7 +10,7 @@ import { riderWeek, scheduleRows, shiftPreviews } from '../_shared/staffSchedule
 //    the company's shifts with each run's stop times per kind of day, its
 //    staff with the shift they work each weekday, its buses and workplaces,
 //    and this year's and next year's holidays with the company's changes.
-//    Admins get the list of companies too.
+//    Admins get the list of their operator's companies too.
 //  action 'save_shift' / 'delete_shift', 'save_assignment',
 //    'save_holiday' / 'delete_holiday' (same people): change those.
 //  action 'mine' (staff / passenger): their next 7 days: shift, pickup time
@@ -87,9 +88,12 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const session = await base44.auth.me().catch((e) => { const s = e?.status ?? e?.response?.status; if (s === 401 || s === 403) return null; throw e; });
     if (!session) return Response.json({ error: 'Sign in required' }, { status: 401 });
-    const db = base44.asServiceRole.entities;
-    const user = await db.User.get(session.id).catch(() => null);
+    const all = base44.asServiceRole.entities;
+    const user = await all.User.get(session.id).catch(() => null);
     if (!user || user.id !== session.id) return Response.json({ error: 'Sign in required' }, { status: 401 });
+    // An admin sees and changes only their own operator's companies
+    // (shared/operators.ts): another operator's company is "not found".
+    const db = forOperator(all, user);
     const body = await req.json().catch(() => ({}));
 
     if (body.action === 'mine') {
