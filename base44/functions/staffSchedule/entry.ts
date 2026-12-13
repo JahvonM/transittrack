@@ -1,6 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { riderMembershipLive } from '../../shared/routeRiders.ts';
-import { cleanDays, cleanShift, grenadaHolidays, holidaysFor, scheduleToday, validDate } from '../../shared/staffSchedule.ts';
+import { cleanDates, cleanDays, cleanShift, grenadaHolidays, holidaysFor, scheduleToday, validDate } from '../../shared/staffSchedule.ts';
 import { riderWeek, scheduleRows, shiftPreviews } from '../../shared/staffScheduleData.ts';
 
 // Staff shift schedule (see shared/staffSchedule.ts).
@@ -10,7 +10,7 @@ import { riderWeek, scheduleRows, shiftPreviews } from '../../shared/staffSchedu
 //    staff with the shift they work each weekday, its buses and workplaces,
 //    and this year's and next year's holidays with the company's changes.
 //    Admins get the list of companies too.
-//  action 'save_shift' / 'delete_shift', 'save_assignment',
+//  action 'save_shift' / 'delete_shift', 'save_assignment', 'save_date',
 //    'save_holiday' / 'delete_holiday' (same people): change those.
 //  action 'mine' (staff / passenger): their next 7 days: shift, pickup time
 //    and stop, drop-off time. Only their own stop, never anyone else's.
@@ -71,11 +71,15 @@ async function load(db, companyId) {
   const myBuses = buses.filter((b) => b.company_id === companyId);
   const people = await companyPeople(db, companyId, myBuses);
   const year = Number(scheduleToday().slice(0, 4));
+  const shiftIds = new Set(rows.shifts.map((s) => s.id));
   return {
     company: { id: company.id, name: company.name || 'Company' },
     shifts: rows.shifts,
     previews: await shiftPreviews(db, rows.shifts, myBuses),
-    people: people.map((p) => ({ ...p, days: (rows.assignments.find((a) => a.person_key === p.key || (p.user_id && a.user_id === p.user_id) || (p.contact_id && a.contact_id === p.contact_id))?.days) || {} })),
+    people: people.map((p) => {
+      const row = rows.assignments.find((a) => a.person_key === p.key || (p.user_id && a.user_id === p.user_id) || (p.contact_id && a.contact_id === p.contact_id));
+      return { ...p, days: row?.days || {}, dates: cleanDates(row?.dates, shiftIds, scheduleToday()) };
+    }),
     buses: myBuses.map((b) => ({ id: b.id, name: b.name || 'Bus', route_id: b.route_id || '' })),
     workplaces: workplaces.filter((w) => w.company_id === companyId).map((w) => ({ id: w.id, name: w.name || 'Workplace' })),
     holidays: { changes: rows.changes, years: [year, year + 1].map((y) => ({ year: y, built_in: grenadaHolidays(y), effective: holidaysFor(y, rows.changes) })) },
@@ -160,24 +164,43 @@ export default async function(req) {
       // Nobody stays on a shift that's gone.
       const { assignments } = await scheduleRows(db, companyId);
       for (const a of assignments) {
-        if (!Object.values(a.days || {}).includes(existing.id)) continue;
-        await db.StaffShiftAssignment.update(a.id, { days: Object.fromEntries(Object.entries(a.days).map(([d, s]) => [d, s === existing.id ? '' : s])) });
+        const inWeek = Object.values(a.days || {}).includes(existing.id);
+        const inDates = Object.values(a.dates || {}).includes(existing.id);
+        if (!inWeek && !inDates) continue;
+        await db.StaffShiftAssignment.update(a.id, {
+          days: Object.fromEntries(Object.entries(a.days || {}).map(([d, s]) => [d, s === existing.id ? '' : s])),
+          dates: Object.fromEntries(Object.entries(a.dates || {}).filter(([, s]) => s !== existing.id)),
+        });
       }
       return Response.json({ ok: true, ...(await load(db, companyId)) });
     }
 
-    if (body.action === 'save_assignment') {
+    if (body.action === 'save_assignment' || body.action === 'save_date') {
       if (typeof body.person_key !== 'string' || !/^(user|contact):[A-Za-z0-9_-]{1,100}$/.test(body.person_key)) fail(400, 'Choose a staff member');
       const { shifts, assignments } = await scheduleRows(db, companyId);
       const buses = await db.Vehicle.filter({ company_id: companyId }, 'name', 500);
       const person = (await companyPeople(db, companyId, buses)).find((p) => p.key === body.person_key);
       if (!person) fail(404, 'Staff member not found in this company');
-      const days = cleanDays(body.days, new Set(shifts.map((s) => s.id)));
+      const shiftIds = new Set(shifts.map((s) => s.id));
+      const today = scheduleToday();
       const existing = assignments.find((a) => a.person_key === person.key || (person.user_id && a.user_id === person.user_id) || (person.contact_id && a.contact_id === person.contact_id));
-      const row = { company_id: companyId, person_key: person.key, user_id: person.user_id, contact_id: person.contact_id, person_name: person.name, days };
+      let days = cleanDays(existing?.days || {}, shiftIds);
+      let dates = cleanDates(existing?.dates, shiftIds, today);
+      if (body.action === 'save_assignment') days = cleanDays(body.days, shiftIds);
+      else {
+        // One date: a shift id, 'off', or '' to go back to the usual week.
+        if (!validDate(body.date) || body.date < today) fail(400, 'Choose today or a later date');
+        const value = body.shift_id;
+        if (value !== '' && value !== 'off' && !shiftIds.has(value)) fail(400, 'Choose a shift');
+        const next = { ...dates };
+        if (value) next[body.date] = value; else delete next[body.date];
+        dates = cleanDates(next, shiftIds, today);
+        if (value && dates[body.date] !== value) fail(400, 'Choose a date within the next year (up to 100 changes)');
+      }
+      const row = { company_id: companyId, person_key: person.key, user_id: person.user_id, contact_id: person.contact_id, person_name: person.name, days, dates };
       if (existing) await db.StaffShiftAssignment.update(existing.id, row);
       else await db.StaffShiftAssignment.create(row);
-      return Response.json({ ok: true, days });
+      return Response.json({ ok: true, days, dates });
     }
 
     if (body.action === 'save_holiday') {
