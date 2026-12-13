@@ -289,6 +289,7 @@ describe("admin functions stay inside the admin's operator", () => {
     expect((await run("staffSchedule", sdk, { action: "save_shift", company_id: "b", shift: { ...shift, id: "shift-b" } })).status).toBe(404);
     expect((await run("staffSchedule", sdk, { action: "delete_shift", company_id: "a", id: "shift-b" })).status).toBe(404);
     expect((await run("staffSchedule", sdk, { action: "delete_holiday", company_id: "b", id: "hol-b" })).status).toBe(404);
+    expect((await run("staffSchedule", sdk, { action: "save_date", company_id: "b", person_key: "user:caller", dates: {} })).status).toBe(404);
     expect(sdk.tables.StaffShift.find((r) => r.id === "shift-b")).toMatchObject({ name: "Night", operator_id: "op-b" });
     expect(sdk.tables.ScheduleHoliday.map((r) => r.id)).toContain("hol-b");
   });
