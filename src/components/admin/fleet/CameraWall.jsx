@@ -4,6 +4,7 @@ import { EmptyState, Segmented, StatusChip } from "@/components/admin/kit";
 import { TRANSIT_TIME_ZONE } from "@/lib/localTime";
 import { CAMERAS_PER_TABLET, filterBuses, MONITOR_FILTERS, speedText } from "@/lib/fleetWorkspace";
 import { CYCLE_OPTIONS, monitorPath, nextPage, secondScreenFeatures } from "@/lib/monitorWindow";
+import { SNAPSHOT_OPTIONS } from "@/lib/snapshotMode";
 import { PRESENCE_OPTIONS, SHIFT_OPTIONS, SIDE_OPTIONS, cameraOrder, companyChoices, refineBuses, routeChoices } from "@/lib/cameraWallFilters";
 import { WALL_LAYOUTS, WALL_STORAGE_KEY, gridClassFor, pageSizeFor, readWallPrefs, toggleFavourite, writeWallPrefs } from "@/lib/cameraWallLayout";
 import { PROTECTION_LABEL } from "@/lib/kioskProtection";
@@ -26,8 +27,9 @@ export const PROTECTION_TONE = { ok: "success", limited: "warning", setup: "warn
 export const tabletKind = (k) => (k.kiosk_type === "driver" ? "Driver" : k.kiosk_type === "bus_boarding" ? "Boarding" : "Signing");
 
 // One bus: its status, what it can show, and a live camera when opened.
-function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picked = false, favourite = false, onFavourite = () => {}, onLocate = null, side = "camera_back" }) {
+function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picked = false, favourite = false, onFavourite = () => {}, onLocate = null, side = "camera_back", snapshotEvery = 0 }) {
   const tile = useRef(null);
+  const [watchLive, setWatchLive] = useState(false); // this bus only: live video instead of snapshots
   // Full screen is the enlarged view: better picture while it's big, back to low data when it isn't.
   const [enlarged, setEnlarged] = useState(false);
   useEffect(() => {
@@ -50,9 +52,10 @@ function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picke
       <div className="relative m-2 overflow-hidden rounded-xl bg-secondary">
         {open && camera ? (
           <div className="space-y-2 p-2" onDoubleClick={full} title="Double-click to enlarge">
-            <TabletRemoteViewer device={camera} compact capabilities={cameraOrder(side)} start={side} quality={enlarged ? "enlarged" : "grid"} />
+            <TabletRemoteViewer key={watchLive ? "live" : "still"} device={camera} compact capabilities={cameraOrder(side)} start={side} quality={enlarged ? "enlarged" : "grid"} snapshotEverySec={watchLive ? 0 : snapshotEvery} />
             <div className="flex gap-2">
               <button type="button" onClick={full} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-caption font-semibold hover:bg-accent" aria-label={`Full screen: ${v.name}`}><Maximize2 className="h-4 w-4" aria-hidden="true" />Full screen</button>
+              {snapshotEvery > 0 && <button type="button" onClick={() => setWatchLive((v) => !v)} aria-pressed={watchLive} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-caption font-semibold hover:bg-accent" aria-label={watchLive ? `Back to snapshots: ${v.name}` : `Watch live: ${v.name}`}><Video className="h-4 w-4" aria-hidden="true" />{watchLive ? "Back to snapshots" : "Watch live"}</button>}
               <button type="button" onClick={onClose} className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-caption font-semibold hover:bg-accent" aria-label={`Close camera: ${v.name}`}><X className="h-4 w-4" aria-hidden="true" />Close</button>
             </div>
           </div>
@@ -191,6 +194,10 @@ export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pic
           <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(0); }} placeholder="Search bus or driver" aria-label="Search buses" className="w-40 bg-transparent outline-none" />
         </label>
+        <label className="sr-only" htmlFor="wall-snapshot">Live video or snapshots</label>
+        <select id="wall-snapshot" value={wall.snapshot} onChange={(e) => { setWall((w) => ({ ...w, snapshot: Number(e.target.value) })); setOpenIds([]); }} className="h-10 rounded-xl border border-border bg-background px-3 text-body-sm" title="Snapshots use much less mobile data than continuous video. A snapshot always says how old it is.">
+          {SNAPSHOT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
         <label className="sr-only" htmlFor="wall-cycle">Change page automatically</label>
         <select id="wall-cycle" value={wall.cycle} onChange={(e) => setWall((w) => ({ ...w, cycle: Number(e.target.value) }))} className="h-10 rounded-xl border border-border bg-background px-3 text-body-sm" title="Move to the next page of buses automatically">
           {CYCLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.value ? `Cycle ${o.label.toLowerCase()}` : "No cycling"}</option>)}
@@ -202,10 +209,10 @@ export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pic
         <button type="button" onClick={fullScreen} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border px-3 text-body-sm font-semibold hover:bg-accent"><Maximize2 className="h-4 w-4" aria-hidden="true" />Full screen</button>
         <Segmented size="sm" label="View" value={layout} onChange={setLayout} options={[{ value: "grid", label: "Tiles", icon: LayoutGrid }, { value: "list", label: "List", icon: List }]} />
       </div>
-      {hasCameras && <p role="status" className="text-body-sm text-muted-foreground">{openIds.length > 0 ? `${openIds.length} live view${openIds.length === 1 ? "" : "s"} open.` : "Tap a bus to watch live."} Back camera first; Front camera switches. Each view shows a Stop button on the tablet, stays live until stopped and is logged. Showing {pageSize} tile{pageSize === 1 ? "" : "s"} per page.</p>}
+      {hasCameras && <p role="status" className="text-body-sm text-muted-foreground">{openIds.length > 0 ? `${openIds.length} live view${openIds.length === 1 ? "" : "s"} open.` : "Tap a bus to watch live."} Back camera first; Front camera switches. {wall.snapshot > 0 ? "Snapshot mode: each picture is labelled with its age and is never shown as live; Watch live switches one bus to video." : "Each view shows a Stop button on the tablet, stays live until stopped and is logged."} Showing {pageSize} tile{pageSize === 1 ? "" : "s"} per page.</p>}
       {pageRows.length === 0 ? <EmptyState icon={Bus} title={rows.length ? "No buses match" : "No buses yet"} /> : layout === "grid" ? (
         <ul className={`grid gap-3 ${gridClassFor(wall.layout)}`} aria-label="Bus tiles">
-          {pageRows.map((r) => <BusTile key={r.vehicle.id} row={r} side={side} onLocate={onLocate ? () => onLocate(r.vehicle.id) : null} favourite={favourites.has(r.vehicle.id)} onFavourite={() => setWall((w) => ({ ...w, favourites: toggleFavourite(w.favourites, r.vehicle.id) }))} camera={cameraOf(r.vehicle.id)} open={openIds.includes(r.vehicle.id)} canOpen onOpen={() => open(r.vehicle.id)} onClose={() => close(r.vehicle.id)} onOpenBus={onOpenBus} picked={r.vehicle.id === pickedId} />)}
+          {pageRows.map((r) => <BusTile key={r.vehicle.id} row={r} snapshotEvery={wall.snapshot} side={side} onLocate={onLocate ? () => onLocate(r.vehicle.id) : null} favourite={favourites.has(r.vehicle.id)} onFavourite={() => setWall((w) => ({ ...w, favourites: toggleFavourite(w.favourites, r.vehicle.id) }))} camera={cameraOf(r.vehicle.id)} open={openIds.includes(r.vehicle.id)} canOpen onOpen={() => open(r.vehicle.id)} onClose={() => close(r.vehicle.id)} onOpenBus={onOpenBus} picked={r.vehicle.id === pickedId} />)}
         </ul>
       ) : (
         <ul className="divide-y divide-border rounded-2xl border border-border bg-card" aria-label="Bus list">

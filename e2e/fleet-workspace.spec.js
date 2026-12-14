@@ -276,3 +276,26 @@ test('enlarging a camera asks for the better picture, and shrinking it goes back
   await expect.poll(() => support.filter((x) => x.operation === 'quality').map((x) => x.quality)).toEqual(['enlarged', 'grid']);
   expect(errors).toEqual([]);
 });
+
+test('snapshot mode: a bus shows a labelled snapshot, never "Live", and can be switched to live video', async ({ page }) => {
+  const { data, errors } = await open(page);
+  const support = await liveViewing(page);
+  const wall = cameras(page);
+  const tiles = wall.getByRole('list', { name: 'Bus tiles' });
+  await wall.getByLabel('Live video or snapshots').selectOption('30');
+  await expect(wall.getByText(/Snapshot mode: each picture is labelled with its age/)).toBeVisible();
+  await tiles.getByRole('button', { name: `Open live camera: ${data.vehicles[0].name}` }).click();
+  const viewer = wall.getByRole('region', { name: 'Remote tablet viewing' });
+  await expect(viewer.getByText(/Snapshot · waiting for the first picture · not live|Snapshot ·/)).toBeVisible();
+  await expect(viewer.getByText(/^Live ·/)).toHaveCount(0);
+  await expect(viewer.getByText('Snapshot every 30 s')).toBeVisible();
+  await expect.poll(() => support.filter((x) => x.operation === 'request').length).toBe(1);
+  // One bus can be switched to continuous video, then back.
+  await tiles.getByRole('button', { name: `Watch live: ${data.vehicles[0].name}` }).click();
+  await expect(tiles.getByRole('button', { name: `Back to snapshots: ${data.vehicles[0].name}` })).toBeVisible();
+  await expect(viewer.getByText('Stays live until stopped')).toBeVisible();
+  // Back to live video for the whole wall: the snapshot labels go away.
+  await wall.getByLabel('Live video or snapshots').selectOption('0');
+  await expect(wall.getByText(/Snapshot mode: each picture/)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

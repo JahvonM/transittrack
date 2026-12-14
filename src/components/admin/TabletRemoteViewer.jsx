@@ -2,6 +2,7 @@ import { tabletSupportFailure } from "@/lib/tabletSupportFailure";
 import { liveViewStatus, tabletCanStream } from "@/lib/liveViewStatus";
 import { createSupportViewer } from "@/lib/directTabletViewer";
 import { canAutoReconnect, isTransient, reconnectDelay } from "@/lib/viewReconnect";
+import { ageText, isStale } from "@/lib/snapshotMode";
 import React, { useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ async function invoke(operation, extra = {}) {
 // camera. capabilities: which views to offer (default: screen and both
 // cameras). start: a view to ask for as soon as viewing is available, so one
 // tap on the bus starts it (the admin's tap is still the request).
-export default function TabletRemoteViewer({device, compact = false, capabilities = null, start = null, quality = "grid"}) {
+export default function TabletRemoteViewer({device, compact = false, capabilities = null, start = null, quality = "grid", snapshotEverySec = 0}) {
  const [relay, setRelay] = useState(false), [enabled, setEnabled] = useState(null), [session, setSession] = useState(null);
  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [live, setLive] = useState(false), [cap, setCap] = useState(null);
  const video = useRef(null), room = useRef(null), sessionRef = useRef(null), alive = useRef(false), connecting = useRef(false), epoch = useRef(0);
@@ -125,6 +126,30 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
   sentQuality.current[session.id] = quality;
   void invoke("quality", {session_id: session.id, quality}).catch(() => { delete sentQuality.current[session.id]; });
  }, [session?.id, session?.state, quality, cap]);
+// Snapshot mode: connect briefly, keep one frame, close the view, and connect again after the interval.
+ // The picture is always labelled as a snapshot with its age, and never as live video.
+ const snap = snapshotEverySec > 0;
+ const [shot, setShot] = useState(null), [, setTick] = useState(0);
+ const snapTimer = useRef(null);
+ useEffect(() => () => clearTimeout(snapTimer.current), []);
+ useEffect(() => { if (!snap) return undefined; const t = setInterval(() => setTick(n => n + 1), 5000); return () => clearInterval(t); }, [snap]);
+ useEffect(() => {
+  if (!snap || !live) return undefined;
+  const capability = cap;
+  const t = setInterval(async () => {
+   const v = video.current;
+   if (!v || !v.videoWidth || v.readyState < 2) return;
+   clearInterval(t);
+   try {
+    const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext("2d").drawImage(v, 0, 0);
+    setShot({url: c.toDataURL("image/jpeg", 0.7), at: Date.now()});
+   } catch { return; }
+   await stop();
+   if (alive.current) snapTimer.current = setTimeout(() => { if (alive.current) void requestRef.current(capability, true); }, snapshotEverySec * 1000);
+  }, 300);
+  return () => clearInterval(t);
+ }, [snap, live]);
  const active = session && !ended(session.state);
  // In the order asked for (the Fleet workspace puts the back camera first).
  const offered = capabilities ? capabilities.filter(key => labels[key]).map(key => [key, labels[key]]) : Object.entries(labels);
@@ -145,14 +170,18 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
   const camName = key => (key === "camera_front" ? "Front camera" : key === "camera_back" ? "Back camera" : "Screen");
   return <section className="space-y-2" aria-label="Remote tablet viewing">
    <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
-    <video ref={video} onPlaying={() => { if(room.current && video.current?.readyState >= 2) { want.current.attempts = 0; setLive(true); } }} autoPlay playsInline muted aria-label="Tablet live video" className={live ? "h-full w-full object-contain" : "hidden"} />
-    {live
+    {snap && shot && <img src={shot.url} alt="Latest snapshot, not live" className="h-full w-full object-contain" />}
+    <video ref={video} onPlaying={() => { if(room.current && video.current?.readyState >= 2) { want.current.attempts = 0; setLive(true); } }} autoPlay playsInline muted aria-label="Tablet live video" className={snap ? "pointer-events-none absolute h-1 w-1 opacity-0" : live ? "h-full w-full object-contain" : "hidden"} />
+    {snap
+     ? <span className={`absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-caption font-semibold text-white ${shot && isStale(Date.now() - shot.at, snapshotEverySec) ? "bg-warning/90" : "bg-black/65"}`}>{shot ? `Snapshot · ${ageText(Date.now() - shot.at)}${isStale(Date.now() - shot.at, snapshotEverySec) ? " · out of date" : ""} · not live` : "Snapshot · waiting for the first picture"}</span>
+     : live
      ? <span className="absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-full bg-black/65 px-2 py-0.5 text-caption font-semibold text-white"><span className="h-2 w-2 rounded-full bg-danger" aria-hidden="true" />Live · {camName(cap).toLowerCase()}</span>
      : <p role="status" className="absolute inset-0 grid place-items-center p-3 text-center text-body-sm text-white">{liveViewStatus({enabled, device, busy, session})}</p>}
    </div>
    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Camera">
     {offered.map(([key]) => <button key={key} type="button" aria-pressed={!!active && cap === key} disabled={busy || !ready} onClick={() => switchTo(key)} className={`min-h-9 rounded-lg border px-2.5 text-caption font-semibold disabled:opacity-50 ${active && cap === key ? "border-primary bg-primary/10" : "border-border hover:bg-accent"}`}>{camName(key)}</button>)}
-    {active && <span className="ml-auto text-caption text-muted-foreground">Stays live until stopped</span>}
+    {active && !snap && <span className="ml-auto text-caption text-muted-foreground">Stays live until stopped</span>}
+    {snap && <span className="ml-auto text-caption text-muted-foreground">Snapshot every {snapshotEverySec >= 60 ? `${snapshotEverySec / 60} min` : `${snapshotEverySec} s`}</span>}
    </div>
    {error && <p role="alert" className="text-caption text-destructive">{error}</p>}
   </section>;
