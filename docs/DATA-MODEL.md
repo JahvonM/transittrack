@@ -1661,6 +1661,9 @@ Table `transport_operator` · server functions only.
 | `name` | text | The operator's trading name, e.g. McSween Transport. Required. |
 | `slug` | text | Short unique name for addresses and logs. |
 | `logo_url` | text | The operator's logo, shown where the app has a logo slot; McSween Transport's when empty. |
+| `accent_color` | text | The operator's colour ('#rrggbb'), the default accent in the admin, staff and driver apps for its people. '' = the app's own. |
+| `banner_url` | text | The operator's picture (https link to an uploaded image): the admin dashboard's banner, the staff app's home card and the driver phone's Today. |
+| `dashboard` | jsonb | The office's admin dashboard layout: { sections: [{ id, hidden, wide }], links: [admin tab ids] } (shared/dashboardLayout.ts). |
 | `is_default` | boolean | McSween Transport, the platform owner: every record that existed before operators belongs to it, and a record falls back to it when nothing else names an operator. Default `false`. |
 | `status` | text | One of: `active`, `suspended`, `closed`. Default `"active"`. |
 | `plan_name` | text | The operator's plan with McSween Transport, e.g. Standard (Admin → Transport operators → Billing). |
@@ -1792,6 +1795,7 @@ Table `app_user` · read and changed through entityAccess.
 | `favorite_stop` | text | Name of the passenger's usual pickup stop (matches a Route stop name). |
 | `stop_alerts` | boolean | Send a push when a bus leaves the stop before favorite_stop. Default `false`. |
 | `notification_opt_out` | jsonb (list) | Notifications this person turned off for themselves (Account → Notifications), by key from base44/shared/notificationPolicy.ts. Not sent to the browser. |
+| `dashboard_layout` | jsonb | This admin's own dashboard layout (shared/dashboardLayout.ts); empty = their operator's. Not sent to the browser. |
 | `theme_accent` | text | Chosen colour theme (see src/lib/accents.js), e.g. lime, ocean, sunset. |
 | `employee_id` | text | Staff/employee number printed on their NFC card record. Not sent to the browser. |
 | `pickup_lat` | double precision | Passenger-confirmed roadside pickup suggestion; separate from their home location. |
