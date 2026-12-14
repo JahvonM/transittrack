@@ -118,6 +118,10 @@
       },
       "description": "Notifications this person turned off for themselves (Account \u2192 Notifications), by key from base44/shared/notificationPolicy.ts."
     },
+    "dashboard_layout": {
+      "type": "object",
+      "description": "This admin's own dashboard layout (shared/dashboardLayout.ts); empty = their operator's."
+    },
     "theme_accent": {
       "type": "string",
       "description": "Chosen colour theme (see src/lib/accents.js), e.g. lime, ocean, sunset."

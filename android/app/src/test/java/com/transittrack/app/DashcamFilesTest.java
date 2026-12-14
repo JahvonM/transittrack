@@ -48,9 +48,11 @@ public class DashcamFilesTest {
   assertTrue(recovered.getName().contains("incomplete"));assertEquals(3,recovered.length());
  }
  @Test public void explicitProtectionSurvivesLoopCleanup() throws Exception {
-  File f=clip(1792180000000L,DashcamFiles.LIMIT,false);
+  File f=clip(1792180000000L,DashcamFiles.PROTECTED_LIMIT-DashcamFiles.RESERVE,false);
+  File loop=clip(1792180001000L,DashcamFiles.LIMIT-(DashcamFiles.PROTECTED_LIMIT-DashcamFiles.RESERVE),false);
   File locked=store.protect(f.getName());
-  assertFalse(store.roomForNext(()->Long.MAX_VALUE));assertTrue(locked.exists());
+  assertTrue(store.roomForNext(()->Long.MAX_VALUE));
+  assertTrue(locked.exists());assertFalse(loop.exists()); // only loop footage is cleared
  }
  @Test public void explicitDeleteOnlyTargetsNamedCompletedClip() throws Exception {
   File f=clip(1792180000000L,1024,true);
@@ -85,4 +87,21 @@ public class DashcamFilesTest {
   assertTrue(store.clips().isEmpty());assertFalse(outside.exists());
  }
 
+ @Test public void protectedClipsCannotTakeAllTheSpace() throws Exception {
+  long chunk=DashcamFiles.PROTECTED_LIMIT/2-DashcamFiles.RESERVE;
+  clip(1792180000000L,chunk,true);clip(1792180001000L,chunk,true);
+  File third=clip(1792180002000L,chunk,false);
+  try{store.protect(third.getName());fail("should refuse");}catch(IOException expected){assertTrue(expected.getMessage().contains("full"));}
+  assertTrue(third.exists());assertFalse(DashcamFiles.protectedClip(third));
+  assertTrue(store.protectedFull()||store.protectedBytes()+third.length()>DashcamFiles.PROTECTED_LIMIT);
+  // Loop recording still has room: the unprotected clip is what gets cleared.
+  assertTrue(store.roomForNext(()->Long.MAX_VALUE));
+ }
+ @Test public void aPinnedClipSurvivesLoopCleanupUntilReleased() throws Exception {
+  File old=clip(1792180000000L,DashcamFiles.LIMIT,false);
+  store.pin(old.getName());
+  assertFalse(store.roomForNext(()->Long.MAX_VALUE));assertTrue(old.exists());
+  store.unpin(old.getName());
+  assertTrue(store.roomForNext(()->Long.MAX_VALUE));assertFalse(old.exists());
+ }
 }

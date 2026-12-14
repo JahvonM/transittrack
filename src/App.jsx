@@ -20,6 +20,7 @@ import RoleGate from '@/components/RoleGate';
 import { isSiteHost } from '@/lib/bookingSite';
 import { FIRST_OPEN_KEY, firstOpenWanted } from '@/lib/appInstall';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
+import OperatorLook from '@/components/OperatorLook';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import { useTheme } from "@/lib/useTheme";
 import DesktopDisplayKeeper from "@/components/DesktopDisplayKeeper";
@@ -189,6 +190,8 @@ const AuthenticatedApp = () => {
   else if (firstScreen.current !== pageKey) firstScreen.current = false;
   return (
     <>
+    {/* The operator's colour, for signed-in people (not tablets or public pages). */}
+    <OperatorLook enabled={isAuthenticated && !publicPage && !tabletPage} />
     {/* A new screen slides in with CSS (index.css .tt-route-in); the first
         screen after opening the app appears without it. */}
     <div key={pageKey} className={firstScreen.current === false ? 'tt-route-in' : undefined}>

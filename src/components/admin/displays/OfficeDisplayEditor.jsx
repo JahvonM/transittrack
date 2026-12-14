@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 export const LAYOUT_HELP = {
   fleet: "Map of the buses, which are live, jobs under way and anything that needs attention.",
-  cameras: "Map beside up to four bus back cameras. Cameras run only when you start them, 10 minutes at a time.",
+  cameras: "Map beside up to four bus back cameras. Cameras run only when you start them, and stop when you stop them.",
   dispatch: "Today's jobs: past their time and not started, under way, next up, and exceptions.",
   maintenance: "Open faults, service due, failed inspections and buses out of service.",
 };
@@ -139,7 +139,7 @@ export default function OfficeDisplayEditor({ open, display, options, onClose, o
             )}
           </Field>
           {form.layout === "cameras" && (
-            <Field label={`Cameras (up to ${max})`} hint="Back cameras on driver tablets with the direct-viewing kiosk update. Choosing them here starts nothing: you start viewing from the display's card, 10 minutes at a time, muted and never recorded.">
+            <Field label={`Cameras (up to ${max})`} hint="Back cameras on driver tablets with the direct-viewing kiosk update. Choosing them here starts nothing: you start viewing from the display's card, muted and never recorded.">
               {cameras.length ? (
                 <div className="grid gap-2 sm:grid-cols-2">
                   {cameras.map((k) => (

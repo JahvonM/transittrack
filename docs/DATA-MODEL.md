@@ -128,6 +128,8 @@ Changing records through entityAccess:
 | [Trip](#trip) | `trip` | entityAccess | — | own company, fewer fields | own company | — | all |
 | [User](#user) | `app_user` | entityAccess | — | own profile | own profile | own profile | all |
 | [Vehicle](#vehicle) | `vehicle` | entityAccess | — | own company, fewer fields | own company | all companies | all |
+| [VehicleDataPlan](#vehicledataplan) | `vehicle_data_plan` | server only | — | — | — | — | through other functions |
+| [VehicleDataUsage](#vehicledatausage) | `vehicle_data_usage` | server only | — | — | — | — | through other functions |
 | [VehicleGuide](#vehicleguide) | `vehicle_guide` | entityAccess | — | — | — | all companies | all |
 | [VerificationAttempt](#verificationattempt) | `verification_attempt` | server only | — | — | — | — | through other functions |
 | [VerificationGrant](#verificationgrant) | `verification_grant` | server only | — | — | — | — | through other functions |
@@ -350,7 +352,7 @@ Table `client_error` · read and changed through entityAccess.
 
 Table `company` · read and changed through entityAccess.
 
-**Linked from:** [Advertisement](#advertisement).company_id, [BookingRequest](#bookingrequest).company_id, [Broadcast](#broadcast).company_id, [CardHolder](#cardholder).company_id, [Client](#client).company_id, [CompanyAccessGrant](#companyaccessgrant).company_id, [CompanyMembership](#companymembership).company_id, [Contact](#contact).company_id, [DeviceCredential](#devicecredential).company_id, [Driver](#driver).company_id, [DriverDocument](#driverdocument).company_id, [DriverPinCredential](#driverpincredential).company_id, [DriverRequest](#driverrequest).company_id, [DriverShift](#drivershift).company_id, [DrivingEvent](#drivingevent).company_id, [Fault](#fault).company_id, [GroupMessage](#groupmessage).company_id, [Incident](#incident).company_id, [Inspection](#inspection).company_id, [InspectionResult](#inspectionresult).company_id, [InspectionTemplate](#inspectiontemplate).company_id, [Invoice](#invoice).company_id, [KioskDevice](#kioskdevice).company_id, [LocationPing](#locationping).company_id, [LostItemReport](#lostitemreport).company_id, [MaintenanceSchedule](#maintenanceschedule).company_id, [NfcCard](#nfccard).company_id, [NotificationLog](#notificationlog).company_id, [Part](#part).company_id, [PassengerAccessCredential](#passengeraccesscredential).company_id, [PassengerCase](#passengercase).company_id, [PassengerOneTimeCredential](#passengeronetimecredential).company_id, [PhoneUnlock](#phoneunlock).company_id, [Place](#place).company_id, [PushToken](#pushtoken).company_id, [RideException](#rideexception).company_id, [Route](#route).company_id, [RouteTravelTimes](#routetraveltimes).company_id, [ScheduleHoliday](#scheduleholiday).company_id, [SignupDay](#signupday).company_id, [SignupDayPerson](#signupdayperson).company_id, [SignupHelp](#signuphelp).company_id, [StaffCheckIn](#staffcheckin).company_id, [StaffShift](#staffshift).company_id, [StaffShiftAssignment](#staffshiftassignment).company_id, [TabletRecordingSession](#tabletrecordingsession).company_id, [TabletSupportSession](#tabletsupportsession).company_id, [Trip](#trip).company_id, [User](#user).company_id, [Vehicle](#vehicle).company_id, [VerificationGrant](#verificationgrant).company_id, [Workplace](#workplace).company_id.
+**Linked from:** [Advertisement](#advertisement).company_id, [BookingRequest](#bookingrequest).company_id, [Broadcast](#broadcast).company_id, [CardHolder](#cardholder).company_id, [Client](#client).company_id, [CompanyAccessGrant](#companyaccessgrant).company_id, [CompanyMembership](#companymembership).company_id, [Contact](#contact).company_id, [DeviceCredential](#devicecredential).company_id, [Driver](#driver).company_id, [DriverDocument](#driverdocument).company_id, [DriverPinCredential](#driverpincredential).company_id, [DriverRequest](#driverrequest).company_id, [DriverShift](#drivershift).company_id, [DrivingEvent](#drivingevent).company_id, [Fault](#fault).company_id, [GroupMessage](#groupmessage).company_id, [Incident](#incident).company_id, [Inspection](#inspection).company_id, [InspectionResult](#inspectionresult).company_id, [InspectionTemplate](#inspectiontemplate).company_id, [Invoice](#invoice).company_id, [KioskDevice](#kioskdevice).company_id, [LocationPing](#locationping).company_id, [LostItemReport](#lostitemreport).company_id, [MaintenanceSchedule](#maintenanceschedule).company_id, [NfcCard](#nfccard).company_id, [NotificationLog](#notificationlog).company_id, [Part](#part).company_id, [PassengerAccessCredential](#passengeraccesscredential).company_id, [PassengerCase](#passengercase).company_id, [PassengerOneTimeCredential](#passengeronetimecredential).company_id, [PhoneUnlock](#phoneunlock).company_id, [Place](#place).company_id, [PushToken](#pushtoken).company_id, [RideException](#rideexception).company_id, [Route](#route).company_id, [RouteTravelTimes](#routetraveltimes).company_id, [ScheduleHoliday](#scheduleholiday).company_id, [SignupDay](#signupday).company_id, [SignupDayPerson](#signupdayperson).company_id, [SignupHelp](#signuphelp).company_id, [StaffCheckIn](#staffcheckin).company_id, [StaffShift](#staffshift).company_id, [StaffShiftAssignment](#staffshiftassignment).company_id, [TabletRecordingSession](#tabletrecordingsession).company_id, [TabletSupportSession](#tabletsupportsession).company_id, [Trip](#trip).company_id, [User](#user).company_id, [Vehicle](#vehicle).company_id, [VehicleDataPlan](#vehicledataplan).company_id, [VehicleDataUsage](#vehicledatausage).company_id, [VerificationGrant](#verificationgrant).company_id, [Workplace](#workplace).company_id.
 
 **Everyone except admins and company managers gets only:** `name`, `phone`, `logo_url`, `service_types`, `description`.
 
@@ -851,7 +853,7 @@ Table `kiosk_device` · belongs to a company through `vehicle_id`, then `driver_
 
 **Links to:** [Company](#company) (`company_id`), [Driver](#driver) (`driver_id`), [Vehicle](#vehicle) (`vehicle_id`).
 
-**Linked from:** [ClientError](#clienterror).device_id, [DeviceCredential](#devicecredential).device_id, [DriverShift](#drivershift).device_id, [PhoneUnlock](#phoneunlock).device_id, [PushToken](#pushtoken).device_id, [RideException](#rideexception).device_id, [StaffCheckIn](#staffcheckin).device_id, [TabletRecordingSession](#tabletrecordingsession).device_id, [TabletSupportSession](#tabletsupportsession).device_id, [VerificationGrant](#verificationgrant).device_id.
+**Linked from:** [ClientError](#clienterror).device_id, [DeviceCredential](#devicecredential).device_id, [DriverShift](#drivershift).device_id, [PhoneUnlock](#phoneunlock).device_id, [PushToken](#pushtoken).device_id, [RideException](#rideexception).device_id, [StaffCheckIn](#staffcheckin).device_id, [TabletRecordingSession](#tabletrecordingsession).device_id, [TabletSupportSession](#tabletsupportsession).device_id, [VehicleDataUsage](#vehicledatausage).device_id, [VerificationGrant](#verificationgrant).device_id.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -1659,6 +1661,9 @@ Table `transport_operator` · server functions only.
 | `name` | text | The operator's trading name, e.g. McSween Transport. Required. |
 | `slug` | text | Short unique name for addresses and logs. |
 | `logo_url` | text | The operator's logo, shown where the app has a logo slot; McSween Transport's when empty. |
+| `accent_color` | text | The operator's colour ('#rrggbb'), the default accent in the admin, staff and driver apps for its people. '' = the app's own. |
+| `banner_url` | text | The operator's picture (https link to an uploaded image): the admin dashboard's banner, the staff app's home card and the driver phone's Today. |
+| `dashboard` | jsonb | The office's admin dashboard layout: { sections: [{ id, hidden, wide }], links: [admin tab ids] } (shared/dashboardLayout.ts). |
 | `is_default` | boolean | McSween Transport, the platform owner: every record that existed before operators belongs to it, and a record falls back to it when nothing else names an operator. Default `false`. |
 | `status` | text | One of: `active`, `suspended`, `closed`. Default `"active"`. |
 | `plan_name` | text | The operator's plan with McSween Transport, e.g. Standard (Admin → Transport operators → Billing). |
@@ -1790,6 +1795,7 @@ Table `app_user` · read and changed through entityAccess.
 | `favorite_stop` | text | Name of the passenger's usual pickup stop (matches a Route stop name). |
 | `stop_alerts` | boolean | Send a push when a bus leaves the stop before favorite_stop. Default `false`. |
 | `notification_opt_out` | jsonb (list) | Notifications this person turned off for themselves (Account → Notifications), by key from base44/shared/notificationPolicy.ts. Not sent to the browser. |
+| `dashboard_layout` | jsonb | This admin's own dashboard layout (shared/dashboardLayout.ts); empty = their operator's. Not sent to the browser. |
 | `theme_accent` | text | Chosen colour theme (see src/lib/accents.js), e.g. lime, ocean, sunset. |
 | `employee_id` | text | Staff/employee number printed on their NFC card record. Not sent to the browser. |
 | `pickup_lat` | double precision | Passenger-confirmed roadside pickup suggestion; separate from their home location. |
@@ -1807,7 +1813,7 @@ Table `vehicle` · belongs to a company through `driver_id`, then `company_id` �
 
 **Links to:** [Driver](#driver) (`driver_id`), [Company](#company) (`company_id`), [Route](#route) (`route_id`).
 
-**Linked from:** [Broadcast](#broadcast).vehicle_id, [CatalogueGroup](#cataloguegroup).vehicle_id, [CompanyMembership](#companymembership).vehicle_id, [Contact](#contact).vehicle_id, [DeviceCredential](#devicecredential).vehicle_id, [DriverPinCredential](#driverpincredential).vehicle_id, [DriverShift](#drivershift).vehicle_id, [DrivingEvent](#drivingevent).vehicle_id, [Fault](#fault).vehicle_id, [GroupMessage](#groupmessage).vehicle_id, [Incident](#incident).vehicle_id, [Inspection](#inspection).vehicle_id, [InspectionResult](#inspectionresult).vehicle_id, [KioskDevice](#kioskdevice).vehicle_id, [LocationPing](#locationping).vehicle_id, [MaintenanceSchedule](#maintenanceschedule).vehicle_id, [PassengerCase](#passengercase).vehicle_id, [PhoneUnlock](#phoneunlock).vehicle_id, [RideException](#rideexception).vehicle_id, [SignupDayPerson](#signupdayperson).vehicle_id, [StaffCheckIn](#staffcheckin).vehicle_id, [TabletRecordingSession](#tabletrecordingsession).vehicle_id, [TabletSupportSession](#tabletsupportsession).vehicle_id, [Trip](#trip).vehicle_id, [VerificationGrant](#verificationgrant).vehicle_id, [WorkshopJob](#workshopjob).vehicle_id.
+**Linked from:** [Broadcast](#broadcast).vehicle_id, [CatalogueGroup](#cataloguegroup).vehicle_id, [CompanyMembership](#companymembership).vehicle_id, [Contact](#contact).vehicle_id, [DeviceCredential](#devicecredential).vehicle_id, [DriverPinCredential](#driverpincredential).vehicle_id, [DriverShift](#drivershift).vehicle_id, [DrivingEvent](#drivingevent).vehicle_id, [Fault](#fault).vehicle_id, [GroupMessage](#groupmessage).vehicle_id, [Incident](#incident).vehicle_id, [Inspection](#inspection).vehicle_id, [InspectionResult](#inspectionresult).vehicle_id, [KioskDevice](#kioskdevice).vehicle_id, [LocationPing](#locationping).vehicle_id, [MaintenanceSchedule](#maintenanceschedule).vehicle_id, [PassengerCase](#passengercase).vehicle_id, [PhoneUnlock](#phoneunlock).vehicle_id, [RideException](#rideexception).vehicle_id, [SignupDayPerson](#signupdayperson).vehicle_id, [StaffCheckIn](#staffcheckin).vehicle_id, [TabletRecordingSession](#tabletrecordingsession).vehicle_id, [TabletSupportSession](#tabletsupportsession).vehicle_id, [Trip](#trip).vehicle_id, [VehicleDataPlan](#vehicledataplan).vehicle_id, [VehicleDataUsage](#vehicledatausage).vehicle_id, [VerificationGrant](#verificationgrant).vehicle_id, [WorkshopJob](#workshopjob).vehicle_id.
 
 **Everyone except admins, company managers and mechanics gets only:** `name`, `type`, `company_id`, `company_name`, `capacity`, `route_id`, `current_lat`, `current_lng`, `speed`, `heading`, `status`, `driver_name`, `image_url`, `model_3d`, `tracking_active`, `last_location_update`, `trip_direction`, `return_pickup_state`, `road_next_stop`.
 
@@ -1859,6 +1865,50 @@ Table `vehicle` · belongs to a company through `driver_id`, then `company_id` �
 | `trip_direction_started_at` | text | Server timestamp identifying the current staff journey. Not sent to the browser. |
 | `return_pickup_state` | text | Company boarding state for a return journey. One of: `pending`, `near`, `arrived`, `departed`. |
 | `return_pickup_date` | text | Server-local service date for resetting company boarding state. Not sent to the browser. |
+
+### VehicleDataPlan
+
+Table `vehicle_data_plan` · server functions only.
+
+Mobile data allowance and restriction steps for camera streaming. One row per scope: the whole fleet, a company or one vehicle. The most specific row wins (vehicle, then company, then fleet, then the built-in defaults: 20 GB, 70/80/90/100%). Server-only: read and changed through the vehicleData function.
+
+**Links to:** [Company](#company) (`company_id`), [Vehicle](#vehicle) (`vehicle_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to. Set by the server and the database (tt_fill_operator), never by the app. |
+| `scope` | text | fleet, company or vehicle. Required. |
+| `company_id` | text | → Company. |
+| `vehicle_id` | text | → Vehicle. |
+| `allowance_gb` | double precision | Monthly mobile data allowance for each vehicle in this scope. Default 20. Required. |
+| `reduce_pct` | double precision | Default 70: lower video quality. |
+| `restrict_pct` | double precision | Default 80: on-demand viewing only. |
+| `suspend_pct` | double precision | Default 90: no routine streaming. |
+| `block_pct` | double precision | Default 100: no nonessential mobile transfers. |
+| `billing_day` | double precision | Day of the month the carrier's cycle starts (1-28). |
+| `camera_profile` | text | Quality profile for camera views in this scope (default ultra_eco). |
+| `updated_by` | text |  |
+
+### VehicleDataUsage
+
+Table `vehicle_data_usage` · server functions only.
+
+Measured mobile data per vehicle per day. camera_bytes and audio_bytes are counted by the tablet; camera_estimated_bytes is the server's estimate from how long camera views ran. carrier_reported_bytes is typed in by an admin from the carrier and is always shown separately. Server-only: read and changed through the vehicleData function.
+
+**Links to:** [Company](#company) (`company_id`), [Vehicle](#vehicle) (`vehicle_id`), [KioskDevice](#kioskdevice) (`device_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to. Set by the server and the database (tt_fill_operator), never by the app. |
+| `company_id` | text | → Company. |
+| `vehicle_id` | text | → Vehicle. Required. |
+| `device_id` | text | → KioskDevice. |
+| `day` | text | YYYY-MM-DD in the transit time zone. Required. |
+| `camera_bytes` | double precision | Measured: video sent for live camera views. |
+| `audio_bytes` | double precision | Measured: microphone audio sent. |
+| `app_bytes` | double precision | Measured: all other app traffic (GPS, sign-in, sync). |
+| `carrier_reported_bytes` | double precision | Entered by an admin from the carrier's bill or portal. Never mixed with measured figures. |
+| `camera_estimated_bytes` | double precision | Estimated by the server: how long camera views ran times the profile's bitrate. Not a measurement. |
 
 ### VehicleGuide
 

@@ -3,6 +3,7 @@ import { hasMainAdminSwitch, isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/
 import { operatorOf, viewingOperator } from '../../shared/operators.ts';
 import { ACCESS_ROLES, accessGivenEmail, sendAccountEmail } from '../../shared/accountEmails.ts';
 import { billingState, grenadaToday, isDay, monthStart, paidUntilAfter } from '../../shared/operatorBilling.ts';
+import { cleanAccent, cleanDashboard, cleanPicture } from '../../shared/dashboardLayout.ts';
 import { ownerCodeIsSet, requireOwnerCode, setOwnerCode } from '../../shared/ownerCode.ts';
 
 // Transport operators (docs/operators.md), Admin → Transport operators.
@@ -14,6 +15,13 @@ import { ownerCodeIsSet, requireOwnerCode, setOwnerCode } from '../../shared/own
 //   create { name, logo_url }  main admins: a new operator
 //   update { operator_id, name, logo_url, status }
 //   switch { operator_id }     main admins: look at another operator ('' = own)
+//   save_look { accent_color, banner_url, dashboard }
+//                              an admin of the operator (or a main admin
+//                              looking at it): its colour, dashboard picture
+//                              and the office's dashboard layout
+//   save_my_dashboard { dashboard | null }
+//                              any admin: their own dashboard layout (null =
+//                              back to the office's)
 //   make_admin { operator_id, email }
 //                              main admins: an existing account becomes an
 //                              admin of that operator
@@ -56,14 +64,18 @@ function logoOf(value: unknown) {
 const slugOf = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'operator';
 const publicOperator = (o: any) => o ? { id: o.id, name: o.name || '', slug: o.slug || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true, closed_at: o.status === 'closed' ? o.closed_at || '' : '' } : null;
 // What anyone may know of their own operator: its name and logo for the app's
-// logo spots, and whether it is paused.
+// logo spots, its colour and dashboard picture, the office's dashboard layout,
+// and whether it is paused.
+const brandOf = (o: any) => o ? {
+  id: o.id, name: o.name || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true,
+  accent_color: o.accent_color || '', banner_url: o.banner_url || '', dashboard: cleanDashboard(o.dashboard),
+} : null;
 // What main admins see of an operator's billing.
 const billingOf = (o: any, today: string) => ({
   plan_name: o.plan_name || '', monthly_price: typeof o.monthly_price === 'number' ? o.monthly_price : null,
   currency: o.currency || 'XCD', billing_email: o.billing_email || '', billing_note: o.billing_note || '',
   paid_until: isDay(o.paid_until) ? o.paid_until : '', billing_state: o.is_default === true ? 'none' : billingState(o.paid_until, today),
 });
-const brandOf = (o: any) => o ? { id: o.id, name: o.name || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true } : null;
 
 async function count(db: any, entity: string, query: any) {
   let n = 0;
@@ -102,12 +114,43 @@ export default async function (req: Request) {
       let mine = id ? await db.TransportOperator.get(id).catch(() => null) : null;
       if (!mine) mine = (await all()).find((o: any) => o.is_default === true) || null;
       const result: any = { operator: brandOf(mine), main_admin: isMainAdmin(user) };
+      if (user.role === 'admin') {
+        result.my_dashboard = cleanDashboard(user.dashboard_layout);
+        result.can_edit_look = !!mine && (operatorOf(user) === mine.id || (isMainAdmin(user) && !operatorOf(user)));
+      }
       if (isMainAdmin(user)) {
         result.viewing = viewingOperator(user) || '';
         result.home = user.operator_id || '';
         result.operators = (await all()).map(publicOperator);
       }
       return json(result);
+    }
+
+    if (action === 'save_my_dashboard') {
+      if (user.role !== 'admin') return json({ error: 'Administrators only' }, 403);
+      const dashboard = body.dashboard == null ? null : cleanDashboard(body.dashboard);
+      if (body.dashboard != null && !dashboard) fail(400, 'Send the dashboard sections');
+      await db.User.update(user.id, { dashboard_layout: dashboard });
+      return json({ my_dashboard: dashboard });
+    }
+
+    if (action === 'save_look') {
+      if (user.role !== 'admin') return json({ error: 'Administrators only' }, 403);
+      const id = operatorOf(user) || (isMainAdmin(user) ? (await all()).find((o: any) => o.is_default === true)?.id : '');
+      if (!id) fail(403, 'Your account has no transport operator');
+      const row = await load(id);
+      const patch: any = {};
+      if (body.accent_color !== undefined) patch.accent_color = cleanAccent(body.accent_color);
+      if (body.banner_url !== undefined) patch.banner_url = cleanPicture(body.banner_url);
+      if (body.dashboard !== undefined) {
+        patch.dashboard = body.dashboard == null ? null : cleanDashboard(body.dashboard);
+        if (body.dashboard != null && !patch.dashboard) fail(400, 'Send the dashboard sections');
+      }
+      if (!Object.keys(patch).length) return json({ operator: brandOf(row) });
+      const saved = await db.TransportOperator.update(row.id, patch);
+      const what = [patch.accent_color !== undefined && 'colour', patch.banner_url !== undefined && 'dashboard picture', patch.dashboard !== undefined && 'dashboard layout'].filter(Boolean).join(', ');
+      await audit(`Changed ${saved.name || row.name}'s look: ${what}`, row.id);
+      return json({ operator: brandOf(saved) });
     }
 
     if (!isMainAdmin(user)) return json({ error: MAIN_ADMINS_ONLY }, 403);

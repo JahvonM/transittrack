@@ -185,3 +185,47 @@ describe("Users → Create account", () => {
     expect((await call("accessRoles", sdk, { action: "create_account", email: "x@test.invalid", password: "long-enough-1", role: "staff" })).status).toBe(403);
   });
 });
+
+describe("an operator's own look and dashboard", () => {
+  it("lets an admin set their operator's colour, picture and office layout, seen by its people", async () => {
+    const sdk = setup("admin", "op-b");
+    const saved = await call("operators", sdk, { action: "save_look", accent_color: "#1F8A70", banner_url: "https://files.test/beach.webp",
+      dashboard: { sections: [{ id: "runs" }, { id: "map", wide: true }, { id: "made-up" }, { id: "runs" }], links: ["trips", "nope"] } });
+    expect(saved.status).toBe(200);
+    expect(saved.body.operator).toMatchObject({ accent_color: "#1f8a70", banner_url: "https://files.test/beach.webp" });
+    const row = sdk.tables.TransportOperator.find((o) => o.id === "op-b");
+    expect(row.dashboard.sections.slice(0, 2)).toEqual([{ id: "runs", hidden: false, wide: false }, { id: "map", hidden: false, wide: true }]);
+    expect(row.dashboard.sections.map((s) => s.id)).not.toContain("made-up");
+    expect(row.dashboard.links).toEqual(["trips"]);
+    expect(sdk.tables.TransportOperator.find((o) => o.id === "op-mcsween").accent_color).toBeUndefined();
+    expect(sdk.tables.AuditLog.at(-1).summary).toMatch(/colour, dashboard picture, dashboard layout/);
+  });
+
+  it("refuses bad colours and pictures, and anyone who isn't an admin", async () => {
+    const sdk = setup("admin", "op-b");
+    expect((await call("operators", sdk, { action: "save_look", accent_color: "red" })).status).toBe(400);
+    expect((await call("operators", sdk, { action: "save_look", banner_url: "javascript:alert(1)" })).status).toBe(400);
+    expect((await call("operators", sdk, { action: "save_look", banner_url: "http://files.test/x.png" })).status).toBe(400);
+    asUser(sdk, "rider");
+    expect((await call("operators", sdk, { action: "save_look", accent_color: "#000000" })).status).toBe(403);
+    expect((await call("operators", sdk, { action: "save_my_dashboard", dashboard: { sections: [] } })).status).toBe(403);
+  });
+
+  it("keeps each admin's own layout, and goes back to the office's", async () => {
+    const sdk = setup("admin", "op-b");
+    const mine = await call("operators", sdk, { action: "save_my_dashboard", dashboard: { sections: [{ id: "incidents" }, { id: "map", hidden: true }] } });
+    expect(mine.body.my_dashboard.sections.slice(0, 2)).toEqual([{ id: "incidents", hidden: false, wide: false }, { id: "map", hidden: true, wide: false }]);
+    const current = await call("operators", sdk, { action: "current" });
+    expect(current.body.my_dashboard.sections[0].id).toBe("incidents");
+    expect(current.body.can_edit_look).toBe(true);
+    await call("operators", sdk, { action: "save_my_dashboard", dashboard: null });
+    expect((await call("operators", sdk, { action: "current" })).body.my_dashboard).toBeNull();
+    // A staff member gets the colour and picture, never anyone's layout.
+    await call("operators", sdk, { action: "save_look", accent_color: "#2563eb" });
+    asUser(sdk, "rider");
+    sdk.tables.User[0].operator_id = "op-b";
+    const theirs = await call("operators", sdk, { action: "current" });
+    expect(theirs.body.operator.accent_color).toBe("#2563eb");
+    expect(theirs.body.my_dashboard).toBeUndefined();
+  });
+});

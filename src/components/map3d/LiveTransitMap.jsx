@@ -150,6 +150,7 @@ function FullMap({
   wallLabel = null, // office display: (vehicle) => { text, stale } shown beside each bus
   label = "Live map",
   focusKey = 0, // changes when a bus is picked outside the map, to fly to it
+  onSelectVehicle = null, // called with a vehicle's id when it is tapped on the map
   className,
   style,
   onEngineFail,
@@ -183,6 +184,7 @@ function FullMap({
   const [fullscreen, setFullscreen] = useState(false);
   const [bearing, setBearing] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
+  useEffect(() => { if (selectedId) onSelectVehicle?.(selectedId); }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
   // A stop tapped in the selected bus's list: shown as a small popup on the map.
   const [pickedStop, setPickedStop] = useState(null);
   const [routeLine, setRouteLine] = useState([]);

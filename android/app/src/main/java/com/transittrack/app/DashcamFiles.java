@@ -12,6 +12,9 @@ public final class DashcamFiles {
     static final long LIMIT = 1024L * 1024 * 1024;
     static final long MIN_FREE = 512L * 1024 * 1024;
     static final long RESERVE = 32L * 1024 * 1024;
+    /** Protected (incident) clips may use at most this much, so they can never stop the loop recording. */
+    static final long PROTECTED_LIMIT = LIMIT * 6 / 10;
+    private final java.util.Set<String> pinned = new java.util.HashSet<>();
     interface Space { long freeBytes(); }
     private final File root;
     // NIO is absent before Android 8/API 26. Resolve it once without linking
@@ -65,12 +68,20 @@ public final class DashcamFiles {
     synchronized long bytes() throws IOException {
         long total = 0; for (File file : clips()) total += file.length(); return total;
     }
+    synchronized long protectedBytes() throws IOException {
+        long total = 0; for (File file : clips()) if (protectedClip(file)) total += file.length(); return total;
+    }
+    /** True when no more clips can be protected until some protected ones are exported or deleted. */
+    synchronized boolean protectedFull() throws IOException { return protectedBytes() + RESERVE > PROTECTED_LIMIT; }
+    /** Keep a clip from loop deletion while it is being read, without protecting it for good. */
+    synchronized void pin(String name) throws IOException { pinned.add(find(name).getName()); }
+    synchronized void unpin(String name) { pinned.remove(name); }
     synchronized boolean roomForNext(Space space) throws IOException {
         List<File> files = clips();
         long bytes = 0; for (File f : files) bytes += f.length();
         for (File f : files) {
             if (bytes + RESERVE <= LIMIT && space.freeBytes() >= MIN_FREE + RESERVE) return true;
-            if (!partial(f) && !protectedClip(f)) {
+            if (!partial(f) && !protectedClip(f) && !pinned.contains(f.getName())) {
                 long size = f.length();
                 if (!f.delete()) return false;
                 bytes -= size;
@@ -94,6 +105,7 @@ public final class DashcamFiles {
         File file = find(name);
         if (!file.isFile() || partial(file)) throw new IOException("Clip not ready");
         if (protectedClip(file)) return file;
+        if (protectedBytes() + file.length() > PROTECTED_LIMIT) throw new IOException("Protected clips are full. Export or delete some first.");
         File dest = find(name.substring(0, name.length() - 4) + "-protected.mp4");
         if (!file.renameTo(dest)) throw new IOException("Could not protect clip"); return dest;
     }
