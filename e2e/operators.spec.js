@@ -35,10 +35,11 @@ async function open(page, path, me, { viewing = '', operator = MCSWEEN } = {}) {
         : { operator, main_admin: false } });
       if (body.action === 'list') return r.fulfill({ json: { viewing: state.viewing, home: 'op-mcsween', operators: [
         { ...MCSWEEN, slug: 'mcsween', admins: 4, companies: 3, buses: 4 },
-        { ...ISLAND, slug: 'island-shuttles', admins: 1, companies: 1, buses: 2 },
+        { ...ISLAND, slug: 'island-shuttles', admins: 1, companies: 1, buses: 2, drivers: 3, passengers: 41, trips_this_month: 18, plan_name: 'Standard', monthly_price: 500, currency: 'XCD', paid_until: '2026-01-31', billing_state: 'overdue' },
       ] } });
       if (body.action === 'switch') { state = { viewing: body.operator_id || '' }; return r.fulfill({ json: { ok: true, viewing: state.viewing } }); }
       if (body.action === 'create') return r.fulfill({ json: { operator: { id: 'op-new', name: body.name, status: 'active' } } });
+      if (body.action === 'mark_paid') return r.fulfill({ json: { operator: { ...ISLAND, paid_until: '2027-01-13', billing_state: 'paid' } } });
       return r.fulfill({ json: { ok: true } });
     }
     if (url.includes('/functions/')) return r.fulfill({ json: { cases: [], items: [] } });
@@ -128,3 +129,26 @@ test('a McSween admin still sees McSween Transport', async ({ page }) => {
   await expect(brand).toContainText('McSween Transport');
   await expect(brand.getByRole('img', { name: 'McSween Transport' })).toBeVisible();
 });
+
+test('a main admin sees each operator\'s plan, usage and payments, edits billing and records a month paid', async ({ page }) => {
+  const calls = await open(page, '/admin/operators', owner);
+  await expect(page.getByText('Standard · XCD 500.00 a month')).toBeVisible();
+  await expect(page.getByText('Overdue')).toBeVisible();
+  await expect(page.getByText('Trips this month')).toHaveCount(2);
+  await expect(page.getByText('41')).toBeVisible();
+  // McSween Transport has no plan.
+  await expect(page.getByRole('button', { name: 'Billing' })).toHaveCount(1);
+  await shot(page, 'operators-billing');
+
+  await page.getByRole('button', { name: 'Billing' }).click();
+  await page.getByLabel('Monthly price').fill('650');
+  await page.getByLabel('Bills go to').fill('accounts@island.test');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'update')).toMatchObject({ operator_id: 'op-b', monthly_price: 650, billing_email: 'accounts@island.test', plan_name: 'Standard' });
+
+  await page.getByRole('button', { name: 'Record a month paid' }).click();
+  await page.getByRole('button', { name: 'Record payment' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'mark_paid')).toMatchObject({ operator_id: 'op-b', months: 1 });
+  await expect(page.getByText(/Paid until (13 Jan 2027|Jan 13, 2027)/).first()).toBeVisible();
+});
+

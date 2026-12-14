@@ -2,6 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { hasMainAdminSwitch, isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
 import { operatorOf, viewingOperator } from '../../shared/operators.ts';
 import { ACCESS_ROLES, accessGivenEmail, sendAccountEmail } from '../../shared/accountEmails.ts';
+import { billingState, grenadaToday, isDay, monthStart, paidUntilAfter } from '../../shared/operatorBilling.ts';
 
 // Transport operators (docs/operators.md), Admin → Transport operators.
 //
@@ -15,6 +16,10 @@ import { ACCESS_ROLES, accessGivenEmail, sendAccountEmail } from '../../shared/a
 //   make_admin { operator_id, email }
 //                              main admins: an existing account becomes an
 //                              admin of that operator
+//   update { …, plan_name, monthly_price, currency, billing_email, billing_note }
+//   mark_paid { operator_id, months }
+//                              main admins: billing (payments are taken
+//                              outside the app; this records them)
 //
 // McSween Transport, the default operator, can't be paused. A main admin's own
 // account stays where it is: switching only changes what they look at.
@@ -37,6 +42,12 @@ const slugOf = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[
 const publicOperator = (o: any) => o ? { id: o.id, name: o.name || '', slug: o.slug || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true } : null;
 // What anyone may know of their own operator: its name and logo for the app's
 // logo spots, and whether it is paused.
+// What main admins see of an operator's billing.
+const billingOf = (o: any, today: string) => ({
+  plan_name: o.plan_name || '', monthly_price: typeof o.monthly_price === 'number' ? o.monthly_price : null,
+  currency: o.currency || 'XCD', billing_email: o.billing_email || '', billing_note: o.billing_note || '',
+  paid_until: isDay(o.paid_until) ? o.paid_until : '', billing_state: o.is_default === true ? 'none' : billingState(o.paid_until, today),
+});
 const brandOf = (o: any) => o ? { id: o.id, name: o.name || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true } : null;
 
 async function count(db: any, entity: string, query: any) {
@@ -88,13 +99,26 @@ export default async function (req: Request) {
 
     if (action === 'list') {
       const rows = await all();
+      const today = grenadaToday(), since = monthStart(today);
       const operators = [];
       for (const o of rows) {
+        // Trips this month, counted from the newest back to the 1st.
+        let trips = 0;
+        for (let skip = 0; skip < 20000; skip += 500) {
+          const page = await db.Trip.filter({ operator_id: o.id }, '-created_date', 500, skip).catch(() => []);
+          const recent = page.filter((t: any) => String(t.created_date || '').slice(0, 10) >= since);
+          trips += recent.length;
+          if (page.length < 500 || recent.length < page.length) break;
+        }
         operators.push({
           ...publicOperator(o),
+          ...billingOf(o, today),
           admins: await count(db, 'User', { role: 'admin', operator_id: o.id }),
           companies: await count(db, 'Company', { operator_id: o.id }),
           buses: await count(db, 'Vehicle', { operator_id: o.id }),
+          drivers: await count(db, 'Driver', { operator_id: o.id }),
+          passengers: await count(db, 'CompanyMembership', { operator_id: o.id, scope: 'passenger', active: true }),
+          trips_this_month: trips,
         });
       }
       return json({ operators, viewing: viewingOperator(user) || '', home: user.operator_id || '' });
@@ -128,11 +152,44 @@ export default async function (req: Request) {
         if (body.status === 'suspended' && row.is_default === true) fail(409, "McSween Transport can't be paused");
         patch.status = body.status;
       }
+      // Billing details (not for McSween Transport, the platform owner).
+      const billing = ['plan_name', 'monthly_price', 'currency', 'billing_email', 'billing_note'].some((k) => body[k] !== undefined);
+      if (billing && row.is_default === true) fail(409, "McSween Transport doesn't have a plan");
+      if (body.plan_name !== undefined) patch.plan_name = clean(body.plan_name, 60);
+      if (body.monthly_price !== undefined) {
+        const price = body.monthly_price === '' || body.monthly_price === null ? null : Number(body.monthly_price);
+        if (price !== null && (!Number.isFinite(price) || price < 0 || price > 1_000_000)) fail(400, 'Enter a monthly price');
+        // To the cent, rounding half up on the decimal digits (650.555 is 650.56).
+        const cents = Math.round(Number(`${price}e2`));
+        patch.monthly_price = price === null ? null : (Number.isFinite(cents) ? cents : Math.round(price * 100)) / 100;
+      }
+      if (body.currency !== undefined) {
+        const currency = String(body.currency || '').trim().toUpperCase();
+        if (!/^[A-Z]{3}$/.test(currency)) fail(400, 'Use a three-letter currency, like XCD or USD');
+        patch.currency = currency;
+      }
+      if (body.billing_email !== undefined) {
+        const email = emailOf(body.billing_email);
+        if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200)) fail(400, 'Enter a billing email address');
+        patch.billing_email = email;
+      }
+      if (body.billing_note !== undefined) patch.billing_note = clean(body.billing_note, 300);
       if (!Object.keys(patch).length) return json({ operator: publicOperator(row) });
       const saved = await db.TransportOperator.update(row.id, patch);
-      const what = [patch.name !== undefined && 'name', patch.logo_url !== undefined && 'logo', patch.status !== undefined && (patch.status === 'suspended' ? 'paused' : 'active')].filter(Boolean).join(', ');
+      const what = [patch.name !== undefined && 'name', patch.logo_url !== undefined && 'logo', patch.status !== undefined && (patch.status === 'suspended' ? 'paused' : 'active'), billing && 'billing'].filter(Boolean).join(', ');
       await audit(`Changed transport operator ${saved.name || row.name}: ${what}`, row.id);
       return json({ operator: publicOperator(saved) });
+    }
+
+    if (action === 'mark_paid') {
+      const row = await load(body.operator_id);
+      if (row.is_default === true) fail(409, "McSween Transport doesn't have a plan");
+      const months = Number(body.months ?? 1);
+      if (!Number.isInteger(months) || months < 1 || months > 12) fail(400, 'Choose 1 to 12 months');
+      const paidUntil = paidUntilAfter(row.paid_until, months, grenadaToday());
+      const saved = await db.TransportOperator.update(row.id, { paid_until: paidUntil });
+      await audit(`Recorded ${months} month${months === 1 ? '' : 's'} paid for ${row.name}: paid until ${paidUntil}`, row.id);
+      return json({ operator: { ...publicOperator(saved), ...billingOf(saved, grenadaToday()) } });
     }
 
     if (action === 'switch') {

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Building2, Eye, ImageIcon, PauseCircle, PlayCircle, Plus, UserPlus } from "lucide-react";
+import { Building2, CalendarCheck, Eye, ImageIcon, PauseCircle, PlayCircle, Plus, Receipt, UserPlus } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { EmptyState, PageActions, PageIntro, Panel, StatusChip } from "@/compone
 import { confirmAction } from "@/components/ConfirmHost";
 import BusLoader from "@/components/BusLoader";
 import { switchOperator } from "@/hooks/useOperator";
+import { addMonths, grenadaToday } from "../../../base44/shared/operatorBilling.ts";
 
 // Admin → All tools → Transport operators (main admins; docs/operators.md).
 // Each operator is a transport business with its own admins, buses, drivers,
@@ -18,6 +19,75 @@ import { switchOperator } from "@/hooks/useOperator";
 // its first admin in Users, or make an existing account its admin here.
 
 const errorOf = (e) => e?.response?.data?.error || e?.message || "Try again.";
+const dayText = (day) => (day ? new Date(day + "T12:00:00Z").toLocaleDateString([], { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
+const money = (amount, currency) => (typeof amount === "number" ? `${currency || "XCD"} ${amount.toLocaleString([], { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "");
+const BILLING_CHIP = {
+  overdue: { tone: "danger", text: "Overdue" },
+  due_soon: { tone: "warning", text: "Due soon" },
+  paid: { tone: "success", text: "Paid" },
+  none: { tone: "neutral", text: "No payment yet" },
+};
+
+// Plan, price and where bills go. Payments are taken outside the app; Record a
+// month paid moves the paid-until day on.
+function BillingForm({ operator, onOpenChange, onSaved }) {
+  const { toast } = useToast();
+  const [form, setForm] = useState({});
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (operator) setForm({ plan_name: operator.plan_name || "", monthly_price: operator.monthly_price ?? "", currency: operator.currency || "XCD", billing_email: operator.billing_email || "", billing_note: operator.billing_note || "" });
+  }, [operator]);
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const save = async () => {
+    setSaving(true);
+    try {
+      await base44.functions.invoke("operators", { action: "update", operator_id: operator.id, ...form, monthly_price: form.monthly_price === "" ? null : Number(form.monthly_price) });
+      toast({ title: "Billing saved" });
+      onOpenChange(false);
+      onSaved();
+    } catch (e) {
+      toast({ title: "Couldn't save", description: errorOf(e), variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Dialog open={!!operator} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Billing for {operator?.name}</DialogTitle>
+          <DialogDescription>What they pay McSween Transport. Payments are taken outside the app; record them here.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="billing-plan">Plan</Label>
+            <Input id="billing-plan" value={form.plan_name || ""} maxLength={60} onChange={set("plan_name")} placeholder="Standard" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="billing-price">Monthly price</Label>
+            <Input id="billing-price" type="number" min="0" step="0.01" inputMode="decimal" value={form.monthly_price ?? ""} onChange={set("monthly_price")} placeholder="500" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="billing-currency">Currency</Label>
+            <Input id="billing-currency" value={form.currency || ""} maxLength={3} onChange={set("currency")} placeholder="XCD" />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="billing-email">Bills go to</Label>
+            <Input id="billing-email" type="email" value={form.billing_email || ""} onChange={set("billing_email")} placeholder="accounts@example.com" />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="billing-note">Note</Label>
+            <Input id="billing-note" value={form.billing_note || ""} maxLength={300} onChange={set("billing_note")} placeholder="Pays by bank transfer on the 1st" />
+          </div>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function OperatorForm({ open, onOpenChange, operator, onSaved }) {
   const { toast } = useToast();
@@ -115,6 +185,7 @@ export default function OperatorsTab() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(null); // null: closed · {}: new · operator
   const [adminFor, setAdminFor] = useState(null);
+  const [billingFor, setBillingFor] = useState(null);
 
   const load = useCallback(async () => {
     setError("");
@@ -135,6 +206,20 @@ export default function OperatorsTab() {
       toast({ title: status === "suspended" ? `${operator.name} paused` : `${operator.name} is active` });
       load();
     } catch (e) { toast({ title: "Couldn't change it", description: errorOf(e), variant: "destructive" }); }
+  };
+  const markPaid = async (operator) => {
+    const today = grenadaToday();
+    const from = operator.paid_until && operator.paid_until > today ? operator.paid_until : today;
+    if (!(await confirmAction({
+      title: `Record a month paid for ${operator.name}?`,
+      description: `They'll be paid until ${dayText(addMonths(from, 1))}.${operator.monthly_price != null ? ` That's ${money(operator.monthly_price, operator.currency)}.` : ""}`,
+      confirmLabel: "Record payment",
+    }))) return;
+    try {
+      const { data } = await base44.functions.invoke("operators", { action: "mark_paid", operator_id: operator.id, months: 1 });
+      toast({ title: "Payment recorded", description: `Paid until ${dayText(data.operator?.paid_until)}` });
+      load();
+    } catch (e) { toast({ title: "Couldn't record it", description: errorOf(e), variant: "destructive" }); }
   };
   const look = async (operator) => {
     try { await switchOperator(operator.id === data?.home ? "" : operator.id); }
@@ -174,14 +259,27 @@ export default function OperatorsTab() {
                   <div><dt className="text-caption text-muted-foreground">Admins</dt><dd className="font-semibold">{o.admins ?? 0}</dd></div>
                   <div><dt className="text-caption text-muted-foreground">Companies</dt><dd className="font-semibold">{o.companies ?? 0}</dd></div>
                   <div><dt className="text-caption text-muted-foreground">Buses</dt><dd className="font-semibold">{o.buses ?? 0}</dd></div>
+                  <div><dt className="text-caption text-muted-foreground">Drivers</dt><dd className="font-semibold">{o.drivers ?? 0}</dd></div>
+                  <div><dt className="text-caption text-muted-foreground">Passengers</dt><dd className="font-semibold">{o.passengers ?? 0}</dd></div>
+                  <div><dt className="text-caption text-muted-foreground">Trips this month</dt><dd className="font-semibold">{o.trips_this_month ?? 0}</dd></div>
                 </dl>
               </div>
+              {!o.is_default && (
+                <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/60 px-3 py-2 text-body-sm">
+                  <Receipt className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span className="font-medium">{o.plan_name || "No plan set"}{o.monthly_price != null ? ` · ${money(o.monthly_price, o.currency)} a month` : ""}</span>
+                  <span className="text-muted-foreground">{o.paid_until ? `Paid until ${dayText(o.paid_until)}` : "No payment recorded"}</span>
+                  <StatusChip tone={BILLING_CHIP[o.billing_state || "none"].tone} className="ml-auto">{BILLING_CHIP[o.billing_state || "none"].text}</StatusChip>
+                </div>
+              )}
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button size="sm" variant={viewing === o.id ? "secondary" : "default"} disabled={viewing === o.id} onClick={() => look(o)}>
                   <Eye className="mr-1.5 h-4 w-4" aria-hidden="true" /> {viewing === o.id ? "Looking at this" : "Look at this operator"}
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => setAdminFor(o)}><UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Add an admin</Button>
                 <Button size="sm" variant="outline" onClick={() => setEditing(o)}>Change</Button>
+                {!o.is_default && <Button size="sm" variant="outline" onClick={() => setBillingFor(o)}><Receipt className="mr-1.5 h-4 w-4" aria-hidden="true" /> Billing</Button>}
+                {!o.is_default && <Button size="sm" variant="outline" onClick={() => markPaid(o)}><CalendarCheck className="mr-1.5 h-4 w-4" aria-hidden="true" /> Record a month paid</Button>}
                 {!o.is_default && (o.status === "suspended"
                   ? <Button size="sm" variant="outline" onClick={() => setStatus(o, "active")}><PlayCircle className="mr-1.5 h-4 w-4" aria-hidden="true" /> Switch back on</Button>
                   : <Button size="sm" variant="outline" onClick={() => setStatus(o, "suspended")}><PauseCircle className="mr-1.5 h-4 w-4" aria-hidden="true" /> Pause</Button>)}
@@ -192,6 +290,7 @@ export default function OperatorsTab() {
       )}
       <OperatorForm open={editing !== null} onOpenChange={(v) => !v && setEditing(null)} operator={editing?.id ? editing : null} onSaved={load} />
       <MakeAdminForm operator={adminFor} onOpenChange={(v) => !v && setAdminFor(null)} onSaved={load} />
+      <BillingForm operator={billingFor} onOpenChange={(v) => !v && setBillingFor(null)} onSaved={load} />
     </div>
   );
 }
