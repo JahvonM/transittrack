@@ -78,10 +78,34 @@ operator's own name and logo come with the logo slots.
 `npm test` covers this in `src/lib/__tests__/operatorFunctions.test.js`, and
 `tools/operator-check.mjs` checks the account rule on a real Postgres.
 
-## Still to do before a second operator is added
+## Adding and running operators (step 4)
 
-1. **Add operator screen** for main admins: create an operator, invite its first
-   admin, and switch which operator a main admin is looking at.
-2. **Logo slots**: an operator's name and logo where the app has one, McSween's
+Admin → All tools → **Transport operators** (main admins only; the `operators`
+function):
+
+- **Add operator**: a name (unique) and, optionally, a logo link.
+- **Look at this operator**, or the operator menu in the header: the whole
+  console shows that operator's records, and what a main admin adds there is
+  theirs. A banner says so, with **Back to your own**. Only what they look at
+  changes (`User.viewing_operator_id`): their own account, alerts and emails
+  stay McSween Transport's. Only a main admin's switch counts, and the app can't
+  set it.
+- **Add an admin**: makes an existing account an admin of that operator. For
+  someone new, look at the operator and create their account in Users.
+- **Pause**: its admins and mechanics can't use the office screens until it is
+  switched back on (their account still loads, and says so). Its buses, tablets
+  and passengers keep working. McSween Transport can't be paused.
+
+Users → **Create account** is made by the server (`accessRoles create_account`),
+so the new account belongs to the creating admin's operator (for a main admin,
+the one they look at) from the start. One email is one account across every
+operator. They confirm their email with the one-time code.
+
+`npm test` covers this in `src/lib/__tests__/operatorAdmin.test.js`, and the
+browser in `e2e/operators.spec.js`.
+
+## Still to do
+
+1. **Logo slots**: an operator's name and logo where the app has one, McSween's
    when empty.
-3. **Billing** per operator.
+2. **Billing** per operator.

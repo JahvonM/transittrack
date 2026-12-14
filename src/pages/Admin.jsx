@@ -74,6 +74,7 @@ import {
   Bug,
   Database,
   ChevronRight,
+  Network,
 } from "lucide-react";
 import { DATASETS, PAGE, SECTION_DATA } from "@/lib/adminData";
 import BusLoader from "@/components/BusLoader";
@@ -123,6 +124,8 @@ const ADMIN_PAGES = {
   "office-displays": lazy(() => import("@/components/admin/displays/OfficeDisplaysTab")),
   // Download McSween Transport Desktop for Windows; in the desktop app, open its Updates.
   "desktop-app": lazy(() => import("@/components/admin/DesktopAppTab")),
+  // Main admins: every transport operator (docs/operators.md).
+  operators: lazy(() => import("@/components/admin/OperatorsTab")),
   "ride-history": lazy(() => import("@/pages/RideHistory")),
   "passenger-bookings": lazy(() => import("@/pages/PassengerBookings")),
   // Requests and problems passengers send from the app (passengerCases).
@@ -619,6 +622,7 @@ export default function Admin() {
                   { go: "kiosks", icon: Smartphone, title: "Kiosk tablets", detail: mainAdmin ? "Pair and update boarding and driver tablets" : "See each tablet's status" },
                   { go: "office-displays", icon: Tv, title: "Office displays", detail: "Set up and manage office screens" },
                   { go: "templates", icon: ListChecks, title: "Inspection templates", detail: "Checklists drivers and mechanics complete" },
+                  { go: "operators", icon: Network, title: "Transport operators", detail: "Each transport business on TransitTrack, and which one you are looking at" },
                   { go: "notifications", icon: BellRing, title: "Notifications", detail: "Who gets each email and phone alert" },
                   { go: "app-errors", icon: Bug, title: "App errors", detail: "Crashes people hit, and what led to them" },
                   { go: "audit", icon: ScrollText, title: "Change history", detail: "Every create, edit and delete" },

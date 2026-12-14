@@ -1,0 +1,172 @@
+import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { hasMainAdminSwitch, isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
+import { operatorOf, viewingOperator } from '../_shared/operators.ts';
+import { ACCESS_ROLES, accessGivenEmail, sendAccountEmail } from '../_shared/accountEmails.ts';
+
+// Transport operators (docs/operators.md), Admin → Transport operators.
+//
+//   current                    anyone signed in: the operator they work in (for
+//                              a main admin, the one they are looking at) and,
+//                              for a main admin, every operator to switch to
+//   list                       main admins: every operator with its counts
+//   create { name, logo_url }  main admins: a new operator
+//   update { operator_id, name, logo_url, status }
+//   switch { operator_id }     main admins: look at another operator ('' = own)
+//   make_admin { operator_id, email }
+//                              main admins: an existing account becomes an
+//                              admin of that operator
+//
+// McSween Transport, the default operator, can't be paused. A main admin's own
+// account stays where it is: switching only changes what they look at.
+
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+const fail = (status: number, message: string) => { throw Object.assign(new Error(message), { status }); };
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const clean = (value: unknown, max: number) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const emailOf = (value: unknown) => String(value ?? '').trim().toLowerCase();
+// The account with this email, whatever its letter case.
+const anyCase = (email: string) => ({ $regex: '^' + email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', $options: 'i' });
+
+function logoOf(value: unknown) {
+  const url = String(value ?? '').trim();
+  if (!url) return '';
+  if (url.length > 1000 || !/^https:\/\/[^\s"'<>]+$/i.test(url)) fail(400, 'Use an https:// link to the logo picture');
+  return url;
+}
+const slugOf = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'operator';
+const publicOperator = (o: any) => o ? { id: o.id, name: o.name || '', slug: o.slug || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true } : null;
+// What anyone may know of their own operator: its name and logo for the app's
+// logo spots, and whether it is paused.
+const brandOf = (o: any) => o ? { id: o.id, name: o.name || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true } : null;
+
+async function count(db: any, entity: string, query: any) {
+  let n = 0;
+  for (let skip = 0; skip < 20000; skip += 500) {
+    const rows = await db[entity].filter(query, '-created_date', 500, skip).catch(() => []);
+    n += rows.length;
+    if (rows.length < 500) break;
+  }
+  return n;
+}
+
+export default async function (req: Request) {
+  try {
+    if (req.method !== 'POST') return json({ error: 'POST required' }, 405);
+    const base44 = createClientFromRequest(req), db = base44.asServiceRole.entities;
+    const session = await base44.auth.me().catch(() => null);
+    if (!session) return json({ error: 'Sign in required' }, 401);
+    const user = await db.User.get(session.id).catch(() => null);
+    if (!user || user.id !== session.id || user.disabled === true) return json({ error: 'Sign in required' }, 401);
+    const body = await req.json().catch(() => ({}));
+    const action = String(body?.action || '');
+    const all = async () => (await db.TransportOperator.list('created_date', 500)).filter((o: any) => o?.id);
+    const load = async (id: unknown) => {
+      if (typeof id !== 'string' || !ID.test(id)) fail(400, 'Choose an operator');
+      const row = await db.TransportOperator.get(id).catch(() => null);
+      if (!row) fail(404, 'Operator not found');
+      return row;
+    };
+    const audit = (summary: string, recordId = '') => db.AuditLog.create({
+      action: 'update', entity: 'TransportOperator', record_id: recordId, page: '/admin/operators',
+      actor_email: user.email || '', actor_name: user.display_name || user.full_name || '', actor_role: user.role, summary,
+    }).catch(() => {});
+
+    if (action === 'current') {
+      const id = operatorOf(user) || (typeof user.operator_id === 'string' ? user.operator_id : '');
+      let mine = id ? await db.TransportOperator.get(id).catch(() => null) : null;
+      if (!mine) mine = (await all()).find((o: any) => o.is_default === true) || null;
+      const result: any = { operator: brandOf(mine), main_admin: isMainAdmin(user) };
+      if (isMainAdmin(user)) {
+        result.viewing = viewingOperator(user) || '';
+        result.home = user.operator_id || '';
+        result.operators = (await all()).map(publicOperator);
+      }
+      return json(result);
+    }
+
+    if (!isMainAdmin(user)) return json({ error: MAIN_ADMINS_ONLY }, 403);
+
+    if (action === 'list') {
+      const rows = await all();
+      const operators = [];
+      for (const o of rows) {
+        operators.push({
+          ...publicOperator(o),
+          admins: await count(db, 'User', { role: 'admin', operator_id: o.id }),
+          companies: await count(db, 'Company', { operator_id: o.id }),
+          buses: await count(db, 'Vehicle', { operator_id: o.id }),
+        });
+      }
+      return json({ operators, viewing: viewingOperator(user) || '', home: user.operator_id || '' });
+    }
+
+    if (action === 'create') {
+      const name = clean(body.name, 80);
+      if (name.length < 2) fail(400, "Give the operator's name");
+      const rows = await all();
+      if (rows.some((o: any) => clean(o.name, 80).toLowerCase() === name.toLowerCase())) fail(409, 'An operator with that name already exists');
+      const base = slugOf(name);
+      let slug = base;
+      for (let n = 2; rows.some((o: any) => o.slug === slug); n++) slug = `${base}-${n}`;
+      const created = await db.TransportOperator.create({ name, slug, logo_url: logoOf(body.logo_url), status: 'active', is_default: false });
+      await audit(`Added transport operator: ${name}`, created.id);
+      return json({ operator: publicOperator(created) });
+    }
+
+    if (action === 'update') {
+      const row = await load(body.operator_id);
+      const patch: any = {};
+      if (body.name !== undefined) {
+        const name = clean(body.name, 80);
+        if (name.length < 2) fail(400, "Give the operator's name");
+        if ((await all()).some((o: any) => o.id !== row.id && clean(o.name, 80).toLowerCase() === name.toLowerCase())) fail(409, 'An operator with that name already exists');
+        patch.name = name;
+      }
+      if (body.logo_url !== undefined) patch.logo_url = logoOf(body.logo_url);
+      if (body.status !== undefined) {
+        if (!['active', 'suspended'].includes(body.status)) fail(400, 'Choose active or paused');
+        if (body.status === 'suspended' && row.is_default === true) fail(409, "McSween Transport can't be paused");
+        patch.status = body.status;
+      }
+      if (!Object.keys(patch).length) return json({ operator: publicOperator(row) });
+      const saved = await db.TransportOperator.update(row.id, patch);
+      const what = [patch.name !== undefined && 'name', patch.logo_url !== undefined && 'logo', patch.status !== undefined && (patch.status === 'suspended' ? 'paused' : 'active')].filter(Boolean).join(', ');
+      await audit(`Changed transport operator ${saved.name || row.name}: ${what}`, row.id);
+      return json({ operator: publicOperator(saved) });
+    }
+
+    if (action === 'switch') {
+      const target = body.operator_id === '' || body.operator_id === null || body.operator_id === user.operator_id ? '' : (await load(body.operator_id)).id;
+      if ((user.viewing_operator_id || '') !== target) await db.User.update(user.id, { viewing_operator_id: target || null });
+      await audit(target ? `Looking at another transport operator` : 'Back to their own transport operator', target);
+      return json({ ok: true, viewing: target });
+    }
+
+    if (action === 'make_admin') {
+      const row = await load(body.operator_id);
+      const email = emailOf(body.email);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) fail(400, 'Enter their email address');
+      const people = (await db.User.filter({ email: anyCase(email) }, '-updated_date', 5)).filter((u: any) => emailOf(u.email) === email);
+      // Accounts can carry the same email in another case; the newest wins.
+      const target = people[0];
+      if (!target) fail(404, 'No account with that email yet. Look at that operator, then create it in Users.');
+      if (hasMainAdminSwitch(target)) fail(409, 'That is a main admin. Main admins stay with McSween Transport and switch to look at an operator.');
+      if (target.disabled === true) fail(409, 'That account is switched off');
+      const wasAdmin = target.role === 'admin';
+      if (target.id === user.id) fail(409, 'Choose someone else');
+      await db.User.update(target.id, { role: 'admin', operator_id: row.id, viewing_operator_id: null });
+      await audit(`Made ${target.display_name || target.full_name || 'an account'} an admin of ${row.name}`, row.id);
+      let emailed = false;
+      if ((!wasAdmin || target.operator_id !== row.id) && ACCESS_ROLES.includes('admin')) {
+        const sent = await sendAccountEmail(base44, 'access_given', target.email, accessGivenEmail({ name: target.display_name || target.full_name, role: 'admin' }));
+        emailed = sent.sent > 0;
+      }
+      return json({ ok: true, emailed, user_id: target.id });
+    }
+
+    return json({ error: 'Unknown action' }, 400);
+  } catch (error) {
+    const status = Number((error as any)?.status ?? (error as any)?.response?.status) || 500;
+    return json({ error: status < 500 ? (error as Error).message : 'Could not complete that. Try again.' }, status >= 400 && status <= 599 ? status : 500);
+  }
+}

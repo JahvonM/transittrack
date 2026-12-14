@@ -1773,6 +1773,7 @@ Table `app_user` · read and changed through entityAccess.
 | `pickup_moved` | jsonb | Set by the server when a driver moves this passenger's pickup on the bus road: when, by whom, how far, and the new point. The passenger app shows a note while the pickup is still at that point. Not sent to the browser. |
 | `access_role_id` | text | → AccessRole. Administrative routing hint only. RoleAssignment is the protected source of authorization. |
 | `platform_owner` | boolean | Main admin: an admin who also sets up kiosk tablets, sees app errors, the audit log, raw data and email settings, manages ads and downloads the desktop app. Only a main admin can switch it (accessRoles set_main_admin); it counts only while role is admin. Default `false`. |
+| `viewing_operator_id` | text | The transport operator a main admin is looking at (TransportOperator), when not their own. Set only through the operators function; counts only while they are a main admin. Their alerts and emails still follow operator_id. Not sent to the browser. |
 
 ### Vehicle
 
