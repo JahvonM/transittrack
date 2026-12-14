@@ -392,7 +392,7 @@ export default function LiveFleetPage({
               )}
             </div>
           )}
-          {sheet === "cameras" && cameraView === "live" && <CameraWall rows={rows} cameraOf={cameraOf} cameraIds={cameraIds} alertBusIds={alertBusIds} pickedId={locateId || busFocus} onOpenBus={openBus} monitor={monitorWindow} onLocate={camMap ? (id) => { setLocateId(id); setFocusN((n) => n + 1); } : null} />}
+          {sheet === "cameras" && cameraView === "live" && <CameraWall rows={rows} cameraOf={cameraOf} cameraIds={cameraIds} alertBusIds={alertBusIds} pickedId={locateId || busFocus} onOpenBus={openBus} monitor={monitorWindow} routes={routes} onLocate={camMap ? (id) => { setLocateId(id); setFocusN((n) => n + 1); } : null} />}
           {sheet === "cameras" && cameraView === "clips" && <SavedClips key={clipsId} tablets={recordingTablets} vehicles={vehicles} initialId={clipsId} />}
         </SheetContent>
       </Sheet>

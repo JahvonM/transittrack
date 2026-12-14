@@ -17,10 +17,11 @@ async function invoke(operation, extra = {}) {
 // camera. capabilities: which views to offer (default: screen and both
 // cameras). start: a view to ask for as soon as viewing is available, so one
 // tap on the bus starts it (the admin's tap is still the request).
-export default function TabletRemoteViewer({device, compact = false, capabilities = null, start = null}) {
+export default function TabletRemoteViewer({device, compact = false, capabilities = null, start = null, quality = "grid"}) {
  const [relay, setRelay] = useState(false), [enabled, setEnabled] = useState(null), [session, setSession] = useState(null);
  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [live, setLive] = useState(false), [cap, setCap] = useState(null);
  const video = useRef(null), room = useRef(null), sessionRef = useRef(null), alive = useRef(false), connecting = useRef(false), epoch = useRef(0);
+  const sentQuality = useRef({}); // per session: the quality the tablet was last told
  const want = useRef({cap: null, attempts: 0, timer: null}), requestRef = useRef(null);
  const clearRoom = () => { const r = room.current; room.current = null; r?.close(); if (video.current) video.current.srcObject = null; };
  useEffect(() => {
@@ -116,6 +117,14 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
   void tick();
   return () => { cancelled = true; clearTimeout(timer); clearRoom(); };
  }, [session?.id]);
+ // Enlarged views get a better picture; back in the grid they drop to the low-data one. The tablet follows
+ // on its next check-in, without reconnecting. New sessions always start low and are raised if still enlarged.
+ useEffect(() => {
+  if (!session?.id || ended(session.state) || cap === "screen") return;
+  if ((sentQuality.current[session.id] || "grid") === quality) return;
+  sentQuality.current[session.id] = quality;
+  void invoke("quality", {session_id: session.id, quality}).catch(() => { delete sentQuality.current[session.id]; });
+ }, [session?.id, session?.state, quality, cap]);
  const active = session && !ended(session.state);
  // In the order asked for (the Fleet workspace puts the back camera first).
  const offered = capabilities ? capabilities.filter(key => labels[key]).map(key => [key, labels[key]]) : Object.entries(labels);

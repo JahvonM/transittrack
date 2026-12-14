@@ -1,5 +1,6 @@
 import { secrets } from 'base44:runtime';
-import { encoderSettings, isProfileId, DEFAULT_PROFILE } from './cameraProfiles.ts';
+import { encoderSettings, isProfileId, DEFAULT_PROFILE, PROFILES } from './cameraProfiles.ts';
+const PROFILE_ORDER:string[]=PROFILES.map(p=>p.id);
 function iceUrl(value:any,kind:string) {
  if(typeof value!=='string' || value.length>256)return null;
  // Explicit operator-owned endpoint only. No embedded password, path, arbitrary query or URL fetched by the backend.
@@ -60,10 +61,19 @@ export function supportBinding(s:any,d:any) {
 }
 
 // Quality for a camera view. Fleet-wide default is Ultra Eco; TT_CAMERA_PROFILE may name another profile.
-// The tablet clamps it to what its own camera supports. Screen sharing is not affected.
-export function cameraVideoSettings(capability:string) {
+// While an admin has the view enlarged, it is raised to TT_CAMERA_ENLARGED_PROFILE (default Standard), never
+// lowered below the grid profile. The tablet clamps either to what its own camera supports. Screen sharing is not affected.
+export function cameraVideoSettings(capability:string, quality:string='grid') {
  if(capability==='screen')return null;
  const set=secrets.get('TT_CAMERA_PROFILE');
- const e=encoderSettings(isProfileId(set)?set:DEFAULT_PROFILE,null);
+ const base=isProfileId(set)?set:DEFAULT_PROFILE;
+ let id=base;
+ if(quality==='enlarged') {
+  const big=secrets.get('TT_CAMERA_ENLARGED_PROFILE');
+  const want=isProfileId(big)?big:'standard';
+  id=PROFILE_ORDER.indexOf(want)>PROFILE_ORDER.indexOf(base)?want:base;
+ }
+ const e=encoderSettings(id,null);
  return {profile:e.profile,height:e.height,fps:e.fps,bitrateKbps:e.bitrateKbps};
 }
+export const VIEW_QUALITIES=['grid','enlarged'];

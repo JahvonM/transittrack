@@ -1,5 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
-import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding, supportFailureCode, cameraVideoSettings } from '../_shared/tabletStreaming.ts';
+import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding, supportFailureCode, cameraVideoSettings, VIEW_QUALITIES } from '../_shared/tabletStreaming.ts';
 import { strictControlDevice } from '../_shared/tabletControl.ts';
 import { authorizeSupportAdmin, supportRequest, renewSupportLease } from '../_shared/tabletSupportPolicy.ts';
 import { isMainAdmin } from '../_shared/mainAdmin.ts';
@@ -11,7 +11,7 @@ export default async function(req) {
   if(Number(req.headers.get('Content-Length')||0)>75000)return reply({error:'Request too large'},413);
   const raw=await req.text();if(raw.length>75000)return reply({error:'Request too large'},413);
   let b;try{b=JSON.parse(raw)}catch{return reply({error:'Invalid request'},400)}
-  if(!b || !['config','request','status','viewer','answer','end','prepare','publish','offer','answer_poll','started','pulse','stop','renew'].includes(b.operation))return reply({error:'Invalid operation'},400);
+  if(!b || !['config','request','status','viewer','answer','end','prepare','publish','offer','answer_poll','started','pulse','stop','renew','quality'].includes(b.operation))return reply({error:'Invalid operation'},400);
   const client=createClientFromRequest(req),db=client.asServiceRole.entities;
   const native=['prepare','publish','offer','answer_poll','started','pulse','stop'].includes(b.operation);
   let admin=null;
@@ -58,10 +58,19 @@ export default async function(req) {
    await finish(s,'ended');return reply({error:'Viewing authorization changed'},403);
   }
   if(b.operation==='status')return reply({session:publicSupport(s),offer_ready:!!s.offer_sdp});
+  if(b.operation==='quality') {
+   // Raised while the admin has this camera enlarged, lowered when it is back in the grid.
+   if(!VIEW_QUALITIES.includes(b.quality))return reply({error:'Unsupported quality'},400);
+   if(s.capability==='screen')return reply({error:'Quality applies to camera views only'},400);
+   if(d.support_request?.id!==s.id)return reply({error:'Session unavailable'},409);
+   await db.KioskDevice.update(d.id,{support_request:{...d.support_request,quality:b.quality}});
+   await audit(s,'quality_'+b.quality);
+   return reply({ok:true,quality:b.quality});
+  }
   if(b.operation==='renew') {
    const next=renewSupportLease(s,admin);
    await db.TabletSupportSession.update(s.id,{expires_at:next.expires_at});
-   await db.KioskDevice.update(d.id,{support_request:{id:s.id,expires_at:next.expires_at}});
+   await db.KioskDevice.update(d.id,{support_request:{...d.support_request,id:s.id,expires_at:next.expires_at}});
    return reply({ok:true,session:publicSupport(next)});
   }
   if(b.operation==='prepare') {
@@ -69,11 +78,11 @@ export default async function(req) {
    await db.TabletSupportSession.update(s.id,{state:'waiting_permission'});await audit(s,'waiting_permission');
    return reply({id:s.id,capability:s.capability,admin_name:s.requested_name,ttl_ms:Math.max(0,Date.parse(s.expires_at)-Date.now())});
   }
-  if(b.operation==='pulse')return reply({ok:true,id:s.id,ttl_ms:Math.max(0,Date.parse(s.expires_at)-Date.now())});
+  if(b.operation==='pulse')return reply({ok:true,id:s.id,ttl_ms:Math.max(0,Date.parse(s.expires_at)-Date.now()),video:cameraVideoSettings(s.capability,d.support_request?.quality)});
   if(b.operation==='publish') {
    if(s.state!=='waiting_permission')return reply({error:'Permission request is not active'},409);
    await audit(s,'publisher_authorized');
-   return reply({id:s.id,capability:s.capability,video:cameraVideoSettings(s.capability),...await supportIce(config,s,'tablet')});
+   return reply({id:s.id,capability:s.capability,video:cameraVideoSettings(s.capability,d.support_request?.quality),...await supportIce(config,s,'tablet')});
   }
   if(b.operation==='offer') {
    if(!['waiting_permission','connecting'].includes(s.state))return reply({error:'Invalid state'},409);

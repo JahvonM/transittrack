@@ -23,6 +23,8 @@ class DirectSupportPeer(private val context:Context, private val capability:Stri
  private var capturer:VideoCapturer?=null
  private var texture:SurfaceTextureHelper?=null
  private val candidates=SupportIceCandidates()
+ @Volatile private var videoSender:RtpSender?=null
+ @Volatile private var appliedVideo:CameraVideoSettings?=null
  @Volatile private var gatheringComplete=false
  @Volatile private var gatheringState="NEW"
  @Volatile private var iceCounts="H0/S0/R0"
@@ -125,7 +127,7 @@ class DirectSupportPeer(private val context:Context, private val capability:Stri
   // Cameras follow the quality profile the server sent (default Ultra Eco); screen sharing is unchanged.
   val cam=CameraVideoSettings.resolve(video?.optInt("height",0)?:0,video?.optInt("fps",0)?:0,video?.optInt("bitrateKbps",0)?:0)
   if(!screen) try {
-   val sender=transceiver.sender;val params=sender.parameters
+   val sender=transceiver.sender;videoSender=sender;appliedVideo=cam;val params=sender.parameters
    for(e in params.encodings){e.maxFramerate=cam.fps;if(cam.maxBitrateBps!=null)e.maxBitrateBps=cam.maxBitrateBps}
    sender.setParameters(params)
   } catch(_:Exception) {}
@@ -146,6 +148,20 @@ class DirectSupportPeer(private val context:Context, private val capability:Stri
    }
    readySdp
   }
+ }
+ /** The admin enlarged or shrank the view: follow the server's profile without reconnecting. Cameras only. */
+ fun applyVideo(video:JSONObject?) {
+  if(closed || video==null || capability=="screen")return
+  val next=CameraVideoSettings.resolve(video.optInt("height",0),video.optInt("fps",0),video.optInt("bitrateKbps",0))
+  if(next==appliedVideo)return
+  try {
+   val sender=videoSender ?: return
+   val params=sender.parameters
+   for(e in params.encodings){e.maxFramerate=next.fps;e.maxBitrateBps=next.maxBitrateBps}
+   sender.setParameters(params)
+   (capturer as? CameraVideoCapturer)?.changeCaptureFormat(next.width,next.height,next.fps)
+   appliedVideo=next
+  } catch(_:Exception) {}
  }
  suspend fun answer(sdp:String) {
   require(sdp.length<=65536 && sdp.lines().count{it.startsWith("m=")}==1 && sdp.contains("a=recvonly") && !sdp.contains("m=audio") && !sdp.contains("m=application"))

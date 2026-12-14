@@ -237,3 +237,42 @@ test('the normal window offers a second-screen window and never starts cameras b
   expect(support.filter((x) => x.operation === 'request')).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('the wall: filter by shift and online state, and pick which camera opens first', async ({ page }) => {
+  const { data, errors } = await open(page);
+  const support = await liveViewing(page);
+  const wall = cameras(page);
+  const tiles = wall.getByRole('list', { name: 'Bus tiles' });
+  await expect(tiles.getByRole('listitem')).toHaveCount(2);
+  await wall.getByLabel('Online', { exact: true }).selectOption('offline');
+  await expect(tiles.getByRole('listitem')).toHaveCount(1);
+  await expect(tiles.getByRole('listitem', { name: data.vehicles[1].name })).toBeVisible();
+  await wall.getByLabel('Online', { exact: true }).selectOption('online');
+  await expect(tiles.getByRole('listitem', { name: data.vehicles[0].name })).toBeVisible();
+  await expect(tiles.getByRole('listitem')).toHaveCount(1);
+  await wall.getByLabel('Online', { exact: true }).selectOption('any');
+  await wall.getByLabel('Shift', { exact: true }).selectOption('active');
+  await expect(tiles.getByRole('listitem').first()).toBeVisible();
+  await wall.getByLabel('Shift', { exact: true }).selectOption('any');
+  await expect(tiles.getByRole('listitem')).toHaveCount(2);
+  await wall.getByLabel('Camera', { exact: true }).selectOption('camera_front');
+  await tiles.getByRole('button', { name: `Open live camera: ${data.vehicles[0].name}` }).click();
+  await expect.poll(() => support.filter((x) => x.operation === 'request').map((x) => x.capability)).toEqual(['camera_front']);
+  expect(errors).toEqual([]);
+});
+
+test('enlarging a camera asks for the better picture, and shrinking it goes back to low data', async ({ page }) => {
+  const { data, errors } = await open(page);
+  const support = await liveViewing(page);
+  const wall = cameras(page);
+  const tiles = wall.getByRole('list', { name: 'Bus tiles' });
+  await tiles.getByRole('button', { name: `Open live camera: ${data.vehicles[0].name}` }).click();
+  await expect(wall.getByRole('region', { name: 'Remote tablet viewing' })).toBeVisible();
+  await expect.poll(() => support.filter((x) => x.operation === 'request').length).toBe(1);
+  expect(support.filter((x) => x.operation === 'quality')).toEqual([]);
+  await tiles.getByRole('button', { name: `Full screen: ${data.vehicles[0].name}` }).click();
+  await expect.poll(() => support.filter((x) => x.operation === 'quality').map((x) => x.quality)).toEqual(['enlarged']);
+  await page.evaluate(() => document.exitFullscreen());
+  await expect.poll(() => support.filter((x) => x.operation === 'quality').map((x) => x.quality)).toEqual(['enlarged', 'grid']);
+  expect(errors).toEqual([]);
+});

@@ -177,4 +177,30 @@ describe("safe tablet failure diagnostics",()=>{
   const f=fixture(),b=await f.begin("screen");await f.call("prepare",b);
   expect((await f.call("publish",b)).body.video).toBeNull();
  });
+ it("raises a camera view's quality while enlarged, lowers it again, and keeps it across lease renewals",async()=>{
+  const f=fixture(),b=await f.begin("camera_back"),sid={session_id:b.session_id};
+  await f.call("prepare",b);await f.call("offer",{...b,sdp:offer});
+  expect((await f.call("pulse",b)).body.video).toMatchObject({profile:"ultra_eco"});
+  expect((await f.call("quality",{...sid,quality:"enlarged"})).status).toBe(200);
+  expect((await f.call("pulse",b)).body.video).toMatchObject({profile:"standard",bitrateKbps:300});
+  expect((await f.call("renew",sid)).status).toBe(200);
+  expect((await f.call("pulse",b)).body.video).toMatchObject({profile:"standard"});
+  expect((await f.call("quality",{...sid,quality:"grid"})).status).toBe(200);
+  expect((await f.call("pulse",b)).body.video).toMatchObject({profile:"ultra_eco"});
+  expect(f.c.tables.AuditLog.some(a=>/quality_enlarged/.test(a.summary))).toBe(true);
+ });
+ it("never lowers an enlarged view below the grid profile, and rejects bad or unauthorised quality requests",async()=>{
+  const f=fixture();f.settings.TT_CAMERA_PROFILE="high";
+  const b=await f.begin("camera_back"),sid={session_id:b.session_id};
+  await f.call("prepare",b);
+  await f.call("quality",{...sid,quality:"enlarged"});
+  expect((await f.call("pulse",b)).body.video.profile).toBe("high");
+  expect((await f.call("quality",{...sid,quality:"ultra"})).status).toBe(400);
+  expect((await f.call("quality",{session_id:"nope",quality:"enlarged"})).status).toBe(404);
+  expect((await f.call("pulse",{...b,device_token:"b".repeat(64)})).status).toBe(401);
+ });
+ it("does not apply quality changes to screen sharing",async()=>{
+  const f=fixture(),b=await f.begin("screen");await f.call("prepare",b);
+  expect((await f.call("quality",{session_id:b.session_id,quality:"enlarged"})).status).toBe(400);
+ });
 });

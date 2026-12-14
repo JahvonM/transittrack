@@ -4,6 +4,7 @@ import { EmptyState, Segmented, StatusChip } from "@/components/admin/kit";
 import { TRANSIT_TIME_ZONE } from "@/lib/localTime";
 import { CAMERAS_PER_TABLET, filterBuses, MONITOR_FILTERS, speedText } from "@/lib/fleetWorkspace";
 import { CYCLE_OPTIONS, monitorPath, nextPage, secondScreenFeatures } from "@/lib/monitorWindow";
+import { PRESENCE_OPTIONS, SHIFT_OPTIONS, SIDE_OPTIONS, cameraOrder, companyChoices, refineBuses, routeChoices } from "@/lib/cameraWallFilters";
 import { WALL_LAYOUTS, WALL_STORAGE_KEY, gridClassFor, pageSizeFor, readWallPrefs, toggleFavourite, writeWallPrefs } from "@/lib/cameraWallLayout";
 import { PROTECTION_LABEL } from "@/lib/kioskProtection";
 import BusArtwork from "@/components/BusArtwork";
@@ -25,8 +26,15 @@ export const PROTECTION_TONE = { ok: "success", limited: "warning", setup: "warn
 export const tabletKind = (k) => (k.kiosk_type === "driver" ? "Driver" : k.kiosk_type === "bus_boarding" ? "Boarding" : "Signing");
 
 // One bus: its status, what it can show, and a live camera when opened.
-function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picked = false, favourite = false, onFavourite = () => {}, onLocate = null }) {
+function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picked = false, favourite = false, onFavourite = () => {}, onLocate = null, side = "camera_back" }) {
   const tile = useRef(null);
+  // Full screen is the enlarged view: better picture while it's big, back to low data when it isn't.
+  const [enlarged, setEnlarged] = useState(false);
+  useEffect(() => {
+    const sync = () => setEnlarged(!!tile.current && document.fullscreenElement === tile.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
   const v = row.vehicle;
   const live = row.location.state === "live";
   const full = () => { try { tile.current?.requestFullscreen?.(); } catch { /* not available here */ } };
@@ -41,8 +49,8 @@ function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picke
       </div>
       <div className="relative m-2 overflow-hidden rounded-xl bg-secondary">
         {open && camera ? (
-          <div className="space-y-2 p-2">
-            <TabletRemoteViewer device={camera} compact capabilities={["camera_back", "camera_front"]} start="camera_back" />
+          <div className="space-y-2 p-2" onDoubleClick={full} title="Double-click to enlarge">
+            <TabletRemoteViewer device={camera} compact capabilities={cameraOrder(side)} start={side} quality={enlarged ? "enlarged" : "grid"} />
             <div className="flex gap-2">
               <button type="button" onClick={full} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-caption font-semibold hover:bg-accent" aria-label={`Full screen: ${v.name}`}><Maximize2 className="h-4 w-4" aria-hidden="true" />Full screen</button>
               <button type="button" onClick={onClose} className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-caption font-semibold hover:bg-accent" aria-label={`Close camera: ${v.name}`}><X className="h-4 w-4" aria-hidden="true" />Close</button>
@@ -72,21 +80,28 @@ function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picke
   );
 }
 
-export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pickedId, onOpenBus, onLocate = null, monitor = false }) {
+export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pickedId, onOpenBus, onLocate = null, monitor = false, routes = [] }) {
   const [filter, setFilter] = useState(() => { try { return readWallPrefs(localStorage.getItem(WALL_STORAGE_KEY)).filter; } catch { return "all"; } });
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState("grid"); // Tiles or List
   const [wall, setWall] = useState(() => { try { return readWallPrefs(localStorage.getItem(WALL_STORAGE_KEY)); } catch { return readWallPrefs(""); } });
   const [page, setPage] = useState(0);
   const [openIds, setOpenIds] = useState([]);
+  const [company, setCompany] = useState("");
+  const [route, setRoute] = useState("");
+  const [shift, setShift] = useState("any");
+  const [presence, setPresence] = useState("any");
+  const [side, setSide] = useState("camera_back");
+  const companies = useMemo(() => companyChoices(rows), [rows]);
+  const routeList = useMemo(() => routeChoices(rows, routes), [rows, routes]);
   useEffect(() => { try { localStorage.setItem(WALL_STORAGE_KEY, writeWallPrefs({ ...wall, filter })); } catch { /* storage unavailable */ } }, [wall, filter]);
   const favourites = useMemo(() => new Set(wall.favourites), [wall.favourites]);
   const pageSize = pageSizeFor(wall.layout);
   const matching = (value) => (value === "favourites" ? rows.filter((r) => favourites.has(r.vehicle.id)) : filterBuses(rows, { filter: value, cameraIds, alertBusIds }));
   const shown = useMemo(() => {
     const base = filter === "favourites" ? rows.filter((r) => favourites.has(r.vehicle.id)) : rows;
-    return filterBuses(base, { filter: filter === "favourites" ? "all" : filter, query, cameraIds, alertBusIds });
-  }, [rows, filter, query, cameraIds, alertBusIds, favourites]);
+    return refineBuses(filterBuses(base, { filter: filter === "favourites" ? "all" : filter, query, cameraIds, alertBusIds }), { companyId: company, routeId: route, shift, presence });
+  }, [rows, filter, query, cameraIds, alertBusIds, favourites, company, route, shift, presence]);
   const pages = Math.max(1, Math.ceil(shown.length / pageSize));
   const current = Math.min(page, pages - 1);
   const pageRows = shown.slice(current * pageSize, (current + 1) * pageSize);
@@ -144,6 +159,30 @@ export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pic
         <select id="fleet-filter" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(0); }} className="h-10 rounded-xl border border-border bg-background px-3 text-body-sm">
           {[...MONITOR_FILTERS, { value: "favourites", label: "Favourites" }].map((f) => <option key={f.value} value={f.value}>{f.label} ({matching(f.value).length})</option>)}
         </select>
+        {companies.length > 0 && <>
+          <label className="sr-only" htmlFor="wall-company">Company</label>
+          <select id="wall-company" value={company} onChange={(e) => { setCompany(e.target.value); setPage(0); }} className="h-10 rounded-xl border border-border bg-background px-3 text-body-sm">
+            <option value="">All companies</option>{companies.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+        </>}
+        {routeList.length > 0 && <>
+          <label className="sr-only" htmlFor="wall-route">Route</label>
+          <select id="wall-route" value={route} onChange={(e) => { setRoute(e.target.value); setPage(0); }} className="h-10 rounded-xl border border-border bg-background px-3 text-body-sm">
+            <option value="">All routes</option>{routeList.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+          </select>
+        </>}
+        <label className="sr-only" htmlFor="wall-shift">Shift</label>
+        <select id="wall-shift" value={shift} onChange={(e) => { setShift(e.target.value); setPage(0); }} className="h-10 rounded-xl border border-border bg-background px-3 text-body-sm">
+          {SHIFT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+        <label className="sr-only" htmlFor="wall-presence">Online</label>
+        <select id="wall-presence" value={presence} onChange={(e) => { setPresence(e.target.value); setPage(0); }} className="h-10 rounded-xl border border-border bg-background px-3 text-body-sm">
+          {PRESENCE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+        <label className="sr-only" htmlFor="wall-side">Camera</label>
+        <select id="wall-side" value={side} onChange={(e) => setSide(e.target.value)} className="h-10 rounded-xl border border-border bg-background px-3 text-body-sm" title="Which camera opens first on each bus">
+          {SIDE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
         <label className="sr-only" htmlFor="wall-layout">Layout</label>
         <select id="wall-layout" value={wall.layout} onChange={(e) => { setWall((w) => ({ ...w, layout: e.target.value })); setPage(0); }} className="h-10 rounded-xl border border-border bg-background px-3 text-body-sm">
           {WALL_LAYOUTS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
@@ -166,7 +205,7 @@ export default function CameraWall({ rows, cameraOf, cameraIds, alertBusIds, pic
       {hasCameras && <p role="status" className="text-body-sm text-muted-foreground">{openIds.length > 0 ? `${openIds.length} live view${openIds.length === 1 ? "" : "s"} open.` : "Tap a bus to watch live."} Back camera first; Front camera switches. Each view shows a Stop button on the tablet, stays live until stopped and is logged. Showing {pageSize} tile{pageSize === 1 ? "" : "s"} per page.</p>}
       {pageRows.length === 0 ? <EmptyState icon={Bus} title={rows.length ? "No buses match" : "No buses yet"} /> : layout === "grid" ? (
         <ul className={`grid gap-3 ${gridClassFor(wall.layout)}`} aria-label="Bus tiles">
-          {pageRows.map((r) => <BusTile key={r.vehicle.id} row={r} onLocate={onLocate ? () => onLocate(r.vehicle.id) : null} favourite={favourites.has(r.vehicle.id)} onFavourite={() => setWall((w) => ({ ...w, favourites: toggleFavourite(w.favourites, r.vehicle.id) }))} camera={cameraOf(r.vehicle.id)} open={openIds.includes(r.vehicle.id)} canOpen onOpen={() => open(r.vehicle.id)} onClose={() => close(r.vehicle.id)} onOpenBus={onOpenBus} picked={r.vehicle.id === pickedId} />)}
+          {pageRows.map((r) => <BusTile key={r.vehicle.id} row={r} side={side} onLocate={onLocate ? () => onLocate(r.vehicle.id) : null} favourite={favourites.has(r.vehicle.id)} onFavourite={() => setWall((w) => ({ ...w, favourites: toggleFavourite(w.favourites, r.vehicle.id) }))} camera={cameraOf(r.vehicle.id)} open={openIds.includes(r.vehicle.id)} canOpen onOpen={() => open(r.vehicle.id)} onClose={() => close(r.vehicle.id)} onOpenBus={onOpenBus} picked={r.vehicle.id === pickedId} />)}
         </ul>
       ) : (
         <ul className="divide-y divide-border rounded-2xl border border-border bg-card" aria-label="Bus list">
