@@ -21,6 +21,8 @@ async function open(page, path, me, { viewing = '', operator = MCSWEEN } = {}) {
   await page.route('https://api.mapbox.com/**', (r) => r.fulfill({ status: 404, body: '' }));
   await page.route('**/api/**', (r) => {
     const url = r.request().url();
+    // A logo picture uploaded from the device.
+    if (url.includes('/functions/v1/integrations') && (r.request().headers()['content-type'] || '').startsWith('multipart/form-data')) return r.fulfill({ json: { file_url: 'https://logo.test/isle.png' } });
     const body = r.request().postDataJSON?.() || {};
     if (url.includes('/functions/v1/entityAccess')) {
       if (body.entity === 'User' && body.operation === 'get') return r.fulfill({ json: { result: me } });
@@ -61,8 +63,16 @@ test('a main admin lists operators, adds one, looks at another and comes back', 
 
   await page.getByRole('button', { name: 'Add operator' }).click();
   await page.getByLabel('Name').fill('Isle Tours');
+  // The logo is a picture from the device, shown beside McSween Transport's.
+  await page.route('https://logo.test/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+  await expect(page.getByRole('textbox', { name: /logo/i })).toHaveCount(0);
+  await page.getByLabel('Operator logo', { exact: true }).setInputFiles({ name: 'isle.png', mimeType: 'image/png', buffer: PNG });
+  const preview = page.getByRole('group', { name: 'Logo preview' });
+  await expect(preview.getByRole('img', { name: 'Isle Tours' })).toHaveAttribute('src', 'https://logo.test/isle.png');
+  await expect(preview.getByRole('img', { name: 'McSween Transport' })).toBeVisible();
+  await shot(page, 'operators-add-logo');
   await page.getByRole('button', { name: 'Add operator' }).last().click();
-  await expect.poll(() => calls.find((c) => c.action === 'create')).toMatchObject({ name: 'Isle Tours' });
+  await expect.poll(() => calls.find((c) => c.action === 'create')).toMatchObject({ name: 'Isle Tours', logo_url: 'https://logo.test/isle.png' });
 
   await page.getByRole('button', { name: 'Look at this operator' }).last().click();
   await expect.poll(() => calls.find((c) => c.action === 'switch')).toMatchObject({ operator_id: 'op-b' });

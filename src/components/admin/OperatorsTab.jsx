@@ -10,6 +10,7 @@ import { EmptyState, PageActions, PageIntro, Panel, StatusChip } from "@/compone
 import { confirmAction } from "@/components/ConfirmHost";
 import BusLoader from "@/components/BusLoader";
 import { switchOperator } from "@/hooks/useOperator";
+import OperatorLogoPicker from "@/components/admin/OperatorLogoPicker";
 import { addMonths, grenadaToday } from "../../../base44/shared/operatorBilling.ts";
 
 // Admin → All tools → Transport operators (main admins; docs/operators.md).
@@ -94,6 +95,7 @@ function OperatorForm({ open, onOpenChange, operator, onSaved }) {
   const [name, setName] = useState("");
   const [logo, setLogo] = useState("");
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   useEffect(() => { if (open) { setName(operator?.name || ""); setLogo(operator?.logo_url || ""); } }, [open, operator]);
   const save = async () => {
     setSaving(true);
@@ -122,14 +124,10 @@ function OperatorForm({ open, onOpenChange, operator, onSaved }) {
             <Label htmlFor="operator-name">Name</Label>
             <Input id="operator-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Island Shuttles" />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="operator-logo">Logo link (optional)</Label>
-            <Input id="operator-logo" value={logo} maxLength={1000} onChange={(e) => setLogo(e.target.value)} placeholder="https://…/logo.png" />
-            <p className="text-caption text-muted-foreground">Shown in the app's logo spots for its people. Empty: McSween Transport's logo.</p>
-          </div>
+          <OperatorLogoPicker name={name.trim()} value={logo} onChange={setLogo} onBusyChange={setUploading} disabled={saving} />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button onClick={save} disabled={saving || name.trim().length < 2}>{saving ? "Saving…" : operator ? "Save" : "Add operator"}</Button>
+            <Button onClick={save} disabled={saving || uploading || name.trim().length < 2}>{saving ? "Saving…" : operator ? "Save" : "Add operator"}</Button>
           </div>
         </div>
       </DialogContent>
