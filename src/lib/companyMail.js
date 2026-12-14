@@ -4,7 +4,7 @@ import { Capacitor } from "@capacitor/core";
 // open it from the admin menu; each person signs in with their own
 // @mcsweenstransport.com address. OpenInbox won't load inside another page,
 // so it opens on top of the app (phone) or in a new tab (computer).
-export const COMPANY_MAIL_URL = "https://openinbox.modestejahvon.workers.dev/";
+export const COMPANY_MAIL_URL = "https://openinbox.mctransport.workers.dev/";
 
 function nativeApp() {
   try { return Capacitor.isNativePlatform(); } catch { return false; }
