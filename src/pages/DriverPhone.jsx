@@ -309,6 +309,39 @@ export default function DriverPhone() {
       toast({ title: "Couldn't save that", description: error.message || "Check the connection and try again.", variant: "destructive" });
     } finally { setMarkingRef(""); }
   };
+  // SOS: dispatch gets a phone alert and the bus shows as in an emergency.
+  const sos = async () => {
+    const vehicleId = today?.bus?.id;
+    try {
+      await callDriverPhone("sos", { vehicle_id: vehicleId });
+      setToday((prev) => prev?.bus?.id === vehicleId ? { ...prev, sos: true } : prev);
+      toast({ title: "SOS sent", description: "Dispatch has been alerted." });
+    } catch (error) {
+      toast({ title: "Couldn't send SOS", description: (error.message || "No connection.") + " Call dispatch now.", variant: "destructive" });
+    }
+  };
+  const cancelSos = async () => {
+    const vehicleId = today?.bus?.id;
+    try {
+      await callDriverPhone("cancel_sos", { vehicle_id: vehicleId });
+      setToday((prev) => prev?.bus?.id === vehicleId ? { ...prev, sos: false } : prev);
+      toast({ title: "SOS cancelled" });
+    } catch (error) {
+      toast({ title: "Couldn't cancel SOS", description: error.message, variant: "destructive" });
+    }
+  };
+  // A job step (accept, on the way, arrived, completed), as on the bus tablet.
+  const jobStep = async (job, step) => {
+    const vehicleId = today?.bus?.id;
+    try {
+      const res = await callDriverPhone("job_step", { vehicle_id: vehicleId, trip_id: job.id, step });
+      setToday((prev) => prev?.bus?.id === vehicleId ? { ...prev, jobs: (prev.jobs || []).map((j) => (j.id === job.id ? res.trip : j)).filter((j) => j.status !== "completed") } : prev);
+      toast({ title: step === "accept" ? "Job accepted" : step === "completed" ? "Job completed" : step === "arrived" ? "Marked as arrived" : "On your way" });
+    } catch (error) {
+      toast({ title: "Couldn't update the job", description: error.message || "Check the connection and try again.", variant: "destructive" });
+      if (error.code === "JOB_GONE") loadToday().catch(() => {});
+    }
+  };
   const signOut = () => logout(true);
   const go = (id) => navigate(id === "today" ? "/driver-phone" : `/driver-phone/${id}`);
 
@@ -355,7 +388,7 @@ export default function DriverPhone() {
             setToday(prev => prev?.bus?.id === vehicleId ? { ...prev, bus: { ...prev.bus, trip_direction: direction } } : prev);
           }} onMessages={() => navigate("/driver-phone/messages")} onDocuments={() => navigate("/driver-phone/me")} today={today} driverName={me?.driver?.name} onPickBus={pickBus} backupSentAt={backupSentAt}
             onStartShift={() => navigate("/driver-phone/start")} onEndShift={endShift} onWalkaround={() => navigate("/driver-phone/walkaround")}
-            onMark={markRide} driving={driving} markingRef={markingRef} /></PullToRefresh>
+            onMark={markRide} onSos={sos} onCancelSos={cancelSos} onJobStep={jobStep} driving={driving} markingRef={markingRef} /></PullToRefresh>
         )}
         {tab === "messages" && <PullToRefresh onRefresh={loadMessages}><MessagesTab messages={messages} loaded={messagesLoaded} hasBus={!!today?.bus} onSend={send} seen={seen} /></PullToRefresh>}
         {tab === "report" && <ReportTab busName={today?.bus?.name} onSend={report} />}
@@ -390,7 +423,7 @@ export default function DriverPhone() {
         </ul>
       </nav>
 
-      {driving && <DrivingScreen busName={today?.bus?.name} waiting={unread} sendingGps={backupOn} />}
+      {driving && <DrivingScreen busName={today?.bus?.name} waiting={unread} sendingGps={backupOn} onSos={today?.bus ? sos : null} sosSent={!!today?.sos} />}
     </div>
   );
 }
