@@ -93,3 +93,38 @@ test("a paused operator's admin sees that it is paused, not the screens", async 
   await expect(page.getByText('Your buses, tablets and passengers keep working.')).toBeVisible();
   await shot(page, 'operators-paused');
 });
+
+// Logo slots: signed in, people see their operator's name, and its logo
+// beside McSween Transport's; McSween Transport's alone when they are
+// McSween's or the logo doesn't load.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+test("an operator's admin sees its name, and its logo beside McSween Transport's, in the console", async ({ page }) => {
+  await page.route('https://logo.test/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+  await open(page, '/admin/overview', helper, { operator: { ...ISLAND, logo_url: 'https://logo.test/island.png' } });
+  const brand = page.locator('.tt-admin-brand').first();
+  await expect(brand).toContainText('Island Shuttles');
+  await expect(brand.getByRole('img', { name: 'Island Shuttles' })).toHaveAttribute('src', 'https://logo.test/island.png');
+  await expect(brand.getByRole('img', { name: 'McSween Transport' })).toBeVisible();
+  // The operator's first, then McSween Transport's.
+  await expect(brand.getByRole('img')).toHaveCount(2);
+  const [first, second] = await brand.getByRole('img').evaluateAll((els) => els.map((e) => e.getAttribute('alt')));
+  expect([first, second]).toEqual(['Island Shuttles', 'McSween Transport']);
+  await shot(page, 'operators-logo-slot');
+});
+
+test("McSween Transport's logo when the operator's logo doesn't load, and for McSween's own admins", async ({ page }) => {
+  await page.route('https://logo.test/**', (r) => r.fulfill({ status: 404, body: '' }));
+  await open(page, '/admin/overview', helper, { operator: { ...ISLAND, logo_url: 'https://logo.test/missing.png' } });
+  const brand = page.locator('.tt-admin-brand').first();
+  await expect(brand).toContainText('Island Shuttles');
+  await expect(brand.getByRole('img', { name: 'McSween Transport' })).toBeVisible();
+  await expect(brand.getByRole('img', { name: 'Island Shuttles' })).toHaveCount(0);
+});
+
+test('a McSween admin still sees McSween Transport', async ({ page }) => {
+  await open(page, '/admin/overview', helper);
+  const brand = page.locator('.tt-admin-brand').first();
+  await expect(brand).toContainText('McSween Transport');
+  await expect(brand.getByRole('img', { name: 'McSween Transport' })).toBeVisible();
+});

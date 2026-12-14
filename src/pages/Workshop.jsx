@@ -6,7 +6,7 @@ import { homeFor } from "@/lib/roleHome";
 import useWorkshopAppearance from "@/hooks/useWorkshopAppearance";
 import useHomeScreenApp from "@/hooks/useHomeScreenApp";
 import { homeScreenPage } from "@/lib/homeScreenPages";
-import Logo from "@/components/Logo";
+import { OperatorLogo } from "@/components/OperatorBrand";
 import { Button } from "@/components/ui/button";
 import { StatusChip } from "@/components/admin/kit";
 import { busRecordWarnings } from "@/lib/busLibrary";
@@ -247,7 +247,7 @@ export default function Workshop() {
               instead of running off the screen. */}
           <div className="mx-auto flex min-h-[4rem] max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
             <Link to="/workshop" className="flex min-w-0 grow basis-[9rem] items-center gap-2.5 rounded-lg" aria-label="Workshop home">
-              <Logo className="h-9 w-9 shrink-0" />
+              <OperatorLogo className="h-9 w-9 shrink-0" enabled={!!user} />
               <span className="min-w-0">
                 <h1 className="text-title-sm font-bold leading-tight">Workshop</h1>
                 <span className="block text-caption text-muted-foreground">Parts · maintenance · torque · photos</span>
