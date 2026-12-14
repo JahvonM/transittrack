@@ -5,6 +5,7 @@ import { Image } from "@/components/ui/image";
 import BoardingCodeForm from "@/components/staff/BoardingCodeForm";
 import useBoardingPass from "@/components/staff/useBoardingPass";
 import BluetoothBoardButton from "@/components/staff/BluetoothBoardButton";
+import ListSkeleton from "@/components/ListSkeleton";
 import SoundBoardButton from "@/components/staff/SoundBoardButton";
 
 export default function BoardingPass({ digital = false }) {
@@ -13,7 +14,7 @@ export default function BoardingPass({ digital = false }) {
     <Card className={digital ? "px-boarding-pass" : ""}>
       {!digital && <CardHeader className="pb-3"><CardTitle className="text-base">Bus boarding</CardTitle></CardHeader>}
       <CardContent className="space-y-4">
-        {loading && <p role="status" className="text-sm text-muted-foreground">Loading your boarding QR…</p>}
+        {loading && <ListSkeleton rows={2} rowClassName="h-10" label="Loading your boarding QR…" />}
         {problem && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{problem}</p><Button variant="outline" onClick={retry}>Try again</Button></div>}
         {pass && !problem && <>
           <div className="space-y-2 text-center">

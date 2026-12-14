@@ -97,3 +97,106 @@ describe("Cloudflare: tablet app update files", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+// With the GITHUB_RELEASES_TOKEN secret the same files come through GitHub's
+// API, so the repository can be private. The token goes only to GitHub's API,
+// never to the download address GitHub redirects to, nor to anyone else.
+describe("Cloudflare: release files from a private repository", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const API = "https://api.github.com/repos/JahvonM/transittrack";
+  const TOKEN = "github_pat_synthetic_never_real";
+  const env = () => ({ ASSETS: asset(""), GITHUB_RELEASES_TOKEN: TOKEN });
+  const privateGithub = ({ assetUrl = `${API}/releases/assets/77`, name = "kiosk-build-13.apk", tag = "kiosk-build-13" } = {}) => {
+    const calls = [];
+    vi.stubGlobal("fetch", async (url, init = {}) => {
+      calls.push({ url, init });
+      if (url === `${API}/releases/tags/${tag}`) return Response.json({ tag_name: tag, assets: [{ name, state: "uploaded", url: assetUrl }] });
+      if (url === assetUrl) return new Response(null, { status: 302, headers: { Location: "https://objects.githubusercontent.example/signed?x=1" } });
+      if (url === "https://objects.githubusercontent.example/signed?x=1") return new Response("FILE-BYTES", { status: 200, headers: { "Content-Length": "10" } });
+      return new Response("missing", { status: 404 });
+    });
+    return calls;
+  };
+
+  it("reads a tablet update through the API and sends the token only to the API", async () => {
+    const calls = privateGithub();
+    const res = await worker.fetch(new Request("https://app.mcsweenstransport.com/native-releases/kiosk-build-13.apk"), env());
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("FILE-BYTES");
+    expect(res.headers.get("content-type")).toBe("application/vnd.android.package-archive");
+    expect(calls.map((c) => c.url)).toEqual([`${API}/releases/tags/kiosk-build-13`, `${API}/releases/assets/77`, "https://objects.githubusercontent.example/signed?x=1"]);
+    expect(calls[0].init.headers.Authorization).toBe(`Bearer ${TOKEN}`);
+    expect(calls[1].init.headers.Authorization).toBe(`Bearer ${TOKEN}`);
+    expect(calls[1].init.redirect).toBe("manual");
+    expect(calls[2].init.headers.Authorization).toBeUndefined();
+    expect(JSON.stringify(res.headers)).not.toContain(TOKEN);
+  });
+
+  it("refuses an asset address that isn't GitHub's API, without sending the token there", async () => {
+    const calls = privateGithub({ assetUrl: "https://evil.example/steal" });
+    const res = await worker.fetch(new Request("https://app.mcsweenstransport.com/native-releases/kiosk-build-13.apk"), env());
+    expect(res.status).toBe(404);
+    expect(calls.map((c) => c.url)).toEqual([`${API}/releases/tags/kiosk-build-13`]);
+  });
+
+  it("serves a desktop installer as a download, privately or publicly", async () => {
+    let calls = privateGithub({ tag: "desktop-v0.3.0", name: "TransitTrack-Desktop-Setup-0.3.0.exe" });
+    let res = await worker.fetch(new Request("https://app.mcsweenstransport.com/native-releases/desktop-v0.3.0/TransitTrack-Desktop-Setup-0.3.0.exe"), env());
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/octet-stream");
+    expect(res.headers.get("content-disposition")).toBe('attachment; filename="TransitTrack-Desktop-Setup-0.3.0.exe"');
+    expect(calls[0].url).toBe(`${API}/releases/tags/desktop-v0.3.0`);
+    calls = [];
+    vi.stubGlobal("fetch", async (url, init) => { calls.push({ url, init }); return new Response("EXE", { status: 200 }); });
+    res = await worker.fetch(new Request("https://app.mcsweenstransport.com/native-releases/desktop-v0.3.0/TransitTrack-Desktop-Setup-0.3.0.exe"), { ASSETS: asset("") });
+    expect(res.status).toBe(200);
+    expect(calls[0].url).toBe("https://github.com/JahvonM/transittrack/releases/download/desktop-v0.3.0/TransitTrack-Desktop-Setup-0.3.0.exe");
+  });
+
+  it("serves nothing but those names", async () => {
+    const calls = privateGithub();
+    for (const path of ["/native-releases/desktop-v0.3.0/TransitTrack-Desktop-Setup-0.3.1.exe", "/native-releases/desktop-v0.3.0/other.exe",
+      "/native-releases/desktop-v01.3.0/TransitTrack-Desktop-Setup-01.3.0.exe", "/native-releases/kiosk-build-13/kiosk-build-13.apk", "/native-releases/desktop-releases.json.bak"]) {
+      expect((await worker.fetch(new Request("https://app.mcsweenstransport.com" + path), env())).status, path).toBe(404);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("lists desktop releases only, each with just its installer, linked through the website", async () => {
+    const calls = [];
+    vi.stubGlobal("fetch", async (url, init) => {
+      calls.push({ url, init });
+      return Response.json([
+        { tag_name: "desktop-v0.3.0", draft: false, prerelease: false, published_at: "2026-12-10T12:00:00Z", body: "notes", author: { login: "x" },
+          assets: [{ name: "TransitTrack-Desktop-Setup-0.3.0.exe", state: "uploaded", size: 123, digest: "sha256:" + "a".repeat(64), url: `${API}/releases/assets/1`, browser_download_url: "https://github.com/x" },
+            { name: "latest.yml", state: "uploaded", size: 1 }] },
+        { tag_name: "kiosk-build-17", assets: [{ name: "kiosk-build-17.apk" }] },
+        { tag_name: "desktop-vX", assets: [] },
+      ]);
+    });
+    const res = await worker.fetch(new Request("https://app.mcsweenstransport.com/native-releases/desktop-releases.json"), env());
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=300");
+    expect(await res.json()).toEqual([{ tag_name: "desktop-v0.3.0", draft: false, prerelease: false, published_at: "2026-12-10T12:00:00Z",
+      assets: [{ name: "TransitTrack-Desktop-Setup-0.3.0.exe", state: "uploaded", size: 123, digest: "sha256:" + "a".repeat(64),
+        browser_download_url: "https://app.mcsweenstransport.com/native-releases/desktop-v0.3.0/TransitTrack-Desktop-Setup-0.3.0.exe" }] }]);
+    expect(calls[0].url).toBe(`${API}/releases?per_page=30`);
+    expect(calls[0].init.headers.Authorization).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it("says busy when GitHub limits it, and keeps a good list for five minutes", async () => {
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 403 }));
+    let res = await worker.fetch(new Request("https://app.mcsweenstransport.com/native-releases/desktop-releases.json"), env());
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("60");
+    const stored = new Map();
+    vi.stubGlobal("caches", { default: { match: async (k) => stored.get(k.url)?.clone() || null, put: async (k, r) => { stored.set(k.url, r); } } });
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => { calls += 1; return Response.json([]); });
+    for (let i = 0; i < 3; i++) {
+      res = await worker.fetch(new Request("https://app.mcsweenstransport.com/native-releases/desktop-releases.json"), env());
+      expect(res.status).toBe(200);
+    }
+    expect(calls).toBe(1);
+  });
+});

@@ -1,5 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { forOperator } from '../../shared/operators.ts';
 import { newNetworkCommand } from '../../shared/tabletNetwork.ts';
+import { isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
 
 // Admin → Kiosk tablets (admins only):
 //   { device_id, action: 'scan' }                          boarding tablet: list nearby Wi-Fi
@@ -21,13 +23,14 @@ export default async function (req) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me().catch(() => null);
-    if (!user || user.role !== 'admin') return Response.json({ error: 'Admins only' }, { status: 403 });
+    if (!isMainAdmin(user)) return Response.json({ error: MAIN_ADMINS_ONLY }, { status: 403 });
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)) return Response.json({ error: 'Invalid request' }, { status: 400 });
     const deviceId = body.device_id;
     if (typeof deviceId !== 'string' || !/^[A-Za-z0-9_-]{6,64}$/.test(deviceId)) return Response.json({ error: 'Choose a tablet' }, { status: 400 });
 
-    const db = base44.asServiceRole.entities;
+    // Their own operator's tablets only (shared/operators.ts).
+    const db = forOperator(base44.asServiceRole.entities, user);
     const device = await db.KioskDevice.get(deviceId).catch(() => null);
     if (!device) return Response.json({ error: 'Tablet not found' }, { status: 404 });
     if (device.status !== 'active' || device.paired !== true) {

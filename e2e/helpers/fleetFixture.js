@@ -30,7 +30,7 @@ export function fleetData() {
     { id: "drv-2", company_id: "a", company_name: company.name, full_name: "Ana Joseph", username: "ajoseph", phone: "+1 473 555 0112", phone_app_access: false },
   ];
   const users = [
-    { id: "u-admin", email: "admin@test.invalid", full_name: "Admin Person", role: "admin" },
+    { id: "u-admin", email: "admin@test.invalid", full_name: "Admin Person", role: "admin", platform_owner: true },
     { id: "u-pass", email: "rider@test.invalid", full_name: "Rita Rider", role: "staff", company_id: "a" },
   ];
   const kiosks = [
@@ -57,8 +57,9 @@ export function fleetData() {
   return { company, routes, vehicles, trips, drivers, users, kiosks, tables, stops };
 }
 
+// The admin here is a main admin (docs/main-admins.md), so every Admin screen opens.
 const ME = {
-  admin: { id: "u-admin", email: "admin@test.invalid", full_name: "Admin Person", role: "admin" },
+  admin: { id: "u-admin", email: "admin@test.invalid", full_name: "Admin Person", role: "admin", platform_owner: true },
   company: { id: "u-co", email: "desk@hotel.invalid", full_name: "Front Desk", role: "company", company_id: "a" },
   mechanic: { id: "u-mech", email: "mech@test.invalid", full_name: "Mo Mechanic", role: "mechanic" },
   staff: { id: "u-pass", email: "rider@test.invalid", full_name: "Rita Rider", role: "staff", company_id: "a", favorite_stop: "Grand Anse" },

@@ -4,6 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
+import { haptics } from "@/lib/haptics";
 import { errorData } from "@/lib/requestError";
 
 // Private tracking links for one open job that has a bus. Dispatch can copy a
@@ -34,7 +35,7 @@ export default function TrackingLinks({ job }) {
     try {
       const res = await base44.functions.invoke("visitorTracking", { action: "issue", trip_id: job.id });
       setLink(res.data.url);
-      try { await navigator.clipboard.writeText(res.data.url); toast({ title: "Tracking link copied" }); }
+      try { await navigator.clipboard.writeText(res.data.url); haptics.success(); toast({ title: "Tracking link copied" }); }
       catch { toast({ title: "Tracking link ready", description: "Copy it from the box below." }); }
     } catch (e) {
       toast({ title: "Couldn't make a tracking link", description: errorData(e).error || "Try again in a minute.", variant: "destructive" });

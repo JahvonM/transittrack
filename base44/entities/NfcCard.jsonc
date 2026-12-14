@@ -6,6 +6,10 @@
     "holder_name"
   ],
   "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app."
+    },
     "card_uid": {
       "type": "string",
       "description": "Card's built-in ID, uppercase hex without separators (e.g. 04A28B22). Unique among active cards."

@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {newer,selectRelease,createUpdateManager,startUpdateChecks,API}=require('./updates.cjs');
-function release(v='0.2.4') {return {tag_name:'desktop-v'+v,draft:false,prerelease:false,assets:[{name:'TransitTrack-Desktop-Setup-'+v+'.exe',state:'uploaded',size:100,browser_download_url:'https://github.com/JahvonM/transittrack/releases/download/desktop-v'+v+'/TransitTrack-Desktop-Setup-'+v+'.exe'}]};}
+function release(v='0.2.4') {return {tag_name:'desktop-v'+v,draft:false,prerelease:false,assets:[{name:'TransitTrack-Desktop-Setup-'+v+'.exe',state:'uploaded',size:100,browser_download_url:'https://app.mcsweenstransport.com/native-releases/desktop-v'+v+'/TransitTrack-Desktop-Setup-'+v+'.exe'}]};}
 test('numeric versions do not downgrade or select malformed versions',()=>{
  assert.equal(newer('0.10.0','0.9.0'),true);
  for(const v of ['0.2.3','0.2.2','0.2.4-beta','garbage','00.2.4'])assert.equal(newer(v,'0.2.3'),false);
@@ -11,7 +11,7 @@ test('selects the newest complete stable Windows release only',()=>{
  for(const change of [{draft:true},{prerelease:true},{tag_name:'helper-v0.2.4'},{assets:[]}])assert.equal(selectRelease([{...release(),...change}],'0.2.3'),null);
 });
 test('rejects foreign URLs, wrong installer names and unpublished assets',()=>{
- for(const field of [{browser_download_url:'https://evil.invalid/a.exe'},{name:'other.exe'},{state:'pending'},{size:0}]){const r=release();Object.assign(r.assets[0],field);assert.equal(selectRelease([r],'0.2.3'),null);}
+ for(const field of [{browser_download_url:'https://evil.invalid/a.exe'},{browser_download_url:'https://github.com/JahvonM/transittrack/releases/download/desktop-v0.2.4/TransitTrack-Desktop-Setup-0.2.4.exe'},{name:'other.exe'},{state:'pending'},{size:0}]){const r=release();Object.assign(r.assets[0],field);assert.equal(selectRelease([r],'0.2.3'),null);}
 });
 test('checks at startup and six-hour intervals and clears both timers on exit',()=>{
  const pending=[],cleared=[];let checks=0,stopped=0;
@@ -86,4 +86,7 @@ test('checks and downloads that overlap share one request; nothing happens after
  const g=manager();await g.m.check();
  const [x,y]=await Promise.all([g.m.download(),g.m.download()]);
  assert.equal(g.calls.download.length,1);assert.equal(x.status,'ready');assert.equal(y.status,'ready');
+});
+test('asks the website, not GitHub, so updates keep working with the repository private',()=>{
+ assert.equal(API,'https://app.mcsweenstransport.com/native-releases/desktop-releases.json');
 });

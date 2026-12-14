@@ -7,6 +7,7 @@ import { nativeReleaseHealth } from '../../shared/nativeRelease.ts';
 import { controlNotice } from '../../shared/tabletControl.ts';
 import { cleanRequestMetrics } from '../../shared/requestMetrics.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { companyOperator, inOperatorOffice } from '../../shared/operators.ts';
 import { passengerPushTokens } from '../../shared/chatPush.ts';
 import { applyLocationUpdate } from '../../shared/vehicleLocation.ts';
 import { cleanNetworkHealth, networkCheckIn } from '../../shared/tabletNetwork.ts';
@@ -16,6 +17,7 @@ import { reserveAttempt, createOnce, withLock } from '../../shared/atomicOps.ts'
 import { pushWithPolicy, emailWithPolicy } from '../../shared/notificationPolicy.ts';
 import { placeOnRoad, roadPointsToLine } from '../../shared/pickupStops.ts';
 import { busRoadStops } from '../../shared/routeRiders.ts';
+import { busSchedule } from '../../shared/staffScheduleData.ts';
 import { onBoardCount } from '../../shared/boardingEvents.ts';
 import { RIDE_MARK_KINDS, recordRideMark, rideOf } from '../../shared/rideMarks.ts';
 import { patternSkips } from '../../shared/ridePattern.ts';
@@ -125,7 +127,7 @@ async function getFcmAccessToken(serviceAccount) {
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', cryptoKey, encoder.encode(signingInput));
   const jwt = `${signingInput}.${base64UrlEncode(signature)}`;
   const res = await fetch(token_uri, {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(15000),
     body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${encodeURIComponent(jwt)}`,
   });
   const data = await res.json();
@@ -137,7 +139,7 @@ async function sendPushToToken(serviceAccountJson, token, payload) {
     const serviceAccount = JSON.parse(serviceAccountJson);
     const accessToken = await getFcmAccessToken(serviceAccount);
     const res = await fetch(`https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15000),
       body: JSON.stringify({ message: { token, notification: { title: payload.title, body: payload.body }, data: payload.data || {}, webpush: { fcm_options: { link: '/' } }, apns: { payload: { aps: { sound: 'default' } } } } }),
     });
     return res.ok;
@@ -169,9 +171,11 @@ async function pushTokensForChannel(base44, channel, companyId) {
   if (channel === 'company' && companyId) roles.push('company');
   if (channel === 'mechanic') roles.push('mechanic');
   const users = await recipientRows(db, 'User', { role: { $in: roles } });
+  // The office of the operator the bus's company belongs to (shared/operators.ts).
+  const op = await companyOperator(db, companyId);
   const tokens = new Set();
   for (const user of users) {
-    if (!user.email) continue;
+    if (!user.email || !inOperatorOffice(user, op)) continue;
     if (user.role === 'company' && !(await approvedCompanies(base44, user, 'manager')).includes(companyId)) continue;
     for (const row of await recipientRows(db, 'PushToken', { email: user.email })) {
       if (typeof row.token === 'string' && row.token) tokens.add(row.token);
@@ -1128,7 +1132,11 @@ export default async function(req) {
         const hasDriverPin = light ? null : !!vehicle.driver_pin || !!(await base44.asServiceRole.entities.DriverPinCredential.filter({ vehicle_id: vehicleId }, '-updated_date', 1))[0]?.enabled;
         // A guest-facing signing tablet on this bus (full check-ins only; it rarely changes).
         const hasSigningTablet = light ? null : (await base44.asServiceRole.entities.KioskDevice.filter({ vehicle_id: vehicleId, kiosk_type: 'job_signing', status: 'active' }, '-created_date', 1).catch(() => [])).some((d) => d.paired && d.company_id === companyId);
+        // Today's shift runs for this bus (Admin → Staff schedule): times and
+        // which riders (by id) are on each shift, no names or places.
+        const schedule = light ? null : await busSchedule(base44.asServiceRole.entities, vehicle).catch(() => null);
         const reply = {
+          schedule,
           vehicle: tabletVehicle(vehicle), driver_name: ownDevice ? device.driver_name || vehicle.driver_name || '' : vehicle.driver_name || '', has_driver_pin: hasDriverPin, has_signing_tablet: hasSigningTablet,
           ...(ownDevice ? { personal: true } : {}),
           company_id: companyId, company_name: companyDisplayName, company_logo_url: companyLogoUrl, staff: manifest, route: tabletRoute(route, companyId), road_stops: roadStops, workplace, emergency_contacts: emergencyContacts, ...boardingStats(checkIns),
@@ -1153,7 +1161,7 @@ export default async function(req) {
         if (light) {
           // Left out, so the tablet keeps what the last full check-in sent. A
           // locked tablet still gets an empty passenger list and no stops.
-          for (const key of ['has_driver_pin', 'has_signing_tablet', 'company_name', 'company_logo_url', 'route', 'workplace', 'emergency_contacts', 'inspection_templates', 'recent_inspections']) delete reply[key];
+          for (const key of ['schedule', 'has_driver_pin', 'has_signing_tablet', 'company_name', 'company_logo_url', 'route', 'workplace', 'emergency_contacts', 'inspection_templates', 'recent_inspections']) delete reply[key];
           if (unlocked) { delete reply.staff; delete reply.road_stops; }
           reply.light = true;
         }

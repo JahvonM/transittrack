@@ -658,10 +658,16 @@ export function createClientFromRequest(req: Request) {
   let me: Promise<Row> | null = null;
   const serviceRole = { entities, integrations,
     async updateUserProfile(userId: string, data: Row) {
+      // The database writes these fields as given, so a photo just uploaded
+      // (a link that ends in a day) is saved as the file itself first, as
+      // every other save does (9 Dec 2026: a profile photo stopped loading).
+      const fields: Row = { ...data };
+      if (typeof fields.photo_url === 'string')
+        fields.photo_url = await storedFile(fields.photo_url, FILE_COLUMNS.User?.photo_url === 'public' ? 'public' : 'private');
       const res = await runtime.fetch(`${supabaseUrl()}/rest/v1/rpc/tt_update_user_profile`, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
         headers: serverHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ p_user_id: userId, p_data: data }),
+        body: JSON.stringify({ p_user_id: userId, p_data: fields }),
       });
       if (!res.ok) {
         const detail = await res.json().catch(() => ({}));
@@ -684,6 +690,27 @@ export function createClientFromRequest(req: Request) {
         if (detail.code === '42501') throw httpError(403, 'Admin required');
         if (detail.code === '22023') throw httpError(409, 'Recovery requires a company that no longer exists');
         throw httpError(503, 'Transactional company cleanup unavailable');
+      }
+      return res.json();
+    },
+    // TransitTrack-only extension: close, reopen or delete a transport
+    // operator, each in one transaction (tt_close_operator, tt_reopen_operator,
+    // tt_delete_operator), for the operators function.
+    async operatorLifecycle(operatorId: string, action: string, by = '') {
+      const call = action === 'close' ? ['tt_close_operator', { p_operator_id: operatorId, p_by: by }]
+        : action === 'reopen' ? ['tt_reopen_operator', { p_operator_id: operatorId }]
+        : action === 'delete' ? ['tt_delete_operator', { p_operator_id: operatorId }] : null;
+      if (!call) throw httpError(400, 'Unknown operator change');
+      const res = await runtime.fetch(`${supabaseUrl()}/rest/v1/rpc/${call[0]}`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(120000),
+        headers: serverHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(call[1]),
+      });
+      if (!res.ok) {
+        const detail = await res.json().catch(() => ({}));
+        if (detail.code === 'P0002') throw httpError(404, 'Operator not found');
+        if (detail.code === '22023') throw httpError(409, String(detail.message || 'That can’t be done to this operator'));
+        throw httpError(503, 'That isn’t available right now. Nothing was changed.');
       }
       return res.json();
     },

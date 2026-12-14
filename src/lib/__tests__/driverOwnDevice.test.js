@@ -115,7 +115,7 @@ describe("a driver's own phone", () => {
 
 describe("adding a driver's own phone in Admin", () => {
   const admin = () => {
-    const sdk = mock("admin");
+    const sdk = mock("main-admin");
     sdk.tables.User[0].role = "admin";
     sdk.tables.Driver = [{ id: "drv1", company_id: "a", full_name: "Ana Joseph" }, { id: "drv-b", company_id: "b", full_name: "Ben" }];
     const api = load("entityAccess", sdk);
@@ -145,7 +145,7 @@ describe("adding a driver's own phone in Admin", () => {
 
 describe("a new code for a driver's own phone", () => {
   const issue = async (device) => {
-    const sdk = mock("admin");
+    const sdk = mock("main-admin");
     sdk.tables.KioskDevice.push(device);
     const api = load("manageAccessCodes", sdk, []);
     const res = await api.default(request({ action: "issue_pairing", device_id: device.id, replace_existing: true }));
@@ -166,7 +166,7 @@ describe("a new code for a driver's own phone", () => {
 
 describe("how long a driver's phone code lasts", () => {
   it("is 7 days for a driver's own phone and 15 minutes for a tablet", async () => {
-    const sdk = mock("admin");
+    const sdk = mock("main-admin");
     sdk.tables.KioskDevice.push(
       { id: "p3", status: "active", paired: false, kiosk_type: "driver", personal: true, driver_id: "drv1", company_id: "a", vehicle_id: "" },
       { id: "t3", status: "active", paired: false, kiosk_type: "driver", company_id: "a", vehicle_id: "bus-a" },

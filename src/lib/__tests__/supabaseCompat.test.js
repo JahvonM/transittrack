@@ -358,6 +358,14 @@ describe('transactional user profile extension',()=>{
   await client().asServiceRole.updateUserProfile('person',{full_name:'Legacy Name'});
   expect(JSON.parse(calls[0].body)).toEqual({p_user_id:'person',p_data:{full_name:'Legacy Name'}});
  });
+ it('saves a just-uploaded photo as a lasting public file, not the link that ends in a day',async()=>{
+  const {client,calls}=fake({rows:()=>({id:'person'})});
+  const link=`${URL_}/storage/v1/object/sign/private/uploads/2026-12/abc.jpg?token=xyz`;
+  await client().asServiceRole.updateUserProfile('person',{display_name:'New Name',photo_url:link});
+  expect(calls.find(c=>c.url.pathname==='/storage/v1/object/copy')).toBeTruthy();
+  const rpc=calls.find(c=>c.url.pathname==='/rest/v1/rpc/tt_update_user_profile');
+  expect(JSON.parse(rpc.body).p_data.photo_url).toBe(`${URL_}/storage/v1/object/public/public/uploads/2026-12/abc.jpg`);
+ });
  it.each([['42501',403],['22023',400],['XX000',503]])('maps %s without leaking database details',async(code,status)=>{
   const {client,calls}=fake({rows:()=>Response.json({code,message:'private details'},{status:400})});
   await expect(client().asServiceRole.updateUserProfile('person',{display_name:'New Name'})).rejects.toMatchObject({status});

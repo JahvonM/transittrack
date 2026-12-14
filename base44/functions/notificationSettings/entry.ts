@@ -2,6 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { secrets } from 'base44:runtime';
 import { sendPushToTokens } from '../../shared/fcm.ts';
 import { NOTIFICATION_TYPES, NOTIFICATION_KEYS, EMAIL_ALLOWANCE, emailAllowance, pushWithPolicy, emailWithPolicy } from '../../shared/notificationPolicy.ts';
+import { isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
 
 // Admin → Notifications: every email and phone alert the app sends, who is
 // eligible for each, and the admin's choices (switch a kind off, or leave
@@ -91,7 +92,7 @@ export default async function(req) {
     if (!session) return Response.json({ error: 'Sign in required' }, { status: 401 });
     // Current role from the stored record, not from the session token.
     const user = await base44.asServiceRole.entities.User.get(session.id).catch(() => null);
-    if (!user || user.role !== 'admin') return Response.json({ error: 'Administrators only' }, { status: 403 });
+    if (!isMainAdmin(user)) return Response.json({ error: MAIN_ADMINS_ONLY }, { status: 403 });
     const db = base44.asServiceRole.entities;
     const body = await req.json().catch(() => ({}));
 

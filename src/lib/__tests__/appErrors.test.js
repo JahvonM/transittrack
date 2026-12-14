@@ -62,7 +62,7 @@ describe("what the alert email says happened", () => {
   const report = async (body) => {
     const sdk = mock(null);
     sdk.tables.ClientError = [];
-    sdk.tables.User = [{ id: "boss", role: "admin", email: "boss@test.invalid" }];
+    sdk.tables.User = [{ id: "boss", role: "admin", platform_owner: true, email: "boss@test.invalid" }];
     const res = await call(sdk, "reportClientError", body);
     return { sdk, res };
   };
@@ -92,7 +92,7 @@ describe("marking errors fixed", () => {
     return sdk;
   };
   it("admins can mark an error fixed and reopen it, nothing else", async () => {
-    const sdk = setup("admin");
+    const sdk = setup("main-admin");
     const fixed = await call(sdk, "entityAccess", { entity: "ClientError", operation: "update", id: "e1", data: { status: "resolved" } });
     expect(fixed.status).toBe(200);
     expect(sdk.tables.ClientError[0]).toMatchObject({ status: "resolved", resolved_by: "Caller" });
@@ -103,11 +103,16 @@ describe("marking errors fixed", () => {
     await call(sdk, "entityAccess", { entity: "ClientError", operation: "update", id: "e1", data: { status: "new" } });
     expect(sdk.tables.ClientError[0]).toMatchObject({ status: "new", resolved_by: "", resolved_at: null });
   });
-  it("nobody else can see or change errors", async () => {
-    for (const role of ["company", "mechanic", "staff"]) {
+  it("nobody else can see or change errors, other admins included", async () => {
+    for (const role of ["admin", "company", "mechanic", "staff"]) {
       const sdk = setup(role);
-      expect((await call(sdk, "entityAccess", { entity: "ClientError", operation: "update", id: "e1", data: { status: "resolved" } })).status).toBe(404);
-      expect((await call(sdk, "entityAccess", { entity: "ClientError", operation: "list" })).body.result).toEqual([]);
+      const update = await call(sdk, "entityAccess", { entity: "ClientError", operation: "update", id: "e1", data: { status: "resolved" } });
+      expect(update.status).toBe(403);
+      expect(sdk.tables.ClientError[0].status).toBe("new");
+      const list = await call(sdk, "entityAccess", { entity: "ClientError", operation: "list" });
+      expect(list.status).toBe(403);
+      expect(list.body.result).toBeUndefined();
+      expect((await call(sdk, "entityAccess", { entity: "ClientError", operation: "get", id: "e1" })).status).toBe(404);
     }
   });
 });

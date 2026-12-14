@@ -19,9 +19,12 @@ final class NativeAppUpdate {
     static final long DOWNLOAD_MS = 10L * 60 * 1000;
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("tt_native_update", Context.MODE_PRIVATE); }
     static long version(PackageInfo p) { return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode; }
-    static int flags() { return Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES; }
+    static int flags() { return NativeUpdatePolicy.signerFlags(Build.VERSION.SDK_INT); }
     static Set<String> signers(PackageInfo p) throws Exception {
-        Signature[] values = Build.VERSION.SDK_INT >= 28 ? (p.signingInfo == null ? null : p.signingInfo.getApkContentsSigners()) : p.signatures;
+        Signature[] values = Build.VERSION.SDK_INT >= 28 && p.signingInfo != null ? p.signingInfo.getApkContentsSigners() : null;
+        // Android 9-12 can leave signingInfo empty for a downloaded file; the
+        // signatures read with GET_SIGNATURES name the same signer (one key).
+        if (values == null || values.length == 0) values = p.signatures;
         Set<String> out = new TreeSet<>();
         if (values != null) for (Signature s : values) out.add(hex(MessageDigest.getInstance("SHA-256").digest(s.toByteArray())));
         return out;

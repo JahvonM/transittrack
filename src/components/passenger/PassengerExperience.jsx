@@ -1,4 +1,5 @@
 import { pickupArrival } from "@/lib/pickupArrival";
+import { useBusCountdown } from "@/lib/busCountdown";
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Accessibility, Bell, BellOff, Building2, CalendarClock, ChevronRight, Clock, CreditCard, Home, LifeBuoy, LogOut, Map, MapPin, Megaphone, MessageCircle, PackageSearch, QrCode, ShieldCheck, TriangleAlert, Wifi, Share2 } from "lucide-react";
@@ -31,13 +32,14 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import "./passengerExperience.css";
 import "./passengerApple.css";
 import HowToVideo from "@/components/HowToVideo";
+import { haptics } from "@/lib/haptics";
 import MyRidesPage from "./MyRidesPage";
 
 // Apple-style motion: a critically damped spring (no bounce) for things that
 // open and close; it can be reversed mid-way without a jump.
 const SPRING = { type: "spring", bounce: 0, duration: 0.4 };
 // A light tap on phones that can vibrate, for choices the driver will see.
-const tick = () => { try { navigator.vibrate?.(10); } catch { /* no vibration */ } };
+const tick = () => haptics.selection();
 
 function Portrait({ user }) {
  const [failed,setFailed]=useState(false);
@@ -115,7 +117,7 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
   try{res=await sharing.start();}catch(e){toast({title:"Couldn't make a link",description:errorData(e).error || "Check your connection and try again.",variant:"destructive"});return;}
   const text=`Follow my ride on ${myVehicle?.name || "my bus"}. The link ends when I get off.`;
   try{ if(navigator.share){await navigator.share({title:"My bus journey",text,url:res.url});toast({title:"Journey shared",description:"It ends when you get off, or after 3 hours."});return;} }catch(e){ if(e?.name==="AbortError")return; }
-  try{await navigator.clipboard.writeText(res.url);toast({title:"Link copied",description:"Send it to someone you trust. It ends when you get off, or after 3 hours."});}
+  try{await navigator.clipboard.writeText(res.url); haptics.success();toast({title:"Link copied",description:"Send it to someone you trust. It ends when you get off, or after 3 hours."});}
   catch{toast({title:"Your journey link",description:res.url});}
  };
  const [openCase,setOpenCase]=useState(null);
@@ -149,6 +151,8 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
  const rideEta=useRideEta(myVehicle,destination,riding && !!fresh,now);
  const rideStops=riding && fresh && timelineRoute?.stops?.length?(()=>{const pts=[...timelineRoute.stops].sort((a,b)=>(a.order??0)-(b.order??0)).filter(x=>x.lat!=null && x.lng!=null);const p=pts.length>1?routeProgress(pts,myVehicle.current_lat,myVehicle.current_lng):null;return stopsLeftTo(pts,p?.nextIndex,destination);})():null;
  const status=["live","arriving"].includes(kind)?arrival?.label || states[kind] || "Bus on the way":states[kind] || "Bus on the way";
+ // The countdown on the iPhone lock screen, while the bus is on its way to the pickup.
+ useBusCountdown({active:!atStop && !riding && kind==="live",mins,bus:myVehicle?.name,stop:pickup,now:nowMs});
  let estimate=!atStop && kind==="live" && mins!=null?`${Math.max(1,Math.round(mins))} min`:status;
  // How far to trust the time shown, said beside it.
  const quality=riding?etaQuality({eta:rideEta,fresh:!!fresh,tracking:!!myVehicle?.tracking_active})

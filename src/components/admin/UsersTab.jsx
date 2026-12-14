@@ -14,7 +14,10 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/use-toast";
 import { Eye, EyeOff, FileSpreadsheet, FileText, KeyRound, Search, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
-import { EmptyState, PageActions, Segmented } from "@/components/admin/kit";
+import { EmptyState, PageActions, Segmented, StatusChip } from "@/components/admin/kit";
+import { Switch } from "@/components/ui/switch";
+import { confirmAction } from "@/components/ConfirmHost";
+import { hasMainAdminSwitch, isMainAdmin } from "@/lib/mainAdmin";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useConfirmItsYou } from "@/components/admin/privacy/ConfirmItsYou";
 import { looksLikeEmail, maskEmail } from "@/lib/privacy";
@@ -44,20 +47,14 @@ function CreateAccountDialog({ companies, onCreated }) {
     if (!form.email.trim() || passwordProblem(form.password)) return;
     setCreating(true);
     try {
-      await base44.auth.register({ email: form.email.trim(), password: form.password });
-      // register() only takes email/password — attach role/profile fields
-      // to the record it just created.
-      const matches = await base44.entities.User.filter({ email: form.email.trim() });
-      const created = Array.isArray(matches) ? matches[0] : matches;
-      if (created) {
-        const patch = {};
-        if (form.full_name.trim()) patch.full_name = form.full_name.trim();
-        if (form.phone.trim()) patch.phone = form.phone.trim();
-        if (Object.keys(patch).length) await base44.entities.User.update(created.id, patch);
-        // The role goes through the server, which tells them by email when it
-        // gives them office access.
-        await base44.functions.invoke("accessRoles", { action: "set_user_role", user_id: created.id, role: form.role, ...(form.role === "company" && form.company_id ? { company_id: form.company_id } : {}) });
-      }
+      // The server makes the sign-in, so the account belongs to this admin's
+      // transport operator from the start, sets its role and tells them by
+      // email when it gives them office access.
+      await base44.functions.invoke("accessRoles", {
+        action: "create_account", email: form.email.trim(), password: form.password,
+        full_name: form.full_name.trim(), phone: form.phone.trim(), role: form.role,
+        ...(form.role === "company" && form.company_id ? { company_id: form.company_id } : {}),
+      });
       toast({
         title: "Account created",
         description: "They sign in with the email and password you set, once they verify the one-time code emailed to them.",
@@ -66,7 +63,7 @@ function CreateAccountDialog({ companies, onCreated }) {
       setOpen(false);
       onCreated();
     } catch (e) {
-      toast({ title: "Couldn't create account", description: e.message, variant: "destructive" });
+      toast({ title: "Couldn't create account", description: e?.response?.data?.error || e?.message || "Try again.", variant: "destructive" });
     } finally {
       setCreating(false);
     }
@@ -152,6 +149,28 @@ export default function UsersTab({ users, companies, currentUser, onChange }) {
       if (res.data?.emailed) toast({ title: "Role changed", description: `${accountName(u)} has been told by email.` });
     } catch (e) {
       toast({ title: "Couldn't change the role", description: e?.response?.data?.error || e?.message || "Try again.", variant: "destructive" });
+    }
+    onChange();
+  };
+  // Main admin (lib/mainAdmin.js): only a main admin sees this switch. The
+  // server keeps at least one main admin and refuses anyone else.
+  const youAreMain = isMainAdmin(currentUser);
+  const setMainAdmin = async (u, on) => {
+    const name = accountName(u) || "this admin";
+    if (!(await confirmAction(on ? {
+      title: `Make ${name} a main admin?`,
+      description: "They will also set up kiosk tablets, see app errors, the change history and the data manager, change email and notification settings, manage ads, download the desktop app, and give or take away main admin.",
+      confirmLabel: "Make main admin",
+    } : {
+      title: `Stop ${name} being a main admin?`,
+      description: "They stay an admin for everyday work, without the main admin areas.",
+      confirmLabel: "Switch off",
+    }))) return;
+    try {
+      await base44.functions.invoke("accessRoles", { action: "set_main_admin", user_id: u.id, on });
+      toast({ title: on ? `${name} is now a main admin` : `${name} is no longer a main admin` });
+    } catch (e) {
+      toast({ title: "Couldn't change main admin", description: e?.response?.data?.error || e?.message || "Try again.", variant: "destructive" });
     }
     onChange();
   };
@@ -273,6 +292,8 @@ export default function UsersTab({ users, companies, currentUser, onChange }) {
               const name = accountName(u);
               // With no name, the email stands in for it, hidden the same way.
               const label = name && !looksLikeEmail(name) ? name : emailOf(u);
+              // Only a main admin changes a main admin's account.
+              const locked = hasMainAdminSwitch(u) && !youAreMain;
               return (
                 <li key={u.id} className="grid grid-cols-1 items-center gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,1.6fr)_160px_minmax(0,1fr)_44px]">
                   <div className="flex min-w-0 items-center gap-3">
@@ -292,7 +313,7 @@ export default function UsersTab({ users, companies, currentUser, onChange }) {
                       </p>
                     </div>
                   </div>
-                  <Select value={u.role} onValueChange={(r) => setRole(u, r)}>
+                  <Select value={u.role} onValueChange={(r) => setRole(u, r)} disabled={locked}>
                     <SelectTrigger className="h-9" aria-label={`Role for ${label}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {Object.entries(ROLE_LABEL).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
@@ -309,12 +330,19 @@ export default function UsersTab({ users, companies, currentUser, onChange }) {
                           ))}
                         </SelectContent>
                       </Select>
+                    ) : u.role === "admin" && youAreMain ? (
+                      <label className="flex min-h-9 items-center gap-2 text-body-sm">
+                        <Switch checked={isMainAdmin(u)} onCheckedChange={(on) => setMainAdmin(u, on)} aria-label={`Main admin: ${label}`} />
+                        Main admin
+                      </label>
+                    ) : isMainAdmin(u) ? (
+                      <StatusChip tone="info">Main admin</StatusChip>
                     ) : (
                       <span className="text-body-sm text-muted-foreground">{companyName(u.company_id) || "Not needed"}</span>
                     )}
                   </div>
                   <div className="flex justify-end">
-                    {u.id !== currentUser?.id && (
+                    {u.id !== currentUser?.id && !locked && (
                       <Button variant="ghost" size="icon" onClick={() => removeUser(u)} aria-label={`Remove ${label}`} title="Remove user" className="text-danger hover:text-danger">
                         <Trash2 className="h-4 w-4" />
                       </Button>

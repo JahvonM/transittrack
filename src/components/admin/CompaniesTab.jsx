@@ -67,7 +67,7 @@ function HistoryCleanup({ row, onDeleted }) {
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={() => setPicked(all ? new Set() : new Set(kinds.map(([t]) => t)))}>{all ? "Clear all" : "Select all"}</Button>
-        <Button size="sm" variant="outline" className="text-danger" disabled={!picked.size || busy} onClick={del}><Trash2 className="h-4 w-4" aria-hidden="true" /> {busy ? "Deleting…" : "Delete selected"}</Button>
+        <Button size="sm" variant="outline" className="text-danger" disabled={!picked.size || busy} disabledReason={!picked.size ? "Select at least one first" : undefined} onClick={del}><Trash2 className="h-4 w-4" aria-hidden="true" /> {busy ? "Deleting…" : "Delete selected"}</Button>
       </div>
     </fieldset>
   );
@@ -118,7 +118,7 @@ export default function CompaniesTab({ companies, onChange }) {
     setTimeout(() => setCopied(null), 1500);
   };
   const remove = async (id) => {
-    if (!(await confirmAction({title:"Delete this company?",description:"The company will be detached from drivers, vehicles and routes; access will be revoked before deletion.",confirmLabel:"Delete company"}))) return;
+    if (!(await confirmAction({title:"Delete this company?",description:"The company will be detached from drivers, vehicles and routes; access will be revoked before deletion.",confirmLabel:"Delete company",hold:true}))) return;
     try {
       const response = await base44.functions.invoke("deleteCompanySafely", {company_id:id});
       if (response.data?.error) throw new Error(response.data.error);

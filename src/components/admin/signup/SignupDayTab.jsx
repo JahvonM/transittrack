@@ -438,7 +438,7 @@ export default function SignupDayTab() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog("")} disabled={startingDay}>Cancel</Button>
-            <Button onClick={startDay} disabled={!dayName.trim() || startingDay}>{startingDay ? "Starting…" : "Start sign-up day"}</Button>
+            <Button onClick={startDay} disabled={!dayName.trim() || startingDay} disabledReason={!dayName.trim() ? "Name the day first" : undefined}>{startingDay ? "Starting…" : "Start sign-up day"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

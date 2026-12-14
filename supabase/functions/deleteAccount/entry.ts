@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { isMainAdmin, otherMainAdmins } from '../_shared/mainAdmin.ts';
 
 const NOT_DELETED = "Your account couldn't be deleted. Try again later, or ask the office.";
 
@@ -13,6 +14,10 @@ export default async function(req) {
     // email sign up again later. If the sign-in can't be removed (a 3D scan
     // keeps its maker's sign-in, or Supabase is down), nothing is deleted, so
     // the person can still sign in and try again or ask the office.
+    // The last main admin would leave nobody to set up tablets or give main admin.
+    if (isMainAdmin(user) && !(await otherMainAdmins(base44.asServiceRole.entities, user.id)).length) {
+      return Response.json({ error: "You're the only main admin. Make another admin a main admin first (Admin → Users)." }, { status: 409 });
+    }
     if (user.auth_user_id && !(await base44.asServiceRole.deleteSignIn(user.auth_user_id))) {
       return Response.json({ error: NOT_DELETED }, { status: 409 });
     }

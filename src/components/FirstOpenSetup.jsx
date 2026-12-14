@@ -5,6 +5,7 @@ import { LOGO_URL } from "@/components/Logo";
 import {
   appWasInstalled, canPromptInstall, installContext, installStep, markFirstOpenDone, onInstallChange, promptInstall,
 } from "@/lib/appInstall";
+import { haptics } from "@/lib/haptics";
 import { APP_PERMISSIONS, permissionStatus, requestAllPermissions, requestPermission } from "@/lib/appPermissions";
 
 // The first time someone opens McSween Transport in a browser:
@@ -177,7 +178,7 @@ export default function FirstOpenSetup({ onClose }) {
     else if (outcome === "unavailable") setStep(ctx.android ? "android-menu" : "permissions");
   };
   const copyLink = async () => {
-    try { await navigator.clipboard.writeText(window.location.href); setCopied(true); } catch { setCopied(false); }
+    try { await navigator.clipboard.writeText(window.location.href); haptics.success(); setCopied(true); } catch { setCopied(false); }
   };
   const setOne = (id, state) => setStates((s) => ({ ...s, [id]: state, started: true }));
   const allowAll = async () => {

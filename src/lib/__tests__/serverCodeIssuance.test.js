@@ -17,10 +17,10 @@ describe('server code issuance',()=>{
   const data=await res.json();expect(data.code).toBe('JOIN12345678');expect(data.permanent).toBe(true);expect(data.expires_at).toBeUndefined();expect(sdk.tables.Company[0].access_code).toBe(data.code);
  });
  it('does not replace a paired tablet without explicit confirmation',async()=>{
-  const sdk=mock('admin');expect((await call(sdk,{action:'issue_pairing',device_id:'tablet'})).status).toBe(409);expect(sdk.writes).toEqual([]);
+  const sdk=mock('main-admin');expect((await call(sdk,{action:'issue_pairing',device_id:'tablet'})).status).toBe(409);expect(sdk.writes).toEqual([]);
  });
  it('issues a server pairing code with a fifteen-minute expiry',async()=>{
-  const sdk=mock('company');sdk.tables.KioskDevice[0].paired=false;
+  const sdk=mock('main-admin');sdk.tables.KioskDevice[0].paired=false;
   const res=await call(sdk,{action:'issue_pairing',device_id:'tablet',code:'AAAA',expires_at:'2099-01-01'});expect(res.status).toBe(200);
   const data=await res.json();expect(data.code).toMatch(/^[A-Z2-9]{12}$/);expect(Date.parse(data.expires_at)-Date.now()).toBeLessThanOrEqual(900000);expect(Date.parse(data.expires_at)-Date.now()).toBeGreaterThan(890000);
  });
@@ -65,7 +65,7 @@ describe('server code issuance',()=>{
   expect(lookup.status).toBe(200);expect((await lookup.json()).staff.id).toBe('rider');
  });
  it('mints pairing credentials when registering a device',async()=>{
-  const sdk=mock('admin');const res=await call(sdk,{entity:'KioskDevice',operation:'create',data:{label:'New',company_id:'a',kiosk_type:'driver',vehicle_id:'bus-a'}},'entityAccess');expect(res.status).toBe(200);
+  const sdk=mock('main-admin');const res=await call(sdk,{entity:'KioskDevice',operation:'create',data:{label:'New',company_id:'a',kiosk_type:'driver',vehicle_id:'bus-a'}},'entityAccess');expect(res.status).toBe(200);
   const row=sdk.tables.KioskDevice.find(d=>d.label==='New');expect(row.pairing_code).toMatch(/^[A-Z2-9]{12}$/);expect(row.paired).toBe(false);expect(Date.parse(row.pairing_expires_at)-Date.now()).toBeLessThanOrEqual(900000);
  });
  it('preserves existing company context when only join-code expiry has elapsed',async()=>{

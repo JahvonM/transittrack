@@ -4,7 +4,7 @@ import { mock, load, request, digest } from "../../../security-tests/helpers.js"
 import { cleanTabletSession } from "../tabletSession";
 const TOKEN = "a".repeat(64);
 const device = { id: "tablet-control", company_id: "a", vehicle_id: "bus-a", kiosk_type: "driver", paired: true, status: "active", pairing_code: "TESTPAIR" };
-function fixture(role = "admin") {
+function fixture(role = "main-admin") {
   const c = mock(role); c.tables.KioskDevice = [{ ...device }];
   c.tables.DeviceCredential = [{ id: "cred", device_id: device.id, company_id: "a", vehicle_id: "bus-a", kiosk_type: "driver",
     token_hash: digest(TOKEN), pairing_code_hash: digest("TESTPAIR"), issued_at: new Date().toISOString(), expires_at: "2099-01-01T00:00:00Z" }];
@@ -22,7 +22,7 @@ describe("privileged tablet command policy", () => {
     const now = Date.now(), built = newControl(device, "lock_test", "caller", now);
     const d = { ...device, control_command: built.command, control_status: built.status };
     expect(built.command.id).toMatch(/^[a-f0-9]{32}$/);
-    expect(controlNotice(d, now)).toEqual({ id: built.command.id });
+    expect(controlNotice(d, now)).toEqual({ id: built.command.id, action: built.command.action });
     for (const changed of [{ company_id: "b" }, { vehicle_id: "other" }, { kiosk_type: "bus_boarding" }])
       expect(currentControl({ ...d, ...changed }, now)).toBeNull();
     expect(currentControl(d, now + CONTROL_TTL)).toBeNull();

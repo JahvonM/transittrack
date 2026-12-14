@@ -4,7 +4,7 @@ const {createInstallerStore,fileName}=require('./update-download.cjs');
 const {newer}=require('./updates.cjs');
 const bytes=Buffer.from('MZ'+'x'.repeat(5000));
 const sha256=crypto.createHash('sha256').update(bytes).digest('hex');
-const release=(more={})=>({version:'0.2.9',url:'https://github.com/JahvonM/transittrack/releases/download/desktop-v0.2.9/TransitTrack-Desktop-Setup-0.2.9.exe',size:bytes.length,sha256,...more});
+const release=(more={})=>({version:'0.2.9',url:'https://app.mcsweenstransport.com/native-releases/desktop-v0.2.9/TransitTrack-Desktop-Setup-0.2.9.exe',size:bytes.length,sha256,...more});
 // A response that arrives in pieces, like a real download.
 const served=(body=bytes,status=200)=>async()=>new Response(new ReadableStream({start(c){for(let i=0;i<body.length;i+=1000)c.enqueue(new Uint8Array(body.subarray(i,i+1000)));c.close();}}),{status});
 function store(fetchImpl=served()){const root=fs.mkdtempSync(path.join(os.tmpdir(),'tt-test-'));const dir=path.join(root,'TransitTrack Desktop','Updates');return {root,dir,s:createInstallerStore({dir,fetchImpl,now:()=>new Date('2026-12-03T12:00:00Z')})};}

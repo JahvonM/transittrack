@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { sameOperator } from '../../shared/operators.ts';
 import { secrets } from 'base44:runtime';
 import { boardingSecretHash, currentBoardingCode } from '../../shared/boardingCredentials.ts';
 // Shared request budgets use the configured Supabase RPC and fail closed.
@@ -407,6 +408,9 @@ export default async function(req) {
       if (!user || user.role !== 'admin') return Response.json({ error: 'Invalid or unpaired kiosk device' }, { status: 401 });
       companyId = sanitize(body.company_id);
       if (!companyId) return Response.json({ error: 'company_id required' }, { status: 400 });
+      // A company of the admin's own operator only (shared/operators.ts).
+      const company = await base44.asServiceRole.entities.Company.get(companyId).catch(() => null);
+      if (company && !sameOperator(user, company)) return Response.json({ error: 'Company not found' }, { status: 404 });
       companyName = ''; vehicleId = null; vehicleName = '';
     }
     if (VEHICLE_ONLY_ACTIONS.has(action) && !vehicleId) {
@@ -512,10 +516,15 @@ export default async function(req) {
           await base44.asServiceRole.entities.PassengerOneTimeCredential.update(current.id, { consumed_at: new Date().toISOString() });
         }
         const mode = readerMode(device?.reader_mode);
-        const advice = tapAdvice(await recentTaps(base44, companyId, vehicleId, person.nfc_tag || person.id), mode, Date.now());
+        // A QR or sound code on a both-way reader records by itself, like a
+        // card (the owner's rule): on, then off at the next one. The tablet
+        // asks with auto_toggle; keypad and Bluetooth codes still ask the rider.
+        const automatic = body.auto_toggle === true && mode === 'both';
+        const taps = await recentTaps(base44, companyId, vehicleId, person.nfc_tag || person.id);
+        const advice = automatic ? automaticTapAdvice(taps, Date.now()) : tapAdvice(taps, mode, Date.now());
         const status = advice.status;
         const binding = { ...await boardingBinding(base44,device,person,'code'), ...(credentialVersion ? { credential_version: credentialVersion } : {}) };
-        return Response.json({ staff: { id: person.id, full_name: person.full_name, photo_url: person.photo_url }, next_status: status, reader_mode: mode, already: advice.repeat ? { status: advice.repeat.status, at: advice.repeat.at } : null, code_type: codeType, verification_grant: await issueGrant(base44, device, 'boarding', person.id, 24 * 3600_000,binding) });
+        return Response.json({ staff: { id: person.id, full_name: person.full_name, photo_url: person.photo_url }, next_status: status, reader_mode: mode, automatic, already: advice.repeat ? { status: advice.repeat.status, at: advice.repeat.at } : null, code_type: codeType, verification_grant: await issueGrant(base44, device, 'boarding', person.id, 24 * 3600_000,binding) });
       }
 
       // --- admin app (Staff Directory): generate a persistent access code for

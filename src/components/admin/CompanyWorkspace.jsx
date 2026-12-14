@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { NestedPage, PageIntro, Panel, Kpi, KpiRow } from "@/components/admin/kit";
 import { toast } from "@/components/ui/use-toast";
 import CompanyEditDialog from "@/components/CompanyEditDialog";
+import ListSkeleton from "@/components/ListSkeleton";
 import PlanPickupsTab from "./PlanPickupsTab";
 
 const tabs = [["overview","Overview"],["people","People"],["transport","Assigned transport"],["pickups","Pickup planning"]];
@@ -50,7 +51,7 @@ export default function CompanyWorkspace({ company, tab, onTab, onBack, onChange
   <PageIntro>Manage this company's people, transport, and pickups.</PageIntro>
   <div className="flex flex-wrap items-center gap-3">
    <Button variant="ghost" onClick={onBack}><ArrowLeft className="mr-2 h-4 w-4"/>All companies</Button>
-   {company.logo_url && <img src={company.logo_url} alt="" className="h-12 w-12 rounded-xl bg-white object-contain p-1"/>}
+   {company.logo_url && <img src={company.logo_url} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-xl bg-white object-contain p-1"/>}
    <div className="min-w-0 flex-1"><h2 className="text-xl font-semibold break-words">{company.name}</h2><p className="text-sm text-muted-foreground">{company.phone || "No main phone added"}</p></div>
    <Button variant="outline" onClick={()=>setEditing(true)}><Pencil className="mr-2 h-4 w-4"/>Edit details / workplace</Button>
    <Button variant="outline" onClick={load} disabled={loading||!!busy} aria-label="Refresh company"><RefreshCw className="h-4 w-4"/></Button>
@@ -60,7 +61,7 @@ export default function CompanyWorkspace({ company, tab, onTab, onBack, onChange
   </div>
   <section id="company-content" role="tabpanel" aria-labelledby={"company-tab-"+tab} className="space-y-4">
    {error ? <div role="alert" className="rounded-xl border p-5"><p>{error}</p><Button className="mt-3" onClick={load}>Try again</Button></div>
-    : !data ? <p role="status" className="py-10 text-center">Loading company…</p>
+    : !data ? <ListSkeleton label="Loading company…" />
     : <>
      {data.limited && <p role="status" className="rounded-xl border p-3 text-sm">Showing the most recent 1,000 records per category. Counts below cover the loaded records.</p>}
      {tab==="overview" && <>

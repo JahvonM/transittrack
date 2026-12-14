@@ -326,7 +326,7 @@ function KindDetail({ type, setting, reach, companies, recent, types, onSaved })
         <div className="sticky bottom-0 -mx-5 -mb-5 mt-4 flex items-center justify-end gap-2 rounded-b-2xl border-t border-border bg-card px-5 py-3">
           {dirty && <span className="mr-auto text-body-sm text-muted-foreground">Unsaved changes</span>}
           <Button variant="ghost" disabled={!dirty || saving} onClick={() => { setEnabled(setting.enabled); setBlocked(new Set(setting.blocked_emails)); setBlockedCompanies(new Set(savedCompanies)); }}>Undo</Button>
-          <Button disabled={!dirty || saving} onClick={save}>{saving ? "Saving…" : "Save"}</Button>
+          <Button disabled={!dirty || saving} disabledReason={!dirty ? "No changes to save" : undefined} onClick={save}>{saving ? "Saving…" : "Save"}</Button>
         </div>
       </Panel>
 

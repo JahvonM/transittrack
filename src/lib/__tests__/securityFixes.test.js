@@ -110,7 +110,7 @@ describe("chat links", () => {
     expect((await send("staff", { message_type: "image", media_url: "https://ghqpznxqngvhmkiwcauj.supabase.co/storage/v1/object/public/public/chat/a.jpg" })).status).toBe(200);
   });
   it("admins may use other https links, never script links", async () => {
-    const sdk = mock("admin");
+    const sdk = mock("main-admin");
     const make = (data) => call(sdk, "entityAccess", { entity: "Advertisement", operation: "create", data: { title: "Ad", ...data } });
     expect((await make({ image_url: "https://cdn.example.com/a.png", link: "https://example.com" })).status).toBe(200);
     expect((await make({ image_url: "javascript:alert(1)" })).status).toBe(400);

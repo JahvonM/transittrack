@@ -10,7 +10,7 @@ import { mockFleet } from './helpers/fleetFixture.js';
 const HUBS = [
   ['Jobs', [['Jobs', 'trips'], ['Completed & billing', 'billing']]],
   ['Vehicles & drivers', [['Vehicles', 'vehicles'], ['Drivers', 'drivers'], ['Driver shifts', 'shifts']]],
-  ['Routes', [['Route planner', 'route-planner'], ['Route explorer', 'route-explorer'], ['Plan pickups', 'plan-pickups'], ['Travel times', 'travel-times']]],
+  ['Routes', [['Route planner', 'route-planner'], ['Route explorer', 'route-explorer'], ['Plan pickups', 'plan-pickups'], ['Staff schedule', 'staff-schedule'], ['Travel times', 'travel-times']]],
 ];
 
 async function open(page, path = '/admin', size = { width: 1440, height: 900 }) {

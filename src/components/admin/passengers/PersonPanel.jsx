@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusChip } from "@/components/admin/kit";
 import { BellOff, Bus, ClipboardList, Clock, IdCard, ImageIcon, LogIn, LogOut, MapPin, MessageCircle, Pencil, Trash2 } from "lucide-react";
 import { cardArtwork, DEFAULT_CARD_DESIGN } from "@/lib/cardArtwork";
+import ListSkeleton from "@/components/ListSkeleton";
 import { BusLink, CardProgrammer, CardStateChip, CardStopButtons, initials, useCardStops } from "@/components/admin/cardIssuing";
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—");
@@ -152,7 +153,7 @@ export default function PersonPanel({
 
         {passenger && (
           <Section icon={ClipboardList} title="Recent sign-ins" action={<Button size="sm" variant="ghost" onClick={() => onOpenLog(person)}>See all</Button>}>
-            {boardings === null ? <p role="status" className="text-body-sm text-muted-foreground">Loading…</p>
+            {boardings === null ? <ListSkeleton rows={2} rowClassName="h-10" label="Loading…" />
               : boardings === "error" ? <p className="text-body-sm text-muted-foreground">Couldn't load their sign-ins. Try the full sign-in log.</p>
                 : !boardings.length ? <p className="text-body-sm text-muted-foreground">No sign-ins recorded yet.</p>
                   : (

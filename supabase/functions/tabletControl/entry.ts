@@ -1,6 +1,8 @@
 import { NATIVE_RELEASE, validNativeRelease } from '../_shared/nativeRelease.ts';
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { forOperator } from '../_shared/operators.ts';
 import { CONTROL_TTL, UPDATE_TTL, controlId, currentControl, newControl, strictControlDevice, controlCompletion } from '../_shared/tabletControl.ts';
+import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 // A bus counts as tracking only while it still sends positions: a tablet
 // switched off mid-shift leaves its tracking flag on for days.
@@ -20,9 +22,10 @@ export default async function(req) {
     let admin = null;
     if (['request', 'release'].includes(input.operation)) {
       admin = await base44.auth.me().catch(() => null);
-      if (admin?.role !== 'admin') return reply({ error: 'Admins only' }, 403);
+      if (!isMainAdmin(admin)) return reply({ error: MAIN_ADMINS_ONLY }, 403);
     } else if (!['claim', 'result'].includes(input.operation)) return reply({ error: 'Unknown operation' }, 400);
-    const device = await db.KioskDevice.get(deviceId).catch(() => null);
+    // An admin reaches their own operator's tablets only (shared/operators.ts).
+    const device = await (admin ? forOperator(db, admin) : db).KioskDevice.get(deviceId).catch(() => null);
     if (!device) return reply({ error: 'Tablet unavailable' }, 404);
     const now = Date.now();
     if (admin && input.operation === 'release') {
@@ -78,7 +81,7 @@ export default async function(req) {
     const active = currentControl(device, now);
     if (!active || device.control_status?.state !== 'waiting') return reply({ error: 'Command expired or completed' }, 410);
     const requester = await db.User.get(active.requested_by).catch(() => null);
-    if (requester?.role !== 'admin') return reply({ error: 'Administrator access changed' }, 403);
+    if (!isMainAdmin(requester)) return reply({ error: 'Administrator access changed' }, 403);
     if (active.action === 'app_update' && (!validNativeRelease(NATIVE_RELEASE) || active.release_id !== NATIVE_RELEASE.id)) return reply({ error: 'Release withdrawn' }, 410);
     const proof = (blocked = false) => {
       const ttl = Date.parse(active.expires_at) - Date.now();
@@ -88,7 +91,9 @@ export default async function(req) {
         ...(blocked ? { blocked_code: 'TABLET_BUSY' } : {}),
         ...(active.action === 'lock_test' ? { lease_ms: Date.parse(active.lock_until) - Date.now() } : {}) });
     };
-    if (['reboot', 'app_update'].includes(active.action)) {
+    // An app update installs whenever an admin sends it, whatever the bus is
+    // doing (the owner's rule): only a restart waits for a parked, idle bus.
+    if (active.action === 'reboot') {
       // Server corroborates the local idle/queue gate, including boarding tablets.
       if (!device.vehicle_id) return proof(true);
       const vehicle = await db.Vehicle.get(device.vehicle_id).catch(() => null);

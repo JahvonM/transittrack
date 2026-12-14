@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { companyOperator, inOperatorOffice } from '../../shared/operators.ts';
 import { secrets } from 'base44:runtime';
 import { busRoadStops } from '../../shared/routeRiders.ts';
 import { driverKey, driverVehicles, normEmail } from '../../shared/driverPhone.ts';
@@ -9,6 +10,9 @@ import { passengerPushTokens } from '../../shared/chatPush.ts';
 import { reserveAttempt } from '../../shared/atomicOps.ts';
 import { RIDE_MARK_KINDS, recordRideMark, rideOf } from '../../shared/rideMarks.ts';
 import { patternSkips } from '../../shared/ridePattern.ts';
+import { busSchedule } from '../../shared/staffScheduleData.ts';
+import { JOB_STEPS, jobForBus, jobStepTime, tabletTrip } from '../../shared/jobSignature.ts';
+import { notifyJobProgress } from '../../shared/jobNotifications.ts';
 
 // The driver phone app. Drivers sign in with the username account an
 // administrator made for them (driverAccounts); every request checks that
@@ -159,9 +163,11 @@ async function pushTokensForChannel(base44, channel, companyId) {
   const db = base44.asServiceRole.entities;
   const roles = channel === 'company' ? ['admin', 'company'] : ['admin'];
   const users = await recipientRows(db, 'User', { role: { $in: roles } });
+  // The office of the operator the bus's company belongs to (shared/operators.ts).
+  const op = await companyOperator(db, companyId);
   const tokens = new Set();
   for (const user of users) {
-    if (!user.email) continue;
+    if (!user.email || !inOperatorOffice(user, op)) continue;
     if (user.role === 'company' && !(await approvedCompanies(base44, user, 'manager')).includes(companyId)) continue;
     for (const row of await recipientRows(db, 'PushToken', { email: user.email })) {
       if (typeof row.token === 'string' && row.token) tokens.add(row.token);
@@ -231,7 +237,7 @@ function sortedStops(route) {
 // The drawn road's stops for the phone, in the order the bus reaches them.
 // Pickup stops go by name only: their points stay on the server.
 function phoneRoadStops(plan) {
-  return plan.stops.map((s, i) => ({ name: sanitize(s.name) || `Stop ${i + 1}`, lat: s.fixed ? s.lat : null, lng: s.fixed ? s.lng : null, order: i, fixed: !!s.fixed }));
+  return plan.stops.map((s, i) => ({ key: s.key, name: sanitize(s.name) || `Stop ${i + 1}`, lat: s.fixed ? s.lat : null, lng: s.fixed ? s.lng : null, order: i, fixed: !!s.fixed }));
 }
 
 // Everyone who rides this bus, as the bus tablet lists them (same ids, so a
@@ -387,14 +393,17 @@ export default async function(req) {
 
       case 'today': {
         const { buses, bus } = await pickBus(base44, driver, body.vehicle_id);
-        if (!bus) return Response.json({ buses: [], bus: null, route: null, pickups: [], shift: null, last_shift: null, notices: [], contacts: null, workplace: null });
-        const [route, shifts, broadcasts, company, workplaces, inspections] = await Promise.all([
+        if (!bus) return Response.json({ buses: [], bus: null, route: null, pickups: [], shift: null, last_shift: null, notices: [], contacts: null, workplace: null, schedule: null, jobs: [], sos: false });
+        const [route, shifts, broadcasts, company, workplaces, inspections, schedule, openJobs] = await Promise.all([
           bus.route_id ? db.Route.get(bus.route_id).catch(() => null) : null,
           db.DriverShift.filter({ vehicle_id: bus.id }, '-started_at', 5).catch(() => []),
           db.Broadcast.filter({ company_id: companyId }, '-created_date', 30).catch(() => []),
           db.Company.get(companyId).catch(() => null),
           db.Workplace.filter({ company_id: companyId }, '-updated_date', 5).catch(() => []),
           db.Inspection.filter({ vehicle_id: bus.id }, '-created_date', 10).catch(() => []),
+          // Today's runs from Admin → Staff schedule, as the bus tablet gets them.
+          busSchedule(db, bus).catch(() => null),
+          db.Trip.filter({ vehicle_id: bus.id, status: { $in: ['scheduled', 'on_the_way', 'arrived'] } }, 'scheduled_time', 50).catch(() => []),
         ]);
         const backupShift = await backupGpsShift(base44, bus, email);
         const walk = inspections.find((i) => i.company_id === companyId && i.trigger === 'driver_phone' && localDay(i.created_date) === localDay(Date.now()));
@@ -421,6 +430,9 @@ export default async function(req) {
           notices,
           contacts: { dispatch_phone: company?.secretary_phone || '', manager_phone: company?.boss_phone || '' },
           workplace: workplace ? { name: sanitize(workplace.name) || 'Workplace' } : null,
+          schedule,
+          jobs: openJobs.filter((t) => t.company_id === companyId && t.vehicle_id === bus.id).map(tabletTrip),
+          sos: bus.status === 'emergency',
         });
       }
 
@@ -523,6 +535,69 @@ export default async function(req) {
           data: { type: 'incident', incident_id: incident.id },
         });
         return Response.json({ ok: true, incident: { id: incident.id, type, photos: photoUris.length } });
+      }
+
+      // Emergency: the bus shows as in an emergency on the admin map and the
+      // office gets a phone alert, as from the bus tablet's SOS button.
+      case 'sos': {
+        const { bus } = await pickBus(base44, driver, body.vehicle_id);
+        if (!bus) fail(400, 'No bus assigned');
+        if (!(await reserveAttempt(base44, 'phone-sos:' + driver.id, 10, 60 * 60_000))) fail(429, 'SOS already sent. Call dispatch.');
+        await db.Vehicle.update(bus.id, { status: 'emergency' });
+        const incident = await db.Incident.create({
+          vehicle_id: bus.id, vehicle_name: bus.name || '', company_id: companyId, company_name: bus.company_name || driver.company_name || '',
+          driver_name: sanitize(driver.full_name), driver_email: email,
+          type: 'emergency', details: 'SOS from the driver phone app.', occurred_at: new Date().toISOString(), status: 'open', source: 'driver_phone',
+        });
+        await notify(base44, 'sos', 'dispatch', companyId, {
+          title: 'SOS — ' + (sanitize(bus.name) || 'Bus'),
+          body: `${sanitize(driver.full_name) || 'A driver'} pressed SOS on their phone. Open the admin dashboard now.`,
+          data: { type: 'sos', vehicle_id: bus.id },
+        }).catch(() => {});
+        return Response.json({ ok: true, incident: { id: incident.id } });
+      }
+      case 'cancel_sos': {
+        const { bus } = await pickBus(base44, driver, body.vehicle_id);
+        if (!bus) fail(400, 'No bus assigned');
+        if (bus.status === 'emergency') {
+          await db.Vehicle.update(bus.id, { status: 'on_trip' });
+          await db.Incident.create({
+            vehicle_id: bus.id, vehicle_name: bus.name || '', company_id: companyId, company_name: bus.company_name || driver.company_name || '',
+            driver_name: sanitize(driver.full_name), driver_email: email,
+            type: 'other', details: 'SOS cancelled from the driver phone app (false alarm).', occurred_at: new Date().toISOString(), source: 'driver_phone',
+          }).catch(() => {});
+        }
+        return Response.json({ ok: true });
+      }
+
+      // A job on the driver's bus, a step at a time, as on the bus tablet:
+      // accept, on the way, arrived, completed.
+      case 'job_step': {
+        const { bus } = await pickBus(base44, driver, body.vehicle_id);
+        if (!bus) fail(400, 'No bus assigned');
+        const step = body.step;
+        if (!['accept', 'on_the_way', 'arrived', 'completed'].includes(step)) fail(400, 'Invalid step');
+        const { trip: existing, reply } = await jobForBus(base44, body, companyId, bus.id);
+        if (reply) return reply;
+        const at = jobStepTime(body);
+        if (step === 'accept') {
+          if (existing.driver_accepted_at) return Response.json({ trip: tabletTrip(existing) });
+          if (existing.status !== 'scheduled') fail(409, 'This job has already started');
+          const trip = await db.Trip.update(existing.id, { driver_accepted_at: at });
+          await notifyJobProgress(base44, trip, 'accepted').catch(() => {});
+          return Response.json({ trip: tabletTrip(trip) });
+        }
+        if (JOB_STEPS.indexOf(existing.status) >= JOB_STEPS.indexOf(step)) return Response.json({ trip: tabletTrip(existing) });
+        const update: any = { status: step };
+        if (step === 'on_the_way') { update.started_at = at; if (!existing.driver_accepted_at) update.driver_accepted_at = at; }
+        if (step === 'arrived') update.arrived_at = at;
+        if (step === 'completed') update.completed_at = at;
+        const trip = await db.Trip.update(existing.id, update);
+        if (step === 'on_the_way') await db.Vehicle.update(bus.id, { status: 'on_trip' });
+        if (step === 'completed') await db.Vehicle.update(bus.id, { status: 'idle' });
+        if (step === 'on_the_way' && !existing.driver_accepted_at) await notifyJobProgress(base44, trip, 'accepted').catch(() => {});
+        await notifyJobProgress(base44, trip, step === 'on_the_way' ? 'started' : step).catch(() => {});
+        return Response.json({ trip: tabletTrip(trip) });
       }
 
       case 'claim_bus': {

@@ -13,6 +13,7 @@ import { inStockReplacements, nextPinNumber, pinPlace, stockLevel } from "@/lib/
 import { catalogueName, categorySlug, diagramRows, embeddable, ftLb, linkHost, nmText, pictureForGroup, pinKey, pinLabel } from "@/lib/workshop";
 import { EditSheet, Field, ScreenBar, pluralize, useVehicleRoute } from "@/components/workshop/kit";
 import { PictureSheet, PinSheet, pinSummary, uploadPhoto } from "@/components/workshop/Pictures";
+import { haptics } from "@/lib/haptics";
 import { Camera, Check, ClipboardPaste, Copy, ExternalLink, Loader2, MapPin, Maximize2, Pencil, Plus, ZoomIn, ZoomOut } from "lucide-react";
 
 // One diagram, laid out like a parts catalogue: the picture with its
@@ -224,7 +225,7 @@ export default function DiagramPage({ mode }) {
   const vin = String(vehicle.record?.vin || "").trim();
   const copyVin = async () => {
     try {
-      await navigator.clipboard.writeText(vin);
+      await navigator.clipboard.writeText(vin); haptics.success();
       toast({ title: "Chassis number copied", description: "Paste it into the catalogue's search to find this vehicle's own diagrams." });
     } catch {
       toast({ title: "Couldn't copy", description: "Your browser didn't allow copying. The chassis number is on the vehicle's page.", variant: "destructive" });

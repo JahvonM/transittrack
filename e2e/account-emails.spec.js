@@ -55,6 +55,40 @@ async function signupDay(page) {
   return { server, errors };
 }
 
+test("on a wide screen a dialog grows out of the button that opened it", async ({ page }) => {
+  await signupDay(page);
+  await page.getByRole("button", { name: "Add person" }).click();
+  const grew = await page.getByRole("dialog").evaluate((el) =>
+    el.getAnimations().some((a) => a.effect.getKeyframes().some((k) => k.scale && k.scale !== "1 1")));
+  expect(grew).toBe(true);
+  await expect(page.getByRole("dialog").getByLabel("Name")).toBeVisible();
+});
+
+test("on a phone a dialog is a bottom sheet you can drag down to close", async ({ page }) => {
+  await signupDay(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Add person" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByLabel("Name")).toBeVisible();
+  await page.waitForTimeout(500); // let it finish rising
+  const box = await sheet.boundingBox();
+  expect(box.x).toBe(0);
+  expect(box.width).toBe(390);
+  expect(Math.round(box.y + box.height)).toBe(844); // sits on the bottom edge
+  const grab = await sheet.locator("[data-sheet-handle]").boundingBox();
+  const x = grab.x + grab.width / 2, y = grab.y + 10;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 40, { steps: 4 });
+  await page.mouse.up();                               // a short pull springs back
+  await expect(sheet).toBeVisible();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 220, { steps: 8 });
+  await page.mouse.up();                               // a long pull closes it
+  await expect(sheet).toHaveCount(0);
+});
+
 test("sign-up day: adding someone with an email sends their setup email, and it can be sent again", async ({ page }) => {
   const { server, errors } = await signupDay(page);
   await page.getByRole("button", { name: "Add person" }).click();

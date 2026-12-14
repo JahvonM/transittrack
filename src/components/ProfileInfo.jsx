@@ -7,13 +7,13 @@ import { useAuth } from "@/lib/AuthContext";
 import { useToast } from "@/components/ui/use-toast";
 import { accountName } from "@/lib/userName";
 import { Badge } from "@/components/ui/badge";
+import HoldButton from "@/components/HoldButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Image } from "@/components/ui/image";
 import { Building2, Camera, Check, Loader2, Mail, Pencil, Phone, Trash2 } from "lucide-react";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -208,13 +208,13 @@ export default function ProfileInfo({ companyName }) {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={(e) => { e.preventDefault(); handleDelete(); }}
+              <HoldButton
+                onConfirm={handleDelete}
                 disabled={deleting}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
-                {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Delete account"}
-              </AlertDialogAction>
+                {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Hold to delete account"}
+              </HoldButton>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

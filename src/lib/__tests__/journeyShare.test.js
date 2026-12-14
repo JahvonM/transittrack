@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { load, mock, request } from '../../../security-tests/helpers.js';
 import { shareState, shareView } from '../../../base44/shared/journeyShare.ts';
 
@@ -6,6 +6,12 @@ import { shareState, shareView } from '../../../base44/shared/journeyShare.ts';
 // the bus only while they're on board, and ends when they get off.
 
 const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
+
+// A shared journey counts the passenger's taps from today in Grenada, and the
+// taps below are minutes ago. Just after midnight in Grenada they would fall
+// on yesterday (the test failed at 04:02 UTC), so the clock is midday there.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-06-15T16:00:00Z')); });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('what a shared journey shows', () => {
   it('waiting, on board, then ended, from the passenger\'s own taps', () => {

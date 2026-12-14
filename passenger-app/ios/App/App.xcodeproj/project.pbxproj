@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7B2C0D3E5B6F4C2A9E42C001 /* BusCountdownAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2C0D3E5B6F4C2A9E42B001 /* BusCountdownAttributes.swift */; };
+		7B2C0D3E5B6F4C2A9E42C002 /* BusCountdownAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2C0D3E5B6F4C2A9E42B001 /* BusCountdownAttributes.swift */; };
+		7B2C0D3E5B6F4C2A9E42C003 /* BusCountdownLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2C0D3E5B6F4C2A9E42B002 /* BusCountdownLiveActivity.swift */; };
+		7B2C0D3E5B6F4C2A9E42C004 /* BusCountdownPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2C0D3E5B6F4C2A9E42B004 /* BusCountdownPlugin.swift */; };
+		7B2C0D3E5B6F4C2A9E42C005 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2C0D3E5B6F4C2A9E42B005 /* MainViewController.swift */; };
+		7B2C0D3E5B6F4C2A9E42C006 /* BusCountdown.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7B2C0D3E5B6F4C2A9E42B006 /* BusCountdown.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -19,6 +25,12 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		7B2C0D3E5B6F4C2A9E42B001 /* BusCountdownAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusCountdownAttributes.swift; sourceTree = "<group>"; };
+		7B2C0D3E5B6F4C2A9E42B002 /* BusCountdownLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusCountdownLiveActivity.swift; sourceTree = "<group>"; };
+		7B2C0D3E5B6F4C2A9E42B003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		7B2C0D3E5B6F4C2A9E42B004 /* BusCountdownPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusCountdownPlugin.swift; sourceTree = "<group>"; };
+		7B2C0D3E5B6F4C2A9E42B005 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
+		7B2C0D3E5B6F4C2A9E42B006 /* BusCountdown.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BusCountdown.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -35,7 +47,38 @@
 		7A1C0D3E5B6F4C2A9E41A0A3 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXContainerItemProxy section */
+		7B2C0D3E5B6F4C2A9E42E005 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7B2C0D3E5B6F4C2A9E42E001;
+			remoteInfo = BusCountdown;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		7B2C0D3E5B6F4C2A9E42E007 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				7B2C0D3E5B6F4C2A9E42C006 /* BusCountdown.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFrameworksBuildPhase section */
+		7B2C0D3E5B6F4C2A9E42E003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3011FED79650016851F /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -47,6 +90,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		7B2C0D3E5B6F4C2A9E42D001 /* BusCountdown */ = {
+			isa = PBXGroup;
+			children = (
+				7B2C0D3E5B6F4C2A9E42B001 /* BusCountdownAttributes.swift */,
+				7B2C0D3E5B6F4C2A9E42B002 /* BusCountdownLiveActivity.swift */,
+				7B2C0D3E5B6F4C2A9E42B003 /* Info.plist */,
+			);
+			path = BusCountdown;
+			sourceTree = "<group>";
+		};
 		27E2DDA53C4D2A4D1A88CE4A /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -59,6 +112,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3061FED79650016851F /* App */,
+				7B2C0D3E5B6F4C2A9E42D001 /* BusCountdown */,
 				504EC3051FED79650016851F /* Products */,
 				7F8756D8B27F46E3366F6CEA /* Pods */,
 				27E2DDA53C4D2A4D1A88CE4A /* Frameworks */,
@@ -69,6 +123,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				7B2C0D3E5B6F4C2A9E42B006 /* BusCountdown.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -86,6 +141,8 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 				7A1C0D3E5B6F4C2A9E41A0A1 /* firebase */,
 				7A1C0D3E5B6F4C2A9E41A0A3 /* App.entitlements */,
+				7B2C0D3E5B6F4C2A9E42B004 /* BusCountdownPlugin.swift */,
+				7B2C0D3E5B6F4C2A9E42B005 /* MainViewController.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -102,6 +159,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		7B2C0D3E5B6F4C2A9E42E001 /* BusCountdown */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7B2C0D3E5B6F4C2A9E42E008 /* Build configuration list for PBXNativeTarget "BusCountdown" */;
+			buildPhases = (
+				7B2C0D3E5B6F4C2A9E42E002 /* Sources */,
+				7B2C0D3E5B6F4C2A9E42E003 /* Frameworks */,
+				7B2C0D3E5B6F4C2A9E42E004 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BusCountdown;
+			productName = BusCountdown;
+			productReference = 7B2C0D3E5B6F4C2A9E42B006 /* BusCountdown.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		504EC3031FED79650016851F /* App */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 504EC3161FED79650016851F /* Build configuration list for PBXNativeTarget "App" */;
@@ -110,11 +184,13 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				7B2C0D3E5B6F4C2A9E42E007 /* Embed Foundation Extensions */,
 				9592DBEFFC6D2A0C8D5DEB22 /* [CP] Embed Pods Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				7B2C0D3E5B6F4C2A9E42E006 /* PBXTargetDependency */,
 			);
 			name = App;
 			productName = App;
@@ -130,6 +206,9 @@
 				LastSwiftUpdateCheck = 0920;
 				LastUpgradeCheck = 0920;
 				TargetAttributes = {
+					7B2C0D3E5B6F4C2A9E42E001 = {
+						CreatedOnToolsVersion = 14.1;
+					};
 					504EC3031FED79650016851F = {
 						CreatedOnToolsVersion = 9.2;
 						LastSwiftMigration = 1100;
@@ -153,11 +232,19 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				7B2C0D3E5B6F4C2A9E42E001 /* BusCountdown */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		7B2C0D3E5B6F4C2A9E42E004 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3021FED79650016851F /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -211,15 +298,35 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		7B2C0D3E5B6F4C2A9E42E002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B2C0D3E5B6F4C2A9E42C002 /* BusCountdownAttributes.swift in Sources */,
+				7B2C0D3E5B6F4C2A9E42C003 /* BusCountdownLiveActivity.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3001FED79650016851F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				7B2C0D3E5B6F4C2A9E42C004 /* BusCountdownPlugin.swift in Sources */,
+				7B2C0D3E5B6F4C2A9E42C005 /* MainViewController.swift in Sources */,
+				7B2C0D3E5B6F4C2A9E42C001 /* BusCountdownAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		7B2C0D3E5B6F4C2A9E42E006 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7B2C0D3E5B6F4C2A9E42E001 /* BusCountdown */;
+			targetProxy = 7B2C0D3E5B6F4C2A9E42E005 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -241,6 +348,42 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		7B2C0D3E5B6F4C2A9E42E009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = BusCountdown/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.transittrack.app.BusCountdown;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7B2C0D3E5B6F4C2A9E42E00A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = BusCountdown/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.transittrack.app.BusCountdown;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		504EC3141FED79650016851F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -289,7 +432,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 13.4;
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -340,7 +483,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 13.4;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
 				SWIFT_OPTIMIZATION_LEVEL = "-Owholemodule";
@@ -357,7 +500,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 13.4;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
@@ -378,7 +521,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 13.4;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.transittrack.app;
@@ -392,6 +535,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		7B2C0D3E5B6F4C2A9E42E008 /* Build configuration list for PBXNativeTarget "BusCountdown" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7B2C0D3E5B6F4C2A9E42E009 /* Debug */,
+				7B2C0D3E5B6F4C2A9E42E00A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

@@ -51,16 +51,21 @@ import {
   Hourglass,
   ClipboardCheck,
   Tv,
+  Network,
+  Eye,
+  PauseCircle,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import Logo from "@/components/Logo";
+import { OperatorLogo, OperatorName } from "@/components/OperatorBrand";
 import LiveClock from "@/components/LiveClock";
 import AdminAlerts from "@/components/admin/AdminAlerts";
 import { cn } from "@/lib/utils";
 import { PageSlots } from "@/components/admin/kit";
-import { ADMIN_HUBS, ADMIN_MENU, carriedSearch, groupOf, hubOf, hubTarget, menuHome, rememberTab } from "@/lib/adminMenu";
+import { switchOperator, useOperator } from "@/hooks/useOperator";
+import { ADMIN_HUBS, adminMenuFor, carriedSearch, groupOf, hubOf, hubTarget, menuHome, rememberTab } from "@/lib/adminMenu";
+import { MAIN_ADMIN_SECTIONS, isMainAdmin } from "@/lib/mainAdmin";
 
 // Every admin section, for its label, its icon and the search box. Where each
 // one sits in the sidebar (alone, as a tab of a hub, or in a folding group) is
@@ -90,6 +95,7 @@ export const ADMIN_SECTIONS = [
   { id: "route-planner", label: "Route planner", icon: MapIcon },
   { id: "route-explorer", label: "Route explorer", icon: Route },
   { id: "plan-pickups", label: "Plan pickups", icon: Users },
+  { id: "staff-schedule", label: "Staff schedule", icon: CalendarClock },
   { id: "travel-times", label: "Travel times", icon: Hourglass },
 
   // The Workshop app (/workshop): parts catalogue, torque values and photos.
@@ -119,6 +125,7 @@ export const ADMIN_SECTIONS = [
 
   { id: "users", label: "Users & roles", icon: Users },
   { id: "companies", label: "Companies", icon: Building2 },
+  { id: "operators", label: "Transport operators", icon: Network },
   { id: "notifications", label: "Notifications", icon: BellRing },
   { id: "app-errors", label: "App errors", icon: Bug },
   { id: "audit", label: "Change history", icon: ScrollText },
@@ -158,7 +165,8 @@ function NavItem({ item, active, onNavigate, current = active === item.id, targe
 
 // The sidebar, laid out by lib/adminMenu.js: the everyday screens at the top
 // (each hub is one link), then folding groups for the rest.
-function SidebarNav({ active: section, onNavigate }) {
+function SidebarNav({ active: section, onNavigate, mainAdmin }) {
+ const menu=adminMenuFor(mainAdmin);
  // Card issuing, card design and the sign-in log open on the Passengers page;
  // Fleet workspace and Fleet health open on Live fleet.
  const active=menuHome(section);
@@ -180,10 +188,10 @@ function SidebarNav({ active: section, onNavigate }) {
    {expanded && <div className="tt-admin-group-items space-y-1">{e.ids.map(id=><NavItem key={id} item={sectionItem(id)} active={active} onNavigate={onNavigate} />)}</div>}
   </div>;
  };
- const split=ADMIN_MENU.indexOf("divider");
+ const split=menu.indexOf("divider");
  return <nav aria-label="Admin" className="tt-admin-nav space-y-1">
-  {ADMIN_MENU.slice(0,split).map(entry)}
-  <div className="tt-admin-nav-secondary space-y-1">{ADMIN_MENU.slice(split+1).map(entry)}</div>
+  {menu.slice(0,split).map(entry)}
+  <div className="tt-admin-nav-secondary space-y-1">{menu.slice(split+1).map(entry)}</div>
  </nav>;
 }
 
@@ -236,7 +244,7 @@ function HubTabs({ hub, active }) {
 }
 
 // Finds any admin section by name, from the top bar.
-function SectionSearch({ onNavigate }) {
+function SectionSearch({ onNavigate, mainAdmin }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const box = useRef(null);
@@ -245,12 +253,13 @@ function SectionSearch({ onNavigate }) {
     const seen = new Set();
     const hubs = ADMIN_HUBS.map((h) => ({ key: "hub:" + h.id, id: h.tabs[0].id, hub: h.id, label: h.label, icon: HUB_ICONS[h.id] }));
     return [...PRIMARY, ...ADMIN_SECTIONS, ...hubs].filter((s) => {
+      if (!mainAdmin && MAIN_ADMIN_SECTIONS.has(s.id)) return false;
       const keys = [s.key || s.id, "label:" + s.label.toLowerCase()];
       if (keys.some((k) => seen.has(k))) return false;
       keys.forEach((k) => seen.add(k));
       return true;
     });
-  }, []);
+  }, [mainAdmin]);
   const needle = q.trim().toLowerCase();
   const results = needle ? all.filter((s) => s.label.toLowerCase().includes(needle) || s.id.includes(needle)).slice(0, 8) : [];
   useEffect(() => {
@@ -312,6 +321,35 @@ function AccountPicture({ user, initials }) {
     : initials;
 }
 
+// A main admin chooses which transport operator they are looking at
+// (docs/operators.md). Shown only once there is more than one operator.
+function OperatorSwitcher({ info }) {
+  const operators = info.operators || [];
+  if (!info.main_admin || operators.length < 2) return null;
+  const current = info.operator;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" className="max-w-[12rem] gap-1.5" aria-label={`Transport operator: ${current?.name || "none"}. Switch operator`}>
+          <Network className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="hidden truncate sm:inline">{current?.name || "Operator"}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel>Look at</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {operators.map((o) => (
+          <DropdownMenuItem key={o.id} disabled={o.id === current?.id} onSelect={() => switchOperator(o.id === info.home ? "" : o.id)}>
+            <span className="truncate">{o.name}</span>
+            <span className="ml-auto pl-2 text-caption text-muted-foreground">{o.id === info.home ? "Yours" : o.status === "suspended" ? "Paused" : ""}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export default function AdminShell({ active, onNavigate, children, alertVehicles = [], user, onSignOut, pushPermission, onEnableNotifications, headerActions = null }) {
   const [open, setOpen] = useState(false);
   const [actionsEl, setActionsEl] = useState(null);
@@ -324,15 +362,18 @@ export default function AdminShell({ active, onNavigate, children, alertVehicles
   rememberTab(active);
   const title = active === "overview" ? "Fleet overview" : hub?.label || PRIMARY.find((p) => p.id === active)?.label || current?.label || "Admin";
   const initials = nameInitials(user) || "A";
+  const operatorInfo = useOperator({ enabled: !!user });
+  const lookingElsewhere = operatorInfo.main_admin && operatorInfo.viewing && operatorInfo.viewing !== operatorInfo.home;
+  const paused = !operatorInfo.main_admin && operatorInfo.operator?.status === "suspended";
 
   const sidebar = (
     <div className="flex h-full flex-col">
       <Link to="/admin" className="tt-admin-brand flex h-16 shrink-0 items-center gap-2.5 px-5 font-heading text-title-sm font-bold text-sidebar-foreground">
-        <Logo className="h-8 w-8" />
-        <span>McSween <span className="text-sidebar-primary">Transport</span></span>
+        <OperatorLogo className="h-8 w-8" enabled={!!user} />
+        <OperatorName accentClassName="text-sidebar-primary" enabled={!!user} />
       </Link>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-        <SidebarNav active={active} onNavigate={nav} />
+        <SidebarNav active={active} onNavigate={nav} mainAdmin={isMainAdmin(user)} />
       </div>
       <div className="flex shrink-0 items-center gap-3 border-t border-sidebar-border px-4 py-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-sidebar-primary text-body-sm font-bold text-sidebar-primary-foreground" aria-hidden="true"><AccountPicture user={user} initials={initials} /></span>
@@ -360,7 +401,7 @@ export default function AdminShell({ active, onNavigate, children, alertVehicles
             <Menu className="h-5 w-5" aria-hidden="true" />
           </Button>
           <span className="tt-admin-breadcrumb hidden xl:block text-sm text-muted-foreground">Admin <span className="mx-2">/</span> {hub && hub.label !== hub.tabs.find((t) => t.id === active)?.label && <>{hub.label} <span className="mx-2">/</span> </>}{hub?.tabs.find((t) => t.id === active)?.label || current?.label || "Overview"}</span>
-          <SectionSearch onNavigate={nav} />
+          <SectionSearch onNavigate={nav} mainAdmin={isMainAdmin(user)} />
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             <p className="hidden whitespace-nowrap text-body-sm text-muted-foreground md:block">
               {fmtDate()} <LiveClock seconds={false} mono={false} className="ml-1 font-semibold text-foreground" />
@@ -371,6 +412,7 @@ export default function AdminShell({ active, onNavigate, children, alertVehicles
                 <BellPlus className="h-5 w-5" aria-hidden="true" />
               </Button>
             )}
+            <OperatorSwitcher info={operatorInfo} />
             {user && <AdminAlerts user={user} onNavigate={nav} />}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -388,6 +430,14 @@ export default function AdminShell({ active, onNavigate, children, alertVehicles
           </div>
         </header>
 
+        {lookingElsewhere && (
+          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning/40 bg-warning/15 px-4 py-2.5 text-body-sm sm:px-6">
+            <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="font-semibold">You're looking at {operatorInfo.operator?.name || "another operator"}.</span>
+            <span className="text-muted-foreground">Everything you add or change here is theirs.</span>
+            <Button size="sm" variant="outline" className="ml-auto" onClick={() => switchOperator("")}>Back to your own</Button>
+          </div>
+        )}
         {alertVehicles.length > 0 && (
           <button
             type="button"
@@ -424,7 +474,17 @@ export default function AdminShell({ active, onNavigate, children, alertVehicles
               <div ref={setActionsEl} className="flex flex-wrap items-center justify-end gap-2 empty:hidden" />
             </div>
           )}
-          <PageSlots.Provider value={slots}>{children}</PageSlots.Provider>
+          {paused ? (
+            // A paused operator's office (Admin → Transport operators → Pause):
+            // the server refuses its screens until a main admin switches it on.
+            <div role="alert" className="mx-auto mt-10 max-w-md rounded-2xl border border-border bg-card p-6 text-center">
+              <PauseCircle className="mx-auto h-10 w-10 text-warning" aria-hidden="true" />
+              <h2 className="mt-3 text-title-sm font-bold">{operatorInfo.operator?.name || "Your transport operator"} is paused</h2>
+              <p className="mt-2 text-body-sm text-muted-foreground">The office screens are off until McSween Transport switches your account back on. Your buses, tablets and passengers keep working.</p>
+            </div>
+          ) : (
+            <PageSlots.Provider value={slots}>{children}</PageSlots.Provider>
+          )}
         </main>
       </div>
     </div>

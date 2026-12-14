@@ -23,6 +23,7 @@ import { JobsSection, TroubleshootingSection } from "@/components/workshop/JobSe
 import { jobsFor, knownProblems, openFaultsFor, pastFixes } from "@/lib/workshopJobs";
 import { reminderDaysFrom, serviceHint, servicesFor } from "@/lib/serviceDue";
 import ServiceSection from "@/components/workshop/ServiceSection";
+import { haptics } from "@/lib/haptics";
 import { BookOpen, CalendarClock, ClipboardList, ClipboardPaste, Copy, FileText, Hammer, Link2, MapPin, Package, Pencil, Plus, Search, Stethoscope, Wrench } from "lucide-react";
 
 // A vehicle's page, laid out like a parts catalogue: the vehicle's details
@@ -39,7 +40,7 @@ function VehicleInfo({ vehicle, guide, modelCode }) {
   const vin = String(r.vin || "").trim();
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(vin);
+      await navigator.clipboard.writeText(vin); haptics.success();
       toast({ title: "Chassis number copied", description: "Paste it into Partsouq's search to find this vehicle's own diagrams." });
     } catch {
       toast({ title: "Couldn't copy", description: "Your browser didn't allow copying.", variant: "destructive" });

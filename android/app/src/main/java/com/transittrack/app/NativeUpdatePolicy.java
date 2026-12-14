@@ -1,8 +1,19 @@
 package com.transittrack.app;
+import android.content.pm.PackageManager;
 import java.net.URI;
 import java.util.Set;
 final class NativeUpdatePolicy {
     static final long MAX_BYTES = 150L * 1024 * 1024;
+    /**
+     * What to ask Android for when reading who signed an app. On Android 9-12
+     * (the driver tablets run 10), asking only for GET_SIGNING_CERTIFICATES
+     * leaves a downloaded, not yet installed file's signers empty, so every
+     * update looked signed by someone else and was refused (UPDATE_INVALID).
+     * Asking for GET_SIGNATURES too makes Android read them on every version.
+     */
+    static int signerFlags(int sdk) {
+        return sdk >= 28 ? (PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.GET_SIGNATURES) : PackageManager.GET_SIGNATURES;
+    }
     static boolean url(String value) {
         try {
             URI u = new URI(value);

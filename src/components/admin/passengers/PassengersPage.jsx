@@ -25,6 +25,7 @@ import {
 import PersonPanel, { TYPE_LABEL, place } from "@/components/admin/passengers/PersonPanel";
 import BackupPanel from "@/components/admin/passengers/BackupPanel";
 import { BellOff, ChevronRight, ClipboardList, Clock, DatabaseBackup, IdCard, ImageIcon, LogIn, LogOut, Nfc, Plus, RefreshCw, Search, ShieldCheck, UserPlus, Users, Usb } from "lucide-react";
+import ListSkeleton from "@/components/ListSkeleton";
 import HowToVideo from "@/components/HowToVideo";
 
 const KIND_LABEL = { all: "All", staff: "Company passengers", passenger: "Other passengers" };
@@ -69,7 +70,7 @@ function TodaySignIns({ rows, loading, onOpenPerson, onOpenLog, onRefresh }) {
         <h2 id="today-signins" className="flex-1 text-body font-semibold">Today's sign-ins</h2>
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onRefresh} aria-label="Refresh sign-ins"><RefreshCw className="h-4 w-4" /></Button>
       </div>
-      {loading ? <p role="status" className="px-4 py-6 text-center text-body-sm text-muted-foreground">Loading…</p>
+      {loading ? <ListSkeleton label="Loading…" />
         : rows.length === 0 ? <p className="px-4 py-6 text-center text-body-sm text-muted-foreground">Nobody has signed in yet today.</p>
           : (
             <ul className="max-h-[320px] divide-y divide-border overflow-y-auto">
@@ -366,7 +367,7 @@ export default function PassengersPage({ mode = "directory", refreshTick = 0 }) 
                 checked={filtered.some((c) => c.company_id) && filtered.filter((c) => c.company_id).every((c) => selectedKeys.has(c.key))}
                 onCheckedChange={(checked) => setSelectedKeys((prev) => { const next = new Set(prev); for (const c of filtered) if (c.company_id) { if (checked) next.add(c.key); else next.delete(c.key); } return next; })} />Select visible passengers</label>
               <span className="text-sm text-muted-foreground">{selectedPassengers.length} selected</span>
-              <Button size="sm" onClick={bulkIssue} disabled={!selectedPassengers.length}><Nfc className="h-4 w-4" /> Bulk issue cards</Button>
+              <Button size="sm" onClick={bulkIssue} disabled={!selectedPassengers.length} disabledReason={"Select passengers first"}><Nfc className="h-4 w-4" /> Bulk issue cards</Button>
               {selectedKeys.size > 0 && <Button size="sm" variant="ghost" onClick={() => setSelectedKeys(new Set())}>Clear selection</Button>}
             </div>
           )}

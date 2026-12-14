@@ -1,10 +1,12 @@
 import NativeTabletHealth from "@/components/NativeTabletHealth";
+import PhoneScreensReady from "@/components/PhoneScreensReady";
 import KioskAppBoundary from "@/components/KioskAppBoundary";
 import { Toaster } from "@/components/ui/toaster"
 import JourneyLoading from "@/components/JourneyLoading";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import AccessRecovery from '@/components/system/AccessRecovery';
 import ConfirmHost from "@/components/ConfirmHost";
+import TouchHelpers from "@/components/TouchHelpers";
 import OfflineJobsBanner from "@/components/OfflineJobsBanner";
 import PhoneSignInListener from "@/components/PhoneSignInListener";
 import NativeNotificationTaps from "@/components/NativeNotificationTaps";
@@ -304,11 +306,13 @@ function App() {
           <PhoneSignInListener />
           <NativeNotificationTaps />
           <NativeTabletHealth />
+          <PhoneScreensReady />
           <FirstOpenGate />
           <DesktopDisplayKeeper />
         </Router>
         <Toaster />
         <ConfirmHost />
+        <TouchHelpers />
       </QueryClientProvider>
     </AuthProvider>
     </ErrorBoundary>

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MobileSelect } from "@/components/ui/mobile-select";
+import ListSkeleton from "@/components/ListSkeleton";
 import { ArrowLeft, Car, CheckCircle2, MapPin } from "lucide-react";
 
 export default function BookTaxi() {
@@ -139,7 +140,7 @@ export default function BookTaxi() {
             <p className="text-sm text-muted-foreground -mt-2">We'll match you with an available taxi operator.</p>
 
             {loading ? (
-              <p className="text-sm text-muted-foreground">Loading available operators…</p>
+              <ListSkeleton rows={2} rowClassName="h-10" label="Loading available operators…" />
             ) : companies.length === 0 ? (
               <p className="text-sm text-warning">
                 No taxi operators available right now. Please check back later.

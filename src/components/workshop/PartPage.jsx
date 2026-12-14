@@ -205,7 +205,7 @@ function PartSheet({ part, onClose }) {
     >
       {part.photo_url && (
         <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-2">
-          <img src={part.photo_url} alt="" className="h-14 w-14 rounded-lg object-cover" />
+          <img src={part.photo_url} alt="" loading="lazy" decoding="async" className="h-14 w-14 rounded-lg object-cover" />
           <span className="flex-1 text-body-sm text-muted-foreground">Photo of this part</span>
           <Button type="button" variant={unphoto ? "destructive" : "outline"} className="h-12 rounded-lg" onClick={removePhoto}>{unphoto ? "Tap again to remove" : "Remove photo"}</Button>
         </div>

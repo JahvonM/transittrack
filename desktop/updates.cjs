@@ -1,5 +1,8 @@
-const API='https://api.github.com/repos/JahvonM/transittrack/releases?per_page=30';
-const ROOT='https://github.com/JahvonM/transittrack/releases/download/';
+// The website's copy of the desktop releases (cloudflare/worker.js), so updates
+// keep working with the GitHub repository private. Each installer is still
+// checked against the size and SHA-256 GitHub published for it.
+const API='https://app.mcsweenstransport.com/native-releases/desktop-releases.json';
+const ROOT='https://app.mcsweenstransport.com/native-releases/';
 function version(value) {
  const m=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(value);
  return m?m.slice(1).map(Number):null;
@@ -53,7 +56,7 @@ function createUpdateManager({currentVersion,fetchImpl=fetch,store,openInBrowser
   set({status:'checking',error:null});
   let release;
   try {
-   const response=await fetchImpl(API,{headers:{Accept:'application/vnd.github+json','User-Agent':'TransitTrack-Desktop'},redirect:'error',signal:AbortSignal.timeout(15000)});
+   const response=await fetchImpl(API,{headers:{Accept:'application/json','User-Agent':'TransitTrack-Desktop'},redirect:'error',signal:AbortSignal.timeout(15000)});
    if(!response.ok)throw Error('Update service unavailable');
    const raw=await response.text();
    if(raw.length>1024*1024)throw Error('Release response too large');

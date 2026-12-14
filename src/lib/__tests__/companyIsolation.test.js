@@ -140,7 +140,9 @@ describe('company and role access boundaries',()=>{
    const result=await call(sdk(role),{entity:'Advertisement',operation,id:'ad',data:{title:'Changed'}});
    expect([401,403]).toContain(result.status);
   }
-  for(const role of ['admin','company']) { const client=sdk(role);client.tables.Advertisement[0].company_id='a';expect((await call(client,{entity:'Advertisement',operation:'update',id:'ad',data:{title:'Changed'}})).status).toBe(200); }
+  for(const role of ['admin','company']) { const client=sdk(role);if(role==='admin')client.tables.User[0].platform_owner=true;client.tables.Advertisement[0].company_id='a';expect((await call(client,{entity:'Advertisement',operation:'update',id:'ad',data:{title:'Changed'}})).status).toBe(200); }
+  // Ads are a main admin's: other admins can't change them.
+  expect((await call(sdk('admin'),{entity:'Advertisement',operation:'update',id:'ad',data:{title:'Changed'}})).status).toBe(403);
  });
  it('requires authentication for other public entity reads',async()=>{
   for(const entity of ['Vehicle','Company','Contact','StaffCheckIn','Fault']) expect((await call(sdk(null),{entity,operation:'list'})).status).toBe(401);

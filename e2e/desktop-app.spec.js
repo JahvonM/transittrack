@@ -5,16 +5,20 @@ import { mockFleet } from './helpers/fleetFixture.js';
 // Windows from inside TransitTrack; inside the desktop app, open its Updates.
 const SHOTS = process.env.TT_SHOT_DIR || '';
 const v = '0.2.9';
-const url = `https://github.com/JahvonM/transittrack/releases/download/desktop-v${v}/TransitTrack-Desktop-Setup-${v}.exe`;
+// The website's copy of the releases (cloudflare/worker.js), linked through the website.
+const SITE = 'http://localhost:4173';
+const url = `${SITE}/native-releases/desktop-v${v}/TransitTrack-Desktop-Setup-${v}.exe`;
 const releases = [
   { tag_name: 'kiosk-build-15', draft: false, prerelease: true, assets: [] },
   { tag_name: `desktop-v${v}`, draft: false, prerelease: false, published_at: '2026-12-03T10:00:00Z',
     assets: [{ name: `TransitTrack-Desktop-Setup-${v}.exe`, state: 'uploaded', size: 116391936, digest: `sha256:${'b'.repeat(64)}`, browser_download_url: url }] },
-  { tag_name: 'desktop-v0.2.3', draft: false, prerelease: false, assets: [{ name: 'TransitTrack-Desktop-Setup-0.2.3.exe', state: 'uploaded', size: 116039165, browser_download_url: 'https://github.com/JahvonM/transittrack/releases/download/desktop-v0.2.3/TransitTrack-Desktop-Setup-0.2.3.exe' }] },
+  { tag_name: 'desktop-v0.2.3', draft: false, prerelease: false, assets: [{ name: 'TransitTrack-Desktop-Setup-0.2.3.exe', state: 'uploaded', size: 116039165, browser_download_url: `${SITE}/native-releases/desktop-v0.2.3/TransitTrack-Desktop-Setup-0.2.3.exe` }] },
 ];
-async function open(page, { github = (r) => r.fulfill({ json: releases }), desktop = null } = {}) {
+async function open(page, { list = (r) => r.fulfill({ json: releases }), desktop = null } = {}) {
   await mockFleet(page, { role: 'admin' });
-  await page.route('https://api.github.com/**', github);
+  await page.route('**/native-releases/desktop-releases.json', list);
+  // Nothing on this page goes to GitHub itself any more.
+  await page.route('https://api.github.com/**', (r) => r.fulfill({ status: 500, body: 'GitHub must not be asked' }));
   if (desktop) await page.addInitScript((installed) => {
     window.updatesCalls = [];
     window.transittrackDesktop = { openSetup: async () => ({ ok: true }), updates: { info: async () => ({ current: installed, status: 'idle', latest: null }), open: async () => { window.updatesCalls.push('open'); return { ok: true }; } } };
@@ -51,11 +55,11 @@ test('inside the desktop app it shows the installed version and opens Updates', 
   expect(await page.evaluate(() => window.updatesCalls)).toEqual(['open', 'open']);
 });
 
-test("when GitHub is busy it says so and can try again", async ({ page }) => {
+test("when the download service is busy it says so and can try again", async ({ page }) => {
   let busy = true;
-  await open(page, { github: (r) => (busy ? r.fulfill({ status: 403, json: { message: 'rate limited' } }) : r.fulfill({ json: releases })) });
+  await open(page, { list: (r) => (busy ? r.fulfill({ status: 503, json: { error: 'busy' } }) : r.fulfill({ json: releases })) });
   const panel = page.getByRole('region', { name: 'Download for Windows' });
-  await expect(panel.getByRole('status')).toHaveText(/Couldn't check for the newest version: GitHub is busy right now\./);
+  await expect(panel.getByRole('status')).toHaveText(/Couldn't check for the newest version: the download service is busy right now\./);
   await expect(panel.getByRole('link', { name: 'All releases on GitHub' })).toHaveAttribute('href', 'https://github.com/JahvonM/transittrack/releases');
   busy = false;
   await panel.getByRole('button', { name: 'Try again' }).click();

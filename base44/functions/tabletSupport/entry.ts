@@ -1,7 +1,9 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { forOperator } from '../../shared/operators.ts';
 import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding, supportFailureCode } from '../../shared/tabletStreaming.ts';
 import { strictControlDevice } from '../../shared/tabletControl.ts';
 import { authorizeSupportAdmin, supportRequest } from '../../shared/tabletSupportPolicy.ts';
+import { isMainAdmin } from '../../shared/mainAdmin.ts';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const terminal=s=>s.ended_at || ['ended','denied','failed','expired'].includes(s.state);
 export default async function(req) {
@@ -11,10 +13,12 @@ export default async function(req) {
   const raw=await req.text();if(raw.length>75000)return reply({error:'Request too large'},413);
   let b;try{b=JSON.parse(raw)}catch{return reply({error:'Invalid request'},400)}
   if(!b || !['config','request','status','viewer','answer','end','prepare','publish','offer','answer_poll','started','pulse','stop'].includes(b.operation))return reply({error:'Invalid operation'},400);
-  const client=createClientFromRequest(req),db=client.asServiceRole.entities;
+  const client=createClientFromRequest(req),all=client.asServiceRole.entities;
   const native=['prepare','publish','offer','answer_poll','started','pulse','stop'].includes(b.operation);
   let admin=null;
   if(!native){admin=await client.auth.me().catch(()=>null);authorizeSupportAdmin(admin);}
+  // An admin reaches their own operator's tablets only (shared/operators.ts).
+  const db=forOperator(all,admin);
   const config=streamingConfig();
   if(b.operation==='config')return reply({enabled:!!config,transport:'webrtc',relay_configured:!!config?.turn,stun_configured:!!config?.stun});
   const audit=async(s,event)=>db.AuditLog.create({actor_role:native?'device':'admin',actor_email:admin?.email||'',
@@ -53,7 +57,7 @@ export default async function(req) {
   if(terminal(s))return b.operation==='status'?reply({session:publicSupport(s)}):reply({error:'Session ended'},410);
   if(!(Date.parse(s.expires_at)>Date.now())){const ended=await finish(s,'expired');return b.operation==='status'?ended:reply({error:'Session expired'},410);}
   const requester=await db.User.get(s.requested_by).catch(()=>null);
-  if(!config || s.transport!=='webrtc' || requester?.role!=='admin' || !d || d.status!=='active' || !d.paired || !supportBinding(s,d)) {
+  if(!config || s.transport!=='webrtc' || requester?.role!=='admin' || (s.capability==='screen' && !isMainAdmin(requester)) || !d || d.status!=='active' || !d.paired || !supportBinding(s,d)) {
    await finish(s,'ended');return reply({error:'Viewing authorization changed'},403);
   }
   if(b.operation==='status')return reply({session:publicSupport(s),offer_ready:!!s.offer_sdp});

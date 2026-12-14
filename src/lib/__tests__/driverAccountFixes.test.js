@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import ts from 'typescript';
 import { webcrypto } from 'node:crypto';
 import { driverAccountEmail, passwordChangedEmail } from '../../../base44/shared/accountEmails.ts';
+import { forOperator } from '../../../base44/shared/operators.ts';
 
 // The real driverAccounts handler with in-memory tables and a fake Supabase Auth.
 const source = fs.readFileSync('base44/functions/driverAccounts/entry.ts', 'utf8').replace(/^import .*;\r?\n/gm, '');
@@ -41,10 +42,10 @@ function setup({ driver: driverFields = {}, actor: actorFields = {}, buses = [] 
   // Emails the handler sends (the real text, a stand-in for delivery).
   const emails = [];
   const exports = {};
-  const handler = new Function('exports', 'createClientFromRequest', 'secrets', 'reserveAttempt', 'sendAccountEmail', 'passwordChangedEmail', 'driverAccountEmail', 'fetch', 'crypto', 'Response', 'AbortSignal', 'TextEncoder', compiled + '\nreturn exports.default;')(
+  const handler = new Function('exports', 'createClientFromRequest', 'secrets', 'reserveAttempt', 'sendAccountEmail', 'passwordChangedEmail', 'driverAccountEmail', 'fetch', 'crypto', 'Response', 'AbortSignal', 'TextEncoder', 'forOperator', compiled + '\nreturn exports.default;')(
     exports, () => ({ auth: { me: async () => actor }, asServiceRole: { entities: db } }),
     { get: (k) => k === 'SUPABASE_URL' ? 'https://unit-test.supabase.co' : k === 'SUPABASE_SERVICE_ROLE_KEY' ? 'mock-service-key' : undefined },
-    async () => true, async (_client, key, to, email) => { emails.push({ key, to, ...email }); return { sent: 1 }; }, passwordChangedEmail, driverAccountEmail, fetchMock, webcrypto, Response, AbortSignal, TextEncoder,
+    async () => true, async (_client, key, to, email) => { emails.push({ key, to, ...email }); return { sent: 1 }; }, passwordChangedEmail, driverAccountEmail, fetchMock, webcrypto, Response, AbortSignal, TextEncoder, forOperator,
   );
   const call = (action, rest = {}) => handler(new Request('https://unit.test/driverAccounts', { method: 'POST', body: JSON.stringify({ action, driver_id: driver.id, ...rest }) }));
   return { call, driver, profiles, vehicles, auth, emails };

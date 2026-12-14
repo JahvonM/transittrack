@@ -187,7 +187,7 @@ describe("the bus a tablet leaves stops showing as live", () => {
 
   it("after Reassign in Admin, and after making the tablet another kind of tablet", async () => {
     for (const data of [{ vehicle_id: "bus-a2", vehicle_name: "Bus A2" }, { kiosk_type: "bus_boarding" }]) {
-      const { sdk } = setup("admin");
+      const { sdk } = setup("main-admin");
       sharing(sdk);
       const res = await load("entityAccess", sdk).default(request({ entity: "KioskDevice", operation: "update", id: "tablet", data }));
       expect(res.status).toBe(200);
@@ -196,7 +196,7 @@ describe("the bus a tablet leaves stops showing as live", () => {
   });
 
   it("not when Admin only renames the tablet", async () => {
-    const { sdk } = setup("admin");
+    const { sdk } = setup("main-admin");
     sharing(sdk);
     expect((await load("entityAccess", sdk).default(request({ entity: "KioskDevice", operation: "update", id: "tablet", data: { label: "Front tablet 2" } }))).status).toBe(200);
     expect(busA(sdk).tracking_active).toBe(true);
@@ -213,7 +213,7 @@ describe("the bus a tablet leaves stops showing as live", () => {
 
 describe("Reassign in Admin", () => {
   it("keeps a driver tablet paired on the new bus; it then needs the new bus's PIN", async () => {
-    const { sdk, api, send, tablet } = setup("admin");
+    const { sdk, api, send, tablet } = setup("main-admin");
     const oldGrant = await api.issueGrant(sdk, tablet(), "driver", "bus-a", 60000);
     const res = await load("entityAccess", sdk).default(request({ entity: "KioskDevice", operation: "update", id: "tablet", data: { vehicle_id: "bus-a2", vehicle_name: "Bus A2" } }));
     expect(res.status).toBe(200);

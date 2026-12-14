@@ -3,6 +3,7 @@ import {base44} from "@/api/base44Client";
 import {deviceRequest} from "@/lib/deviceAuth";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
+import ListSkeleton from "@/components/ListSkeleton";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 
 // Moving the tablet to another bus: pick the bus, then that bus's PIN.
@@ -29,7 +30,7 @@ function ChangeBus({busName,jobs,savedCount,call,onMoved,onCancel}) {
   {error&&<p role="alert" className="text-destructive">{error}</p>}
   {!choice?<>
    <p>Which bus is this tablet going on?</p>
-   {buses===null&&!error&&<p role="status" className="text-muted-foreground">Loading buses…</p>}
+   {buses===null&&!error&&<ListSkeleton rows={2} rowClassName="h-10" label="Loading buses…" />}
    {buses?.length===0&&<p>No other buses in service.</p>}
    {buses?.length>0&&<div className="grid gap-2 sm:grid-cols-2">{buses.map(b=><Button key={b.id} variant="outline" className="h-auto justify-start py-3 text-left" onClick={()=>{setChoice(b);setError("");}}><span><span className="block font-semibold">{b.name}</span>{b.plate_number&&<span className="block text-sm text-muted-foreground">{b.plate_number}</span>}</span></Button>)}</div>}
    <Button variant="outline" onClick={onCancel}>Back</Button>

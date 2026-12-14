@@ -249,7 +249,7 @@ function EditDriverDialog({ driver, companies, open, onOpenChange, onSaved }) {
           <div className="flex items-center gap-3">
             <div className="w-16 h-16 rounded-xl overflow-hidden bg-muted border shrink-0 grid place-items-center">
               {photoUrl ? (
-                <img src={photoUrl} alt="" className="w-full h-full object-cover" />
+                <img src={photoUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
               ) : (
                 <UserIcon className="w-7 h-7 text-muted-foreground" />
               )}

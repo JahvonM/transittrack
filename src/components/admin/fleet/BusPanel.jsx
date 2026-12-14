@@ -12,6 +12,7 @@ import { freshnessOf, formatAge } from "@/components/system/status";
 import { CAMERAS_PER_TABLET, speedText } from "@/lib/fleetWorkspace";
 import { PROTECTION_LABEL } from "@/lib/kioskProtection";
 import { HealthCell } from "@/components/admin/fleet/FleetHealthTable";
+import ListSkeleton from "@/components/ListSkeleton";
 import { PROTECTION_TONE, tabletKind, time } from "@/components/admin/fleet/CameraWall";
 
 function Section({ icon: Icon, title, children, action }) {
@@ -143,7 +144,7 @@ export default function BusPanel({
               {row?.protection?.length > 0 && <p className="flex flex-wrap gap-1">{row.protection.map((p) => <StatusChip key={p.tablet.id} tone={PROTECTION_TONE[p.tone]}>{tabletKind(p.tablet)}: {PROTECTION_LABEL[p.tone]}</StatusChip>)}</p>}
               <Link to="/admin/kiosks" className="inline-flex min-h-9 items-center gap-1 text-body-sm font-semibold text-primary"><TabletSmartphone className="h-4 w-4" aria-hidden="true" /> Kiosk tablets <ChevronRight className="h-4 w-4" aria-hidden="true" /></Link>
             </div>
-          ) : <p role="status" className="text-body-sm text-muted-foreground">Loading…</p>}
+          ) : <ListSkeleton rows={2} rowClassName="h-10" label="Loading…" />}
         </Section>
 
         <Section icon={AlertTriangle} title="Needs attention">

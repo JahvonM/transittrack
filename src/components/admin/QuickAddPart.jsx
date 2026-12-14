@@ -171,7 +171,7 @@ export function QuickAddPartForm({ parts = [], guides = [], onSaved, onDone, onA
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         {onDone && <Button type="button" variant="ghost" onClick={onDone}>Done</Button>}
-        <Button type="submit" form="quick-add-part" variant={matches.length ? "outline" : "default"} disabled={saving || !form.name.trim()}>
+        <Button type="submit" form="quick-add-part" variant={matches.length ? "outline" : "default"} disabled={saving || !form.name.trim()} disabledReason={!form.name.trim() ? "Enter a part name first" : undefined}>
           {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
           {saving && q.photo.state === "working" ? "Photo uploading…" : matches.length ? "Add as a new part" : "Add part"}
         </Button>
