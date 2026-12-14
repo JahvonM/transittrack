@@ -1,7 +1,7 @@
 import { tabletSupportFailure } from "@/lib/tabletSupportFailure";
 import { liveViewStatus, tabletCanStream } from "@/lib/liveViewStatus";
 import { createSupportViewer } from "@/lib/directTabletViewer";
-import { canAutoReconnect, isTransient, reconnectDelay } from "@/lib/viewReconnect";
+import { canAutoReconnect, isTransient, reconnectDelay, VIEW_REFRESH_MS } from "@/lib/viewReconnect";
 import { ageText, isStale } from "@/lib/snapshotMode";
 import React, { useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
@@ -76,6 +76,14 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
   const capability = want.current.cap;
   if (capability) retryLater(capability, why); else setError(why);
  };
+ // Relay credentials last an hour. A camera view that is still wanted starts a fresh session shortly
+ // before then, so a long view never dies when the credential does.
+ useEffect(() => {
+  if (!session?.id) return undefined;
+  const id = session.id;
+  const timer = setTimeout(() => { if (alive.current && want.current.cap && sessionRef.current?.id === id) { want.current.attempts = 0; lost(id, "Refreshing the connection"); } }, VIEW_REFRESH_MS);
+  return () => clearTimeout(timer);
+ }, [session?.id]);
  useEffect(() => {
   if (!session?.id) return undefined;
   let cancelled = false, timer, polling = false, lastRenew = Date.now();

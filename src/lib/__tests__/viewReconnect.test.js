@@ -15,3 +15,10 @@ describe("view reconnect rules", () => {
     expect(isTransient(Object.assign(new Error("Administrators only"), { server: true }))).toBe(false);
   });
 });
+
+import { VIEW_REFRESH_MS } from "../viewReconnect";
+describe("refreshing before the relay credential runs out", () => {
+  it("refreshes with margin before the credential expires", () => {
+    expect(VIEW_REFRESH_MS).toBeLessThan(60 * 60_000 - 5 * 60_000 /* relay credentials last 1 hour */);
+  });
+});

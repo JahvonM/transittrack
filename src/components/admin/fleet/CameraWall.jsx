@@ -24,6 +24,7 @@ export const time = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { timeZ
 export const LOCATION_TEXT = { live: "Live", last_known: "Last known", unavailable: "No location" };
 export const LOCATION_TONE = { live: "success", last_known: "warning", unavailable: "neutral" };
 export const PROTECTION_TONE = { ok: "success", limited: "warning", setup: "warning", unsupported: "neutral", failed: "danger" };
+import { tileNetwork, tilePicture } from "@/lib/tileDetails";
 export const tabletKind = (k) => (k.kiosk_type === "driver" ? "Driver" : k.kiosk_type === "bus_boarding" ? "Boarding" : "Signing");
 
 // One bus: its status, what it can show, and a live camera when opened.
@@ -77,6 +78,7 @@ function BusTile({ row, camera, open, canOpen, onOpen, onClose, onOpenBus, picke
           <span>{row.onBoard != null ? `${row.onBoard} on board` : row.onBoardWhy}</span>
         </p>
         <p className="truncate">{row.shift ? `On shift since ${time(row.shift.started_at)}${row.shift.driver_name ? ` · ${row.shift.driver_name}` : ""}` : "No shift open"}{row.faults ? ` · ${row.faults} open fault${row.faults === 1 ? "" : "s"}` : ""}</p>
+        {camera && <p className="truncate">{tileNetwork(camera)}{open ? ` · ${tilePicture(enlarged)}` : ""}</p>}
         {row.protection.length > 0 && <p className="flex flex-wrap gap-1">{row.protection.map((p) => <StatusChip key={p.tablet.id} tone={PROTECTION_TONE[p.tone]}>{tabletKind(p.tablet)}: {PROTECTION_LABEL[p.tone]}</StatusChip>)}</p>}
       </div>
     </li>
