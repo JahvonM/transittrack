@@ -116,7 +116,7 @@ Transport, their operator has no logo, or the logo doesn't load.
 
 McSween Transport only, on purpose: sign-in, the website, the app stores,
 public ride tracking and shared journeys, the legal pages and the loading
-screen. The logo is set in Admin → Transport operators → Change (an https link).
+screen. The logo is a picture uploaded from the device in Admin → Transport operators → Add or Change (PNG, JPG or WebP, under 5 MB), with a preview of how its people will see it.
 
 ## Billing (step 6)
 

@@ -35,7 +35,7 @@ const anyCase = (email: string) => ({ $regex: '^' + email.replace(/[.*+?^${}()|[
 function logoOf(value: unknown) {
   const url = String(value ?? '').trim();
   if (!url) return '';
-  if (url.length > 1000 || !/^https:\/\/[^\s"'<>]+$/i.test(url)) fail(400, 'Use an https:// link to the logo picture');
+  if (url.length > 1000 || !/^https:\/\/[^\s"'<>]+$/i.test(url)) fail(400, 'That logo picture can’t be used. Upload it again.');
   return url;
 }
 const slugOf = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'operator';
