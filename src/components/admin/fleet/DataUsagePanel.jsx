@@ -98,7 +98,7 @@ export default function DataUsagePanel() {
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-secondary" role="img" aria-label={`${v.used_pct}% of allowance used`}><div className={`h-full ${v.restriction === "normal" ? "bg-success" : v.restriction === "reduced" || v.restriction === "on_demand_only" ? "bg-warning" : "bg-danger"}`} style={{ width: pctWidth(v.used_pct) }} /></div>
               <p className="text-caption text-muted-foreground">
-                Camera {formatBytes(v.used.camera)}{v.used.cameraEstimated > v.used.cameraMeasured ? " (estimated)" : ""} · audio {formatBytes(v.used.audio)} · other {formatBytes(v.used.app)}
+                Camera {formatBytes(v.used.camera)}{v.used.cameraEstimated > 0 ? (v.used.cameraMeasured > 0 ? " (partly estimated)" : " (estimated)") : ""} · audio {formatBytes(v.used.audio)} · other {formatBytes(v.used.app)}
                 {v.today ? ` · today ${formatBytes(v.today.total)}` : ""}{v.projected ? ` · on course for about ${formatBytes(v.projected)} by the end of the cycle (estimate)` : ""}
                 {` · cycle from ${v.period_start} · allowance set for ${v.plan_scope === "default" ? "the default" : v.plan_scope}`}
                 {v.used.carrier > 0 ? ` · carrier says ${formatBytes(v.used.carrier)}` : ""}

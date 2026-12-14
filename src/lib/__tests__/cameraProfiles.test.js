@@ -69,7 +69,9 @@ describe("data plans and totals", () => {
   });
   it("totals measured and estimated use without mixing in the carrier's figure", () => {
     const t = usageTotals([{ camera_bytes: 100, camera_estimated_bytes: 300, audio_bytes: 10, app_bytes: 5, carrier_reported_bytes: 999 }, { camera_bytes: 50, app_bytes: 5 }]);
-    expect(t).toMatchObject({ cameraMeasured: 150, cameraEstimated: 300, camera: 300, audio: 10, app: 10, total: 320, carrier: 999 });
+    expect(t).toMatchObject({ cameraMeasured: 150, cameraEstimated: 0, camera: 150, audio: 10, app: 10, total: 170, carrier: 999 });
+    // Days with no tablet report fall back to the estimate.
+    expect(usageTotals([{ camera_bytes: 100, camera_estimated_bytes: 300 }, { camera_estimated_bytes: 40 }])).toMatchObject({ cameraMeasured: 100, cameraEstimated: 40, camera: 140 });
   });
   it("projects the cycle only once there is a day of data, and estimates camera bytes", () => {
     const start = "2026-12-01";

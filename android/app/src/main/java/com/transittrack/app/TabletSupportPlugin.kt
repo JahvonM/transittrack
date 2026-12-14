@@ -26,7 +26,7 @@ class TabletSupportPlugin : Plugin() {
  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
  private data class Session(val id:String, val device:String, val key:String, var capability:String="", var deadline:Long=0,
                             var job:Job?=null, var watchdog:Job?=null, var pulse:Job?=null, var peer:DirectSupportPeer?=null,
-                            var button:Button?=null, var cameraLease:Boolean=false, var capturing:Boolean=false, var stage:String="PREPARE")
+                            var button:Button?=null, var cameraLease:Boolean=false, var capturing:Boolean=false, var stage:String="PREPARE", var sentBytes:Long=0)
  private var current:Session?=null
  private var resumed=true
  private val seen=LinkedHashSet<String>()
@@ -36,7 +36,11 @@ class TabletSupportPlugin : Plugin() {
 
  @PluginMethod fun getCapabilities(call:PluginCall) {
   call.resolve(JSObject().put("remoteViewingReady",true).put("screenConsentRequired",true)
-   .put("recordingsReady",true).put("transport","webrtc").put("localApprovalRequired",false).put("audio",false).put("recording",false))
+   .put("recordingsReady",true).put("dataUsage",true).put("transport","webrtc").put("localApprovalRequired",false).put("audio",false).put("recording",false))
+ }
+ /** Today's mobile data counters for the kiosk page to report to the server. */
+ @PluginMethod fun getDataUsage(call:PluginCall) {
+  try {call.resolve(JSObject(TabletDataUsage.snapshot(context).toString()))} catch(e:Exception) {call.reject("Data usage unavailable")}
  }
  @PluginMethod fun getState(call:PluginCall) {call.resolve(JSObject().put("cameraReserved",(current?.capability?.startsWith("camera_")==true || TabletCameraLease.occupied())))}
  private fun stateChanged() {notifyListeners("state",JSObject().put("cameraReserved",(current?.capability?.startsWith("camera_")==true || TabletCameraLease.occupied())))}
@@ -64,6 +68,8 @@ class TabletSupportPlugin : Plugin() {
       try { while(current===s) { delay(5000); val r=api(s,"pulse"); require(r.optBoolean("ok") && r.optString("id")==s.id && r.optLong("ttl_ms")>0)
        // The server owns the lease: follow it when the viewing admin renews, never extend it locally.
        s.peer?.applyVideo(r.optJSONObject("video"))
+       // Count what this camera view has sent, for the vehicle's data allowance.
+       s.peer?.pollSent { total -> synchronized(s) { val grew=DataUsageMath.cameraDelta(s.sentBytes,total); if(grew>0){s.sentBytes=total;TabletDataUsage.addCamera(context,grew)} } }
        val left=r.getLong("ttl_ms").coerceAtMost(600000)
        s.deadline=SystemClock.elapsedRealtime()+left
        s.watchdog?.cancel(); s.watchdog=scope.launch { delay(left); finish(s,"expired") } } }

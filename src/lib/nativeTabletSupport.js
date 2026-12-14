@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { deviceRequest } from "@/lib/deviceAuth";
+import { base44 } from "@/api/base44Client";
+import { cleanDataUsage } from "@/lib/dataUsageReport";
 const Support = registerPlugin("TabletSupport");
 export const nativeSupportAvailable = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("TabletSupport");
 export async function supportCapabilities() {
@@ -41,4 +43,14 @@ export async function handleTabletRecordings(deviceId, notice) {
  const request = deviceRequest(deviceId);
  if (!/^[a-f0-9]{64}$/.test(request.device_token || "")) return;
  return Support.offerRecordings({...request, session_id:notice.id});
+}
+
+/** Reports today's measured mobile data to the server. Counters only grow, so a missed report loses nothing. */
+export async function reportDataUsage(deviceId) {
+ if (!nativeSupportAvailable()) return;
+ const request = deviceRequest(deviceId);
+ if (!/^[a-f0-9]{64}$/.test(request.device_token || "")) return;
+ const usage = cleanDataUsage(await Support.getDataUsage());
+ if (!usage) return;
+ await base44.functions.invoke("vehicleData", { ...request, operation: "report", ...usage });
 }

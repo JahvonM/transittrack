@@ -149,6 +149,17 @@ class DirectSupportPeer(private val context:Context, private val capability:Stri
    readySdp
   }
  }
+ /** Total video bytes this connection has sent so far, from WebRTC's own statistics (payload bytes, so a little under what the network carries). */
+ fun pollSent(onTotal:(Long)->Unit) {
+  if(closed)return
+  try {
+   peer?.getStats { report ->
+    var total=0L
+    for(stat in report.statsMap.values) if(stat.type=="outbound-rtp") (stat.members["bytesSent"] as? Number)?.let{total+=it.toLong()}
+    onTotal(total)
+   }
+  } catch(_:Exception) {}
+ }
  /** The admin enlarged or shrank the view: follow the server's profile without reconnecting. Cameras only. */
  fun applyVideo(video:JSONObject?) {
   if(closed || video==null || capability=="screen")return

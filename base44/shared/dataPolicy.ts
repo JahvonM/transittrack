@@ -70,9 +70,14 @@ export function nextPeriodStart(startDay: string) {
 /** What the app itself counted or estimated. Carrier figures are separate and never added in. */
 export function usageTotals(rows: any[]) {
  const sum = (k: string) => rows.reduce((t, r) => t + (Number.isFinite(Number(r[k])) ? Number(r[k]) : 0), 0);
- const cameraMeasured = sum('camera_bytes'), cameraEstimated = sum('camera_estimated_bytes');
- // Use the larger camera figure so an under-reporting tablet cannot hide real use.
- const camera = Math.max(cameraMeasured, cameraEstimated), audio = sum('audio_bytes'), app = sum('app_bytes');
+ const num = (r: any, k: string) => Number.isFinite(Number(r[k])) ? Number(r[k]) : 0;
+ // Per day and bus: a tablet's own measurement wins; the server's estimate only fills days with no report.
+ let camera = 0, cameraMeasured = 0, cameraEstimated = 0;
+ for (const r of rows) {
+  const m = num(r, 'camera_bytes'), e = num(r, 'camera_estimated_bytes');
+  if (m > 0) { camera += m; cameraMeasured += m; } else { camera += e; cameraEstimated += e; }
+ }
+ const audio = sum('audio_bytes'), app = sum('app_bytes');
  return {camera, cameraMeasured, cameraEstimated, audio, app, total: camera + audio + app, carrier: sum('carrier_reported_bytes')};
 }
 /** Straight-line estimate of the cycle's total from use so far. Null until there is a day's worth of data. */

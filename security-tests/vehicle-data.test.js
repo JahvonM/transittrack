@@ -41,8 +41,8 @@ describe("vehicle data tracking",()=>{
   f.c.tables.VehicleDataUsage[0].camera_estimated_bytes=3*GB;
   expect((await f.call({operation:"set_carrier",vehicle_id:"bus-a",bytes:9*GB})).status).toBe(200);
   const s=(await f.call({operation:"summary"})).body,bus=s.vehicles.find(v=>v.vehicle_id==="bus-a");
-  expect(bus.used).toMatchObject({cameraMeasured:1*GB,cameraEstimated:3*GB,camera:3*GB,carrier:9*GB});
-  expect(bus.used.total).toBe(3*GB+1e8);
+  expect(bus.used).toMatchObject({cameraMeasured:1*GB,cameraEstimated:0,camera:1*GB,carrier:9*GB}); // the tablet's own figure wins over the estimate
+  expect(bus.used.total).toBe(1*GB+1e8);
   expect(bus).toMatchObject({allowance_gb:20,restriction:"normal"});
   expect(s.note).toMatch(/not the carrier/i);
  });
