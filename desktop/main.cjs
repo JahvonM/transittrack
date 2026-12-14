@@ -9,6 +9,8 @@ app.enableSandbox();
 // Keep saved sign-ins and settings where the app kept them before it was
 // renamed from TransitTrack Desktop (Windows derives this folder from the name).
 app.setPath('userData',path.join(app.getPath('appData'),'TransitTrack Desktop'));
+// Answers the app shouldn't ask for again (permission-memory.cjs).
+const permissionMemory=require('./permission-memory.cjs').createPermissionMemory({fs:require('node:fs'),file:path.join(app.getPath('userData'),'permissions.json')});
 app.setAppUserModelId('com.transittrack.desktop');
 if(!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -52,8 +54,13 @@ async function signInWithBrowser(provider,returnPath='/') {
 }
 async function openExternal(value) {
  const url=externalUrl(value);if(!url)return;
- const {response}=await dialog.showMessageBox(mainWindow,{type:'question',title:'Open in your browser?',message:'This link opens outside McSween Transport Desktop.',detail:new URL(url).origin,buttons:['Cancel','Open browser'],defaultId:0,cancelId:0});
- if(response===1)await shell.openExternal(url);
+ const origin=new URL(url).origin;
+ // Company mail, and sites the person said to always open, go straight to the browser.
+ if(permissionMemory.trustsSite(origin)){await shell.openExternal(url);return;}
+ const {response,checkboxChecked}=await dialog.showMessageBox(mainWindow,{type:'question',title:'Open in your browser?',message:'This link opens outside McSween Transport Desktop.',detail:origin,buttons:['Cancel','Open browser'],defaultId:0,cancelId:0,checkboxLabel:'Always open links to this site in my browser',checkboxChecked:false});
+ if(response!==1)return;
+ if(checkboxChecked)permissionMemory.trustSite(origin);
+ await shell.openExternal(url);
 }
 // The NFC card reader runs hidden in the background while the app is open
 // (reader-service.cjs), so card pages connect by themselves. The setup window
@@ -115,7 +122,11 @@ function createWindow() {
  ses.setPermissionCheckHandler((contents,permission,origin)=>isAppUrl(origin)&&['notifications','geolocation','loopback-network'].includes(permission));
  ses.setPermissionRequestHandler(async(contents,permission,callback)=>{
   if(!isAppUrl(contents.getURL())||!['notifications','geolocation','loopback-network'].includes(permission)){callback(false);return;}
-  const {response}=await dialog.showMessageBox(mainWindow,{type:'question',title:'McSween Transport permission',message:permission==='loopback-network'?'Allow McSween Transport to connect to the local NFC reader?':permission==='geolocation'?'Allow TransitTrack to use your location?':'Allow TransitTrack desktop notifications?',buttons:['Deny','Allow'],defaultId:0,cancelId:0});
+  // Asked once, then remembered (permission-memory.cjs; Help → Reset permissions).
+  const known=permissionMemory.get(permission);
+  if(typeof known==='boolean'){callback(known);return;}
+  const {response,checkboxChecked}=await dialog.showMessageBox(mainWindow,{type:'question',title:'McSween Transport permission',message:permission==='loopback-network'?'Allow McSween Transport to connect to the local NFC reader?':permission==='geolocation'?'Allow McSween Transport to use your location?':'Allow McSween Transport desktop notifications?',buttons:['Deny','Allow'],defaultId:0,cancelId:0,checkboxLabel:'Remember my choice',checkboxChecked:true});
+  if(checkboxChecked)permissionMemory.set(permission,response===1);
   callback(response===1);
  });
  mainWindow.webContents.on('will-navigate',(event,url)=>{
@@ -165,7 +176,7 @@ function createWindow() {
   {label:'Devices',submenu:[{label:'Tablet & NFC setup',click:()=>{openDeviceSetup();}},{label:'Office displays',click:()=>openRoute('/admin/office-displays')}]},
   {label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
   {label:'View',submenu:[{label:'Reconnect / reload',accelerator:'Ctrl+R',click:()=>isAppUrl(mainWindow?.webContents.getURL())?mainWindow.reload():openRoute('/')},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]},
-  {label:'Help',submenu:[{label:'Check for updates',click:()=>{openUpdates();updateManager.check().catch(()=>{});}},{label:'About McSween Transport Desktop',click:()=>dialog.showMessageBox(mainWindow,{type:'info',message:'McSween Transport Desktop '+DESKTOP_VERSION,detail:'Admin and Mechanic workspaces. Uses your existing account permissions. Internet is needed for live data. Sign in with email and password, or with Google or Apple through your web browser. The NFC card reader starts by itself in the background. USB tablet setup, NFC reader tests and Office displays are available under Devices. New Windows versions are checked at startup and every six hours. Help → Check for updates shows this version, downloads new ones inside the app, keeps the installers on this PC and installs when you choose.'})}]}
+  {label:'Help',submenu:[{label:'Reset permissions (location, notifications, card reader, links)',click:()=>{permissionMemory.reset();dialog.showMessageBox(mainWindow,{type:'info',message:'Permissions reset',detail:'McSween Transport will ask again the next time it needs your location, notifications or the card reader, or opens a link in your browser. Company mail still opens straight away.'}).catch(()=>{});}},{type:'separator'},{label:'Check for updates',click:()=>{openUpdates();updateManager.check().catch(()=>{});}},{label:'About McSween Transport Desktop',click:()=>dialog.showMessageBox(mainWindow,{type:'info',message:'McSween Transport Desktop '+DESKTOP_VERSION,detail:'Admin and Mechanic workspaces. Uses your existing account permissions. Internet is needed for live data. Sign in with email and password, or with Google or Apple through your web browser. The NFC card reader starts by itself in the background. USB tablet setup, NFC reader tests and Office displays are available under Devices. New Windows versions are checked at startup and every six hours. Help → Check for updates shows this version, downloads new ones inside the app, keeps the installers on this PC and installs when you choose.'})}]}
  ]));
  // Let the website validate the saved session and reopen the correct workspace.
  openRoute('/');

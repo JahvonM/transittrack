@@ -40,11 +40,17 @@ async function offCentre(page, mapIndex = 0) {
   return Math.round(Math.hypot(me.x + me.width / 2 - (map.x + map.width / 2), me.y + me.height / 2 - (map.y + map.height / 2)));
 }
 
-test('the 3D live fleet map goes to you when your GPS fix arrives', async ({ page }) => {
+test('Live fleet asks for your location only when you press My location, then goes to you', async ({ page }) => {
   const errors = await setup(page);
   await page.goto('/admin/fleet');
   await expect(page.locator('canvas.mapboxgl-canvas').first()).toBeVisible({ timeout: 30000 });
   await page.waitForTimeout(1500); // the map has already framed the buses
+  // Opening the page never asks (the desktop app showed a permission prompt
+  // every time Live fleet opened).
+  expect(await page.evaluate(() => window.gpsCallbacks.size)).toBe(0);
+  await expect(page.getByText("Your location isn't shown")).toBeVisible();
+  await page.getByRole('button', { name: 'My location', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.gpsCallbacks.size)).toBeGreaterThan(0);
   await sendFix(page);
   await expect(page.locator('.tt-map-me')).toBeAttached();
   await expect.poll(() => offCentre(page), { timeout: 10000 }).toBeLessThan(10);
