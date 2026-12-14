@@ -1,4 +1,6 @@
+import { useOperator } from "@/hooks/useOperator";
 import { pickupArrival } from "@/lib/pickupArrival";
+import { useBusCountdown } from "@/lib/busCountdown";
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Accessibility, Bell, BellOff, Building2, CalendarClock, ChevronRight, Clock, CreditCard, Home, LifeBuoy, LogOut, Map, MapPin, Megaphone, MessageCircle, PackageSearch, QrCode, ShieldCheck, TriangleAlert, Wifi, Share2 } from "lucide-react";
@@ -93,6 +95,8 @@ function systemAlert(title,body,tag) {
 }
 
 export default function PassengerExperience({view,user,company,workplace,myVehicle,returning,tripState,pickupStop,stopsAway,timelineRoute,stopEtas,now,homeName,sharedStop,pickupPrompt,notice,chatUnread,stopAlerts,pushPermission,toggleStopAlerts,enableNotifications,setSheet,mapOpen,setMapOpen,renderMap,bookedTrips,cancelledTrips=[],pickupName,logout,lastSynced,offline,eta=null}) {
+ // The office's own picture (Admin → Overview → Customise) behind the next-bus card.
+ const banner=useOperator().operator?.banner_url||"";
  const {toast}=useToast();
  const support=useSupportWhatsApp();
  const account=usePassengerAccount(user,company.id,view==="card");
@@ -150,6 +154,8 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
  const rideEta=useRideEta(myVehicle,destination,riding && !!fresh,now);
  const rideStops=riding && fresh && timelineRoute?.stops?.length?(()=>{const pts=[...timelineRoute.stops].sort((a,b)=>(a.order??0)-(b.order??0)).filter(x=>x.lat!=null && x.lng!=null);const p=pts.length>1?routeProgress(pts,myVehicle.current_lat,myVehicle.current_lng):null;return stopsLeftTo(pts,p?.nextIndex,destination);})():null;
  const status=["live","arriving"].includes(kind)?arrival?.label || states[kind] || "Bus on the way":states[kind] || "Bus on the way";
+ // The countdown on the iPhone lock screen, while the bus is on its way to the pickup.
+ useBusCountdown({active:!atStop && !riding && kind==="live",mins,bus:myVehicle?.name,stop:pickup,now:nowMs});
  let estimate=!atStop && kind==="live" && mins!=null?`${Math.max(1,Math.round(mins))} min`:status;
  // How far to trust the time shown, said beside it.
  const quality=riding?etaQuality({eta:rideEta,fresh:!!fresh,tracking:!!myVehicle?.tracking_active})
@@ -273,7 +279,7 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
    <CompanyBanner name={company.name} logoUrl={company.logo_url} compact />
    <h1 className="px-greeting">{returning?"To home":"To work"}</h1>
    {notice && <Link className="px-notice" to="/notifications"><Megaphone /><span><strong>{notice.title || "Company update"}</strong><small>{notice.message}</small></span><ChevronRight /></Link>}
-   <section className="px-hero" aria-label="Your next bus">
+   <section className="px-hero" aria-label="Your next bus" style={banner?{backgroundImage:`linear-gradient(90deg,#071a30ee,#09244480),url("${banner}")`}:undefined}>
     <div className="px-hero-copy"><p role="status" aria-live="polite" className={live || riding?"px-service live":"px-service"}><span />{hero?hero.status:status}</p><h2 style={{"--px-word":Math.max(...String(estimate).split(/\s+/).map(w=>w.length))}}>{estimate}</h2><p>{hero?hero.detail:live?(arrival?.detail || `Until pickup ${returning?"at work":"near home"}`):kind==="unassigned"?"Your company assigns your bus":kind==="signal_lost"?"Waiting for a fresh location":kind==="choose"?"Choose a stop to see your ETA":"Your next trip will appear here"}</p>{myVehicle && !["exited","completed","not_travelling"].includes(stage) && <small className={`px-eta-quality ${quality}`}>{qualityText}</small>}{myVehicle ? <span className="px-hero-bus-line"><BusSign text={myVehicle.name} />{routeName && <strong>{routeName}</strong>}</span> : <strong>No bus assigned</strong>}</div>
     {myVehicle && <BusArtwork vehicle={myVehicle} className="px-hero-bus" width={260} />}
     {!riding && etaDetails}

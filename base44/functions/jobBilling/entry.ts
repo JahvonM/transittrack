@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { forOperator } from '../../shared/operators.ts';
 import { retry429 } from '../../shared/retry429.ts';
 
 // Admin → Completed & billing: invoices for clients (hotels, companies) from
@@ -137,7 +138,9 @@ export default async function(req) {
     // Current role from the stored record, not from the session token.
     const user = await base44.asServiceRole.entities.User.get(session.id).catch(() => null);
     if (!user || user.role !== 'admin') return Response.json({ error: 'Administrators only' }, { status: 403 });
-    const db = base44.asServiceRole.entities;
+    // Their own operator's clients, jobs and invoices, with its own invoice
+    // numbers (shared/operators.ts).
+    const db = forOperator(base44.asServiceRole.entities, user);
     const body = await req.json().catch(() => ({}));
     const zone = zoneOf(body.time_zone);
 

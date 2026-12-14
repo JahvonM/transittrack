@@ -74,6 +74,9 @@
 	<!-- The app only uses HTTPS/TLS, which is exempt encryption. Declaring it
 	     here means App Store Connect stops asking about export compliance on
 	     every build upload. -->
+	<!-- The lock-screen countdown to the passenger's bus (BusCountdown extension). -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

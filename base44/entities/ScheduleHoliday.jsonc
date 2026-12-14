@@ -1,0 +1,56 @@
+{
+  "name": "ScheduleHoliday",
+  "type": "object",
+  "description": "A company's change to Grenada's public holidays for the staff schedule: an extra holiday, or a built-in one that runs as a normal day. Server-only; read and written through staffSchedule.",
+  "required": [
+    "company_id",
+    "date"
+  ],
+  "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app."
+    },
+    "company_id": {
+      "type": "string"
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "description": "YYYY-MM-DD"
+    },
+    "name": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "extra",
+        "removed"
+      ],
+      "description": "extra = also a holiday; removed = a built-in holiday that runs as a normal day."
+    }
+  },
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

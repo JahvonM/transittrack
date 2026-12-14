@@ -1,7 +1,8 @@
+import PlusMenu from "@/components/PlusMenu";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
-  AlertTriangle, Building2, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, GanttChart, Globe, List, MapPin, Navigation, Pencil, Plane, Plus, Trash2, Users,
+  AlertTriangle, Building2, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, GanttChart, Globe, List, MapPin, Navigation, Pencil, Plane, Trash2, Users,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
@@ -188,9 +189,11 @@ export default function JobsTab({ vehicles = [], routes = [], trips = [], comple
         ))}
       </KpiRow>
 
-      <Toolbar actions={view === "board" || view === "requests" ? <><HowToVideo video="office-tracking-link" label="How to send a tracking link" /><Button onClick={() => openJob(null)}><Plus className="h-4 w-4" /> New job</Button></>
-        : view === "places" ? <Button onClick={() => setPlaceDialog({ open: true, place: null })}><Plus className="h-4 w-4" /> Add place</Button>
-          : <Button onClick={() => setClientDialog({ open: true, client: null })}><Plus className="h-4 w-4" /> Add client</Button>}>
+      <Toolbar actions={<>{(view === "board" || view === "requests") && <HowToVideo video="office-tracking-link" label="How to send a tracking link" />}<PlusMenu label="New" items={[
+        { label: "New job", icon: CalendarClock, onSelect: () => openJob(null) },
+        { label: "Add place", icon: MapPin, onSelect: () => setPlaceDialog({ open: true, place: null }) },
+        { label: "Add client", icon: Building2, onSelect: () => setClientDialog({ open: true, client: null }) },
+      ]} /></>}>
         <Segmented label="Jobs view" value={view} onChange={setView} options={[
           { value: "board", label: "Day board", icon: CalendarClock },
           { value: "requests", label: "Requests", icon: Globe, count: requests.length },

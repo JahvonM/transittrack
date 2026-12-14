@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { sameOperator } from '../_shared/operators.ts';
 import { secrets } from '../_shared/base44-compat.ts';
 import { boardingSecretHash, currentBoardingCode } from '../_shared/boardingCredentials.ts';
 // Shared request budgets use the configured Supabase RPC and fail closed.
@@ -407,6 +408,9 @@ export default async function(req) {
       if (!user || user.role !== 'admin') return Response.json({ error: 'Invalid or unpaired kiosk device' }, { status: 401 });
       companyId = sanitize(body.company_id);
       if (!companyId) return Response.json({ error: 'company_id required' }, { status: 400 });
+      // A company of the admin's own operator only (shared/operators.ts).
+      const company = await base44.asServiceRole.entities.Company.get(companyId).catch(() => null);
+      if (company && !sameOperator(user, company)) return Response.json({ error: 'Company not found' }, { status: 404 });
       companyName = ''; vehicleId = null; vehicleName = '';
     }
     if (VEHICLE_ONLY_ACTIONS.has(action) && !vehicleId) {

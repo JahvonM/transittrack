@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { forOperator, operatorAdmins } from '../../shared/operators.ts';
 import { reserveAttempt } from '../../shared/atomicOps.ts';
 import { emailWithPolicy } from '../../shared/notificationPolicy.ts';
 import { issueVisitorLink, sha256Hex } from '../../shared/visitorLinks.ts';
@@ -178,7 +179,7 @@ const COMPANY_REQUEST_FIELDS = ['id', 'created_date', 'service', 'requested_time
 export default async function (req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
-    const base44 = createClientFromRequest(req), db = base44.asServiceRole.entities;
+    const base44 = createClientFromRequest(req), all = base44.asServiceRole.entities;
     const action = body?.action;
 
     if (action === 'request') {
@@ -192,7 +193,7 @@ export default async function (req: Request) {
         || !(await reserveAttempt(base44, 'booking-all', 60, 3600_000))) {
         return json({ error: 'Too many requests from here. Please try again later, or message us on WhatsApp.' }, 429);
       }
-      const row = await db.BookingRequest.create({ ...data, status: 'new' });
+      const row = await all.BookingRequest.create({ ...data, status: 'new' });
       const service = SERVICES[data.service];
       try {
         // Anyone can type any email address on the form, so this first email
@@ -205,7 +206,9 @@ export default async function (req: Request) {
         }));
       } catch (e) { console.error('[booking] customer email failed', (e as Error)?.message); }
       try {
-        const admins = await db.User.filter({ role: 'admin' }, '-created_date', 200);
+        // The admins of the operator the request belongs to (the website's go to
+        // McSween Transport, a company's to that company's operator).
+        const admins = await operatorAdmins(all, row.operator_id || '');
         const subject = `New ride request: ${service}, ${grenadaTime(data.requested_time)}`;
         const html = emailHtml({
           heading: `${data.name} asked for a ride`,
@@ -225,11 +228,13 @@ export default async function (req: Request) {
       if (!(await reserveAttempt(base44, 'company-request:' + user.id, 20, 3600_000))) {
         return json({ error: 'Too many requests in the last hour. Please call us instead.' }, 429);
       }
-      const row = await db.BookingRequest.create({ ...data, status: 'new', company_id: company.id, company_name: company.name || '', requested_by_id: user.id });
+      const row = await all.BookingRequest.create({ ...data, status: 'new', company_id: company.id, company_name: company.name || '', requested_by_id: user.id });
       const service = SERVICES[data.service];
       const asker = user.display_name || user.full_name || user.email;
       try {
-        const admins = await db.User.filter({ role: 'admin' }, '-created_date', 200);
+        // The admins of the operator the request belongs to (the website's go to
+        // McSween Transport, a company's to that company's operator).
+        const admins = await operatorAdmins(all, row.operator_id || '');
         const subject = `Job request from ${company.name || 'a company'}: ${service}, ${grenadaTime(data.requested_time)}`;
         const html = emailHtml({
           heading: `${company.name || 'A company'} asked for a job`,
@@ -254,12 +259,14 @@ export default async function (req: Request) {
 
     if (action === 'company_requests') {
       const { company } = await companyAccount(base44);
-      const rows = await db.BookingRequest.filter({ company_id: company.id }, '-created_date', 50);
+      const rows = await all.BookingRequest.filter({ company_id: company.id }, '-created_date', 50);
       return json({ requests: rows.filter((r: any) => r.company_id === company.id).map((r: any) => Object.fromEntries(COMPANY_REQUEST_FIELDS.map((k) => [k, r[k] ?? null]))) });
     }
 
     if (action === 'confirm') {
       const user = await admin(base44);
+      // Their own operator's requests and jobs only (shared/operators.ts).
+      const db = forOperator(all, user);
       const row = await openRequest(db, body.request_id);
       if (row.status !== 'new') fail(409, 'This request was already answered');
       if (typeof body.trip_id !== 'string' || !ID.test(body.trip_id)) fail(400, 'Make the job first');
@@ -297,6 +304,8 @@ export default async function (req: Request) {
 
     if (action === 'decline' || action === 'spam') {
       const user = await admin(base44);
+      // Their own operator's requests and jobs only (shared/operators.ts).
+      const db = forOperator(all, user);
       const row = await openRequest(db, body.request_id);
       if (row.status !== 'new') fail(409, 'This request was already answered');
       const reason = action === 'spam' ? 'spam' : clean(body.reason);
@@ -316,7 +325,7 @@ export default async function (req: Request) {
     }
 
     if (action === 'cancel_notice') {
-      await admin(base44);
+      const db = forOperator(all, await admin(base44));
       if (typeof body.trip_id !== 'string' || !ID.test(body.trip_id)) fail(400, 'Choose a job');
       const reason = clean(body.reason);
       if (reason.length > 300) fail(400, 'The reason is too long');
@@ -350,6 +359,8 @@ export default async function (req: Request) {
 
     if (action === 'send_tracking') {
       const user = await admin(base44);
+      // Their own operator's requests and jobs only (shared/operators.ts).
+      const db = forOperator(all, user);
       if (typeof body.trip_id !== 'string' || !ID.test(body.trip_id)) fail(400, 'Choose a job');
       if (!(await reserveAttempt(base44, 'booking-tracking:' + user.id, 30, 60_000))) fail(429, 'Try again in a minute');
       const [row] = await db.BookingRequest.filter({ trip_id: body.trip_id }, '-created_date', 1);

@@ -14,6 +14,7 @@ import { RIDE_STATE_TEXT, TODAY_STATE_TEXT, calendarMonthDays, groupRides, shift
 import { clock } from "./passengerState";
 import { Skeleton } from "@/components/ui/skeleton";
 import { patternText } from "../../../base44/shared/ridePattern.ts";
+import MyBusTimes, { plannedToday, useMyBusTimes } from "./MyBusTimes";
 
 const DAY_NAMES = ["S", "M", "T", "W", "T", "F", "S"];
 const transitDayKey = (timestamp) => new Date(timestamp).toLocaleDateString("en-CA", { timeZone: "America/Grenada" });
@@ -107,6 +108,19 @@ function RideCalendar({ month, selectedDay, ridesByDay, onMonthChange, onDaySele
   );
 }
 
+// The Today card's time: the live arrival when there is one, else the staff
+// schedule's planned time, else what the card always said.
+function rideTime(ride, { pickupTime, planned }) {
+  const pickup = (value) => ({ label: "Pickup time", value });
+  if (ride.key === "return") {
+    if (ride.current && pickupTime) return pickup(pickupTime);
+    if (planned?.leaves) return { label: "Bus leaves work", value: `${planned.leaves} (planned)` };
+    return pickup(ride.current ? "To be confirmed" : "Later today");
+  }
+  if (!ride.current) return pickup("Later today");
+  return pickup(pickupTime || (planned?.pickup ? `${planned.pickup} (planned)` : "To be confirmed"));
+}
+
 export default function MyRidesPage({
   now,
   bus,
@@ -133,6 +147,8 @@ export default function MyRidesPage({
   const [selectedDay, setSelectedDay] = useState(null);
   const today = transitDayKey(now);
   const [calendarMonth, setCalendarMonth] = useState(monthForDay(today));
+  const busDays = useMyBusTimes();
+  const planned = plannedToday(busDays, today);
   const todayList = todayRides({ bus, pickup, destination, returning, skip, late, lateUntil, daysOff });
   const lists = upcomingAndCancelled({ trips: bookedTrips || [], cancelledTrips, cases: cases.cases, now });
   const ridesByDay = new Map();
@@ -197,6 +213,8 @@ export default function MyRidesPage({
         </section>
       )}
 
+      <MyBusTimes days={busDays} />
+
       <RideTabs value={tab} onChange={setTab} />
 
       {tab === "today" && (
@@ -218,7 +236,7 @@ export default function MyRidesPage({
                     <b className={`px-ride-state ${ride.state}`}>{TODAY_STATE_TEXT[ride.state]}{ride.lateUntil ? ` · until ${clock(ride.lateUntil)}` : ""}</b>
                   </summary>
                   <div className="px-today-ride-details">
-                    <p><Clock aria-hidden="true" /><span><strong>Pickup time</strong><small>{ride.current ? pickupTime || "To be confirmed" : "Later today"}</small></span></p>
+                    {(() => { const t = rideTime(ride, { pickupTime, planned }); return <p><Clock aria-hidden="true" /><span><strong>{t.label}</strong><small>{t.value}</small></span></p>; })()}
                     <p><MapPin aria-hidden="true" /><span><strong>Pickup stop</strong><small>{ride.current ? pickupStop || "Your saved pickup" : ride.from || "Your pickup"}</small></span></p>
                     {ride.current && <p className="px-today-status"><span>Status</span><strong>{currentStatus || TODAY_STATE_TEXT[ride.state]}</strong></p>}
                     {ride.current && <div className="px-today-actions">{flagsPanel}</div>}

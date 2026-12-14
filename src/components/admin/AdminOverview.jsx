@@ -1,6 +1,6 @@
 import { ChoiceSelect } from "@/components/ui/choice-picker";
 import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Bus, ChevronRight, CircleCheck, Gauge, MapPinOff, OctagonAlert, SatelliteDish, Search, Siren, Smartphone, Plus, Wrench } from "lucide-react";
+import { Bus, ChevronRight, CircleCheck, Gauge, MapPinOff, OctagonAlert, SatelliteDish, Search, Siren, Smartphone, Plus, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { computeOccupancyByVehicle } from "@/lib/occupancy";
 import { freshnessOf, formatAge } from "@/components/system/status";
@@ -11,6 +11,12 @@ import { adminTabletHealth } from "@/lib/adminTabletHealth";
 import { PageActions } from "@/components/admin/kit";
 import { RemoveMenu, useFeedHidden } from "@/components/admin/RemoveMenu";
 import { Button } from "@/components/ui/button";
+import { useOperator } from "@/hooks/useOperator";
+import { Settings2 } from "lucide-react";
+import { IncidentsPanel, Panel, QuickLinksPanel, TodayRunsPanel, UpcomingJobsPanel } from "@/components/admin/OverviewExtras";
+import { DEFAULT_DASHBOARD, DEFAULT_LINKS, cleanDashboard } from "../../../base44/shared/dashboardLayout.ts";
+
+const CustomiseDashboard = lazy(() => import("@/components/admin/CustomiseDashboard"));
 
 const LiveTransitMap = lazy(() => import("@/components/map3d/LiveTransitMap"));
 
@@ -60,19 +66,6 @@ export function Stat({ tone, value, label, detail, onClick }) {
 const today = (now) => new Date(now).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", timeZone: "America/Grenada" });
 const COLOUR = { success: "hsl(var(--success))", warning: "hsl(var(--warning))", danger: "hsl(var(--danger))", offline: "hsl(var(--muted-foreground) / .55)", info: "hsl(var(--info))" };
 
-// A card with its title and, top right, a small arrow to the full page.
-function Panel({ title, go, goLabel, children, className, extra }) {
-  return (
-    <section className={cn("tt-admin-card flex min-w-0 flex-col rounded-2xl border border-border bg-card", className)} aria-label={title}>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pb-2 pt-4">
-        <h2 className="text-title-sm font-semibold">{title}</h2>
-        <span className="flex min-w-0 max-w-full items-center gap-2">{extra}{go && <button type="button" onClick={go} aria-label={goLabel} title={goLabel} className="tt-admin-card-go"><ArrowUpRight className="h-4 w-4" aria-hidden="true" /></button>}</span>
-      </div>
-      {children}
-    </section>
-  );
-}
-
 // "Fleet by status": how the buses split, as tick bars.
 const SPLIT = [
   { key: "live", label: "On route", keys: ["live", "speed"], tone: "success", icon: Bus },
@@ -97,6 +90,11 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
  const occupancy=useMemo(()=>computeOccupancyByVehicle(checkIns),[checkIns]);
  const occupancyReady=checkInsReady;
  const [scope,setScope]=useState("all");
+ // The layout: this admin's own, else the office's, else the app's.
+ const operatorInfo=useOperator();
+ const {operator,my_dashboard:mine,can_edit_look:canEditLook}=operatorInfo;
+ const layout=cleanDashboard(mine)||cleanDashboard(operator?.dashboard)||{sections:DEFAULT_DASHBOARD,links:DEFAULT_LINKS};
+ const [customising,setCustomising]=useState(false);
  const [filter,setFilter]=useState("all");
  const [query,setQuery]=useState("");
  // Needs attention: hidden on this device until the alert changes (never an SOS).
@@ -149,33 +147,12 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
   inService.length?`${onRoad} of ${inService.length} ${inService.length===1?"bus":"buses"} in service ${onRoad===1?"is":"are"} on the road.`:"No buses in service yet.",
   alerts.length?`${alerts.length} ${alerts.length===1?"thing needs":"things need"} you.`:"Nothing needs you right now.",
  ].join(" ");
- return <div className="tt-admin-overview space-y-4">
-  <PageActions>
-   <label className="sr-only" htmlFor="tt-overview-company">Overview company</label>
-   <ChoiceSelect aria-label="Overview company" id="tt-overview-company" value={scope} onChange={e=>setScope(e.target.value)} className="h-10 max-w-[230px] rounded-xl border border-input bg-card px-3 text-sm"><option value="all">All companies</option>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</ChoiceSelect>
-   <Button onClick={()=>onNavigate("vehicles?create=1")}><Plus className="w-4 h-4" />Add vehicle</Button>
-  </PageActions>
-  {/* Today: the van from above on the coast road, the day's headline and
-      the main numbers. */}
-  <section aria-label="Today" className="tt-admin-hero">
-   <img className="tt-admin-hero-photo" src="/images/van-top.webp" alt="" width="1672" height="941" decoding="async" />
-   <div>
-    <p className="tt-admin-hero-date">{today(now)}{scope==="all"?"":", "+companyOf({company_id:scope})}</p>
-    <h2 className="tt-admin-hero-title">Fleet<br />today</h2>
-    <p className="tt-admin-hero-sum">{summary}</p>
-   </div>
-   <section aria-label="Fleet overview" className="tt-admin-stats">
-    <Stat value={fleet.length} label="Vehicles" onClick={()=>onNavigate("vehicles")} />
-    <Stat value={onTrip.length} label="On trip" onClick={()=>onNavigate("fleet")} />
-    <Stat tone={openFaults.length?"alert":null} value={openFaults.length>=500?"500+":openFaults.length} label="Open faults" onClick={()=>onNavigate("faults")} />
-    <Stat tone={kiosksReady&&needsTablets.length?"warn":null} value={kiosksReady?needsTablets.length:"—"} label="Tablets needing attention" detail={kiosksReady?null:"Tablet data unavailable"} onClick={()=>onNavigate("kiosks")} />
-   </section>
-   <ul aria-label="Fleet totals" className="tt-admin-totals">
-    {totals.map(([label,value,go])=><li key={label}><button type="button" onClick={()=>onNavigate(go)} className="tt-admin-chip"><strong className="tabular-nums">{value}</strong> {label}</button></li>)}
-   </ul>
-  </section>
-  <div className="tt-admin-home">
-   <Panel title="Live fleet" go={()=>onNavigate("fleet")} goLabel="Open live fleet" className="tt-admin-map-panel overflow-hidden"
+
+ // The sections under the banner, in the order this office (or this admin)
+ // chose: Admin → Overview → Customise.
+ const section=id=>{switch(id){
+  case "map": return <>
+   <Panel title="Live fleet" go={()=>onNavigate("fleet")} goLabel="Open live fleet" className="tt-admin-map-panel overflow-hidden h-full"
     extra={<label className="tt-admin-map-search">
       <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="sr-only">Find a bus</span>
@@ -186,7 +163,8 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
     </div>
     <p className="px-5 pb-3 pt-1 text-xs text-muted-foreground">Latest recorded positions. Delayed or missing reports show in the list below.</p>
    </Panel>
-   <div className="tt-admin-home-side">
+  </>;
+  case "attention": return <>
     <Panel title="Needs attention" go={()=>onNavigate("health")} goLabel="Fleet health">
      <div className="tt-admin-alert-list px-4 pb-4 space-y-2">
       {shownAlerts.slice(0,4).map(a=>{const Icon=a.icon;return <div key={a.id} className="flex items-center gap-1">
@@ -203,6 +181,8 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
       {!kiosksReady&&<p role="status" className="text-sm text-warning">Tablet health could not be loaded.</p>}
      </div>
     </Panel>
+  </>;
+  case "by_status": return <>
     <Panel title="Fleet by status" go={()=>onNavigate("vehicles")} goLabel="View vehicles">
      <div className="px-5 pb-5">
       <div className="tt-admin-split-bar" aria-hidden="true">{split.filter(s=>s.n>0).map(s=><span key={s.key} style={{ flexGrow: s.n, background: COLOUR[s.tone] }} />)}</div>
@@ -219,8 +199,9 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
       </ul>
      </div>
     </Panel>
-   </div>
-   <Panel title="Fleet status" go={()=>onNavigate("vehicles")} goLabel="View vehicles" className="tt-admin-home-wide"
+  </>;
+  case "fleet_status": return <>
+   <Panel title="Fleet status" go={()=>onNavigate("vehicles")} goLabel="View vehicles"
     extra={<div role="group" aria-label="Show buses" className="tt-admin-segments">{FILTERS.map(f=>{const n=f.keys?shown.filter(v=>f.keys.includes(keyOf(v))).length:shown.length;return <button key={f.key} type="button" aria-pressed={filter===f.key} onClick={()=>setFilter(f.key)}>{f.label}<span className="tabular-nums">{n}</span></button>;})}</div>}>
     <div id="tt-admin-buses" className="overflow-x-auto"><table className="tt-admin-status-table"><thead><tr><th>Vehicle</th><th>Route · company</th><th>Driver</th><th>On board</th><th>Last update</th><th>Status</th></tr></thead><tbody>
      {rows.slice(0,8).map(v=><tr key={v.id}>
@@ -236,14 +217,50 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
     {fleet.length>0&&!rows.length&&<p className="p-5 text-sm text-muted-foreground">No buses match{words?` "${query.trim()}"`:""} in this list.</p>}
     {rows.length>8&&<button type="button" onClick={()=>onNavigate("vehicles")} className="mx-5 mb-4 self-start text-caption font-semibold text-muted-foreground hover:text-foreground">{rows.length-8} more in Vehicles</button>}
    </Panel>
-  </div>
-  <div className="tt-admin-home-foot">
+  </>;
+  case "tablets": return <>
    <Panel title="Tablet health" go={()=>onNavigate("kiosks")} goLabel="View tablets">
     <div className="tt-admin-tablet-grid px-4 pb-4">{tabletRows.map(d=><button key={d.id} type="button" onClick={()=>onNavigate("kiosks")} className="tt-admin-tablet-row"><Smartphone className="w-5 h-5 shrink-0 text-muted-foreground" aria-hidden="true" /><span className="min-w-0 flex-1"><strong className="block break-words">{d.label||d.name||d.vehicle_name||"Tablet"}</strong><small className="block text-muted-foreground">{d.vehicle_name||nameOf(d.vehicle_id)||"No vehicle"} · {companyOf(d)}</small><small className="block text-muted-foreground">Last seen: {age(d.last_seen)}</small></span><StatusPill status={tabletStates[d.id]} /></button>)}</div>
     {!devices.length&&<p className="p-5 text-sm text-muted-foreground">{kiosksReady?"No tablets in this view.":"Tablet data unavailable."}</p>}
    </Panel>
-   <RecentActivityFeed onNavigate={onNavigate} />
+  </>;
+  case "activity": return <RecentActivityFeed onNavigate={onNavigate} />;
+  case "runs": return <TodayRunsPanel onNavigate={onNavigate} scope={scope} />;
+  case "jobs": return <UpcomingJobsPanel trips={trips.filter(belongs)} onNavigate={onNavigate} />;
+  case "incidents": return <IncidentsPanel onNavigate={onNavigate} belongs={belongs} />;
+  case "links": return <QuickLinksPanel links={layout.links} onNavigate={onNavigate} />;
+  default: return null;
+ }};
+ return <div className="tt-admin-overview space-y-4">
+  <PageActions>
+   <label className="sr-only" htmlFor="tt-overview-company">Overview company</label>
+   <ChoiceSelect aria-label="Overview company" id="tt-overview-company" value={scope} onChange={e=>setScope(e.target.value)} className="h-10 max-w-[230px] rounded-xl border border-input bg-card px-3 text-sm"><option value="all">All companies</option>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</ChoiceSelect>
+   <Button variant="outline" onClick={()=>setCustomising(true)}><Settings2 className="w-4 h-4" />Customise</Button>
+   <Button onClick={()=>onNavigate("vehicles?create=1")}><Plus className="w-4 h-4" />Add vehicle</Button>
+  </PageActions>
+  {/* Today: the van from above on the coast road, the day's headline and
+      the main numbers. */}
+  <section aria-label="Today" className="tt-admin-hero">
+   <img className="tt-admin-hero-photo" src={operator?.banner_url||"/images/van-top.webp"} alt="" width="1672" height="941" decoding="async" data-own={operator?.banner_url?"":undefined} />
+   <div>
+    <p className="tt-admin-hero-date">{today(now)}{scope==="all"?"":", "+companyOf({company_id:scope})}</p>
+    <h2 className="tt-admin-hero-title">Fleet<br />today</h2>
+    <p className="tt-admin-hero-sum">{summary}</p>
+   </div>
+   <section aria-label="Fleet overview" className="tt-admin-stats">
+    <Stat value={fleet.length} label="Vehicles" onClick={()=>onNavigate("vehicles")} />
+    <Stat value={onTrip.length} label="On trip" onClick={()=>onNavigate("fleet")} />
+    <Stat tone={openFaults.length?"alert":null} value={openFaults.length>=500?"500+":openFaults.length} label="Open faults" onClick={()=>onNavigate("faults")} />
+    <Stat tone={kiosksReady&&needsTablets.length?"warn":null} value={kiosksReady?needsTablets.length:"—"} label="Tablets needing attention" detail={kiosksReady?null:"Tablet data unavailable"} onClick={()=>onNavigate("kiosks")} />
+   </section>
+   <ul aria-label="Fleet totals" className="tt-admin-totals">
+    {totals.map(([label,value,go])=><li key={label}><button type="button" onClick={()=>onNavigate(go)} className="tt-admin-chip"><strong className="tabular-nums">{value}</strong> {label}</button></li>)}
+   </ul>
+  </section>
+  <div className="tt-admin-home tt-admin-board">
+   {layout.sections.filter(sec=>!sec.hidden).map(sec=>{const body=section(sec.id);return body?<div key={sec.id} className={cn("tt-admin-board-item",sec.wide&&"tt-admin-board-wide")} data-section={sec.id}>{body}</div>:null;})}
   </div>
+  {customising&&<Suspense fallback={null}><CustomiseDashboard layout={layout} mine={!!mine} operator={operator} canEditLook={!!canEditLook} onClose={()=>setCustomising(false)} onSaved={operatorInfo.refresh} /></Suspense>}
   {tools}
  </div>;
 }

@@ -300,3 +300,15 @@ html.tt-admin-sea .tt-admin-shell :is(section.rounded-2xl, div.rounded-2xl.borde
   .tt-admin-map-panel > div:first-child > span:last-child { flex: 1 1 100%; }
   .tt-admin-map-search { flex: 1; width: auto; }
 }
+
+/* Admin → Overview → Customise: the sections under the banner, in the order
+   the office (or the admin) chose, each half or full width. */
+.tt-admin-home.tt-admin-board { grid-auto-flow: row dense; align-items: start; }
+.tt-admin-board-item { min-width: 0; }
+.tt-admin-board-item > section { height: 100%; }
+@media (min-width: 1100px) {
+  .tt-admin-home.tt-admin-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tt-admin-board-wide { grid-column: 1 / -1; }
+}
+/* An office's own picture: centred, not placed for the van photo. */
+.tt-admin-hero-photo[data-own] { object-position: center; }

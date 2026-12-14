@@ -98,6 +98,7 @@ Changing records through entityAccess:
 | [NotificationSetting](#notificationsetting) | `notification_setting` | server only | — | — | — | — | through other functions |
 | [OfficeDisplay](#officedisplay) | `office_display` | server only | — | — | — | — | through other functions |
 | [OfficeDisplayPairing](#officedisplaypairing) | `office_display_pairing` | server only | — | — | — | — | through other functions |
+| [OwnerCode](#ownercode) | `owner_code` | server only | — | — | — | — | through other functions |
 | [Part](#part) | `part` | entityAccess | — | — | own company | all companies | all |
 | [PartDiagram](#partdiagram) | `part_diagram` | entityAccess | — | — | — | all companies | all |
 | [PartInterchange](#partinterchange) | `part_interchange` | entityAccess | — | — | — | all companies | all |
@@ -111,18 +112,24 @@ Changing records through entityAccess:
 | [RoleAssignment](#roleassignment) | `role_assignment` | server only | — | — | — | — | through other functions |
 | [Route](#route) | `route` | entityAccess | — | own company | own company | — | all |
 | [RouteTravelTimes](#routetraveltimes) | `route_travel_times` | entityAccess | — | own company | own company | — | all |
+| [ScheduleHoliday](#scheduleholiday) | `schedule_holiday` | server only | — | — | — | — | through other functions |
 | [SignInDevice](#signindevice) | `sign_in_device` | server only | — | — | — | — | through other functions |
 | [SignupAlert](#signupalert) | `signup_alert` | server only | — | — | — | — | through other functions |
 | [SignupDay](#signupday) | `signup_day` | server only | — | — | — | — | through other functions |
 | [SignupDayPerson](#signupdayperson) | `signup_day_person` | server only | — | — | — | — | through other functions |
 | [SignupHelp](#signuphelp) | `signup_help` | server only | — | — | — | — | through other functions |
 | [StaffCheckIn](#staffcheckin) | `staff_check_in` | entityAccess | — | — | own company | — | all |
+| [StaffShift](#staffshift) | `staff_shift` | server only | — | — | — | — | through other functions |
+| [StaffShiftAssignment](#staffshiftassignment) | `staff_shift_assignment` | server only | — | — | — | — | through other functions |
 | [TabletRecordingSession](#tabletrecordingsession) | `tablet_recording_session` | server only | — | — | — | — | through other functions |
 | [TabletSupportSession](#tabletsupportsession) | `tablet_support_session` | server only | — | — | — | — | through other functions |
 | [TorqueSpec](#torquespec) | `torque_spec` | entityAccess | — | — | — | all companies | all |
+| [TransportOperator](#transportoperator) | `transport_operator` | server only | — | — | — | — | through other functions |
 | [Trip](#trip) | `trip` | entityAccess | — | own company, fewer fields | own company | — | all |
 | [User](#user) | `app_user` | entityAccess | — | own profile | own profile | own profile | all |
 | [Vehicle](#vehicle) | `vehicle` | entityAccess | — | own company, fewer fields | own company | all companies | all |
+| [VehicleDataPlan](#vehicledataplan) | `vehicle_data_plan` | server only | — | — | — | — | through other functions |
+| [VehicleDataUsage](#vehicledatausage) | `vehicle_data_usage` | server only | — | — | — | — | through other functions |
 | [VehicleGuide](#vehicleguide) | `vehicle_guide` | entityAccess | — | — | — | all companies | all |
 | [VerificationAttempt](#verificationattempt) | `verification_attempt` | server only | — | — | — | — | through other functions |
 | [VerificationGrant](#verificationgrant) | `verification_grant` | server only | — | — | — | — | through other functions |
@@ -145,6 +152,7 @@ Table `access_role` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `name` | text | Required. |
 | `sections` | jsonb (list) | Required. |
 | `active` | boolean | Default `true`. |
@@ -157,6 +165,7 @@ Table `advertisement` · read and changed through entityAccess.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `title` | text | Required. |
 | `message` | text |  |
 | `image_url` | text |  |
@@ -171,6 +180,7 @@ Table `app_support_setting` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `whatsapp_number` | text | App support WhatsApp number in international format, digits only (e.g. 14735551234). Shown to everyone as a 'Report an app problem' link; read and changed only through the appSupport function. |
 | `contact_email` | text | Public business email shown on the Terms page and the website (Admin -> Settings -> Business details). Read and changed only through the appSupport function. |
 | `contact_phone` | text | Public business phone number shown on the Terms page, as typed (e.g. +1 473 555 1234). |
@@ -184,6 +194,7 @@ Table `audit_log` · read and changed through entityAccess.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `actor_email` | text |  |
 | `actor_name` | text |  |
 | `actor_role` | text |  |
@@ -206,6 +217,7 @@ A ride asked for on the public website (mcsweenstransport.com/book). Dispatch co
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `service` | text | What kind of ride: the same kinds as jobs (Trip.job_type). One of: `airport_pickup`, `airport_dropoff`, `hotel_tour`, `transfer`, `staff_run`. Required. |
 | `requested_time` | timestamptz | When the customer wants to be picked up. Required. |
 | `pickup` | text | Where to pick up, as the customer typed it. Required. |
@@ -235,6 +247,7 @@ Table `broadcast` · belongs to a company through `vehicle_id`, then `company_id
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `hidden_at` | timestamptz | When an administrator hid this from the admin lists (the record is kept). Empty: shown. Not sent to the browser. |
 | `type` | text | One of: `bus_arrived`, `taxi_arrived`, `info`. Default `"info"`. Required. |
 | `title` | text |  |
@@ -256,6 +269,7 @@ Table `card_holder` · belongs to a company through `company_id` · read and cha
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `full_name` | text | Required. |
 | `employee_id` | text | The company's own staff number. |
 | `role` | text | One of: `Dispatcher`, `Inspector`, `Supervisor`, `Cleaner`, `Security`, `Other`. Default `"Other"`. |
@@ -276,6 +290,7 @@ Maker's catalogue: one diagram of a bus model's parts catalogue as the maker lis
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `guide_id` | text | The VehicleGuide (bus model) page it belongs to. Required. |
 | `vehicle_id` | text | → Vehicle. The bus it was looked up for, by chassis number (catalogues differ by engine and options). |
 | `model_code` | text | The maker's model code of that bus, e.g. KDH212R-JEMDY. |
@@ -298,6 +313,7 @@ Table `client` · read and changed through entityAccess.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `company_id` | text | → Company. |
 | `name` | text | Required. |
 | `kind` | text | One of: `hotel`, `company`, `tour_operator`, `person`, `other`. Default `"hotel"`. |
@@ -336,12 +352,13 @@ Table `client_error` · read and changed through entityAccess.
 
 Table `company` · read and changed through entityAccess.
 
-**Linked from:** [Advertisement](#advertisement).company_id, [BookingRequest](#bookingrequest).company_id, [Broadcast](#broadcast).company_id, [CardHolder](#cardholder).company_id, [Client](#client).company_id, [CompanyAccessGrant](#companyaccessgrant).company_id, [CompanyMembership](#companymembership).company_id, [Contact](#contact).company_id, [DeviceCredential](#devicecredential).company_id, [Driver](#driver).company_id, [DriverDocument](#driverdocument).company_id, [DriverPinCredential](#driverpincredential).company_id, [DriverRequest](#driverrequest).company_id, [DriverShift](#drivershift).company_id, [DrivingEvent](#drivingevent).company_id, [Fault](#fault).company_id, [GroupMessage](#groupmessage).company_id, [Incident](#incident).company_id, [Inspection](#inspection).company_id, [InspectionResult](#inspectionresult).company_id, [InspectionTemplate](#inspectiontemplate).company_id, [Invoice](#invoice).company_id, [KioskDevice](#kioskdevice).company_id, [LocationPing](#locationping).company_id, [LostItemReport](#lostitemreport).company_id, [MaintenanceSchedule](#maintenanceschedule).company_id, [NfcCard](#nfccard).company_id, [NotificationLog](#notificationlog).company_id, [Part](#part).company_id, [PassengerAccessCredential](#passengeraccesscredential).company_id, [PassengerCase](#passengercase).company_id, [PassengerOneTimeCredential](#passengeronetimecredential).company_id, [PhoneUnlock](#phoneunlock).company_id, [Place](#place).company_id, [PushToken](#pushtoken).company_id, [RideException](#rideexception).company_id, [Route](#route).company_id, [RouteTravelTimes](#routetraveltimes).company_id, [SignupDay](#signupday).company_id, [SignupDayPerson](#signupdayperson).company_id, [SignupHelp](#signuphelp).company_id, [StaffCheckIn](#staffcheckin).company_id, [TabletRecordingSession](#tabletrecordingsession).company_id, [TabletSupportSession](#tabletsupportsession).company_id, [Trip](#trip).company_id, [User](#user).company_id, [Vehicle](#vehicle).company_id, [VerificationGrant](#verificationgrant).company_id, [Workplace](#workplace).company_id.
+**Linked from:** [Advertisement](#advertisement).company_id, [BookingRequest](#bookingrequest).company_id, [Broadcast](#broadcast).company_id, [CardHolder](#cardholder).company_id, [Client](#client).company_id, [CompanyAccessGrant](#companyaccessgrant).company_id, [CompanyMembership](#companymembership).company_id, [Contact](#contact).company_id, [DeviceCredential](#devicecredential).company_id, [Driver](#driver).company_id, [DriverDocument](#driverdocument).company_id, [DriverPinCredential](#driverpincredential).company_id, [DriverRequest](#driverrequest).company_id, [DriverShift](#drivershift).company_id, [DrivingEvent](#drivingevent).company_id, [Fault](#fault).company_id, [GroupMessage](#groupmessage).company_id, [Incident](#incident).company_id, [Inspection](#inspection).company_id, [InspectionResult](#inspectionresult).company_id, [InspectionTemplate](#inspectiontemplate).company_id, [Invoice](#invoice).company_id, [KioskDevice](#kioskdevice).company_id, [LocationPing](#locationping).company_id, [LostItemReport](#lostitemreport).company_id, [MaintenanceSchedule](#maintenanceschedule).company_id, [NfcCard](#nfccard).company_id, [NotificationLog](#notificationlog).company_id, [Part](#part).company_id, [PassengerAccessCredential](#passengeraccesscredential).company_id, [PassengerCase](#passengercase).company_id, [PassengerOneTimeCredential](#passengeronetimecredential).company_id, [PhoneUnlock](#phoneunlock).company_id, [Place](#place).company_id, [PushToken](#pushtoken).company_id, [RideException](#rideexception).company_id, [Route](#route).company_id, [RouteTravelTimes](#routetraveltimes).company_id, [ScheduleHoliday](#scheduleholiday).company_id, [SignupDay](#signupday).company_id, [SignupDayPerson](#signupdayperson).company_id, [SignupHelp](#signuphelp).company_id, [StaffCheckIn](#staffcheckin).company_id, [StaffShift](#staffshift).company_id, [StaffShiftAssignment](#staffshiftassignment).company_id, [TabletRecordingSession](#tabletrecordingsession).company_id, [TabletSupportSession](#tabletsupportsession).company_id, [Trip](#trip).company_id, [User](#user).company_id, [Vehicle](#vehicle).company_id, [VehicleDataPlan](#vehicledataplan).company_id, [VehicleDataUsage](#vehicledatausage).company_id, [VerificationGrant](#verificationgrant).company_id, [Workplace](#workplace).company_id.
 
 **Everyone except admins and company managers gets only:** `name`, `phone`, `logo_url`, `service_types`, `description`.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `signup_videos` | jsonb (list) | Videos the hotel's sign-up day iPads play while nobody is using them: [{ uri: storage://private/..., name, added_at }]. Changed only through functions signupKiosk. Not sent to the browser. |
 | `name` | text | Required. |
 | `logo_url` | text |  |
@@ -361,6 +378,7 @@ Table `company_access_grant` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `user_id` | text | → User. |
 | `company_id` | text | → Company. |
 | `token_hash` | text | **Secret**: never sent to the browser. |
@@ -375,6 +393,7 @@ Table `company_membership` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `user_id` | text | → User. Required. |
 | `company_id` | text | → Company. Required. |
 | `scope` | text | One of: `manager`, `passenger`. Required. |
@@ -390,10 +409,11 @@ Table `contact` · belongs to a company through `vehicle_id`, then `company_id` 
 
 **Links to:** [Company](#company) (`company_id`), [Vehicle](#vehicle) (`vehicle_id`).
 
-**Linked from:** [PassengerAccessCredential](#passengeraccesscredential).contact_id.
+**Linked from:** [PassengerAccessCredential](#passengeraccesscredential).contact_id, [StaffShiftAssignment](#staffshiftassignment).contact_id.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `name` | text | Required. |
 | `phone` | text |  |
 | `email` | text |  |
@@ -420,6 +440,7 @@ Table `device_credential` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `device_id` | text | → KioskDevice. Required. |
 | `token_hash` | text | Required. **Secret**: never sent to the browser. |
 | `company_id` | text | → Company. |
@@ -439,6 +460,7 @@ Table `driver` · belongs to a company through `company_id` · read and changed 
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `username` | text | Unique normalized username for driver phone sign-in; managed by privileged account provisioning. Set by the server only. |
 | `auth_user_id` | text | Immutable authentication user ID. Never store a password here. Set by the server only. |
 | `must_change_password` | boolean | Server-enforced first-login/reset password change requirement. Default `false`. Set by the server only. |
@@ -460,6 +482,7 @@ Table `driver_document` · belongs to a company through `driver_id`, then `compa
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `driver_id` | text | → Driver. Required. |
 | `driver_name` | text |  |
 | `company_id` | text | → Company. |
@@ -478,6 +501,7 @@ Table `driver_pin_credential` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `vehicle_id` | text | → Vehicle. |
 | `company_id` | text | → Company. |
 | `salt` | text | **Secret**: never sent to the browser. |
@@ -494,6 +518,7 @@ A driver's day-off or shift-swap request from the driver phone app, approved or 
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `company_id` | text | → Company. Required. |
 | `company_name` | text |  |
 | `driver_id` | text | → Driver. Required. |
@@ -520,6 +545,7 @@ Table `driver_shift` · belongs to a company through `vehicle_id`, then `driver_
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `vehicle_id` | text | → Vehicle. Required. |
 | `vehicle_name` | text |  |
 | `company_id` | text | → Company. |
@@ -547,6 +573,7 @@ Table `driving_event` · belongs to a company through `vehicle_id`, then `compan
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `company_id` | text | → Company. Required. |
 | `company_name` | text |  |
 | `driver_email` | text |  |
@@ -570,6 +597,7 @@ Table `fault` · belongs to a company through `vehicle_id`, then `company_id` ·
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `hidden_at` | timestamptz | When an administrator hid this from the admin lists (the record is kept). Empty: shown. Not sent to the browser. |
 | `vehicle_id` | text | → Vehicle. Required. |
 | `vehicle_name` | text |  |
@@ -595,6 +623,7 @@ Table `front_desk_sign_ins` · read and changed through entityAccess.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `full_name` | text | Required. |
 | `company_name` | text |  |
 | `reason` | text |  |
@@ -609,6 +638,7 @@ Table `group_message` · belongs to a company through `vehicle_id`, then `compan
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `vehicle_id` | text | → Vehicle. Required. |
 | `vehicle_name` | text |  |
 | `company_id` | text | → Company. |
@@ -631,6 +661,7 @@ Bus library: a manual or bulletin uploaded for a model (a PDF or photo), kept as
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `guide_id` | text | The VehicleGuide this document is for. Required. |
 | `title` | text | Required. |
 | `kind` | text | One of: `owners_manual`, `workshop_manual`, `parts_list`, `bulletin`, `other`. Default `"other"`. |
@@ -646,6 +677,7 @@ Bus library: one fact on a model's page (an oil capacity, a service interval, a 
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `guide_id` | text | The VehicleGuide this fact is on. Required. |
 | `section` | text | Where it shows: specs, fluids (oils and capacities), service (schedule), tyres, electrical, filters (filters, belts and part numbers), torque, problems (known problems and fixes), recalls, notes. One of: `specs`, `fluids`, `service`, `tyres`, `electrical`, `filters`, `torque`, `problems`, `recalls`, `notes`. Required. |
 | `label` | text | What it is, e.g. Engine oil with filter. Required. |
@@ -669,6 +701,7 @@ Table `incident` · belongs to a company through `vehicle_id`, then `company_id`
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `hidden_at` | timestamptz | When an administrator hid this from the admin lists (the record is kept). Empty: shown. Not sent to the browser. |
 | `vehicle_id` | text | → Vehicle. |
 | `vehicle_name` | text |  |
@@ -693,6 +726,7 @@ Table `inspection` · belongs to a company through `vehicle_id`, then `company_i
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `driver_name` | text | Required. |
 | `driver_email` | text |  |
 | `vehicle_id` | text | → Vehicle. Required. |
@@ -722,6 +756,7 @@ Table `inspection_result` · belongs to a company through `vehicle_id`, then `co
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `hidden_at` | timestamptz | When an administrator hid this from the admin lists (the record is kept). Empty: shown. Not sent to the browser. |
 | `vehicle_id` | text | → Vehicle. Required. |
 | `vehicle_name` | text |  |
@@ -753,6 +788,7 @@ Table `inspection_template` · belongs to a company through `company_id` · read
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `name` | text | e.g. Daily, Weekly, Monthly, Service. Required. |
 | `category` | text |  |
 | `company_id` | text | → Company. Optional — blank means available to every company (true for the default seeded templates). |
@@ -779,6 +815,7 @@ Table `invoice` · read and changed through entityAccess.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `company_id` | text | → Company. |
 | `company_name` | text |  |
 | `client_id` | text | → Client. Required. |
@@ -816,10 +853,11 @@ Table `kiosk_device` · belongs to a company through `vehicle_id`, then `driver_
 
 **Links to:** [Company](#company) (`company_id`), [Driver](#driver) (`driver_id`), [Vehicle](#vehicle) (`vehicle_id`).
 
-**Linked from:** [ClientError](#clienterror).device_id, [DeviceCredential](#devicecredential).device_id, [DriverShift](#drivershift).device_id, [PhoneUnlock](#phoneunlock).device_id, [PushToken](#pushtoken).device_id, [RideException](#rideexception).device_id, [StaffCheckIn](#staffcheckin).device_id, [TabletRecordingSession](#tabletrecordingsession).device_id, [TabletSupportSession](#tabletsupportsession).device_id, [VerificationGrant](#verificationgrant).device_id.
+**Linked from:** [ClientError](#clienterror).device_id, [DeviceCredential](#devicecredential).device_id, [DriverShift](#drivershift).device_id, [PhoneUnlock](#phoneunlock).device_id, [PushToken](#pushtoken).device_id, [RideException](#rideexception).device_id, [StaffCheckIn](#staffcheckin).device_id, [TabletRecordingSession](#tabletrecordingsession).device_id, [TabletSupportSession](#tabletsupportsession).device_id, [VehicleDataUsage](#vehicledatausage).device_id, [VerificationGrant](#verificationgrant).device_id.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `signup_live` | jsonb | Sign-up day iPad (kiosk_type signup): the step on screen and what is being typed, for the admin's live view. Written by functions signupKiosk only. Not sent to the browser. |
 | `signup_screen` | jsonb | Sign-up day iPad: what the admin has put on its screen (company code, join QR, a message, back to start, locked). Written by functions signupKiosk only. Not sent to the browser. |
 | `support_request` | jsonb | Not sent to the browser. Set by the server only. |
@@ -863,6 +901,7 @@ Table `location_ping` · belongs to a company through `vehicle_id`, then `compan
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `company_id` | text | → Company. Required. |
 | `lat` | double precision | Required. |
 | `lng` | double precision | Required. |
@@ -878,6 +917,7 @@ Table `lost_item_report` · belongs to a company through `company_id` · read an
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `hidden_at` | timestamptz | When an administrator hid this from the admin lists (the record is kept). Empty: shown. Not sent to the browser. |
 | `company_id` | text | → Company. |
 | `company_name` | text |  |
@@ -898,6 +938,7 @@ Table `maintenance_schedule` · belongs to a company through `vehicle_id`, then 
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `vehicle_id` | text | → Vehicle. Required. |
 | `vehicle_name` | text |  |
 | `company_id` | text | → Company. Required. |
@@ -919,6 +960,7 @@ Table `maintenance_settings` · read and changed through entityAccess.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `auto_create_faults` | boolean | Global, fleet-wide — a failed inspection (driver checklist or a mechanic's Run Inspection) auto-creates a Fault ticket. Only the mechanic team controls this, not individual companies. Default `true`. |
 | `maintenance_reminder_days` | double precision | Global — days before a MaintenanceSchedule's due date that maintenanceAlerts sends a reminder email. Only the mechanic team controls this. Default `14`. |
 | `enable_photo_attachments` | boolean | Global — whether mechanics can attach photos to inspection items in Run Inspection. Only the mechanic team controls this. Default `true`. |
@@ -934,6 +976,7 @@ Table `nfc_card` · belongs to a company through `company_id` · read and change
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `card_uid` | text | Card's built-in ID, uppercase hex without separators (e.g. 04A28B22). Unique among active cards. Required. **Secret**: never sent to the browser. |
 | `card_type` | text | Detected chip, e.g. MIFARE Classic 1K, NTAG / Ultralight. |
 | `holder_type` | text | One of: `driver`, `mechanic`, `staff`, `other`. |
@@ -966,6 +1009,7 @@ One email or phone alert the app sent (or held back), for Admin → Notification
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `key` | text | Which notification. Required. |
 | `channel` | text | One of: `email`, `push`. Required. |
 | `title` | text |  |
@@ -987,6 +1031,7 @@ Admin choices for one kind of notification (Admin → Notifications): whether it
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `key` | text | Which notification (see base44/shared/notificationPolicy.ts). Required. |
 | `enabled` | boolean | Default `true`. |
 | `blocked_emails` | jsonb (list) | Lower-case emails of people who should not get this notification. |
@@ -1001,6 +1046,7 @@ An office monitor or TV showing a read-only operations view (Admin → Office di
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `name` | text | Required. |
 | `kind` | text | window: a monitor connected to the Windows computer running McSween Transport Desktop. paired: another computer or a TV browser paired with a code. One of: `window`, `paired`. Required. |
 | `company_ids` | jsonb (list) | Companies whose operations it may show. At least one. |
@@ -1041,6 +1087,21 @@ A screen asking to be paired as an office display: a short-lived, single-use cod
 | `approved_at` | timestamptz |  |
 | `used_at` | timestamptz |  |
 
+### OwnerCode
+
+Table `owner_code` · server functions only.
+
+The owner's removal code for transport operators (docs/operators.md), kept only as a one-way scramble. Server-only: nothing in the app reads or writes it; functions operators only.
+
+| Field | Type | Notes |
+|---|---|---|
+| `purpose` | text | What the code is for: operator-removal. Required. |
+| `code_hash` | text | PBKDF2-SHA256 of the code with the salt below. Never the code itself. |
+| `salt` | text | **Secret**: never sent to the browser. |
+| `iterations` | double precision |  |
+| `set_by_name` | text | Who last set it (name only). |
+| `set_at` | timestamptz |  |
+
 ### Part
 
 Table `part` · belongs to a company through `company_id` · read and changed through entityAccess.
@@ -1051,6 +1112,7 @@ Table `part` · belongs to a company through `company_id` · read and changed th
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `company_id` | text | → Company. |
 | `company_name` | text |  |
 | `part_name` | text | Required. |
@@ -1076,6 +1138,7 @@ Parts catalogue: a picture of one area of a bus model (front brakes, filters) wi
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `guide_id` | text | The VehicleGuide (bus model) this picture is of. Required. |
 | `title` | text | e.g. Front brakes. Required. |
 | `system` | text | Which part of the bus, e.g. Brakes, Engine, Suspension. |
@@ -1095,6 +1158,7 @@ Parts catalogue: another part number that can be used in place of one (a newer g
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `part_number` | text | The number it replaces, e.g. 90915-YZZD2. Matched ignoring case, spaces and dashes. Required. |
 | `alt_number` | text | The number that can be used instead, e.g. Z418. Required. |
 | `alt_brand` | text | Who makes it, e.g. Ryco or Toyota. |
@@ -1115,6 +1179,7 @@ Table `passenger_access_credential` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `user_id` | text | → User. |
 | `company_id` | text | → Company. Required. |
 | `token_hash` | text | Required. **Secret**: never sent to the browser. |
@@ -1132,6 +1197,7 @@ Table `passenger_case` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `reference` | text | Shown to the passenger, e.g. TT-7K3Q2M. Unique. Required. |
 | `company_id` | text | → Company. Required. |
 | `company_name` | text |  |
@@ -1169,6 +1235,7 @@ Table `passenger_one_time_credential` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `user_id` | text | → User. |
 | `company_id` | text | → Company. |
 | `token_hash` | text | **Secret**: never sent to the browser. |
@@ -1185,6 +1252,7 @@ A short-lived code a driver tablet shows so a driver can start the shift and unl
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `device_id` | text | → KioskDevice. Driver tablet that showed the code. Required. |
 | `vehicle_id` | text | → Vehicle. Required. |
 | `company_id` | text | → Company. Required. |
@@ -1206,6 +1274,7 @@ Table `place` · read and changed through entityAccess.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `company_id` | text | → Company. |
 | `name` | text | Required. |
 | `kind` | text | One of: `airport`, `hotel`, `taxi_stand`, `attraction`, `business`, `other`. Default `"other"`. |
@@ -1223,6 +1292,7 @@ Table `push_token` · read and changed through entityAccess.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `token` | text | The FCM registration token for one browser/device. Required. **Secret**: never sent to the browser. |
 | `email` | text | Logged-in user's email, for staff/admin/company tokens. |
 | `device_id` | text | → KioskDevice. KioskDevice id, for driver-tablet tokens (drivers have no login). |
@@ -1237,6 +1307,7 @@ Table `ride_exception` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `company_id` | text | → Company. Required. |
 | `vehicle_id` | text | → Vehicle. Required. |
 | `vehicle_name` | text |  |
@@ -1261,6 +1332,7 @@ Table `role_assignment` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `user_id` | text | → User. Required. |
 | `role_id` | text | → AccessRole. |
 | `assigned_by` | text |  |
@@ -1275,6 +1347,7 @@ Table `route` · belongs to a company through `company_id` · read and changed t
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `company_id` | text | → Company. |
 | `company_name` | text |  |
 | `name` | text | Required. |
@@ -1293,6 +1366,7 @@ Table `route_travel_times` · belongs to a company through `company_id` · read 
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `route_id` | text | → Route. Required. |
 | `route_name` | text |  |
 | `company_id` | text | → Company. |
@@ -1304,6 +1378,22 @@ Table `route_travel_times` · belongs to a company through `company_id` · read 
 | `days` | double precision | How many days of history were used. |
 | `learned_at` | timestamptz |  |
 
+### ScheduleHoliday
+
+Table `schedule_holiday` · server functions only.
+
+A company's change to Grenada's public holidays for the staff schedule: an extra holiday, or a built-in one that runs as a normal day. Server-only; read and written through staffSchedule.
+
+**Links to:** [Company](#company) (`company_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
+| `company_id` | text | → Company. Required. |
+| `date` | date | YYYY-MM-DD. Required. |
+| `name` | text |  |
+| `kind` | text | extra = also a holiday; removed = a built-in holiday that runs as a normal day. One of: `extra`, `removed`. |
+
 ### SignInDevice
 
 Table `sign_in_device` · server functions only.
@@ -1314,6 +1404,7 @@ Server-only: the phones and browsers each account has signed in on, for the New 
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `user_id` | text | → User. Required. |
 | `device_hash` | text | SHA-256 of the account id and the browser's random id. Required. |
 | `label` | text | What kind of phone or browser, e.g. "the app on an iPhone". |
@@ -1330,6 +1421,7 @@ Server-only delivery ledger for new-account admin alerts.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `user_id` | text | → User. Required. |
 | `completed` | boolean |  |
 | `delivered_emails` | jsonb (list) |  |
@@ -1348,6 +1440,7 @@ A named sign-up day at a company. Server-only; read and written through nfcCards
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `company_id` | text | → Company. Required. |
 | `name` | text | Required. |
 | `active` | boolean | Whether helpers are currently using this sign-up day. |
@@ -1370,6 +1463,7 @@ A person's sign-up status captured for one named sign-up day. Server-only; read 
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `company_id` | text | → Company. Required. |
 | `signup_day_id` | text | → SignupDay. Required. |
 | `person_ref` | text | Required. |
@@ -1401,6 +1495,7 @@ Sign-up day at a hotel: which helper is with which staff member, and whether the
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `company_id` | text | → Company. Required. |
 | `signup_day_id` | text | → SignupDay. The sign-up day this helper progress belongs to; empty for the legacy list. |
 | `person_ref` | text | email:<address>, or the directory key (contact:<id> / user:<id>) for someone with no email. Required. |
@@ -1421,6 +1516,7 @@ Table `staff_check_in` · belongs to a company through `vehicle_id`, then `compa
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `staff_name` | text |  |
 | `staff_picture_url` | text |  |
 | `card_tag` | text | Required. **Secret**: never sent to the browser. |
@@ -1441,6 +1537,47 @@ Table `staff_check_in` · belongs to a company through `vehicle_id`, then `compa
 | `boarding_grant_hash` | text | Server-only digest binding a boarding authorization to its completed check-in. Sequential replay protection; not an atomic uniqueness constraint. Not sent to the browser. |
 | `device_id` | text | → KioskDevice. Not sent to the browser. |
 
+### StaffShift
+
+Table `staff_shift` · server functions only.
+
+A staff shift at a company, set by bus times (e.g. pickup leaves 4:45 AM, drop-off leaves work 7:30 PM), with the bus for each run. Server-only; read and written through staffSchedule.
+
+**Links to:** [Company](#company) (`company_id`), [Workplace](#workplace) (`workplace_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
+| `company_id` | text | → Company. Required. |
+| `company_name` | text |  |
+| `workplace_id` | text | → Workplace. |
+| `workplace_name` | text |  |
+| `name` | text | Shift name, e.g. Morning. Required. |
+| `active` | boolean |  |
+| `times` | jsonb | Bus times ('HH:MM', Grenada time) per kind of day: { weekday (Monday to Saturday): { pickup, dropoff } \| null, holiday (Sundays and public holidays): { pickup, dropoff } \| null }. pickup = the pickup bus leaves its first stop, dropoff = the drop-off bus leaves work; either may be '' (no such run). null = no shift that kind of day. |
+| `runs` | jsonb | { to_work: { vehicle_id, vehicle_name, adjust: { stopKey: minutes } }, to_home: { ... } }: the bus for each run and the admin's changes to calculated stop times. |
+
+### StaffShiftAssignment
+
+Table `staff_shift_assignment` · server functions only.
+
+Which shift a staff member works on each day of the week, plus single-date changes. Server-only; read and written through staffSchedule.
+
+**Links to:** [Company](#company) (`company_id`), [User](#user) (`user_id`), [Contact](#contact) (`contact_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
+| `company_id` | text | → Company. Required. |
+| `person_key` | text | 'user:<id>' for an app account or 'contact:<id>' for a directory card. Required. |
+| `user_id` | text | → User. |
+| `contact_id` | text | → Contact. |
+| `person_name` | text |  |
+| `days` | jsonb | { '0'..'6' (0 = Sunday): StaffShift id or '' for no shift }. |
+| `dates` | jsonb | Single-date changes that win over days: { 'YYYY-MM-DD': StaffShift id or 'off' }. |
+| `notified_days` | jsonb | What the person was last told by phone alert, per date: { 'YYYY-MM-DD': what that day looked like }. Days that differ are changes still to tell them about. |
+| `notified_at` | timestamptz |  |
+
 ### TabletRecordingSession
 
 Table `tablet_recording_session` · server functions only.
@@ -1449,6 +1586,7 @@ Table `tablet_recording_session` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `device_id` | text | → KioskDevice. Required. |
 | `requested_by` | text | Required. |
 | `requested_name` | text |  |
@@ -1470,6 +1608,7 @@ Table `tablet_support_session` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `device_id` | text | → KioskDevice. Required. |
 | `requested_by` | text | Required. |
 | `requested_name` | text |  |
@@ -1495,6 +1634,7 @@ Workshop: how tight one bolt or nut goes on a vehicle model (e.g. wheel nuts 103
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `guide_id` | text | The VehicleGuide (model page) it belongs to. Required. |
 | `system` | text | Which part of the vehicle. One of: `wheels_brakes`, `suspension_steering`, `engine`, `cooling`, `fuel`, `gearbox_axle`, `body_electrical`. Required. |
 | `item` | text | The bolt or nut, e.g. Wheel nuts, Caliper bracket bolts. Required. |
@@ -1512,6 +1652,31 @@ Workshop: how tight one bolt or nut goes on a vehicle model (e.g. wheel nuts 103
 | `checked_at` | timestamptz | When it was marked checked or wrong (set by the server). |
 | `sort_order` | double precision | Order within its system. |
 
+### TransportOperator
+
+Table `transport_operator` · server functions only.
+
+| Field | Type | Notes |
+|---|---|---|
+| `name` | text | The operator's trading name, e.g. McSween Transport. Required. |
+| `slug` | text | Short unique name for addresses and logs. |
+| `logo_url` | text | The operator's logo, shown where the app has a logo slot; McSween Transport's when empty. |
+| `accent_color` | text | The operator's colour ('#rrggbb'), the default accent in the admin, staff and driver apps for its people. '' = the app's own. |
+| `banner_url` | text | The operator's picture (https link to an uploaded image): the admin dashboard's banner, the staff app's home card and the driver phone's Today. |
+| `dashboard` | jsonb | The office's admin dashboard layout: { sections: [{ id, hidden, wide }], links: [admin tab ids] } (shared/dashboardLayout.ts). |
+| `is_default` | boolean | McSween Transport, the platform owner: every record that existed before operators belongs to it, and a record falls back to it when nothing else names an operator. Default `false`. |
+| `status` | text | One of: `active`, `suspended`, `closed`. Default `"active"`. |
+| `plan_name` | text | The operator's plan with McSween Transport, e.g. Standard (Admin → Transport operators → Billing). |
+| `monthly_price` | double precision | What the operator pays each month, in its currency. |
+| `currency` | text | Three-letter currency of the monthly price. Default `"XCD"`. |
+| `billing_email` | text | Where the operator's bills go. |
+| `billing_note` | text | A note about the operator's billing, for main admins. |
+| `closed_at` | timestamptz | When the operator was closed (its people and tablets switched off, its records kept). |
+| `closed_by_name` | text | Who closed it (name only). |
+| `closed_account_ids` | jsonb (list) | The accounts closing switched off, so reopening switches back on only those. Server-only. |
+| `closed_device_ids` | jsonb (list) | The tablets closing switched off, so reopening switches back on only those. Server-only. |
+| `paid_until` | date | The last day the operator has paid for (Record a month paid moves it on). |
+
 ### Trip
 
 Table `trip` · belongs to a company through `vehicle_id`, then `company_id` · read and changed through entityAccess.
@@ -1524,6 +1689,7 @@ Table `trip` · belongs to a company through `vehicle_id`, then `company_id` · 
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `hidden_at` | timestamptz | When an administrator hid this from the admin lists (the record is kept). Empty: shown. Not sent to the browser. |
 | `vehicle_id` | text | → Vehicle. |
 | `vehicle_name` | text |  |
@@ -1592,7 +1758,7 @@ Table `app_user` · read and changed through entityAccess.
 
 **Links to:** [Company](#company) (`company_id`), [Route](#route) (`pickup_route_id`), [AccessRole](#accessrole) (`access_role_id`).
 
-**Linked from:** [CompanyAccessGrant](#companyaccessgrant).user_id, [CompanyMembership](#companymembership).user_id, [GroupMessage](#groupmessage).sender_id, [InspectionResult](#inspectionresult).inspector_id, [LostItemReport](#lostitemreport).reporter_id, [MaintenanceSchedule](#maintenanceschedule).assigned_mechanic_id, [PassengerAccessCredential](#passengeraccesscredential).user_id, [PassengerCase](#passengercase).user_id, [PassengerOneTimeCredential](#passengeronetimecredential).user_id, [RoleAssignment](#roleassignment).user_id, [SignInDevice](#signindevice).user_id, [SignupAlert](#signupalert).user_id, [VerificationGrant](#verificationgrant).member_user_id.
+**Linked from:** [CompanyAccessGrant](#companyaccessgrant).user_id, [CompanyMembership](#companymembership).user_id, [GroupMessage](#groupmessage).sender_id, [InspectionResult](#inspectionresult).inspector_id, [LostItemReport](#lostitemreport).reporter_id, [MaintenanceSchedule](#maintenanceschedule).assigned_mechanic_id, [PassengerAccessCredential](#passengeraccesscredential).user_id, [PassengerCase](#passengercase).user_id, [PassengerOneTimeCredential](#passengeronetimecredential).user_id, [RoleAssignment](#roleassignment).user_id, [SignInDevice](#signindevice).user_id, [SignupAlert](#signupalert).user_id, [StaffShiftAssignment](#staffshiftassignment).user_id, [VerificationGrant](#verificationgrant).member_user_id.
 
 **The app only ever gets:** `email`, `full_name`, `role`, `company_id`, `platform_owner`, `boarding_note`, `display_name`, `phone`, `photo_url`, `home_lat`, `home_lng`, `home_address`, `pickup_lat`, `pickup_lng`, `pickup_name`, `pickup_route_id`, `work_lat`, `work_lng`, `whatsapp_linked`, `skip_pickup_today`, `skip_pickup_until`, `late_snooze_active`, `late_until`, `favorite_stop`, `stop_alerts`, `theme_accent`; admins also get `access_role_id`.
 
@@ -1605,6 +1771,7 @@ Table `app_user` · read and changed through entityAccess.
 | `disabled_reason` | text | Not sent to the browser. |
 | `is_verified` | boolean | Email confirmed. Not sent to the browser. |
 | `auth_user_id` | uuid | Supabase only: the linked sign-in account (auth.users). Not sent to the browser. |
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `company_id` | text | → Company. |
 | `display_name` | text | The name the person chose for themselves in My Account. Saving a name keeps it synchronized with the platform account name and current app records. |
 | `phone` | text |  |
@@ -1628,6 +1795,7 @@ Table `app_user` · read and changed through entityAccess.
 | `favorite_stop` | text | Name of the passenger's usual pickup stop (matches a Route stop name). |
 | `stop_alerts` | boolean | Send a push when a bus leaves the stop before favorite_stop. Default `false`. |
 | `notification_opt_out` | jsonb (list) | Notifications this person turned off for themselves (Account → Notifications), by key from base44/shared/notificationPolicy.ts. Not sent to the browser. |
+| `dashboard_layout` | jsonb | This admin's own dashboard layout (shared/dashboardLayout.ts); empty = their operator's. Not sent to the browser. |
 | `theme_accent` | text | Chosen colour theme (see src/lib/accents.js), e.g. lime, ocean, sunset. |
 | `employee_id` | text | Staff/employee number printed on their NFC card record. Not sent to the browser. |
 | `pickup_lat` | double precision | Passenger-confirmed roadside pickup suggestion; separate from their home location. |
@@ -1637,6 +1805,7 @@ Table `app_user` · read and changed through entityAccess.
 | `pickup_moved` | jsonb | Set by the server when a driver moves this passenger's pickup on the bus road: when, by whom, how far, and the new point. The passenger app shows a note while the pickup is still at that point. Not sent to the browser. |
 | `access_role_id` | text | → AccessRole. Administrative routing hint only. RoleAssignment is the protected source of authorization. |
 | `platform_owner` | boolean | Main admin: an admin who also sets up kiosk tablets, sees app errors, the audit log, raw data and email settings, manages ads and downloads the desktop app. Only a main admin can switch it (accessRoles set_main_admin); it counts only while role is admin. Default `false`. |
+| `viewing_operator_id` | text | The transport operator a main admin is looking at (TransportOperator), when not their own. Set only through the operators function; counts only while they are a main admin. Their alerts and emails still follow operator_id. Not sent to the browser. |
 
 ### Vehicle
 
@@ -1644,12 +1813,13 @@ Table `vehicle` · belongs to a company through `driver_id`, then `company_id` �
 
 **Links to:** [Driver](#driver) (`driver_id`), [Company](#company) (`company_id`), [Route](#route) (`route_id`).
 
-**Linked from:** [Broadcast](#broadcast).vehicle_id, [CatalogueGroup](#cataloguegroup).vehicle_id, [CompanyMembership](#companymembership).vehicle_id, [Contact](#contact).vehicle_id, [DeviceCredential](#devicecredential).vehicle_id, [DriverPinCredential](#driverpincredential).vehicle_id, [DriverShift](#drivershift).vehicle_id, [DrivingEvent](#drivingevent).vehicle_id, [Fault](#fault).vehicle_id, [GroupMessage](#groupmessage).vehicle_id, [Incident](#incident).vehicle_id, [Inspection](#inspection).vehicle_id, [InspectionResult](#inspectionresult).vehicle_id, [KioskDevice](#kioskdevice).vehicle_id, [LocationPing](#locationping).vehicle_id, [MaintenanceSchedule](#maintenanceschedule).vehicle_id, [PassengerCase](#passengercase).vehicle_id, [PhoneUnlock](#phoneunlock).vehicle_id, [RideException](#rideexception).vehicle_id, [SignupDayPerson](#signupdayperson).vehicle_id, [StaffCheckIn](#staffcheckin).vehicle_id, [TabletRecordingSession](#tabletrecordingsession).vehicle_id, [TabletSupportSession](#tabletsupportsession).vehicle_id, [Trip](#trip).vehicle_id, [VerificationGrant](#verificationgrant).vehicle_id, [WorkshopJob](#workshopjob).vehicle_id.
+**Linked from:** [Broadcast](#broadcast).vehicle_id, [CatalogueGroup](#cataloguegroup).vehicle_id, [CompanyMembership](#companymembership).vehicle_id, [Contact](#contact).vehicle_id, [DeviceCredential](#devicecredential).vehicle_id, [DriverPinCredential](#driverpincredential).vehicle_id, [DriverShift](#drivershift).vehicle_id, [DrivingEvent](#drivingevent).vehicle_id, [Fault](#fault).vehicle_id, [GroupMessage](#groupmessage).vehicle_id, [Incident](#incident).vehicle_id, [Inspection](#inspection).vehicle_id, [InspectionResult](#inspectionresult).vehicle_id, [KioskDevice](#kioskdevice).vehicle_id, [LocationPing](#locationping).vehicle_id, [MaintenanceSchedule](#maintenanceschedule).vehicle_id, [PassengerCase](#passengercase).vehicle_id, [PhoneUnlock](#phoneunlock).vehicle_id, [RideException](#rideexception).vehicle_id, [SignupDayPerson](#signupdayperson).vehicle_id, [StaffCheckIn](#staffcheckin).vehicle_id, [TabletRecordingSession](#tabletrecordingsession).vehicle_id, [TabletSupportSession](#tabletsupportsession).vehicle_id, [Trip](#trip).vehicle_id, [VehicleDataPlan](#vehicledataplan).vehicle_id, [VehicleDataUsage](#vehicledatausage).vehicle_id, [VerificationGrant](#verificationgrant).vehicle_id, [WorkshopJob](#workshopjob).vehicle_id.
 
 **Everyone except admins, company managers and mechanics gets only:** `name`, `type`, `company_id`, `company_name`, `capacity`, `route_id`, `current_lat`, `current_lng`, `speed`, `heading`, `status`, `driver_name`, `image_url`, `model_3d`, `tracking_active`, `last_location_update`, `trip_direction`, `return_pickup_state`, `road_next_stop`.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `driver_id` | text | → Driver. Permanent Driver record ID for assignment. Preferred over legacy driver_email. Only an admin can change it. |
 | `capacity` | double precision |  |
 | `company_id` | text | → Company. |
@@ -1696,6 +1866,50 @@ Table `vehicle` · belongs to a company through `driver_id`, then `company_id` �
 | `return_pickup_state` | text | Company boarding state for a return journey. One of: `pending`, `near`, `arrived`, `departed`. |
 | `return_pickup_date` | text | Server-local service date for resetting company boarding state. Not sent to the browser. |
 
+### VehicleDataPlan
+
+Table `vehicle_data_plan` · server functions only.
+
+Mobile data allowance and restriction steps for camera streaming. One row per scope: the whole fleet, a company or one vehicle. The most specific row wins (vehicle, then company, then fleet, then the built-in defaults: 20 GB, 70/80/90/100%). Server-only: read and changed through the vehicleData function.
+
+**Links to:** [Company](#company) (`company_id`), [Vehicle](#vehicle) (`vehicle_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to. Set by the server and the database (tt_fill_operator), never by the app. |
+| `scope` | text | fleet, company or vehicle. Required. |
+| `company_id` | text | → Company. |
+| `vehicle_id` | text | → Vehicle. |
+| `allowance_gb` | double precision | Monthly mobile data allowance for each vehicle in this scope. Default 20. Required. |
+| `reduce_pct` | double precision | Default 70: lower video quality. |
+| `restrict_pct` | double precision | Default 80: on-demand viewing only. |
+| `suspend_pct` | double precision | Default 90: no routine streaming. |
+| `block_pct` | double precision | Default 100: no nonessential mobile transfers. |
+| `billing_day` | double precision | Day of the month the carrier's cycle starts (1-28). |
+| `camera_profile` | text | Quality profile for camera views in this scope (default ultra_eco). |
+| `updated_by` | text |  |
+
+### VehicleDataUsage
+
+Table `vehicle_data_usage` · server functions only.
+
+Measured mobile data per vehicle per day. camera_bytes and audio_bytes are counted by the tablet; camera_estimated_bytes is the server's estimate from how long camera views ran. carrier_reported_bytes is typed in by an admin from the carrier and is always shown separately. Server-only: read and changed through the vehicleData function.
+
+**Links to:** [Company](#company) (`company_id`), [Vehicle](#vehicle) (`vehicle_id`), [KioskDevice](#kioskdevice) (`device_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to. Set by the server and the database (tt_fill_operator), never by the app. |
+| `company_id` | text | → Company. |
+| `vehicle_id` | text | → Vehicle. Required. |
+| `device_id` | text | → KioskDevice. |
+| `day` | text | YYYY-MM-DD in the transit time zone. Required. |
+| `camera_bytes` | double precision | Measured: video sent for live camera views. |
+| `audio_bytes` | double precision | Measured: microphone audio sent. |
+| `app_bytes` | double precision | Measured: all other app traffic (GPS, sign-in, sync). |
+| `carrier_reported_bytes` | double precision | Entered by an admin from the carrier's bill or portal. Never mixed with measured figures. |
+| `camera_estimated_bytes` | double precision | Estimated by the server: how long camera views ran times the profile's bitrate. Not a measurement. |
+
 ### VehicleGuide
 
 Table `vehicle_guide` · read and changed through entityAccess.
@@ -1704,6 +1918,7 @@ Bus library: one page per bus model and generation (Admin → Bus library), with
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `make` | text | e.g. Toyota. Required. |
 | `model` | text | e.g. Hiace. Matched to Vehicle.model ignoring case, spaces and dashes. Required. |
 | `generation` | text | e.g. H200 (5th generation) |
@@ -1731,6 +1946,7 @@ Table `verification_grant` · server functions only.
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
 | `token_hash` | text | **Secret**: never sent to the browser. |
 | `device_id` | text | → KioskDevice. |
 | `company_id` | text | → Company. |
@@ -1752,8 +1968,11 @@ Table `workplace` · belongs to a company through `company_id` · read and chang
 
 **Links to:** [Company](#company) (`company_id`).
 
+**Linked from:** [StaffShift](#staffshift).workplace_id.
+
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `name` | text | Required. |
 | `company_id` | text | → Company. |
 | `company_name` | text |  |
@@ -1770,6 +1989,7 @@ Workshop: one piece of work on a bus or workshop car (a repair or a service): wh
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `vehicle_kind` | text | bus: a fleet Vehicle; car: a WorkshopVehicle. One of: `bus`, `car`. Required. |
 | `vehicle_id` | text | → Vehicle. The Vehicle or WorkshopVehicle the work is on. It cannot change. Required. |
 | `vehicle_name` | text | The vehicle's name when the job was started (set by the server). |
@@ -1796,6 +2016,7 @@ Workshop: a part used on a WorkshopJob. One from the shelf comes off the Part's 
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `job_id` | text | The WorkshopJob. It cannot change. Required. |
 | `part_id` | text | → Part. The Part on the shelves; empty for a part bought for the job that is not on the list. It cannot change. |
 | `part_name` | text | The part's name (copied from the Part by the server). Required. |
@@ -1811,6 +2032,7 @@ Workshop: a vehicle the workshop looks after that is not a fleet bus (e.g. the o
 
 | Field | Type | Notes |
 |---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `name` | text | What the team calls it, e.g. BMW X3. Required. |
 | `make` | text | Required. |
 | `model` | text | Required. |

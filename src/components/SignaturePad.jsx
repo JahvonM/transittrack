@@ -8,24 +8,50 @@ const SignaturePad = forwardRef(({ onChange, canvasClassName = "h-40" }, ref) =>
   const ctxRef = useRef(null);
   const drawing = useRef(false);
   const [hasInk, setHasInk] = useState(false);
+  const inked = useRef(false);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const markInk = (value) => {
+    inked.current = value;
+    setHasInk(value);
+    onChangeRef.current?.(value);
+  };
+
+  // The drawing surface matches the canvas's laid-out size. That size ignores a
+  // dialog's opening animation (it grows from the button that opened it), which
+  // would otherwise leave a surface a fraction of the size shown: a squashed,
+  // cut-off signature. Resizing the surface clears it, so only when it changes,
+  // and then the pad is unsigned again.
+  const setup = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const width = canvas.offsetWidth;
+    const height = canvas.offsetHeight;
+    if (!width || !height) return;
+    if (ctxRef.current && canvas.width === width && canvas.height === height) return;
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctxRef.current = ctx;
+    drawing.current = false;
+    if (inked.current) markInk(false);
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const setup = () => {
-      const rect = canvas.getBoundingClientRect();
-      canvas.width = rect.width;
-      canvas.height = rect.height;
-      const ctx = canvas.getContext("2d");
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 2.5;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctxRef.current = ctx;
-    };
     setup();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => setup()) : null;
+    observer?.observe(canvas);
     window.addEventListener("resize", setup);
-    return () => window.removeEventListener("resize", setup);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", setup);
+    };
   }, []);
 
   useImperativeHandle(ref, () => ({
@@ -40,18 +66,24 @@ const SignaturePad = forwardRef(({ onChange, canvasClassName = "h-40" }, ref) =>
       const ctx = ctxRef.current;
       const canvas = canvasRef.current;
       if (ctx && canvas) ctx.clearRect(0, 0, canvas.width, canvas.height);
-      setHasInk(false);
-      onChange?.(false);
+      markInk(false);
     },
   }));
 
+  // Where the pointer is on the drawing surface, even while the canvas is shown
+  // scaled (during a dialog's opening animation).
   const pos = (e) => {
-    const rect = canvasRef.current.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    const canvas = canvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const sx = rect.width ? canvas.width / rect.width : 1;
+    const sy = rect.height ? canvas.height / rect.height : 1;
+    return { x: (e.clientX - rect.left) * sx, y: (e.clientY - rect.top) * sy };
   };
 
   const down = (e) => {
     e.preventDefault();
+    if (!ctxRef.current) setup();
+    if (!ctxRef.current) return;
     drawing.current = true;
     const p = pos(e);
     ctxRef.current.beginPath();
@@ -59,15 +91,12 @@ const SignaturePad = forwardRef(({ onChange, canvasClassName = "h-40" }, ref) =>
   };
 
   const move = (e) => {
-    if (!drawing.current) return;
+    if (!drawing.current || !ctxRef.current) return;
     e.preventDefault();
     const p = pos(e);
     ctxRef.current.lineTo(p.x, p.y);
     ctxRef.current.stroke();
-    if (!hasInk) {
-      setHasInk(true);
-      onChange?.(true);
-    }
+    if (!inked.current) markInk(true);
   };
 
   const up = () => {

@@ -1,5 +1,6 @@
 import { NATIVE_RELEASE, validNativeRelease } from '../../shared/nativeRelease.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { forOperator } from '../../shared/operators.ts';
 import { CONTROL_TTL, UPDATE_TTL, controlId, currentControl, newControl, strictControlDevice, controlCompletion } from '../../shared/tabletControl.ts';
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -23,7 +24,8 @@ export default async function(req) {
       admin = await base44.auth.me().catch(() => null);
       if (!isMainAdmin(admin)) return reply({ error: MAIN_ADMINS_ONLY }, 403);
     } else if (!['claim', 'result'].includes(input.operation)) return reply({ error: 'Unknown operation' }, 400);
-    const device = await db.KioskDevice.get(deviceId).catch(() => null);
+    // An admin reaches their own operator's tablets only (shared/operators.ts).
+    const device = await (admin ? forOperator(db, admin) : db).KioskDevice.get(deviceId).catch(() => null);
     if (!device) return reply({ error: 'Tablet unavailable' }, 404);
     const now = Date.now();
     if (admin && input.operation === 'release') {

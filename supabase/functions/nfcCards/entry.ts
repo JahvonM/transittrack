@@ -4,6 +4,7 @@ import { CARD_STATUS_TEXT, STOP_REASON, STOP_STATUSES, canReactivate, cardStatus
 import { signupDay } from '../_shared/signupDay.ts';
 import { cardEmail, rideChangedEmail, sendAccountEmail } from '../_shared/accountEmails.ts';
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { clientForOperator } from '../_shared/operators.ts';
 
 
 async function liveMembership(base44, row, companyReads = new Map()) {
@@ -262,13 +263,19 @@ async function loadVehicleFor(base44, vehicleId, companyFilter) {
 
 // Who (if anyone) already holds this UID, from card records or older badge fields.
 async function findOwner(base44, uid) {
-  const sr = base44.asServiceRole.entities;
+  // A card number is unique across every operator, so look everywhere; but a
+  // holder of another operator is never named (shared/operators.ts).
+  const sr = base44.asServiceRole.everyone || base44.asServiceRole.entities;
+  const op = base44.asServiceRole.operatorId || '';
+  const elsewhere = (row) => !!op && !!row?.operator_id && row.operator_id !== op;
   const [cards, contacts, users, drivers] = await Promise.all([
     sr.NfcCard.filter({ card_uid: uid, is_active: true }),
     sr.Contact.filter({ nfc_card_tag: uid }),
     Promise.resolve([]),
     sr.Driver.filter({ nfc_card_uid: uid }),
   ]);
+  const first = cards[0] || contacts[0] || users[0] || drivers[0];
+  if (elsewhere(first)) return { key: 'elsewhere', name: 'another operator', card: null, elsewhere: true };
   if (cards.length) return { key: `${cards[0].holder_source}:${cards[0].holder_id}`, name: cards[0].holder_name, card: cards[0] };
   if (contacts.length) return { key: `contact:${contacts[0].id}`, name: contacts[0].name };
   if (users.length) return { key: `user:${users[0].id}`, name: users[0].full_name || users[0].email };
@@ -305,12 +312,15 @@ async function allocatePassengerCode(base44,person,companyId) {
 }
 export default async function (req) {
   try {
-    const base44 = createClientFromRequest(req);
-    const user = await base44.auth.me().catch(error => {
+    const client = createClientFromRequest(req);
+    const user = await client.auth.me().catch(error => {
       if ((error?.status ?? error?.response?.status) === 401) return null;
       throw error;
     });
     if (!user || !['admin', 'company'].includes(user.role)) return Response.json({ error: 'Admins only' }, { status: 403 });
+    // An admin works inside their own operator (shared/operators.ts): every
+    // helper below reads and writes through this client.
+    const base44 = clientForOperator(client, user);
     const approved = user.role === 'admin' ? [] : await approvedCompanies(base44, user);
     if (user.role === 'company' && approved.length !== 1) return Response.json({ error: 'Approved company membership required' }, { status: 403 });
     const companyFilter = user.role === 'company' ? approved[0] : null;

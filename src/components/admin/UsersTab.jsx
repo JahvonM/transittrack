@@ -47,20 +47,14 @@ function CreateAccountDialog({ companies, onCreated }) {
     if (!form.email.trim() || passwordProblem(form.password)) return;
     setCreating(true);
     try {
-      await base44.auth.register({ email: form.email.trim(), password: form.password });
-      // register() only takes email/password — attach role/profile fields
-      // to the record it just created.
-      const matches = await base44.entities.User.filter({ email: form.email.trim() });
-      const created = Array.isArray(matches) ? matches[0] : matches;
-      if (created) {
-        const patch = {};
-        if (form.full_name.trim()) patch.full_name = form.full_name.trim();
-        if (form.phone.trim()) patch.phone = form.phone.trim();
-        if (Object.keys(patch).length) await base44.entities.User.update(created.id, patch);
-        // The role goes through the server, which tells them by email when it
-        // gives them office access.
-        await base44.functions.invoke("accessRoles", { action: "set_user_role", user_id: created.id, role: form.role, ...(form.role === "company" && form.company_id ? { company_id: form.company_id } : {}) });
-      }
+      // The server makes the sign-in, so the account belongs to this admin's
+      // transport operator from the start, sets its role and tells them by
+      // email when it gives them office access.
+      await base44.functions.invoke("accessRoles", {
+        action: "create_account", email: form.email.trim(), password: form.password,
+        full_name: form.full_name.trim(), phone: form.phone.trim(), role: form.role,
+        ...(form.role === "company" && form.company_id ? { company_id: form.company_id } : {}),
+      });
       toast({
         title: "Account created",
         description: "They sign in with the email and password you set, once they verify the one-time code emailed to them.",
@@ -69,7 +63,7 @@ function CreateAccountDialog({ companies, onCreated }) {
       setOpen(false);
       onCreated();
     } catch (e) {
-      toast({ title: "Couldn't create account", description: e.message, variant: "destructive" });
+      toast({ title: "Couldn't create account", description: e?.response?.data?.error || e?.message || "Try again.", variant: "destructive" });
     } finally {
       setCreating(false);
     }

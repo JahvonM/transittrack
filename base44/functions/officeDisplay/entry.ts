@@ -1,7 +1,8 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.57';
+import { forOperator, forOperatorId } from '../../shared/operators.ts';
 import { reserveAttempt } from '../../shared/atomicOps.ts';
 import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding } from '../../shared/tabletStreaming.ts';
-import { supportRequest } from '../../shared/tabletSupportPolicy.ts';
+import { supportRequest, SUPPORT_MAX_MS } from '../../shared/tabletSupportPolicy.ts';
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
 import {
   FEED_MS, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
@@ -162,7 +163,7 @@ export default async function (req: Request) {
         const s = await db.TabletSupportSession.get(id).catch(() => null);
         if (!s || s.display_id !== d.id) return { ended: true, s: null };
         if (isEnded(s)) return { ended: true, s };
-        if (!(Date.parse(s.expires_at) > Date.now())) { await finish(s, 'expired', actor, '10 minutes'); return { ended: true, s: { ...s, state: 'expired', ended_at: iso(Date.now()) } }; }
+        if (!(Date.parse(s.expires_at) > Date.now())) { await finish(s, 'expired', actor, 'display stopped polling'); return { ended: true, s: { ...s, state: 'expired', ended_at: iso(Date.now()) } }; }
         const config = streamingConfig();
         const dev = await db.KioskDevice.get(s.device_id).catch(() => null);
         const requester = await db.User.get(s.requested_by).catch(() => null);
@@ -170,6 +171,13 @@ export default async function (req: Request) {
           || d.blanked || d.layout !== 'cameras' || !inScope(d, dev.company_id) || ((d.vehicle_ids || []).length && !(d.vehicle_ids || []).includes(dev.vehicle_id))) {
           await finish(s, 'ended', actor, 'authorization changed');
           return { ended: true, s: { ...s, state: 'ended', ended_at: iso(Date.now()) } };
+        }
+        // The lease follows the display: while this paired display keeps polling and everything above
+        // still checks out, the view continues. If the display goes away, the lease lapses in minutes.
+        if (['connecting', 'active'].includes(s.state) && Date.parse(s.expires_at) - Date.now() < SUPPORT_MAX_MS / 2) {
+          const expires_at = iso(Date.now() + SUPPORT_MAX_MS);
+          await db.TabletSupportSession.update(s.id, { expires_at });
+          s.expires_at = expires_at;
         }
         return { ended: false, s, config };
       };
@@ -197,18 +205,20 @@ export default async function (req: Request) {
           try { const rows = await run(); return Array.isArray(rows) ? rows : []; } catch { unavailable.push(name); return []; }
         };
         const from = localDayStart(now);
+        // Only the display's own operator's records (shared/operators.ts).
+        const fdb = forOperatorId(db, typeof d.operator_id === 'string' ? d.operator_id : '');
         const [companies, vehicles, kiosks, checkIns, shifts, todays, underWay, exceptions, faults, schedules, inspections] = await Promise.all([
-          Promise.all(companyIds.map((id: string) => db.Company.get(id).catch(() => null))),
-          source('vehicles', true, () => db.Vehicle.filter(inCompanies, 'name', 200)),
-          source('tablets', needs('fleet', 'cameras'), () => db.KioskDevice.filter({ ...inCompanies, status: 'active' }, '-last_seen', 300)),
-          source('boardings', needs('fleet'), () => db.StaffCheckIn.filter({ ...inCompanies, created_date: { $gte: iso(now - BOARDING_LOOKBACK_MS) } }, '-created_date', 5000)),
-          source('shifts', needs('fleet', 'dispatch'), () => db.DriverShift.filter(inCompanies, '-started_at', 150)),
-          source('jobs', needs('fleet', 'dispatch'), () => db.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
-          source('jobs', needs('fleet', 'dispatch'), () => db.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
-          source('exceptions', needs('dispatch'), () => db.RideException.filter({ ...inCompanies, at: { $gte: iso(from) } }, '-at', 100)),
-          source('faults', needs('maintenance'), () => db.Fault.filter({ ...inCompanies, status: { $in: ['open', 'in_progress'] } }, '-created_date', 200)),
-          source('maintenance', needs('maintenance'), () => db.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)),
-          source('inspections', needs('maintenance'), () => db.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)),
+          Promise.all(companyIds.map((id: string) => fdb.Company.get(id).catch(() => null))),
+          source('vehicles', true, () => fdb.Vehicle.filter(inCompanies, 'name', 200)),
+          source('tablets', needs('fleet', 'cameras'), () => fdb.KioskDevice.filter({ ...inCompanies, status: 'active' }, '-last_seen', 300)),
+          source('boardings', needs('fleet'), () => fdb.StaffCheckIn.filter({ ...inCompanies, created_date: { $gte: iso(now - BOARDING_LOOKBACK_MS) } }, '-created_date', 5000)),
+          source('shifts', needs('fleet', 'dispatch'), () => fdb.DriverShift.filter(inCompanies, '-started_at', 150)),
+          source('jobs', needs('fleet', 'dispatch'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
+          source('jobs', needs('fleet', 'dispatch'), () => fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
+          source('exceptions', needs('dispatch'), () => fdb.RideException.filter({ ...inCompanies, at: { $gte: iso(from) } }, '-at', 100)),
+          source('faults', needs('maintenance'), () => fdb.Fault.filter({ ...inCompanies, status: { $in: ['open', 'in_progress'] } }, '-created_date', 200)),
+          source('maintenance', needs('maintenance'), () => fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)),
+          source('inspections', needs('maintenance'), () => fdb.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)),
         ]);
         const trips = [...new Map([...todays, ...underWay].map((t: any) => [t.id, t])).values()];
         const out: any = {
@@ -276,16 +286,18 @@ export default async function (req: Request) {
     // starts their cameras, so the office screens keep running.
     if (DISPLAY_SETUP_ACTIONS.includes(action) && !isMainAdmin(admin)) return json({ error: MAIN_ADMINS_ONLY }, 403);
     if (!(await reserveAttempt(base44, 'display-admin:' + admin.id, 120, 60_000))) return json({ error: 'Too many changes at once. Wait a moment.' }, 429);
+    // Their own operator's displays, companies and buses (shared/operators.ts).
+    const adb = forOperator(db, admin);
     const load = async (id: unknown) => {
       const key = idOf(id);
-      const d = key ? await db.OfficeDisplay.get(key).catch(() => null) : null;
+      const d = key ? await adb.OfficeDisplay.get(key).catch(() => null) : null;
       if (!d) fail(404, 'That display was not found');
       return d;
     };
     const view = async (d: any) => {
       const cams = [];
       for (const c of d.camera_sessions || []) {
-        const s = await db.TabletSupportSession.get(c.session_id).catch(() => null);
+        const s = await adb.TabletSupportSession.get(c.session_id).catch(() => null);
         const expired = s && !isEnded(s) && !(Date.parse(s.expires_at) > now);
         cams.push({ session_id: c.session_id, device_id: c.device_id, state: !s ? 'ended' : expired ? 'expired' : publicSupport(s).state, expires_at: s?.expires_at || null });
       }
@@ -294,11 +306,11 @@ export default async function (req: Request) {
     };
 
     if (action === 'list') {
-      const [displays, companies] = await Promise.all([db.OfficeDisplay.list('name', MAX_DISPLAYS + 5), db.Company.list('name', 500)]);
+      const [displays, companies] = await Promise.all([adb.OfficeDisplay.list('name', MAX_DISPLAYS + 5), adb.Company.list('name', 500)]);
       const companyIds = companies.map((c: any) => c.id);
       const [vehicles, kiosks] = await Promise.all([
-        companyIds.length ? db.Vehicle.filter({ company_id: { $in: companyIds } }, 'name', 500) : [],
-        companyIds.length ? db.KioskDevice.filter({ company_id: { $in: companyIds }, kiosk_type: 'driver', status: 'active' }, '-last_seen', 300) : [],
+        companyIds.length ? adb.Vehicle.filter({ company_id: { $in: companyIds } }, 'name', 500) : [],
+        companyIds.length ? adb.KioskDevice.filter({ company_id: { $in: companyIds }, kiosk_type: 'driver', status: 'active' }, '-last_seen', 300) : [],
       ]);
       const vehicleName = new Map(vehicles.map((v: any) => [v.id, v.name || 'Bus']));
       return json({
@@ -307,20 +319,20 @@ export default async function (req: Request) {
         vehicles: vehicles.map((v: any) => ({ id: v.id, name: v.name || 'Bus', plate_number: v.plate_number || '', company_id: v.company_id })),
         cameras: kiosks.filter(cameraCapable).filter((k: any) => k.vehicle_id).map((k: any) => ({ id: k.id, vehicle_id: k.vehicle_id, vehicle_name: vehicleName.get(k.vehicle_id) || k.vehicle_name || 'Bus', label: k.label || 'Driver tablet', company_id: k.company_id })),
         streaming: !!streamingConfig(),
-        limits: { window_ttl_ms: WINDOW_TTL_MS, paired_ttl_ms: PAIRED_TTL_MS, camera_ms: 10 * 60_000, max_cameras: MAX_CAMERAS, max_displays: MAX_DISPLAYS },
+        limits: { window_ttl_ms: WINDOW_TTL_MS, paired_ttl_ms: PAIRED_TTL_MS, camera_ms: 0 /* no fixed limit: the lease follows the display */, max_cameras: MAX_CAMERAS, max_displays: MAX_DISPLAYS },
       });
     }
 
     if (action === 'save') {
       const existing = body.display_id ? await load(body.display_id) : null;
-      if (!existing && (await db.OfficeDisplay.list('-created_date', MAX_DISPLAYS + 1)).length >= MAX_DISPLAYS) fail(409, `Up to ${MAX_DISPLAYS} displays`);
-      const companies = await db.Company.list('name', 500);
+      if (!existing && (await adb.OfficeDisplay.list('-created_date', MAX_DISPLAYS + 1)).length >= MAX_DISPLAYS) fail(409, `Up to ${MAX_DISPLAYS} displays`);
+      const companies = await adb.Company.list('name', 500);
       const wantedCompanies = idList(body.settings?.company_ids);
-      const vehicles = wantedCompanies.length ? await db.Vehicle.filter({ company_id: { $in: wantedCompanies } }, 'name', 500) : [];
+      const vehicles = wantedCompanies.length ? await adb.Vehicle.filter({ company_id: { $in: wantedCompanies } }, 'name', 500) : [];
       const clean: any = cleanSettings(body.settings, { companies, vehicles, creating: !existing });
       // Cameras chosen for the Cameras + map layout: driver tablets in scope.
       if (clean.camera_device_ids.length) {
-        const kiosks = await db.KioskDevice.filter({ company_id: { $in: clean.company_ids }, kiosk_type: 'driver' }, '-last_seen', 300);
+        const kiosks = await adb.KioskDevice.filter({ company_id: { $in: clean.company_ids }, kiosk_type: 'driver' }, '-last_seen', 300);
         clean.camera_device_ids = clean.camera_device_ids.filter((id: string) => {
           const k = kiosks.find((x: any) => x.id === id);
           return k && !k.personal && k.vehicle_id && (!clean.vehicle_ids.length || clean.vehicle_ids.includes(k.vehicle_id));
@@ -331,11 +343,11 @@ export default async function (req: Request) {
         // administrator starts them again on purpose.
         const scopeChanged = existing.layout !== clean.layout || !same(existing.company_ids, clean.company_ids) || !same(existing.vehicle_ids, clean.vehicle_ids) || !same(existing.camera_device_ids, clean.camera_device_ids);
         if (scopeChanged && (existing.camera_sessions || []).length) await stopCameras(existing, admin, 'display settings changed');
-        const saved = await db.OfficeDisplay.update(existing.id, clean);
+        const saved = await adb.OfficeDisplay.update(existing.id, clean);
         await audit(admin, `Office display changed · ${clean.name}`, existing.id);
         return json({ display: await view({ ...existing, ...clean, ...(saved || {}), camera_sessions: existing.camera_sessions }) });
       }
-      const created = await db.OfficeDisplay.create({ ...clean, status: 'active', blanked: false, camera_sessions: [] });
+      const created = await adb.OfficeDisplay.create({ ...clean, status: 'active', blanked: false, camera_sessions: [] });
       await audit(admin, `Office display added · ${clean.name} (${clean.kind === 'window' ? 'monitor on this computer' : 'paired screen'})`, created.id);
       return json({ display: await view(created) });
     }
@@ -343,7 +355,7 @@ export default async function (req: Request) {
     if (action === 'window_close_all') {
       // Signing out of the desktop app: the display windows it opened lose
       // access now rather than when their two hours run out.
-      const open = await db.OfficeDisplay.filter({ kind: 'window', credential_issued_by: admin.id }, 'name', MAX_DISPLAYS + 5);
+      const open = await adb.OfficeDisplay.filter({ kind: 'window', credential_issued_by: admin.id }, 'name', MAX_DISPLAYS + 5);
       for (const w of open) { await stopCameras(w, admin, 'signed out'); await clearCredential(w); }
       if (open.length) await audit(admin, `Office display windows closed on sign-out (${open.length})`, open[0].id);
       return json({ ok: true, closed: open.length });
@@ -351,14 +363,14 @@ export default async function (req: Request) {
     const d = await load(body.display_id);
     if (action === 'delete') {
       await stopCameras(d, admin, 'display deleted');
-      await db.OfficeDisplay.delete(d.id);
+      await adb.OfficeDisplay.delete(d.id);
       await audit(admin, `Office display deleted · ${d.name}`, d.id);
       return json({ ok: true });
     }
     if (action === 'blank') {
       const blanked = body.blanked === true;
       if (blanked) await stopCameras(d, admin, 'screen blanked');
-      await db.OfficeDisplay.update(d.id, { blanked });
+      await adb.OfficeDisplay.update(d.id, { blanked });
       await audit(admin, `Office display ${blanked ? 'blanked' : 'shown again'} · ${d.name}`, d.id);
       return json({ display: await view({ ...d, blanked }) });
     }
@@ -372,7 +384,7 @@ export default async function (req: Request) {
       if (d.kind !== 'window') fail(409, 'Pair this screen with a code instead');
       await stopCameras(d, admin, 'display window reopened');
       const token = randomToken(), until = iso(now + WINDOW_TTL_MS);
-      await db.OfficeDisplay.update(d.id, { status: 'active', credential_hash: await credentialHash(token), credential_expires_at: until, credential_issued_by: admin.id, last_seen_at: null });
+      await adb.OfficeDisplay.update(d.id, { status: 'active', credential_hash: await credentialHash(token), credential_expires_at: until, credential_issued_by: admin.id, last_seen_at: null });
       await audit(admin, `Office display window opened · ${d.name}`, d.id);
       // Returned once, to the desktop app, which keeps it in memory for the
       // display window. Never stored or shown in plain text.
@@ -383,7 +395,7 @@ export default async function (req: Request) {
         return json({ error: 'Open the display again', code: 'reopen' }, 409);
       }
       const until = iso(now + WINDOW_TTL_MS);
-      await db.OfficeDisplay.update(d.id, { credential_expires_at: until });
+      await adb.OfficeDisplay.update(d.id, { credential_expires_at: until });
       return json({ ok: true, access_until: until });
     }
     if (action === 'window_close') {
@@ -397,13 +409,13 @@ export default async function (req: Request) {
       if (!(await reserveAttempt(base44, 'display-approve:' + admin.id, 20, 600_000))) fail(429, 'Too many codes tried. Wait 10 minutes.');
       const code = normalizeCode(body.code);
       if (code.length !== 6) fail(400, 'Enter the 6-character code shown on the screen');
-      const rows = await db.OfficeDisplayPairing.filter({ code_hash: await sha256Hex('display-code:' + code) }, '-created_date', 5);
+      const rows = await adb.OfficeDisplayPairing.filter({ code_hash: await sha256Hex('display-code:' + code) }, '-created_date', 5);
       const open = rows.filter((p: any) => !p.used_at && !p.approved_display_id && Date.parse(p.expires_at) > now);
       if (open.length !== 1) fail(404, "That code isn't valid or has expired. Check the code on the screen, or refresh it there.");
       await stopCameras(d, admin, 'screen paired again');
       // A new pairing replaces the old screen's access.
       await clearCredential(d, { status: 'active' });
-      await db.OfficeDisplayPairing.update(open[0].id, { approved_display_id: d.id, approved_by: admin.id, approved_at: iso(now) });
+      await adb.OfficeDisplayPairing.update(open[0].id, { approved_display_id: d.id, approved_by: admin.id, approved_at: iso(now) });
       await audit(admin, `Paired screen approved · ${d.name}`, d.id);
       return json({ ok: true, display: await view({ ...d, status: 'active', credential_hash: null }) });
     }
@@ -417,20 +429,20 @@ export default async function (req: Request) {
       await stopCameras(d, admin, 'camera views restarted');
       const sessions: any[] = [], results: any[] = [];
       for (const id of wanted) {
-        const dev = await db.KioskDevice.get(id).catch(() => null);
+        const dev = await adb.KioskDevice.get(id).catch(() => null);
         try {
           if (!cameraCapable(dev)) fail(409, 'This tablet needs the direct-viewing kiosk update');
           if (!inScope(d, dev.company_id) || ((d.vehicle_ids || []).length && !(d.vehicle_ids || []).includes(dev.vehicle_id))) fail(403, 'Not one of this display\'s buses');
           if (supportNotice(dev)) {
-            const prior = await db.TabletSupportSession.get(dev.support_request.id).catch(() => null);
+            const prior = await adb.TabletSupportSession.get(dev.support_request.id).catch(() => null);
             if (prior && !isEnded(prior) && Date.parse(prior.expires_at) > now) fail(409, 'Someone is already viewing this camera');
           }
           const built = supportRequest(admin, dev, 'camera_back', now);
-          const s = await db.TabletSupportSession.create({
+          const s = await adb.TabletSupportSession.create({
             ...built, transport: 'webrtc', requested_name: String(admin.full_name || 'Administrator').slice(0, 80),
             company_id: dev.company_id, vehicle_id: dev.vehicle_id || '', kiosk_type: dev.kiosk_type, display_id: d.id,
           });
-          await db.KioskDevice.update(dev.id, { support_request: { id: s.id, expires_at: s.expires_at } });
+          await adb.KioskDevice.update(dev.id, { support_request: { id: s.id, expires_at: s.expires_at } });
           await audit(admin, `Office display camera view requested · ${d.name} · back camera · session ${s.id}`, dev.id, 'KioskDevice');
           sessions.push({ session_id: s.id, device_id: dev.id });
           results.push({ device_id: id, ok: true, expires_at: s.expires_at });
@@ -438,7 +450,7 @@ export default async function (req: Request) {
           results.push({ device_id: id, ok: false, error: e?.status && e.status < 500 ? e.message : 'Could not start this camera' });
         }
       }
-      await db.OfficeDisplay.update(d.id, { camera_sessions: sessions });
+      await adb.OfficeDisplay.update(d.id, { camera_sessions: sessions });
       return json({ results, display: await view({ ...d, camera_sessions: sessions }) });
     }
     if (action === 'camera_stop') {
