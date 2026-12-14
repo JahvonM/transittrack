@@ -282,7 +282,7 @@ describe("admin functions stay inside the admin's operator", () => {
     expect(loaded.status).toBe(200);
     expect(loaded.body.companies.map((c) => c.id).sort()).toEqual(["a", "a2"]);
     expect((await run("staffSchedule", sdk, { action: "load", company_id: "b" })).status).toBe(404);
-    const shift = { name: "Morning", times: { weekday: { start: "07:00", end: "15:00" } }, runs: { to_work: { vehicle_id: "bus-a" } } };
+    const shift = { name: "Morning", times: { weekday: { pickup: "06:20", dropoff: "15:10" } }, runs: { to_work: { vehicle_id: "bus-a" } } };
     expect((await run("staffSchedule", sdk, { action: "save_shift", company_id: "a", shift })).status).toBe(200);
     expect(sdk.tables.StaffShift.find((r) => r.company_id === "a")).toMatchObject({ name: "Morning", operator_id: "op-a" });
     // Another operator's shift or holiday: not found, and left alone.

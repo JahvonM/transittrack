@@ -1,7 +1,7 @@
 {
   "name": "StaffShift",
   "type": "object",
-  "description": "A work shift at a company (e.g. Morning 7:00-15:00) with its bus pickup and drop-off runs. Server-only; read and written through staffSchedule.",
+  "description": "A staff shift at a company, set by bus times (e.g. pickup leaves 4:45 AM, drop-off leaves work 7:30 PM), with the bus for each run. Server-only; read and written through staffSchedule.",
   "required": [
     "company_id",
     "name"
@@ -32,15 +32,7 @@
     },
     "times": {
       "type": "object",
-      "description": "Start and end ('HH:MM', Grenada time) per day type: { weekday: {start,end} | null, weekend: {start,end} | null, holiday: {start,end} | null }. null = no shift that day type."
-    },
-    "arrive_before_min": {
-      "type": "integer",
-      "description": "Minutes before the start the pickup run arrives at work."
-    },
-    "leave_after_min": {
-      "type": "integer",
-      "description": "Minutes after the end the drop-off run leaves work."
+      "description": "Bus times ('HH:MM', Grenada time) per kind of day: { weekday (Monday to Saturday): { pickup, dropoff } | null, holiday (Sundays and public holidays): { pickup, dropoff } | null }. pickup = the pickup bus leaves its first stop, dropoff = the drop-off bus leaves work; either may be '' (no such run). null = no shift that kind of day."
     },
     "runs": {
       "type": "object",

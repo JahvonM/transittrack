@@ -43,10 +43,10 @@ export default function MyBusTimes({ days }) {
             <span className="px-bus-day"><strong>{dayText(d.date, i)}</strong>{d.holiday && <small>{d.holiday}</small>}{d.special === "changed" && <small className="px-bus-special">Changed shift</small>}</span>
             {d.shift ? (
               <span className="px-bus-runs">
-                <span className="px-bus-shift">{d.shift.name} · {clockText(d.shift.start)} – {clockText(d.shift.end)}</span>
+                <span className="px-bus-shift">{d.shift.name}</span>
                 {d.pickup && <span><Bus aria-hidden="true" />{d.pickup.minute != null
                   ? <>Pickup <b>{clockText(d.pickup.minute)}</b>{d.pickup.stop_name ? ` at ${d.pickup.stop_name}` : ""}</>
-                  : <>Bus reaches work by <b>{clockText(d.pickup.arrive)}</b></>} · {d.pickup.bus_name}</span>}
+                  : <>Pickup bus leaves <b>{clockText(d.pickup.leaves)}</b></>} · {d.pickup.bus_name}</span>}
                 {d.dropoff && <span><Bus aria-hidden="true" />Home bus leaves work <b>{clockText(d.dropoff.leaves)}</b>{d.dropoff.minute != null && d.dropoff.stop_name ? ` · your stop about ${clockText(d.dropoff.minute)}` : ""}</span>}
               </span>
             ) : <span className="px-bus-off">{d.special === "off" ? "Day off" : "No shift"}</span>}

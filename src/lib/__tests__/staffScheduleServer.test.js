@@ -4,7 +4,7 @@ import { busSchedule, suggestStopTimes } from "../../../base44/shared/staffSched
 import { addDays, scheduleToday, weekdayOf } from "../../../base44/shared/staffSchedule.ts";
 
 const allWeek = (id) => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, id]));
-const morning = { name: "Morning", times: { weekday: { start: "07:00", end: "15:00" }, weekend: { start: "07:00", end: "15:00" }, holiday: { start: "07:00", end: "15:00" } },
+const morning = { name: "Morning", times: { weekday: { pickup: "06:20", dropoff: "15:10" }, holiday: { pickup: "06:20", dropoff: "15:10" } },
   runs: { to_work: { vehicle_id: "bus-a" }, to_home: { vehicle_id: "bus-a" } } };
 
 function setup(role) {
@@ -88,18 +88,18 @@ describe("staffSchedule: who can change the schedule", () => {
 describe("staff see their own week", () => {
   it("shows their shift, bus and times for the next 7 days", async () => {
     const { sdk, send } = setup("staff");
-    sdk.tables.StaffShift = [{ id: "s1", company_id: "a", ...morning, arrive_before_min: 10, leave_after_min: 10, runs: { to_work: { vehicle_id: "bus-a", adjust: {} }, to_home: { vehicle_id: "bus-a", adjust: {} } } }];
+    sdk.tables.StaffShift = [{ id: "s1", company_id: "a", ...morning, runs: { to_work: { vehicle_id: "bus-a", adjust: {} }, to_home: { vehicle_id: "bus-a", adjust: {} } } }];
     sdk.tables.StaffShiftAssignment = [{ id: "as1", company_id: "a", person_key: "user:caller", user_id: "caller", days: allWeek("s1") }];
     const r = await send({ action: "mine" });
     expect(r.status).toBe(200);
     expect(r.body.days).toHaveLength(7);
-    expect(r.body.days[0]).toMatchObject({ date: scheduleToday(), shift: { name: "Morning", start: 420, end: 900 }, pickup: { bus_name: "Bus A", arrive: 410 }, dropoff: { bus_name: "Bus A", leaves: 910 } });
+    expect(r.body.days[0]).toMatchObject({ date: scheduleToday(), shift: { name: "Morning", pickup: 380, dropoff: 910 }, pickup: { bus_name: "Bus A", leaves: 380 }, dropoff: { bus_name: "Bus A", leaves: 910 } });
   });
   it("shows a changed date and a day off", async () => {
     const { sdk, send } = setup("staff");
     const today = scheduleToday();
-    sdk.tables.StaffShift = [{ id: "s1", company_id: "a", ...morning, arrive_before_min: 10, leave_after_min: 10, runs: { to_work: { vehicle_id: "bus-a", adjust: {} }, to_home: { vehicle_id: "bus-a", adjust: {} } } },
-      { id: "s2", company_id: "a", ...morning, name: "Overtime", arrive_before_min: 10, leave_after_min: 10, runs: { to_work: { vehicle_id: "bus-a", adjust: {} }, to_home: { vehicle_id: "bus-a", adjust: {} } } }];
+    sdk.tables.StaffShift = [{ id: "s1", company_id: "a", ...morning, runs: { to_work: { vehicle_id: "bus-a", adjust: {} }, to_home: { vehicle_id: "bus-a", adjust: {} } } },
+      { id: "s2", company_id: "a", ...morning, name: "Overtime", runs: { to_work: { vehicle_id: "bus-a", adjust: {} }, to_home: { vehicle_id: "bus-a", adjust: {} } } }];
     sdk.tables.StaffShiftAssignment = [{ id: "as1", company_id: "a", person_key: "user:caller", user_id: "caller", days: allWeek("s1"), dates: { [addDays(today, 1)]: "off", [addDays(today, 2)]: "s2" } }];
     const { body } = await send({ action: "mine" });
     expect(body.days[0]).toMatchObject({ special: "", shift: { name: "Morning" } });
@@ -112,12 +112,12 @@ describe("the driver tablet's runs today", () => {
   it("lists the bus's pickup and drop-off runs, and who is on each shift", async () => {
     const sdk = mock("admin");
     const today = scheduleToday();
-    sdk.tables.StaffShift = [{ id: "s1", company_id: "a", ...morning, arrive_before_min: 10, leave_after_min: 10, runs: { to_work: { vehicle_id: "bus-a", adjust: {} }, to_home: { vehicle_id: "bus-a", adjust: {} } } }];
+    sdk.tables.StaffShift = [{ id: "s1", company_id: "a", ...morning, runs: { to_work: { vehicle_id: "bus-a", adjust: {} }, to_home: { vehicle_id: "bus-a", adjust: {} } } }];
     sdk.tables.StaffShiftAssignment = [{ id: "as1", company_id: "a", person_key: "contact:rider", contact_id: "rider", days: { [weekdayOf(today)]: "s1" } }];
     const s = await busSchedule(sdk.asServiceRole.entities, sdk.tables.Vehicle[0]);
     expect(s.date).toBe(today);
     expect(s.runs.map((r) => [r.shift_name, r.direction])).toEqual([["Morning", "to_work"], ["Morning", "to_home"]]);
-    expect(s.runs[0].arrive).toBe(410);
+    expect(s.runs[0].depart).toBe(380);
     expect(s.runs[1].depart).toBe(910);
   });
 });
@@ -138,7 +138,7 @@ describe("telling staff about changes", () => {
     const row = sdk.tables.StaffShiftAssignment[0];
     expect(Object.keys(row.notified_days)).toHaveLength(14);
     // An admin moves the shift: the change is listed with the new day.
-    await send({ action: "save_shift", company_id: "a", shift: { ...sdk.tables.StaffShift[0], times: { weekday: { start: "08:00", end: "16:00" }, weekend: { start: "08:00", end: "16:00" }, holiday: { start: "08:00", end: "16:00" } } } });
+    await send({ action: "save_shift", company_id: "a", shift: { ...sdk.tables.StaffShift[0], times: { weekday: { pickup: "07:20", dropoff: "16:10" }, holiday: { pickup: "07:20", dropoff: "16:10" } } } });
     loaded = await send({ action: "load", company_id: "a" });
     expect(loaded.body.notices[0]).toMatchObject({ key: "user:worker", first: false, count: 14 });
     expect(loaded.body.notices[0].changes[0]).toMatch(/: Morning$/);
@@ -170,7 +170,7 @@ describe("stop times from real trips", () => {
     { key: "fixed:Town", name: "Town", along: 0, riders: [] },
     { key: "pickup:user:ann", name: "Pickup 1", along: 3000, riders: [{ user_id: "ann", name: "Ann" }] },
   ] };
-  const shift = { id: "s1", name: "Morning", times: { weekday: { start: "07:00", end: "15:00" }, weekend: null, holiday: null }, arrive_before_min: 10, leave_after_min: 10,
+  const shift = { id: "s1", name: "Morning", times: { weekday: { pickup: "06:20", dropoff: "15:10" }, holiday: null },
     runs: { to_work: { vehicle_id: "bus-a", adjust: {} }, to_home: { vehicle_id: "bus-a", adjust: {} } } };
   const assignments = [{ person_key: "user:ann", user_id: "ann", days: { 1: "s1", 2: "s1", 3: "s1", 4: "s1", 5: "s1" } }];
   // Mon 7 Dec 2026 to Fri 11 Dec, 6:38 AM in Grenada each day (10:38 UTC).
@@ -180,7 +180,7 @@ describe("stop times from real trips", () => {
     const taps = [tap("07", "10:38"), tap("08", "10:40"), tap("09", "10:37"), tap("10", "10:38"),
       tap("10", "10:39"), // a second tap the same day counts once
       tap("11", "10:38", { status: "off_board" }), // an exit isn't a pickup
-      tap("05", "10:38"), // Saturday: a weekend, not a weekday
+      tap("06", "10:38"), // Sunday: holiday times, not Monday to Saturday
       tap("11", "10:38", { vehicle_id: "bus-b" })]; // another bus
     const out = suggestStopTimes({ shift, direction: "to_work", dayType: "weekday", road, taps, assignments, changes: [], now });
     const pickup = out.find((s) => s.key === "pickup:user:ann");

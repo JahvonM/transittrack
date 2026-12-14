@@ -17,14 +17,12 @@ const stops = (list) => list.map(([key, name, auto, riders = []]) => ({ key, nam
 function adminData() {
   const morning = {
     id: 's1', name: 'Morning', company_id: 'a', workplace_id: 'w1', workplace_name: 'Spice Bay Resort', active: true,
-    times: { weekday: { start: '07:00', end: '15:00' }, weekend: { start: '08:00', end: '14:00' }, holiday: null },
-    arrive_before_min: 10, leave_after_min: 10,
+    times: { weekday: { pickup: '06:18', dropoff: '15:10' }, holiday: { pickup: '07:18', dropoff: '' } },
     runs: { to_work: { vehicle_id: 'bus-1', vehicle_name: 'White bus', adjust: {} }, to_home: { vehicle_id: 'bus-1', vehicle_name: 'White bus', adjust: {} } },
   };
   const evening = {
     id: 's2', name: 'Evening', company_id: 'a', workplace_id: 'w1', workplace_name: 'Spice Bay Resort', active: true,
-    times: { weekday: { start: '15:00', end: '23:00' }, weekend: null, holiday: null },
-    arrive_before_min: 10, leave_after_min: 10,
+    times: { weekday: { pickup: '14:15', dropoff: '' }, holiday: null },
     runs: { to_work: { vehicle_id: 'bus-2', vehicle_name: 'Blue bus', adjust: {} }, to_home: { vehicle_id: '', vehicle_name: '', adjust: {} } },
   };
   const toWork = { depart: at(6, 18), arrive: at(6, 50), speed_kmh: 32, stops: stops([
@@ -41,8 +39,8 @@ function adminData() {
     companies: [{ id: 'a', name: 'Spice Bay Resort' }, { id: 'b', name: 'Harbour Hotel' }],
     shifts: [morning, evening],
     previews: {
-      s1: { to_work: { weekday: toWork, weekend: { ...toWork, stops: toWork.stops.map((s) => ({ ...s, auto: s.auto + 60, minute: s.minute + 60 })), depart: at(7, 18), arrive: at(7, 50) } }, to_home: { weekday: toHome } },
-      s2: { to_work: { weekday: { no_road: true, depart: null, arrive: at(14, 50), stops: [] } }, to_home: {} },
+      s1: { to_work: { weekday: toWork, holiday: { ...toWork, stops: toWork.stops.map((s) => ({ ...s, auto: s.auto + 60, minute: s.minute + 60 })), depart: at(7, 18), arrive: at(7, 50) } }, to_home: { weekday: toHome } },
+      s2: { to_work: { weekday: { no_road: true, depart: at(14, 15), arrive: null, stops: [] } }, to_home: {} },
     },
     people: [
       { key: 'user:ann', name: 'Ann Lee', bus_name: 'White bus', has_pickup: true, days: { 1: 's1', 2: 's1', 3: 's1', 4: 's1', 5: 's1' }, dates: { '2026-12-24': 'off' } },
@@ -90,8 +88,8 @@ async function admin(page) {
           stops: [['Gouyave', 0, []], ['Pickup 1', 6, names], ['Grand Roy', 13, []], ['Pickup 2', 19, ['Cara Diaz']], ['Concord', 24, []]].map(([name, d, riders]) => ({ name, minute: base + d, riders })) });
         const days = Array.from({ length: 7 }, (_, i) => {
           const date = new Date(Date.parse('2026-12-14T12:00:00Z') + i * 86400000).toISOString().slice(0, 10);
-          const weekend = i >= 5;
-          return { date, day_type: weekend ? 'weekend' : 'weekday', holiday: '', runs: [run('Morning', 'to_work', at(weekend ? 7 : 6, 18), ['Ann Lee', 'Ben Cole']), run('Morning', 'to_home', at(weekend ? 14 : 15, 10), ['Ann Lee', 'Ben Cole'])] };
+          const weekend = i >= 6;
+          return { date, day_type: weekend ? 'holiday' : 'weekday', holiday: '', runs: [run('Morning', 'to_work', at(weekend ? 7 : 6, 18), ['Ann Lee', 'Ben Cole']), run('Morning', 'to_home', at(weekend ? 14 : 15, 10), ['Ann Lee', 'Ben Cole'])] };
         });
         return route.fulfill({ json: { bus: { id: body.bus_id, name: 'White bus' }, route_name: 'Gouyave to Concord', no_road: false, from: body.from, days } });
       }
@@ -122,7 +120,7 @@ test.describe('admin', () => {
     await expect(pickup).toContainText('Leaves 6:18 AM', { timeout: 15000 });
     await expect(pickup).toContainText('2 riders');
     await expect(page.getByText("This bus's route has no drawn road yet")).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Evening' })).toContainText('At work 2:50 PM');
+    await expect(page.getByRole('region', { name: 'Evening' })).toContainText('Leaves 2:15 PM');
     await shot(page, 'schedule-admin-shifts');
 
     await page.getByRole('button', { name: '1 minute later at Grand Roy' }).first().click();
@@ -140,7 +138,7 @@ test.describe('admin', () => {
     await expect(dev).toHaveValue('');
     await dev.selectOption({ label: 'Evening' });
     await expect.poll(() => calls.find((c) => c.action === 'save_assignment')).toMatchObject({ person_key: 'user:dev', days: { 1: 's2' } });
-    await page.getByRole('row', { name: /Dev Persaud/ }).getByRole('button', { name: 'Mon → Fri' }).click();
+    await page.getByRole('row', { name: /Dev Persaud/ }).getByRole('button', { name: 'Mon → Sat' }).click();
     await expect(page.getByLabel('Dev Persaud, Fri')).toHaveValue('s2');
     await shot(page, 'schedule-admin-staff');
 
@@ -225,14 +223,23 @@ test.describe('admin', () => {
     await expect(sheet).toHaveCount(0);
   });
 
-  test('a new shift asks for times per kind of day and a bus for each run', async ({ page }) => {
-    await admin(page);
+  test('a new shift asks for bus times per kind of day and a bus for each run', async ({ page }) => {
+    const calls = await admin(page);
     await page.goto('/admin/staff-schedule');
     await page.getByRole('button', { name: /New shift/ }).first().click();
     const dialog = page.getByRole('dialog', { name: 'New shift' });
     await expect(dialog.getByLabel('Pickup run bus')).toBeVisible();
     await expect(dialog.getByLabel('Drop-off run bus')).toBeVisible();
+    // Bus times: Monday to Saturday, and Sundays with public holidays.
+    await dialog.getByLabel('Name').fill('Early, out 7:30 PM');
+    await dialog.getByRole('checkbox', { name: 'Mon–Sat' }).check();
+    await dialog.getByLabel('Mon–Sat pickup leaves').fill('04:45');
+    await dialog.getByLabel('Mon–Sat drop-off leaves').fill('19:30');
+    await dialog.getByLabel('Pickup run bus').selectOption({ label: 'White bus' });
+    await dialog.getByLabel('Drop-off run bus').selectOption({ label: 'White bus' });
     await shot(page, 'schedule-admin-new-shift', false);
+    await dialog.getByRole('button', { name: 'Save shift' }).click();
+    await expect.poll(() => calls.find((c) => c.action === 'save_shift')?.shift).toMatchObject({ name: 'Early, out 7:30 PM', times: { weekday: { pickup: '04:45', dropoff: '19:30' }, holiday: null }, runs: { to_work: { vehicle_id: 'bus-1' }, to_home: { vehicle_id: 'bus-1' } } });
   });
 });
 
@@ -247,9 +254,9 @@ test('staff see their bus times for the week in My rides', async ({ page }) => {
     return r.fulfill({ json: { card: { issued: true, active: true, status: 'Active' }, history: [] } });
   });
   const day = (date, weekday, shift) => ({
-    date, weekday, day_type: weekday === 0 || weekday === 6 ? 'weekend' : 'weekday', holiday: '',
-    shift: shift ? { name: 'Morning', start: at(7), end: at(15) } : null,
-    pickup: shift ? { bus_name: 'White bus', stop_name: 'Pickup 1', minute: at(6, 24), arrive: at(6, 50) } : null,
+    date, weekday, day_type: weekday === 0 ? 'holiday' : 'weekday', holiday: '',
+    shift: shift ? { name: 'Morning', pickup: at(6, 18), dropoff: at(15, 10) } : null,
+    pickup: shift ? { bus_name: 'White bus', stop_name: 'Pickup 1', minute: at(6, 24), leaves: at(6, 18), arrive: at(6, 50) } : null,
     dropoff: shift ? { bus_name: 'White bus', stop_name: 'Pickup 1', minute: at(15, 36), leaves: at(15, 10) } : null,
   });
   const days = [day('2026-12-14', 1, true), day('2026-12-15', 2, true), day('2026-12-16', 3, true), day('2026-12-17', 4, true), day('2026-12-18', 5, true), day('2026-12-19', 6, false), day('2026-12-20', 0, false)];
