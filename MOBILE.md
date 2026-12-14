@@ -230,7 +230,7 @@ a Live Activity: `passenger-app/ios/App/BusCountdown/` is the small extension
 that draws it (target **BusCountdown**, bundle id `com.transittrack.app.BusCountdown`),
 `App/BusCountdownPlugin.swift` starts and ends it, and `src/lib/busCountdown.js`
 tells it when the bus is due. The phone counts down to that time by itself, so
-the app doesn't need to keep running. iOS 16.2 and newer; older iPhones, Android
+the app doesn't need to keep running. When the bus is due it says "Arrived", and the app clears finished countdowns each time it opens. iOS 16.2 and newer; older iPhones, Android
 and the website show nothing extra.
 
 When you archive for the App Store, Xcode signs the extension too: with
