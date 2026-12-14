@@ -12,7 +12,7 @@ import { RUN_ALERT_MIN, clockText, currentRun, minutesNow, scheduleToday } from 
 export function scheduledView(session, run, runs = []) {
   if (!session || !run) return session;
   const mine = new Set(run.refs || []);
-  const elsewhere = new Set(runs.filter((r) => r.shift_id !== run.shift_id).flatMap((r) => r.refs || []).filter((ref) => !mine.has(ref)));
+  const elsewhere = new Set(runs.filter((r) => r.id !== run.id).flatMap((r) => r.refs || []).filter((ref) => !mine.has(ref)));
   const planned = new Map((run.stops || []).map((s) => [s.key, s.minute]));
   const roadStops = session.road_stops ? {
     ...session.road_stops,
@@ -36,8 +36,12 @@ export function lateness(planned, minute) {
   return d > 0 ? `${d} min late` : `${-d} min early`;
 }
 
-export const runLabel = (run) => `${run.shift_name} · ${run.direction === "to_home" ? "Drop-off" : "Pickup"}`;
-export const runTimeText = (run) => (run.direction === "to_home" ? `Leaves work ${clockText(run.depart)}` : `Leaves ${clockText(run.depart)} · at work ${clockText(run.arrive)}`);
+// "Early · Pickup"; a run several shifts share is named by its time instead.
+export const runLabel = (run) => {
+  const what = run.direction === "to_home" ? "Drop-off" : "Pickup";
+  return (run.shift_ids?.length > 1 ? `${clockText(run.depart)} ${what.toLowerCase()}` : `${run.shift_name} · ${what}`);
+};
+export const runTimeText = (run) => (run.direction === "to_home" ? `Leaves work ${clockText(run.depart)}` : `Leaves ${clockText(run.depart)}${run.arrive != null ? ` · at work ${clockText(run.arrive)}` : ""}`);
 
 const APPLIED_KEY = "tt-driver-run-applied";
 function readApplied() { try { return localStorage.getItem(APPLIED_KEY) || ""; } catch { return ""; } }

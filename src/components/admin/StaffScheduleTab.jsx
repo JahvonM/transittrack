@@ -15,7 +15,7 @@ import { clockText, DAY_TYPES, scheduleToday } from "../../../base44/shared/staf
 // which shift each staff member works on each weekday, and holidays.
 // Server: staffSchedule (shared/staffSchedule.ts has the rules).
 
-const DAY_LABEL = { weekday: "Weekdays", weekend: "Weekends", holiday: "Holidays" };
+const DAY_LABEL = { weekday: "Mon–Sat", holiday: "Sundays & holidays" };
 const DIR_LABEL = { to_work: "Pickup run", to_home: "Drop-off run" };
 // Monday first, as a work week reads. Keys are JS weekdays (0 = Sunday).
 const WEEK = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [0, "Sun"]];
@@ -80,7 +80,7 @@ export default function StaffScheduleTab({ companyId: fixedCompanyId = "" }) {
       </div>
       {data.notices?.length > 0 && <TellStaff notices={data.notices} call={call} apply={apply} />}
       {view === "shifts" && (data.shifts.length === 0
-        ? <EmptyState icon={Clock} title="No shifts yet" action={<Button onClick={() => setEditing({})}><Plus className="mr-2 h-4 w-4" />New shift</Button>}>Add a shift such as Morning 7:00 AM – 3:00 PM, then choose the bus for its runs.</EmptyState>
+        ? <EmptyState icon={Clock} title="No shifts yet" action={<Button onClick={() => setEditing({})}><Plus className="mr-2 h-4 w-4" />New shift</Button>}>Add a shift such as pickup 4:45 AM, drop-off 7:30 PM, then choose the bus for its runs.</EmptyState>
         : <div className="grid items-start gap-4 xl:grid-cols-2">{data.shifts.map((s) => <ShiftCard key={s.id} shift={s} preview={data.previews?.[s.id]} people={data.people} call={call} onEdit={() => setEditing(s)} onDelete={() => deleteShift(s)} onSave={saveShift} />)}</div>)}
       {view === "staff" && <StaffWeeks data={data} call={call} onSaved={(key, patch, notices) => setData((prev) => ({ ...prev, notices: notices || prev.notices, people: prev.people.map((p) => (p.key === key ? { ...p, ...patch } : p)) }))} />}
       {view === "holidays" && <Holidays data={data} call={call} apply={apply} />}
@@ -131,9 +131,9 @@ function ShiftCard({ shift, preview, people, call, onEdit, onDelete, onSave }) {
       actions={<><Button variant="outline" size="sm" onClick={onEdit}><Pencil className="mr-1.5 h-4 w-4" />Edit</Button><Button variant="ghost" size="sm" aria-label={`Delete ${shift.name}`} onClick={onDelete}><Trash2 className="h-4 w-4" /></Button></>}
       bodyClassName="space-y-4">
       {shift.active === false && <StatusChip tone="warning">Paused: not on tablets or in the staff app</StatusChip>}
-      <dl className="grid grid-cols-3 gap-2 text-body-sm">
+      <dl className="grid grid-cols-2 gap-2 text-body-sm">
         {DAY_TYPES.map((t) => <div key={t} className="rounded-xl bg-secondary px-3 py-2"><dt className="text-caption text-muted-foreground">{DAY_LABEL[t]}</dt>
-          <dd className="font-semibold tabular-nums">{shift.times?.[t] ? `${clockText(toMin(shift.times[t].start))} – ${clockText(toMin(shift.times[t].end))}` : "No shift"}</dd></div>)}
+          <dd className="font-semibold tabular-nums">{shiftTimesText(shift.times?.[t])}</dd></div>)}
       </dl>
       {types.length > 1 && <Segmented size="sm" label={`${shift.name} stop times for`} value={type} onChange={setType} options={types.map((t) => ({ value: t, label: DAY_LABEL[t] }))} />}
       {["to_work", "to_home"].map((dir) => <RunTimes key={dir} dir={dir} run={shift.runs?.[dir]} plan={preview?.[dir]?.[type]} adjust={adjust[dir]} onNudge={(key, by) => nudge(dir, key, by)} real={real[dir]} onCheck={() => checkReal(dir)} onUseReal={() => applyReal(dir)} />)}
@@ -146,13 +146,18 @@ function ShiftCard({ shift, preview, people, call, onEdit, onDelete, onSave }) {
   );
 }
 const toMin = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+// "Pickup 4:45 AM · drop-off 7:30 PM"
+function shiftTimesText(t) {
+  if (!t || (!t.pickup && !t.dropoff)) return "No shift";
+  return [t.pickup && `Pickup ${clockText(toMin(t.pickup))}`, t.dropoff && `${t.pickup ? "drop-off" : "Drop-off"} ${clockText(toMin(t.dropoff))}`].filter(Boolean).join(" · ");
+}
 
 function RunTimes({ dir, run, plan, adjust, onNudge, real, onCheck, onUseReal }) {
   const label = DIR_LABEL[dir];
   if (!run?.vehicle_id) return <div className="rounded-xl border border-dashed p-3 text-body-sm text-muted-foreground"><span className="font-semibold text-foreground">{label}:</span> no bus chosen. Use Edit to pick one.</div>;
   if (!plan) return <div className="rounded-xl border p-3 text-body-sm"><span className="font-semibold">{label}</span> · {run.vehicle_name || "Bus"} · no run on these days.</div>;
   const head = plan.no_road
-    ? (dir === "to_work" ? `At work ${minutesText(plan.arrive)}` : `Leaves work ${minutesText(plan.depart)}`)
+    ? (dir === "to_work" ? `Leaves ${minutesText(plan.depart)}` : `Leaves work ${minutesText(plan.depart)}`)
     : dir === "to_work" ? `Leaves ${minutesText(plan.depart)} · at work ${minutesText(plan.arrive)}` : `Leaves work ${minutesText(plan.depart)} · last stop ${minutesText(plan.arrive)}`;
   return (
     <section className="rounded-xl border" aria-label={`${label} stop times`}>
@@ -279,10 +284,10 @@ function PrintTimetable({ buses, shifts, company, call, onClose }) {
           </header>
           {days.length === 0 ? <p className="text-muted-foreground">No runs for this bus this week.</p> : days.map((d) => (
             <section key={d.date} className="tt-print-day mb-5">
-              <h2 className="mb-2 text-body font-bold">{PRINT_DAY.format(new Date(d.date + "T12:00:00Z"))}{d.holiday ? ` · ${d.holiday}` : d.day_type === "weekend" ? " · Weekend times" : ""}</h2>
+              <h2 className="mb-2 text-body font-bold">{PRINT_DAY.format(new Date(d.date + "T12:00:00Z"))}{d.holiday ? ` · ${d.holiday}` : d.day_type === "holiday" ? " · Sunday times" : ""}</h2>
               <div className="grid gap-3 md:grid-cols-2">{d.runs.map((r) => (
                 <table key={r.id} className="tt-print-run w-full border text-body-sm">
-                  <caption className="border border-b-0 bg-secondary px-2 py-1 text-left font-semibold">{r.shift_name} · {r.direction === "to_home" ? `Drop-off, leaves work ${minutesText(r.depart)}` : `Pickup, at work ${minutesText(r.arrive)}`}</caption>
+                  <caption className="border border-b-0 bg-secondary px-2 py-1 text-left font-semibold">{r.direction === "to_home" ? `Drop-off, leaves work ${minutesText(r.depart)}` : `Pickup, leaves ${minutesText(r.depart)}${r.arrive != null ? ` · at work ${minutesText(r.arrive)}` : ""}`}<span className="block text-caption font-normal text-muted-foreground">{r.shift_name}</span></caption>
                   <tbody>{r.stops.length === 0 ? <tr><td className="px-2 py-1 text-muted-foreground">No stops worked out.</td></tr> : r.stops.map((st, i) => (
                     <tr key={i} className="border-t align-top"><td className="w-20 px-2 py-1 font-semibold tabular-nums">{minutesText(st.minute)}</td>
                       <td className="px-2 py-1">{st.name}{st.riders.length > 0 && <span className="block text-caption text-muted-foreground">{st.riders.join(", ")}</span>}</td></tr>))}</tbody>
@@ -298,20 +303,19 @@ function PrintTimetable({ buses, shifts, company, call, onClose }) {
 function ShiftDialog({ shift, buses, workplaces, onClose, onSave }) {
   const [form, setForm] = useState(() => ({
     name: shift.name || "", workplace_id: shift.workplace_id || "", active: shift.active !== false,
-    arrive_before_min: shift.arrive_before_min ?? 10, leave_after_min: shift.leave_after_min ?? 10,
     times: Object.fromEntries(DAY_TYPES.map((t) => [t, shift.times?.[t] || null])),
     to_work: shift.runs?.to_work?.vehicle_id || "", to_home: shift.runs?.to_home?.vehicle_id || "",
   }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
-  const setTime = (t, patch) => setForm((f) => ({ ...f, times: { ...f.times, [t]: { ...(f.times[t] || { start: "07:00", end: "15:00" }), ...patch } } }));
+  const setTime = (t, patch) => setForm((f) => ({ ...f, times: { ...f.times, [t]: { ...(f.times[t] || { pickup: "", dropoff: "" }), ...patch } } }));
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setError("");
     try {
       await onSave({ ...(shift.id ? { id: shift.id } : {}), name: form.name, workplace_id: form.workplace_id, active: form.active,
-        arrive_before_min: Number(form.arrive_before_min), leave_after_min: Number(form.leave_after_min), times: form.times,
+        times: form.times,
         runs: { to_work: { vehicle_id: form.to_work, adjust: shift.runs?.to_work?.adjust || {} }, to_home: { vehicle_id: form.to_home, adjust: shift.runs?.to_home?.adjust || {} } } });
     } catch (err) { setError(errorText(err, "Couldn't save the shift")); }
     finally { setBusy(false); }
@@ -320,30 +324,27 @@ function ShiftDialog({ shift, buses, workplaces, onClose, onSave }) {
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
         <DialogHeader><DialogTitle>{shift.id ? `Edit ${shift.name}` : "New shift"}</DialogTitle>
-          <DialogDescription>Times are Grenada time. A kind of day left off has no shift, so no runs that day.</DialogDescription></DialogHeader>
+          <DialogDescription>Bus times, Grenada time: when the pickup bus leaves its first stop, and when the drop-off bus leaves work. Leave a time empty for no run; a kind of day left off has no shift.</DialogDescription></DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <label className="block space-y-1"><span className="text-body-sm font-semibold">Name</span><Input value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Morning" maxLength={60} required /></label>
+          <label className="block space-y-1"><span className="text-body-sm font-semibold">Name</span><Input value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Early, out 7:30 PM" maxLength={60} required /></label>
           {workplaces.length > 1 && <label className="block space-y-1"><span className="text-body-sm font-semibold">Workplace</span>
             <select className={selectClass} value={form.workplace_id} onChange={(e) => set({ workplace_id: e.target.value })}><option value="">Not set</option>{workplaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
-          <fieldset className="space-y-2"><legend className="text-body-sm font-semibold">Shift times</legend>
-            {DAY_TYPES.map((t) => <div key={t} className="flex flex-wrap items-center gap-2 rounded-xl border p-2">
-              <label className="flex min-h-[40px] w-32 items-center gap-2 text-body-sm"><input type="checkbox" className="h-4 w-4" checked={!!form.times[t]} onChange={(e) => set({ times: { ...form.times, [t]: e.target.checked ? { start: "07:00", end: "15:00" } : null } })} />{DAY_LABEL[t]}</label>
-              {form.times[t] ? <span className="flex items-center gap-2">
-                <Input type="time" aria-label={`${DAY_LABEL[t]} start`} className="w-32" value={form.times[t].start} onChange={(e) => setTime(t, { start: e.target.value })} required />
-                <span aria-hidden="true">to</span>
-                <Input type="time" aria-label={`${DAY_LABEL[t]} end`} className="w-32" value={form.times[t].end} onChange={(e) => setTime(t, { end: e.target.value })} required />
-              </span> : <span className="text-body-sm text-muted-foreground">No shift</span>}
+          <fieldset className="space-y-2"><legend className="text-body-sm font-semibold">Bus times</legend>
+            {DAY_TYPES.map((t) => <div key={t} className="space-y-2 rounded-xl border p-2">
+              <label className="flex min-h-[40px] items-center gap-2 text-body-sm font-semibold"><input type="checkbox" className="h-4 w-4" checked={!!form.times[t]} onChange={(e) => set({ times: { ...form.times, [t]: e.target.checked ? { pickup: "", dropoff: "" } : null } })} />{DAY_LABEL[t]}</label>
+              {form.times[t] ? <div className="grid gap-2 sm:grid-cols-2">
+                <label className="block space-y-1"><span className="text-caption text-muted-foreground">Pickup leaves first stop</span>
+                  <Input type="time" aria-label={`${DAY_LABEL[t]} pickup leaves`} value={form.times[t].pickup || ""} onChange={(e) => setTime(t, { pickup: e.target.value })} /></label>
+                <label className="block space-y-1"><span className="text-caption text-muted-foreground">Drop-off leaves work</span>
+                  <Input type="time" aria-label={`${DAY_LABEL[t]} drop-off leaves`} value={form.times[t].dropoff || ""} onChange={(e) => setTime(t, { dropoff: e.target.value })} /></label>
+              </div> : <span className="block text-body-sm text-muted-foreground">No shift</span>}
             </div>)}
           </fieldset>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1"><span className="text-body-sm font-semibold">Pickup run bus</span>
               <select className={selectClass} value={form.to_work} onChange={(e) => set({ to_work: e.target.value })}><option value="">No pickup run</option>{buses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-            <label className="block space-y-1"><span className="text-body-sm font-semibold">Arrive before start</span>
-              <span className="flex items-center gap-2"><Input type="number" min={0} max={120} value={form.arrive_before_min} onChange={(e) => set({ arrive_before_min: e.target.value })} className="w-24" /><span className="text-body-sm text-muted-foreground">minutes</span></span></label>
             <label className="block space-y-1"><span className="text-body-sm font-semibold">Drop-off run bus</span>
               <select className={selectClass} value={form.to_home} onChange={(e) => set({ to_home: e.target.value })}><option value="">No drop-off run</option>{buses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-            <label className="block space-y-1"><span className="text-body-sm font-semibold">Leave after end</span>
-              <span className="flex items-center gap-2"><Input type="number" min={0} max={120} value={form.leave_after_min} onChange={(e) => set({ leave_after_min: e.target.value })} className="w-24" /><span className="text-body-sm text-muted-foreground">minutes</span></span></label>
           </div>
           <label className="flex min-h-[40px] items-center gap-2 text-body-sm"><input type="checkbox" className="h-4 w-4" checked={form.active} onChange={(e) => set({ active: e.target.checked })} />Shift in use (shown on tablets and in the staff app)</label>
           {error && <p role="alert" className="text-body-sm text-danger">{error}</p>}
@@ -384,10 +385,11 @@ function StaffWeeks({ data, call, onSaved }) {
               <td className="py-2 pr-3"><span className="block font-semibold">{p.name}</span><span className="block text-caption text-muted-foreground">{p.bus_name || "No bus"}{p.has_pickup ? "" : " · no pickup set"}</span></td>
               {WEEK.map(([d, label]) => <td key={d} className="px-1 py-2">
                 <select aria-label={`${p.name}, ${label}`} className={selectClass + " min-w-[92px]"} value={days[d] || ""} disabled={saving === p.key} onChange={(e) => save(p, { ...days, [d]: e.target.value })}>
-                  <option value="">Off</option>{data.shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  <option value="">Off</option>
+                  <ShiftOptions shifts={data.shifts} busId={p.bus_id} busName={p.bus_name} kind={d === 0 ? "holiday" : "weekday"} current={days[d]} />
                 </select></td>)}
               <td className="py-2 pl-2"><span className="flex items-center gap-1">
-                <Button variant="ghost" size="sm" disabled={saving === p.key || !days[1]} title={days[1] ? `Use ${shiftName.get(days[1])} Tuesday to Friday too` : "Choose Monday first"} onClick={() => save(p, { ...days, 2: days[1], 3: days[1], 4: days[1], 5: days[1] })}>Mon → Fri</Button>
+                <Button variant="ghost" size="sm" disabled={saving === p.key || !days[1]} title={days[1] ? `Use ${shiftName.get(days[1])} Tuesday to Saturday too` : "Choose Monday first"} onClick={() => save(p, { ...days, 2: days[1], 3: days[1], 4: days[1], 5: days[1], 6: days[1] })}>Mon → Sat</Button>
                 <Button variant="outline" size="sm" aria-label={`Dates for ${p.name}`} onClick={() => setDatesFor(p.key)}><CalendarPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />Dates{Object.keys(p.dates || {}).length ? ` · ${Object.keys(p.dates).length}` : ""}</Button>
               </span></td>
             </tr>;
@@ -397,6 +399,19 @@ function StaffWeeks({ data, call, onSaved }) {
       {datesFor && <PersonDates person={data.people.find((p) => p.key === datesFor)} shifts={data.shifts} call={call} onSaved={(dates, notices) => onSaved(datesFor, { dates }, notices)} onClose={() => setDatesFor(null)} />}
     </Panel>
   );
+}
+
+// The shifts that run on a kind of day, the person's own bus first.
+function ShiftOptions({ shifts, busId, busName, kind, current }) {
+  const runs = (s) => !!s.times?.[kind] || s.id === current;
+  const onBus = (s) => busId && (s.runs?.to_work?.vehicle_id === busId || s.runs?.to_home?.vehicle_id === busId);
+  const mine = shifts.filter((s) => runs(s) && onBus(s));
+  const other = shifts.filter((s) => runs(s) && !onBus(s));
+  if (!mine.length) return other.map((s) => <option key={s.id} value={s.id}>{s.name}</option>);
+  return <>
+    <optgroup label={busName || "Their bus"}>{mine.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>
+    {other.length > 0 && <optgroup label="Other buses">{other.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>}
+  </>;
 }
 
 // One person's single-date changes: overtime, a swapped shift or a day off.
@@ -464,7 +479,7 @@ function Holidays({ data, call, apply }) {
   const removedChange = (d) => changes.find((c) => c.date === d && c.kind === "removed");
   return (
     <div className="space-y-4">
-      <Panel title="Add a company holiday" icon={CalendarDays} description="A day that runs on holiday times, besides Grenada's public holidays.">
+      <Panel title="Add a company holiday" icon={CalendarDays} description="A day that runs on Sunday and holiday bus times, besides Grenada's public holidays.">
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); run({ action: "save_holiday", date, name, kind: "extra" }, () => { setDate(""); setName(""); }); }}>
           <label className="space-y-1"><span className="block text-body-sm font-semibold">Date</span><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required className="w-44" /></label>
           <label className="min-w-[200px] flex-1 space-y-1"><span className="block text-body-sm font-semibold">Name</span><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Staff appreciation day" maxLength={80} required /></label>
