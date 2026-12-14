@@ -243,3 +243,45 @@ describe("safe tablet failure diagnostics",()=>{
   expect(row.camera_estimated_bytes).toBeLessThan(5e6);
  });
 });
+describe("optional listening to a camera view",()=>{
+ const audioOffer=offer+"m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendonly\r\n";
+ const ask=async(f,extra={})=>f.call("request",{device_id:f.d.id,capability:"camera_back",listen:true,...extra});
+ it("is refused while the server switch is off (the default)",async()=>{
+  const f=fixture();
+  expect((await f.call("config")).body.audio_available).toBe(false);
+  expect((await ask(f)).status).toBe(403);
+  expect(f.c.tables.TabletSupportSession||[]).toHaveLength(0);
+ });
+ it("is refused for screen views and for administrators who are not main admins",async()=>{
+  const f=fixture();f.settings.TT_CAMERA_AUDIO="true";
+  expect((await ask(f,{capability:"screen"})).status).toBe(400);
+  const g=fixture("admin");g.settings.TT_CAMERA_AUDIO="true";
+  expect([401,403]).toContain((await ask(g)).status);
+ });
+ it("allows a video and audio offer only for a view that asked to listen, and says so in the audit log",async()=>{
+  const f=fixture();f.settings.TT_CAMERA_AUDIO="true";
+  const r=await ask(f);expect(r.status).toBe(200);
+  const b={session_id:r.body.session.id,device_id:f.d.id,device_token:f.token};
+  await f.call("prepare",b);
+  expect((await f.call("publish",b)).body.audio).toBe(true);
+  expect((await f.call("offer",{...b,sdp:audioOffer})).status).toBe(200);
+  expect(JSON.stringify(f.c.tables.AuditLog)).toContain("requested_with_listening");
+  // Cannot add a third stream or a data channel, and audio-only is not accepted.
+  const g=fixture();g.settings.TT_CAMERA_AUDIO="true";
+  const r2=await ask(g);const b2={session_id:r2.body.session.id,device_id:g.d.id,device_token:g.token};await g.call("prepare",b2);
+  expect((await g.call("offer",{...b2,sdp:audioOffer+"m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n"})).status).toBe(400);
+ });
+ it("keeps every ordinary view video-only, even with the switch on",async()=>{
+  const f=fixture();f.settings.TT_CAMERA_AUDIO="true";
+  const r=await f.call("request",{device_id:f.d.id,capability:"camera_back"});
+  const b={session_id:r.body.session.id,device_id:f.d.id,device_token:f.token};await f.call("prepare",b);
+  expect((await f.call("publish",b)).body.audio).toBe(false);
+  expect((await f.call("offer",{...b,sdp:audioOffer})).status).toBe(400);
+});
+ it("ends a listening view if its administrator stops being a main admin",async()=>{
+  const f=fixture();f.settings.TT_CAMERA_AUDIO="true";
+  const r=await ask(f);const b={session_id:r.body.session.id,device_id:f.d.id,device_token:f.token};
+  f.c.tables.User[0].role="staff";
+  expect((await f.call("pulse",b)).status).toBe(403);
+ });
+});

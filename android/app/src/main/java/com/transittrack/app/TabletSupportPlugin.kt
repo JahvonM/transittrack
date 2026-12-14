@@ -138,8 +138,10 @@ class TabletSupportPlugin : Plugin() {
      s.cameraLease=true
     }
     val peer=DirectSupportPeer(context,s.capability){stage->scope.launch{fail(s,IllegalStateException(),stage)}};s.peer=peer
-    val offer=withTimeout(25000){peer.offer(auth.getJSONArray("iceServers"),projection,auth.optJSONObject("video")){s.stage=it}}
+    val offer=withTimeout(25000){peer.offer(auth.getJSONArray("iceServers"),projection,auth.optJSONObject("video"),auth.optBoolean("audio",false)){s.stage=it}}
     ensureCurrent(s)
+    // Sound is never silent: the Stop button says so for as long as it is on.
+    if(peer.listening)activity.runOnUiThread{s.button?.text="ADMIN VIEW + SOUND ON · STOP"}
     s.stage="OFFER"
     require(api(s,"offer",sdp=offer).optBoolean("ok"))
     s.stage="ANSWER_POLL"
@@ -158,7 +160,7 @@ class TabletSupportPlugin : Plugin() {
     ensureCurrent(s)
     s.stage="STARTED"
     require(api(s,"started").optBoolean("ok"))
-    s.button?.text="LIVE ADMIN VIEW · STOP"
+    s.button?.text=if(peer.listening)"LIVE ADMIN VIEW + SOUND ON · STOP" else "LIVE ADMIN VIEW · STOP"
    } catch(e:Exception) {fail(s,e)}
   }
  }

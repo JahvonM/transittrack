@@ -22,12 +22,13 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
  const [relay, setRelay] = useState(false), [enabled, setEnabled] = useState(null), [session, setSession] = useState(null);
  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [live, setLive] = useState(false), [cap, setCap] = useState(null);
  const video = useRef(null), room = useRef(null), sessionRef = useRef(null), alive = useRef(false), connecting = useRef(false), epoch = useRef(0);
+  const sessionListens = useRef(false), listenRef = useRef(false), [listen, setListen] = useState(false), [audioAvail, setAudioAvail] = useState(false);
   const sentQuality = useRef({}); // per session: the quality the tablet was last told
  const want = useRef({cap: null, attempts: 0, timer: null}), requestRef = useRef(null);
  const clearRoom = () => { const r = room.current; room.current = null; r?.close(); if (video.current) video.current.srcObject = null; };
  useEffect(() => {
   alive.current = true;
-  invoke("config").then(r => { if (alive.current) {setEnabled(r.enabled === true);setRelay(r.relay_configured === true);} }).catch(() => { if (alive.current) setError("Could not check viewing availability."); });
+  invoke("config").then(r => { if (alive.current) {setEnabled(r.enabled === true);setRelay(r.relay_configured === true);setAudioAvail(r.audio_available === true);} }).catch(() => { if (alive.current) setError("Could not check viewing availability."); });
   return () => { alive.current = false; clearTimeout(want.current.timer); want.current.cap = null; epoch.current++; clearRoom(); const s = sessionRef.current; sessionRef.current = null; if(s) void invoke("end", {session_id:s.id}).catch(()=>{}); };
  }, []);
  const stop = async () => {
@@ -43,9 +44,11 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
   clearTimeout(want.current.timer);
   if (!auto) want.current.attempts = 0;
   want.current.cap = canAutoReconnect(capability) ? capability : null;
+  const listenWanted = !compact && audioAvail && capability !== "screen" && listenRef.current;
+  sessionListens.current = listenWanted;
   setBusy(true); setError(""); setCap(capability);
   try {
-   const r = await invoke("request", {device_id:device.id, capability, ...(routine ? {routine:true} : {})});
+   const r = await invoke("request", {device_id:device.id, capability, ...(routine ? {routine:true} : {}), ...(listenWanted ? {listen:true} : {})});
    if(!alive.current || (auto && want.current.cap !== capability)) { await invoke("end", {session_id:r.session.id}); return; }
    sessionRef.current = r.session; setSession(r.session);
   } catch(e) {
@@ -110,7 +113,7 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
      try {
       const auth = await invoke("viewer", {session_id:s.id});
       if(isCancelled()) return;
-      const r = createSupportViewer({video:video.current,isCancelled,onEnded:()=>{
+      const r = createSupportViewer({video:video.current,audio:sessionListens.current,isCancelled,onEnded:()=>{
        if(!isCancelled()) lost(s.id, "Video connection ended");
       }});
       room.current = r;
@@ -200,12 +203,13 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
   {enabled === false && <p role="status" className="text-sm">Direct remote viewing is not enabled yet.</p>}
   {enabled === true && !relay && <p className="text-sm">Direct connection mode. Some mobile and Wi-Fi networks need a relay before video can connect.</p>}
   {device.helper_health?.support_transport !== "webrtc" && <p className="text-sm">Requires the direct-viewing kiosk update.</p>}
+  {audioAvail && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={listen} disabled={active} onChange={e => { listenRef.current = e.target.checked; setListen(e.target.checked); }} />Also listen to the bus (camera views only). The tablet shows that sound is on, and this is logged. Sound is never recorded.</label>}
   <div className="flex flex-wrap gap-2">{offered.map(([key,label]) => <Button key={key} variant="outline" disabled={busy || active || enabled !== true || device.helper_health?.support_available !== true || device.helper_health?.support_transport !== "webrtc" || !device.paired} onClick={()=>request(key)}>{label}</Button>)}</div>
   {session && <div className="space-y-2">
    <p role="status">{live ? "Live video" : session.state === "requested" ? "Waiting for tablet to check in" : session.state === "waiting_permission" ? "Waiting for tablet startup or Android permission" : ["connecting","active"].includes(session.state) ? "Connecting video…" : "Session " + session.state}</p>
    {session.state === "failed" && session.failure_code && <p role="alert" className="text-sm text-destructive">{tabletSupportFailure(session.failure_code)}</p>}
-   {active && <p className="text-xs">Stays live until you stop it.</p>}
-   <video ref={video} onPlaying={() => { if(room.current && video.current?.readyState >= 2) { want.current.attempts = 0; setLive(true); } }} autoPlay playsInline muted aria-label="Tablet live video" className={live ? "w-full max-h-[55dvh] bg-black rounded-lg object-contain" : "hidden"} />
+   {active && <p className="text-xs">Stays live until you stop it.{sessionListens.current ? " Listening to the bus: sound is on." : ""}</p>}
+   <video ref={video} onPlaying={() => { if(room.current && video.current?.readyState >= 2) { want.current.attempts = 0; setLive(true); } }} autoPlay playsInline muted={!sessionListens.current} aria-label="Tablet live video" className={live ? "w-full max-h-[55dvh] bg-black rounded-lg object-contain" : "hidden"} />
    {active && <Button disabled={busy} variant="destructive" onClick={stop}>Stop viewing</Button>}
   </div>}
   {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

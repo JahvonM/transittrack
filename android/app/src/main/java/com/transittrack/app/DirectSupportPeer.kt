@@ -13,13 +13,18 @@ import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Single video-only sender. It never creates an audio track, renderer or data channel. */
+/** Single video sender. It never creates a renderer or data channel. It adds one send-only audio track only when
+ * the server said this view is a listening view and Android's microphone permission is already granted. */
 class DirectSupportPeer(private val context:Context, private val capability:String, private val onClosed:(String)->Unit) {
  private val egl=EglBase.create()
  private val factory:PeerConnectionFactory
  private var peer:PeerConnection?=null
  private var source:VideoSource?=null
  private var track:VideoTrack?=null
+ private var audioSource:AudioSource?=null
+ private var audioTrack:AudioTrack?=null
+ /** True while this view is sending sound. The tablet shows it on the Stop button. */
+ @Volatile var listening=false;private set
  private var capturer:VideoCapturer?=null
  private var texture:SurfaceTextureHelper?=null
  private val candidates=SupportIceCandidates()
@@ -52,7 +57,7 @@ class DirectSupportPeer(private val context:Context, private val capability:Stri
    .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext,true,true))
    .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()
  }
- suspend fun offer(ice:JSONArray, projection:Intent?, video:JSONObject?=null, onStage:(String)->Unit={}):String {
+ suspend fun offer(ice:JSONArray, projection:Intent?, video:JSONObject?=null, audio:Boolean=false, onStage:(String)->Unit={}):String {
   val servers=mutableListOf<PeerConnection.IceServer>()
   var requireRelay=false
   require(ice.length()<=4)
@@ -124,6 +129,12 @@ class DirectSupportPeer(private val context:Context, private val capability:Stri
   track=factory.createVideoTrack("tt-support-video",source)
   val pc=peer!!
   val transceiver=pc.addTransceiver(track,RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY))
+  if(audio && !screen && context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED) try {
+   audioSource=factory.createAudioSource(MediaConstraints())
+   audioTrack=factory.createAudioTrack("tt-support-audio",audioSource)
+   pc.addTransceiver(audioTrack,RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY))
+   listening=true
+  } catch(_:Exception) {listening=false}
   // Cameras follow the quality profile the server sent (default Ultra Eco); screen sharing is unchanged.
   val cam=CameraVideoSettings.resolve(video?.optInt("height",0)?:0,video?.optInt("fps",0)?:0,video?.optInt("bitrateKbps",0)?:0)
   if(!screen) try {
@@ -175,7 +186,7 @@ class DirectSupportPeer(private val context:Context, private val capability:Stri
   } catch(_:Exception) {}
  }
  suspend fun answer(sdp:String) {
-  require(sdp.length<=65536 && sdp.lines().count{it.startsWith("m=")}==1 && sdp.contains("a=recvonly") && !sdp.contains("m=audio") && !sdp.contains("m=application"))
+  require(sdp.length<=65536 && sdp.lines().count{it.startsWith("m=")}==(if(listening)2 else 1) && sdp.contains("a=recvonly") && (listening || !sdp.contains("m=audio")) && !sdp.contains("m=application"))
   val pc=peer ?:error("No peer")
   setDescription(pc,SessionDescription(SessionDescription.Type.ANSWER,sdp),false)
   withTimeout(20000){connected.await()}
@@ -203,6 +214,8 @@ class DirectSupportPeer(private val context:Context, private val capability:Stri
   try{capturer?.stopCapture()}catch(_:Exception){}
   try{peer?.close();peer?.dispose()}catch(_:Exception){}
   try{capturer?.dispose()}catch(_:Exception){}
+  listening=false
+  try{audioTrack?.dispose();audioSource?.dispose()}catch(_:Exception){}
   try{track?.dispose();source?.dispose();texture?.dispose()}catch(_:Exception){}
   try{factory.dispose();egl.release()}catch(_:Exception){}
  }

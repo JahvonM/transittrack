@@ -14,7 +14,7 @@ function fixture(options={}) {
  }
  const video={srcObject:null,play:async()=>{}};
  const onEnded=vi.fn();
- const viewer=createSupportViewer({video,Peer,onEnded,isCancelled:options.isCancelled});
+ const viewer=createSupportViewer({video,Peer,onEnded,audio:options.audio,isCancelled:options.isCancelled});
  return {viewer,video,onEnded,peer,transceiver};
 }
 describe("direct tablet video receiver",()=>{
@@ -47,5 +47,13 @@ describe("direct tablet video receiver",()=>{
   const f=fixture({isCancelled:()=>true});
   await expect(f.viewer.connect({iceServers:[],sdp},vi.fn())).rejects.toThrow("cancelled");
   f.viewer.close();
+ });
+ it("accepts a video and audio sender only when the admin asked to listen",async()=>{
+  const withAudio=sdp+"m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n";
+  const off=fixture(),send0=vi.fn();
+  await expect(off.viewer.connect({iceServers:[],sdp:withAudio},send0)).rejects.toThrow();expect(send0).not.toHaveBeenCalled();
+  const on=fixture({audio:true}),send=vi.fn();
+  await on.viewer.connect({iceServers:[],sdp:withAudio},send);expect(send).toHaveBeenCalled();
+  await expect(fixture({audio:true}).viewer.connect({iceServers:[],sdp:withAudio+"m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n"},vi.fn())).rejects.toThrow();
  });
 });

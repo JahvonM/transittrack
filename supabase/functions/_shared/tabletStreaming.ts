@@ -33,12 +33,16 @@ export async function supportIce(config:any, session:any, side:string, now=Date.
  }
  return {iceServers,relay_configured:!!config.turn,ttl_ms:Math.max(0,Date.parse(session.expires_at)-now)};
 }
-export function validateSupportSdp(value:any,type:string) {
- const fail=()=>{throw Object.assign(new Error('Expected a video-only '+type),{status:400});};
+/** Sound from the bus is off unless the operator turns it on with TT_CAMERA_AUDIO=true, and even then only
+ * for a main administrator who asks to listen to a camera view. */
+export function audioAvailable() { return secrets.get('TT_CAMERA_AUDIO')==='true'; }
+export function validateSupportSdp(value:any,type:string,allowAudio=false) {
+ const fail=()=>{throw Object.assign(new Error('Expected a '+(allowAudio?'video or video and audio ':'video-only ')+type),{status:400});};
  if(typeof value!=='string' || value.length<40 || value.length>65536 || value.includes('\0'))fail();
- const lines=value.split(/\r?\n/);
- if(!lines.includes('v=0') || lines.filter(l=>l.startsWith('m=')).length!==1 ||
-  !lines.some(l=>/^m=video \d+ UDP\/TLS\/RTP\/SAVPF /.test(l)) ||
+ const lines=value.split(/\r?\n/),media=lines.filter(l=>l.startsWith('m='));
+ const mediaOk=media.length===1 || (allowAudio && media.length===2 && /^m=audio \d+ UDP\/TLS\/RTP\/SAVPF /.test(media[1]));
+ if(!lines.includes('v=0') || !mediaOk ||
+  !lines.some(l=>/^m=video \d+ UDP\/TLS\/RTP\/SAVPF /.test(l)) || !/^m=video /.test(media[0]) ||
   !lines.includes(type==='offer'?'a=sendonly':'a=recvonly') ||
   lines.some(l=>['a=sendrecv','a=inactive',type==='offer'?'a=recvonly':'a=sendonly'].includes(l)) ||
   !lines.some(l=>/^a=fingerprint:sha-256 ([A-Fa-f0-9]{2}:){31}[A-Fa-f0-9]{2}$/.test(l)))fail();

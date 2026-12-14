@@ -1,8 +1,8 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
-import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding, supportFailureCode, cameraVideoSettings, VIEW_QUALITIES } from '../_shared/tabletStreaming.ts';
+import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding, supportFailureCode, cameraVideoSettings, VIEW_QUALITIES, audioAvailable } from '../_shared/tabletStreaming.ts';
 import { strictControlDevice } from '../_shared/tabletControl.ts';
 import { authorizeSupportAdmin, supportRequest, renewSupportLease } from '../_shared/tabletSupportPolicy.ts';
-import { isMainAdmin } from '../_shared/mainAdmin.ts';
+import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 import { restrictionForDevice, addCameraEstimate } from '../_shared/vehicleData.ts';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const terminal=s=>s.ended_at || ['ended','denied','failed','expired'].includes(s.state);
@@ -18,7 +18,8 @@ export default async function(req) {
   let admin=null;
   if(!native){admin=await client.auth.me().catch(()=>null);authorizeSupportAdmin(admin);}
   const config=streamingConfig();
-  if(b.operation==='config')return reply({enabled:!!config,transport:'webrtc',relay_configured:!!config?.turn,stun_configured:!!config?.stun});
+  if(b.operation==='config')return reply({enabled:!!config,transport:'webrtc',relay_configured:!!config?.turn,audio_available:audioAvailable(),stun_configured:!!config?.stun});
+  const wantsAudio=(dev)=>audioAvailable() && dev?.support_request?.audio===true;
   const audit=async(s,event)=>db.AuditLog.create({actor_role:native?'device':'admin',actor_email:admin?.email||'',
    action:'update',entity:'KioskDevice',record_id:s.device_id,page:'/admin/kiosks',
    summary:'Remote support '+event+' · '+s.capability+' · session '+s.id});
@@ -42,14 +43,21 @@ export default async function(req) {
    if(lim && !lim.cap.onDemand)return reply({error:lim.text},409);
    if(lim && b.routine===true && !lim.cap.routine)return reply({error:lim.text},409);
    if(d.helper_health?.support_available!==true || d.helper_health?.support_transport!=='webrtc')return reply({error:'Install the direct-viewing kiosk update first'},409);
+   // Listening is its own explicit choice: server switch on, main administrator, camera view, asked for this view.
+   const listen=b.listen===true;
+   if(listen){
+    if(!audioAvailable())return reply({error:'Listening is not enabled for this system'},403);
+    if(b.capability==='screen')return reply({error:'Listening applies to camera views only'},400);
+    if(!isMainAdmin(admin))return reply({error:MAIN_ADMINS_ONLY},403);
+   }
    if(supportNotice(d)) {
     const prior=await db.TabletSupportSession.get(d.support_request.id).catch(()=>null);
     if(prior && !terminal(prior))return reply({error:'A viewing session is already open'},409);
    }
    const s=await db.TabletSupportSession.create({...built,transport:'webrtc',requested_name:String(admin.full_name||'Administrator').slice(0,80),
     company_id:d.company_id,vehicle_id:d.vehicle_id||'',kiosk_type:d.kiosk_type});
-   await db.KioskDevice.update(d.id,{support_request:{id:s.id,expires_at:s.expires_at,restriction:lim?.restriction||'normal'}});
-   await audit(s,'requested');
+   await db.KioskDevice.update(d.id,{support_request:{id:s.id,expires_at:s.expires_at,restriction:lim?.restriction||'normal',...(listen?{audio:true}:{})}});
+   await audit(s,listen?'requested_with_listening':'requested');
    return reply({session:publicSupport(s)});
   }
   const s=typeof b.session_id==='string' ? await db.TabletSupportSession.get(b.session_id).catch(()=>null):null;
@@ -65,7 +73,7 @@ export default async function(req) {
   if(terminal(s))return b.operation==='status'?reply({session:publicSupport(s)}):reply({error:'Session ended'},410);
   if(!(Date.parse(s.expires_at)>Date.now())){const ended=await finish(s,'expired');return b.operation==='status'?ended:reply({error:'Session expired'},410);}
   const requester=await db.User.get(s.requested_by).catch(()=>null);
-  if(!config || s.transport!=='webrtc' || requester?.role!=='admin' || (s.capability==='screen' && !isMainAdmin(requester)) || !d || d.status!=='active' || !d.paired || !supportBinding(s,d)) {
+  if(!config || s.transport!=='webrtc' || requester?.role!=='admin' || ((s.capability==='screen' || wantsAudio(d)) && !isMainAdmin(requester)) || !d || d.status!=='active' || !d.paired || !supportBinding(s,d)) {
    await finish(s,'ended');return reply({error:'Viewing authorization changed'},403);
   }
   if(b.operation==='status')return reply({session:publicSupport(s),offer_ready:!!s.offer_sdp});
@@ -96,11 +104,11 @@ export default async function(req) {
   if(b.operation==='publish') {
    if(s.state!=='waiting_permission')return reply({error:'Permission request is not active'},409);
    await audit(s,'publisher_authorized');
-   return reply({id:s.id,capability:s.capability,video:cameraVideoSettings(s.capability,d.support_request?.quality,d.support_request?.restriction),...await supportIce(config,s,'tablet')});
+   return reply({id:s.id,capability:s.capability,audio:wantsAudio(d),video:cameraVideoSettings(s.capability,d.support_request?.quality,d.support_request?.restriction),...await supportIce(config,s,'tablet')});
   }
   if(b.operation==='offer') {
    if(!['waiting_permission','connecting'].includes(s.state))return reply({error:'Invalid state'},409);
-   const sdp=validateSupportSdp(b.sdp,'offer');
+   const sdp=validateSupportSdp(b.sdp,'offer',wantsAudio(d));
    if(s.offer_sdp && s.offer_sdp!==sdp)return reply({error:'Offer already set'},409);
    if(!s.offer_sdp) {await audit(s,'offer');await db.TabletSupportSession.update(s.id,{offer_sdp:sdp,state:'connecting'});}
    return reply({ok:true});
@@ -112,7 +120,7 @@ export default async function(req) {
   }
   if(b.operation==='answer') {
    if(!s.offer_sdp || s.state!=='connecting')return reply({error:'Waiting for tablet offer'},409);
-   const sdp=validateSupportSdp(b.sdp,'answer');
+   const sdp=validateSupportSdp(b.sdp,'answer',wantsAudio(d));
    if(s.answer_sdp && s.answer_sdp!==sdp)return reply({error:'Answer already set'},409);
    if(!s.answer_sdp){await audit(s,'answer');await db.TabletSupportSession.update(s.id,{answer_sdp:sdp});}
    return reply({ok:true});
