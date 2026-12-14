@@ -376,7 +376,7 @@ describe('cameras on a display', () => {
     expect(sessions()).toHaveLength(1);
     const s = sessions()[0];
     expect(s).toMatchObject({device_id: 'cam-a', capability: 'camera_back', display_id: d.id, requested_by: 'admin-1', state: 'requested'});
-    expect(Date.parse(s.expires_at) - NOW).toBe(10 * MIN);
+    expect(Date.parse(s.expires_at) - NOW).toBe(10 * MIN); // a lease the display renews while it polls
     expect(c.tables.AuditLog.some((a) => /camera view requested/.test(a.summary))).toBe(true);
     // The display itself cannot start one.
     expect((await call({action: 'camera_start', display_token: token, display_id: d.id}, null)).status).toBe(401);
@@ -410,6 +410,20 @@ describe('cameras on a display', () => {
     expect(status.body.cameras[0].state).toBe('expired');
     expect((await call({action: 'camera_viewer', display_token: token, session_id: s.id}, null)).status).toBe(410);
     expect(s.state).toBe('expired');
+  });
+
+  it('keeps going while the display keeps polling, and lapses when it goes quiet', async () => {
+    const {d, token} = await cameraDisplay();
+    await call({action: 'camera_start', display_id: d.id}, 'admin-1');
+    const s = sessions()[0];
+    Object.assign(s, {offer_sdp: OFFER, state: 'active'});
+    for (const m of [4, 8, 12, 16, 20]) { // well past the old 10 minute stop
+      vi.setSystemTime(NOW + m * MIN);
+      expect((await call({action: 'camera_status', display_token: token}, null)).body.cameras[0].state).toBe('active');
+    }
+    expect(Date.parse(s.expires_at)).toBeLessThanOrEqual(NOW + 30 * MIN);
+    vi.setSystemTime(NOW + 31 * MIN); // the display went quiet for more than the lease
+    expect((await call({action: 'camera_status', display_token: token}, null)).body.cameras[0].state).toBe('expired');
   });
 
   it('stops when the screen is blanked, revoked, closed or its layout changes', async () => {

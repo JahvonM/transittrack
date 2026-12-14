@@ -10,7 +10,7 @@ import LegalContact, { useBusinessContact } from "@/components/legal/LegalContac
 //   bus location history: 90 days (tt-gps-cleanup, supabase/migrations/20261020111953_*)
 //   ride tracking links: base44/shared/visitorLinks.ts linkExpiry
 //   shared journey links: base44/shared/journeyShare.ts SHARE_HOURS
-//   live views: 10 minutes, not recorded (tabletSupport, officeDisplay)
+//   live views: continue while watched, not recorded (tabletSupport, officeDisplay)
 //   dashcam clips: on the tablet only (tabletRecordings)
 //   error reports: src/lib/breadcrumbs.js (never what anyone typed)
 export const PRIVACY_UPDATED = "5 December 2026";
@@ -53,7 +53,7 @@ export default function PrivacyPolicy() {
       <p>The app uses your camera only when you scan a QR code, take or choose a photo, or start a camera feature yourself. It uses your microphone only while you record a voice message.</p>
       <p>When you board with sound, your phone plays your boarding code as a short beep. The bus’s boarding phone listens for it with its microphone only while its boarding screen is open. The sound is decoded on that phone and is never recorded, kept or sent anywhere; only the boarding it finds is recorded, as for a QR code.</p>
       <p>Bus tablets have a rear dashcam that records video on the tablet. Clips stay on the tablet and are not uploaded automatically. When its storage is full, older clips are recorded over, except clips an administrator has protected. An administrator can play a clip from the tablet and save a copy.</p>
-      <p>Administrators can watch a bus tablet’s screen or camera live, for support and safety, and can show that view on a screen in our office. The tablet shows that it is being viewed and has a Stop button. A live view ends after 10 minutes, and live views are not recorded.</p>
+      <p>Administrators can watch a bus tablet’s screen or camera live, for support and safety, and can show that view on a screen in our office. The tablet shows that it is being viewed and has a Stop button. A live view continues only while an administrator keeps it open and stops when they stop it or the tablet or screen disconnects. Live views are not recorded.</p>
     </LegalSection>
 
     <LegalSection title="How we use it">
