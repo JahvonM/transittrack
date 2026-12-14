@@ -13,9 +13,12 @@ owner: login, the App Store listing and the website stay McSween's, and
   logs: ClientError, JobRun, VerificationAttempt, OfficeDisplayPairing.
 - A table added later gets it in its own migration, with the same backfill and
   trigger: the staff schedule's shifts, staff weeks and holiday changes in
-  `20261213145635_staff_schedule_operators.sql`. `tools/operator-check.mjs` fails
-  if any table with a `company_id` has no `operator_id`, so a new feature's
-  table can't be missed.
+  `20261213145635_staff_schedule_operators.sql`, and 3D bus scans in
+  `20261214154336_vehicle_3d_scan_operator.sql` (their photos, model and job
+  hang off the scan). `tools/operator-check.mjs` fails if any table with a
+  `company_id` has no `operator_id`, so a new feature's table can't be missed;
+  it runs the 3D scan tables too, on small stand-ins for Supabase's sign-in
+  users and storage buckets.
 - The migration `20261211135200_operator_backfill.sql` gives every record that
   existed before operators to McSween Transport, without touching anything else
   (`updated_date` and stock triggers are switched off while it fills the column).

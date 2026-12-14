@@ -22,7 +22,8 @@ const args=[url,'-X','-q','-v','ON_ERROR_STOP=1','-At'];
 const sql=async text=>(await promisify(execFile)('psql',[...args,'-c',text],{maxBuffer:4e6})).stdout.trim();
 const dir=new URL('../supabase/migrations/',import.meta.url);
 // Supabase's own sign-in, storage and scheduler: not in a plain database.
-const NEEDS_SUPABASE=['_link_sign_in_accounts.sql','_storage_areas.sql','_private_chat_media.sql','_storage_copy_per_area.sql','_scheduled_jobs_and_gps_cleanup.sql','_lock_pg_net_to_server.sql','_vehicle_3d_staging_schema.sql','_vehicle_3d_scan_fk_indexes.sql','_signup_kiosk_videos.sql'];
+// (The 3D bus scan tables run here, on the small stand-ins made below.)
+const NEEDS_SUPABASE=['_link_sign_in_accounts.sql','_storage_areas.sql','_private_chat_media.sql','_storage_copy_per_area.sql','_scheduled_jobs_and_gps_cleanup.sql','_lock_pg_net_to_server.sql','_signup_kiosk_videos.sql'];
 const OPERATOR_MIGRATIONS=['_transport_operators.sql','_operator_backfill.sql'];
 const files=fs.readdirSync(dir).filter(f=>f.endsWith('.sql')).sort().filter(f=>!NEEDS_SUPABASE.some(s=>f.endsWith(s)));
 const before=files.filter(f=>!OPERATOR_MIGRATIONS.some(s=>f.endsWith(s)) && f<files.find(g=>g.endsWith('_transport_operators.sql')));
@@ -32,6 +33,9 @@ const apply=async f=>{try{return await sql(fs.readFileSync(new URL(f,dir),'utf8'
 
 await sql("do $$ declare s text; begin for s in select nspname from pg_namespace where nspname not like 'pg\\_%' and nspname <> 'information_schema' loop execute format('drop schema %I cascade', s); end loop; end $$; create schema public;");
 await sql("do $$ begin create role anon; exception when duplicate_object then null; end $$; do $$ begin create role authenticated; exception when duplicate_object then null; end $$; do $$ begin create role service_role bypassrls; exception when duplicate_object then null; end $$;");
+// Stand-ins for Supabase's sign-in users and storage buckets, as far as the 3D
+// bus scan tables need them, so those tables are checked like every other.
+await sql("create schema auth; create table auth.users(id uuid primary key); create schema storage; create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);");
 for(const f of before) await apply(f);
 
 // Records from before operators: a company, its bus and driver, a trip, a
@@ -45,6 +49,8 @@ insert into public.part(id,part_name,quantity_in_stock) values ('part-1','Oil fi
 insert into public.workshop_job(id,vehicle_kind,vehicle_id,title) values ('job-1','bus','bus-1','Service');
 insert into public.workshop_job_part(id,job_id,part_id,part_name,qty) values ('jp-1','job-1','part-1','Oil filter',2);
 insert into public.app_user(id,email,role,company_id) values ('u-1','rider@test.invalid','staff','co-1');
+insert into auth.users(id) values ('8d9c1c2e-0000-4a4a-9b9b-000000000001');
+insert into public.vehicle_3d_scan(id,vehicle_id,company_id,created_by) values ('3d000000-0000-4000-8000-000000000001','bus-1','co-1','8d9c1c2e-0000-4a4a-9b9b-000000000001');
 update public.trip set updated_date='2026-01-01T00:00:00Z';
 update public.company set updated_date='2026-01-01T00:00:00Z';`);
 const stockBefore=await sql("select quantity_in_stock from public.part where id='part-1'");
@@ -64,13 +70,14 @@ insert into public.schedule_holiday(id,company_id,date,kind) values ('hol-1','co
 update public.staff_shift set updated_date='2026-01-01T00:00:00Z';`);
 for(const f of later.filter(f=>f>=staffOperators)) await apply(f);
 // The later operator migrations are safe to apply twice as well.
-for(const f of later.filter(f=>f.endsWith('_user_follows_company.sql') || f===staffOperators)) await apply(f);
+for(const f of later.filter(f=>f.endsWith('_user_follows_company.sql') || f.endsWith('_vehicle_3d_scan_operator.sql') || f===staffOperators)) await apply(f);
+assert.equal(later.filter(f=>f.endsWith('_vehicle_3d_scan_operator.sql')).length,1,'the 3D bus scan operators migration');
 assert.equal(later.filter(f=>f.endsWith('_user_follows_company.sql')).length,1,'the account-follows-company migration');
 
 assert.equal(await sql("select count(*) from public.transport_operator where is_default"),'1');
 const def=await sql("select id from public.transport_operator where is_default");
 assert.equal(def,'op-mcsween');
-for(const [table,id] of [['staff_shift','shift-1'],['schedule_holiday','hol-1'],['company','co-1'],['vehicle','bus-1'],['driver','drv-1'],['trip','trip-1'],['part','part-1'],['workshop_job','job-1'],['workshop_job_part','jp-1'],['app_user','u-1']]) {
+for(const [table,id] of [['staff_shift','shift-1'],['schedule_holiday','hol-1'],['company','co-1'],['vehicle','bus-1'],['driver','drv-1'],['trip','trip-1'],['part','part-1'],['workshop_job','job-1'],['workshop_job_part','jp-1'],['app_user','u-1'],['vehicle_3d_scan','3d000000-0000-4000-8000-000000000001']]) {
   assert.equal(await sql(`select operator_id from public.${table} where id='${id}'`),def,table);
 }
 const tables=(await sql("select string_agg(table_name,',') from information_schema.columns where table_schema='public' and column_name='operator_id'")).split(',');
@@ -103,8 +110,9 @@ insert into public.place(id,name) values ('place-0','Airport');
 insert into public.staff_shift(id,company_id,name) values ('shift-x','co-x','Night');
 insert into public.staff_shift_assignment(id,company_id,person_key,user_id) values ('sa-x','co-x','user:u-x','u-x');
 insert into public.schedule_holiday(id,company_id,date,kind,name) values ('hol-x','co-x','2026-12-31','extra','Hotel party');
-insert into public.trip(id,vehicle_id,company_id,status,operator_id) values ('trip-named','bus-1','co-1','scheduled','op-x');`);
-const expected={company:['co-x','op-x'],vehicle:['bus-x','op-x'],trip:['trip-x','op-x'],driver_document:['doc-x','op-x'],location_ping:['ping-x','op-x'],workshop_job:['job-x','op-x'],app_user:['u-x','op-x'],company_membership:['m-x','op-x'],role_assignment:['ra-x','op-x'],staff_shift:['shift-x','op-x'],staff_shift_assignment:['sa-x','op-x'],schedule_holiday:['hol-x','op-x'],place:['place-0',def]};
+insert into public.trip(id,vehicle_id,company_id,status,operator_id) values ('trip-named','bus-1','co-1','scheduled','op-x');
+insert into public.vehicle_3d_scan(id,vehicle_id,company_id,created_by) values ('3d000000-0000-4000-8000-0000000000ab','bus-x','co-x','8d9c1c2e-0000-4a4a-9b9b-000000000001');`);
+const expected={company:['co-x','op-x'],vehicle:['bus-x','op-x'],trip:['trip-x','op-x'],driver_document:['doc-x','op-x'],location_ping:['ping-x','op-x'],workshop_job:['job-x','op-x'],app_user:['u-x','op-x'],company_membership:['m-x','op-x'],role_assignment:['ra-x','op-x'],staff_shift:['shift-x','op-x'],staff_shift_assignment:['sa-x','op-x'],schedule_holiday:['hol-x','op-x'],vehicle_3d_scan:['3d000000-0000-4000-8000-0000000000ab','op-x'],place:['place-0',def]};
 for(const [table,[id,op]] of Object.entries(expected)) assert.equal(await sql(`select operator_id from public.${table} where id='${id}'`),op,table);
 assert.equal(await sql("select operator_id from public.trip where id='trip-named'"),'op-x','an operator the server named is kept');
 assert.equal(await sql("select count(*) from public.transport_operator where is_default"),'1');
@@ -135,6 +143,8 @@ insert into public.vehicle(id,name,type,company_id,driver_id) values ('bus-del',
 insert into public.trip(id,vehicle_id,company_id,status) values ('trip-del','bus-del','co-del','scheduled');
 insert into public.part(id,part_name,quantity_in_stock,operator_id) values ('part-del','Belt',2,'op-del');
 insert into public.app_user(id,email,role,company_id,auth_user_id) values ('u-del','gone@test.invalid','staff','co-del','8d9c1c2e-1111-4a4a-9b9b-222222222222');
+insert into public.vehicle_3d_scan(id,vehicle_id,company_id,created_by) values ('3d000000-0000-4000-8000-0000000000de','bus-del','co-del','8d9c1c2e-0000-4a4a-9b9b-000000000001');
+insert into public.vehicle_3d_photo(scan_id,object_path,capture_pass,bytes,content_type) values ('3d000000-0000-4000-8000-0000000000de','3d000000-0000-4000-8000-0000000000de/3d000000-0000-4000-8000-0000000000f1.jpg','lower',1000,'image/jpeg');
 update public.app_user set viewing_operator_id='op-del' where id='u-adm';`);
 const deleteOp = (id) => sql(`select public.tt_delete_operator('${id}')`);
 await assert.rejects(deleteOp('op-del'), /Close the operator first/, 'an open operator is not deleted');
@@ -176,6 +186,8 @@ assert.equal(await sql("select count(*) from public.transport_operator where id=
 assert.equal(await sql("select coalesce(viewing_operator_id,'') from public.app_user where id='u-adm'"), '', 'nobody is left looking at it');
 assert.equal(await sql("select count(*) from public.company where operator_id<>'op-del'"), companiesBefore, "other operators' records stay");
 assert.equal(await sql("select count(*) from public.vehicle where id in ('bus-1','bus-x','bus-x2')"), '3');
+assert.equal(await sql("select count(*) from public.vehicle_3d_photo where scan_id='3d000000-0000-4000-8000-0000000000de'"), '0', 'its 3D scan photos go with the scan');
+assert.equal(await sql("select count(*) from public.vehicle_3d_scan where operator_id<>'op-del'"), '2', "other operators' 3D scans stay");
 for (const call of ["tt_delete_operator('op-x')", "tt_close_operator('op-x','x')", "tt_reopen_operator('op-x')"]) {
   await assert.rejects(sql(`set role authenticated; select public.${call}`), /permission denied/, 'the app itself cannot call ' + call);
 }
