@@ -16,6 +16,11 @@ on:
   pull_request:
     paths: ['passenger-app/**', 'package.json', 'package-lock.json', 'vite.config.js', 'src/lib/appOrigin.js', 'src/lib/screenUpdates.js', 'src/components/PhoneScreensReady.jsx', 'tools/passenger-app/**', '.github/workflows/passenger-app.yml']
   workflow_dispatch:
+    inputs:
+      upload_ios:
+        description: Send the iPhone build to TestFlight
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
@@ -84,3 +89,69 @@ jobs:
           name: passenger-app-simulator
           path: shots/
           if-no-files-found: warn
+  # By hand only (Actions -> Passenger app -> Run workflow, tick "Send the iPhone
+  # build to TestFlight"): signs the passenger app in the cloud with the App
+  # Store Connect key and uploads it, so no Mac is needed. Same four secrets as
+  # McSween Driver (docs/store-app.md, "One-time setup: iPhone"). The build
+  # carries the real screens and looks for newer ones on the website, not on
+  # the test machine the simulator job above uses.
+  testflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.upload_ios
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      VITE_SCREENS_ORIGIN: ''
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the screens carried inside the app
+        run: npm run build:supabase
+      - name: Put them in the iPhone project
+        working-directory: passenger-app
+        run: npx cap sync ios
+      - name: Check the screens are inside and there is no website address
+        run: |
+          node -e "
+            const fs = require('fs');
+            const c = JSON.parse(fs.readFileSync('passenger-app/ios/App/App/capacitor.config.json', 'utf8'));
+            if (c.server && c.server.url) { console.error('The passenger app must carry its screens: server.url is set to ' + c.server.url); process.exit(1); }
+            fs.accessSync('passenger-app/ios/App/App/public/index.html');
+            if (fs.readFileSync('passenger-app/ios/App/App/Info.plist', 'utf8').includes('NSAllowsArbitraryLoads')) { console.error('Info.plist allows plain http: that is only for the test build.'); process.exit(1); }
+          "
+      - name: Sign, archive and upload to TestFlight
+        working-directory: passenger-app/ios/App
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          KEY_P8: ${{ secrets.APPSTORE_KEY_P8 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$KEY_ID" ] || [ -z "$ISSUER_ID" ] || [ -z "$KEY_P8" ] || [ -z "$TEAM_ID" ]; then
+            echo "::error::Add APPSTORE_KEY_ID, APPSTORE_ISSUER_ID, APPSTORE_KEY_P8 and APPLE_TEAM_ID in GitHub first (docs/store-app.md)."; exit 1
+          fi
+          key="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s' "$KEY_P8" > "$key"
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+          # The app and its BusCountdown extension are both signed (automatic signing
+          # registers com.transittrack.app.BusCountdown the first time).
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" "${auth[@]}" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="${{ github.run_number }}" archive | tail -30
+          test "${PIPESTATUS[0]}" = 0
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" "${auth[@]}" | tail -30
+          test "${PIPESTATUS[0]}" = 0
