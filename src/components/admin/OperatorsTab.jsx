@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Building2, CalendarCheck, Eye, ImageIcon, PauseCircle, PlayCircle, Plus, Receipt, UserPlus } from "lucide-react";
+import { Archive, ArchiveRestore, Building2, CalendarCheck, Eye, ImageIcon, KeyRound, PauseCircle, PlayCircle, Plus, Receipt, Trash2, UserPlus } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,8 @@ import { EmptyState, PageActions, PageIntro, Panel, StatusChip } from "@/compone
 import { confirmAction } from "@/components/ConfirmHost";
 import BusLoader from "@/components/BusLoader";
 import { switchOperator } from "@/hooks/useOperator";
+import OperatorLogoPicker from "@/components/admin/OperatorLogoPicker";
+import { RemovalCodeDialog, RemoveOperatorDialog } from "@/components/admin/OperatorRemoval";
 import { addMonths, grenadaToday } from "../../../base44/shared/operatorBilling.ts";
 
 // Admin → All tools → Transport operators (main admins; docs/operators.md).
@@ -94,6 +96,7 @@ function OperatorForm({ open, onOpenChange, operator, onSaved }) {
   const [name, setName] = useState("");
   const [logo, setLogo] = useState("");
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   useEffect(() => { if (open) { setName(operator?.name || ""); setLogo(operator?.logo_url || ""); } }, [open, operator]);
   const save = async () => {
     setSaving(true);
@@ -122,14 +125,10 @@ function OperatorForm({ open, onOpenChange, operator, onSaved }) {
             <Label htmlFor="operator-name">Name</Label>
             <Input id="operator-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Island Shuttles" />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="operator-logo">Logo link (optional)</Label>
-            <Input id="operator-logo" value={logo} maxLength={1000} onChange={(e) => setLogo(e.target.value)} placeholder="https://…/logo.png" />
-            <p className="text-caption text-muted-foreground">Shown in the app's logo spots for its people. Empty: McSween Transport's logo.</p>
-          </div>
+          <OperatorLogoPicker name={name.trim()} value={logo} onChange={setLogo} onBusyChange={setUploading} disabled={saving} />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button onClick={save} disabled={saving || name.trim().length < 2}>{saving ? "Saving…" : operator ? "Save" : "Add operator"}</Button>
+            <Button onClick={save} disabled={saving || uploading || name.trim().length < 2}>{saving ? "Saving…" : operator ? "Save" : "Add operator"}</Button>
           </div>
         </div>
       </DialogContent>
@@ -186,10 +185,20 @@ export default function OperatorsTab() {
   const [editing, setEditing] = useState(null); // null: closed · {}: new · operator
   const [adminFor, setAdminFor] = useState(null);
   const [billingFor, setBillingFor] = useState(null);
+  const [codeSet, setCodeSet] = useState(false);
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [removing, setRemoving] = useState(null); // { operator, mode: close | reopen | delete }
 
   const load = useCallback(async () => {
     setError("");
-    try { const { data } = await base44.functions.invoke("operators", { action: "list" }); setData(data); }
+    try {
+      const [{ data }, code] = await Promise.all([
+        base44.functions.invoke("operators", { action: "list" }),
+        base44.functions.invoke("operators", { action: "code_status" }).catch(() => ({ data: {} })),
+      ]);
+      setData(data);
+      setCodeSet(code?.data?.set === true);
+    }
     catch (e) { setError(errorOf(e)); setData({ operators: [] }); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -239,6 +248,13 @@ export default function OperatorsTab() {
         <Button onClick={() => setEditing({})}><Plus className="mr-2 h-4 w-4" aria-hidden="true" /> Add operator</Button>
       </PageActions>
       {error && <p role="alert" className="text-body-sm text-danger">{error}</p>}
+      <Panel title="Removal code" icon={KeyRound} description="Closing, reopening or deleting an operator asks for your own code."
+        actions={<StatusChip tone={codeSet ? "success" : "warning"}>{codeSet ? "Set" : "Not set yet"}</StatusChip>}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-body-sm text-muted-foreground">{codeSet ? "Only someone who knows the code can use it or change it. Nobody can look it up." : "Set it now, so only you know it."}</p>
+          <Button size="sm" variant="outline" onClick={() => setCodeOpen(true)}>{codeSet ? "Change code" : "Set your code"}</Button>
+        </div>
+      </Panel>
       {!operators.length ? (
         <EmptyState icon={Building2} title="No operators yet">Add one to give another transport business its own place in TransitTrack.</EmptyState>
       ) : (
@@ -249,7 +265,7 @@ export default function OperatorsTab() {
               title={o.name}
               icon={Building2}
               description={o.is_default ? "Default operator (the platform owner)" : undefined}
-              actions={<StatusChip tone={o.status === "suspended" ? "warning" : "success"}>{o.status === "suspended" ? "Paused" : "Active"}</StatusChip>}
+              actions={<StatusChip tone={o.status === "closed" ? "danger" : o.status === "suspended" ? "warning" : "success"}>{o.status === "closed" ? "Closed" : o.status === "suspended" ? "Paused" : "Active"}</StatusChip>}
             >
               <div className="flex items-center gap-3">
                 <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-muted">
@@ -272,6 +288,15 @@ export default function OperatorsTab() {
                   <StatusChip tone={BILLING_CHIP[o.billing_state || "none"].tone} className="ml-auto">{BILLING_CHIP[o.billing_state || "none"].text}</StatusChip>
                 </div>
               )}
+              {o.status === "closed" ? (
+              <div className="mt-4 space-y-3">
+                <p className="text-body-sm text-muted-foreground">Closed{o.closed_at ? ` on ${dayText(String(o.closed_at).slice(0, 10))}` : ""}: its people can't sign in and its tablets are off. Its records are kept.</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" onClick={() => setRemoving({ operator: o, mode: "reopen" })}><ArchiveRestore className="mr-1.5 h-4 w-4" aria-hidden="true" /> Reopen</Button>
+                  <Button size="sm" variant="destructive" onClick={() => setRemoving({ operator: o, mode: "delete" })}><Trash2 className="mr-1.5 h-4 w-4" aria-hidden="true" /> Delete everything</Button>
+                </div>
+              </div>
+              ) : (
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button size="sm" variant={viewing === o.id ? "secondary" : "default"} disabled={viewing === o.id} onClick={() => look(o)}>
                   <Eye className="mr-1.5 h-4 w-4" aria-hidden="true" /> {viewing === o.id ? "Looking at this" : "Look at this operator"}
@@ -283,7 +308,9 @@ export default function OperatorsTab() {
                 {!o.is_default && (o.status === "suspended"
                   ? <Button size="sm" variant="outline" onClick={() => setStatus(o, "active")}><PlayCircle className="mr-1.5 h-4 w-4" aria-hidden="true" /> Switch back on</Button>
                   : <Button size="sm" variant="outline" onClick={() => setStatus(o, "suspended")}><PauseCircle className="mr-1.5 h-4 w-4" aria-hidden="true" /> Pause</Button>)}
+                {!o.is_default && <Button size="sm" variant="outline" className="text-danger" onClick={() => setRemoving({ operator: o, mode: "close" })}><Archive className="mr-1.5 h-4 w-4" aria-hidden="true" /> Close</Button>}
               </div>
+              )}
             </Panel>
           ))}
         </div>
@@ -291,6 +318,9 @@ export default function OperatorsTab() {
       <OperatorForm open={editing !== null} onOpenChange={(v) => !v && setEditing(null)} operator={editing?.id ? editing : null} onSaved={load} />
       <MakeAdminForm operator={adminFor} onOpenChange={(v) => !v && setAdminFor(null)} onSaved={load} />
       <BillingForm operator={billingFor} onOpenChange={(v) => !v && setBillingFor(null)} onSaved={load} />
+      <RemovalCodeDialog open={codeOpen} onOpenChange={setCodeOpen} isSet={codeSet} onSaved={load} />
+      <RemoveOperatorDialog operator={removing?.operator} mode={removing?.mode} codeSet={codeSet} onSetCode={() => setCodeOpen(true)}
+        onOpenChange={(v) => !v && setRemoving(null)} onDone={load} />
     </div>
   );
 }

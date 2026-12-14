@@ -11,9 +11,9 @@ const helper = { id: 'admin-test', email: 'helper@test.invalid', full_name: 'Hel
 const MCSWEEN = { id: 'op-mcsween', name: 'McSween Transport', logo_url: '', status: 'active', is_default: true };
 const ISLAND = { id: 'op-b', name: 'Island Shuttles', logo_url: '', status: 'active', is_default: false };
 
-async function open(page, path, me, { viewing = '', operator = MCSWEEN } = {}) {
+async function open(page, path, me, { viewing = '', operator = MCSWEEN, codeSet = false, islandStatus = 'active' } = {}) {
   const calls = [];
-  let state = { viewing };
+  let state = { viewing, codeSet, islandStatus };
   await page.addInitScript((id) => {
     localStorage.setItem('sb-localhost-auth-token', JSON.stringify({ access_token: 'isolated-test-session', refresh_token: 'test-refresh-token', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user: { id, email: 'admin@test.invalid' } }));
     localStorage.setItem('tt-map-engine', 'basic');
@@ -21,6 +21,8 @@ async function open(page, path, me, { viewing = '', operator = MCSWEEN } = {}) {
   await page.route('https://api.mapbox.com/**', (r) => r.fulfill({ status: 404, body: '' }));
   await page.route('**/api/**', (r) => {
     const url = r.request().url();
+    // A logo picture uploaded from the device.
+    if (url.includes('/functions/v1/integrations') && (r.request().headers()['content-type'] || '').startsWith('multipart/form-data')) return r.fulfill({ json: { file_url: 'https://logo.test/isle.png' } });
     const body = r.request().postDataJSON?.() || {};
     if (url.includes('/functions/v1/entityAccess')) {
       if (body.entity === 'User' && body.operation === 'get') return r.fulfill({ json: { result: me } });
@@ -35,8 +37,17 @@ async function open(page, path, me, { viewing = '', operator = MCSWEEN } = {}) {
         : { operator, main_admin: false } });
       if (body.action === 'list') return r.fulfill({ json: { viewing: state.viewing, home: 'op-mcsween', operators: [
         { ...MCSWEEN, slug: 'mcsween', admins: 4, companies: 3, buses: 4 },
-        { ...ISLAND, slug: 'island-shuttles', admins: 1, companies: 1, buses: 2, drivers: 3, passengers: 41, trips_this_month: 18, plan_name: 'Standard', monthly_price: 500, currency: 'XCD', paid_until: '2026-01-31', billing_state: 'overdue' },
+        ...(state.islandStatus === 'deleted' ? [] : [{ ...ISLAND, status: state.islandStatus, closed_at: state.islandStatus === 'closed' ? '2026-12-14T03:00:00Z' : '', slug: 'island-shuttles', admins: 1, companies: 1, buses: 2, drivers: 3, passengers: 41, trips_this_month: 18, plan_name: 'Standard', monthly_price: 500, currency: 'XCD', paid_until: '2026-01-31', billing_state: 'overdue' }]),
       ] } });
+      if (body.action === 'code_status') return r.fulfill({ json: { set: state.codeSet } });
+      if (body.action === 'set_code') { state.codeSet = true; return r.fulfill({ json: { ok: true, set: true } }); }
+      if (['close', 'reopen', 'delete'].includes(body.action)) {
+        if (body.code !== 'harbour-blue-77') return r.fulfill({ status: 403, json: { error: 'That removal code is wrong' } });
+        if (body.action === 'close') { state.islandStatus = 'closed'; return r.fulfill({ json: { ok: true, accounts: 44, devices: 3 } }); }
+        if (body.action === 'reopen') { state.islandStatus = 'active'; return r.fulfill({ json: { ok: true, accounts: 44, devices: 3 } }); }
+        state.islandStatus = 'deleted';
+        return r.fulfill({ json: { ok: true, deleted: 912, sign_ins_left: 0 } });
+      }
       if (body.action === 'switch') { state = { viewing: body.operator_id || '' }; return r.fulfill({ json: { ok: true, viewing: state.viewing } }); }
       if (body.action === 'create') return r.fulfill({ json: { operator: { id: 'op-new', name: body.name, status: 'active' } } });
       if (body.action === 'mark_paid') return r.fulfill({ json: { operator: { ...ISLAND, paid_until: '2027-01-13', billing_state: 'paid' } } });
@@ -61,8 +72,16 @@ test('a main admin lists operators, adds one, looks at another and comes back', 
 
   await page.getByRole('button', { name: 'Add operator' }).click();
   await page.getByLabel('Name').fill('Isle Tours');
+  // The logo is a picture from the device, shown beside McSween Transport's.
+  await page.route('https://logo.test/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+  await expect(page.getByRole('textbox', { name: /logo/i })).toHaveCount(0);
+  await page.getByLabel('Operator logo', { exact: true }).setInputFiles({ name: 'isle.png', mimeType: 'image/png', buffer: PNG });
+  const preview = page.getByRole('group', { name: 'Logo preview' });
+  await expect(preview.getByRole('img', { name: 'Isle Tours' })).toHaveAttribute('src', 'https://logo.test/isle.png');
+  await expect(preview.getByRole('img', { name: 'McSween Transport' })).toBeVisible();
+  await shot(page, 'operators-add-logo');
   await page.getByRole('button', { name: 'Add operator' }).last().click();
-  await expect.poll(() => calls.find((c) => c.action === 'create')).toMatchObject({ name: 'Isle Tours' });
+  await expect.poll(() => calls.find((c) => c.action === 'create')).toMatchObject({ name: 'Isle Tours', logo_url: 'https://logo.test/isle.png' });
 
   await page.getByRole('button', { name: 'Look at this operator' }).last().click();
   await expect.poll(() => calls.find((c) => c.action === 'switch')).toMatchObject({ operator_id: 'op-b' });
@@ -152,3 +171,66 @@ test('a main admin sees each operator\'s plan, usage and payments, edits billing
   await expect(page.getByText(/Paid until (13 Jan 2027|Jan 13, 2027)/).first()).toBeVisible();
 });
 
+// Removing an operator: your own removal code, then close (records kept),
+// reopen, or delete everything of a closed one by its name.
+test('a main admin sets the removal code, closes an operator with it, reopens it, and deletes a closed one', async ({ page }) => {
+  const calls = await open(page, '/admin/operators', owner);
+  await expect(page.getByText('Not set yet')).toBeVisible();
+  // McSween Transport has no Close button; Island Shuttles does.
+  await expect(page.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
+
+  // Closing before the code is set asks to set it first.
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByText("This needs your removal code, and it isn't set yet.")).toBeVisible();
+  await page.getByRole('button', { name: 'Set your removal code' }).click();
+  const codeDialog = page.getByRole('dialog', { name: 'Set your removal code' });
+  await codeDialog.getByLabel('Code', { exact: true }).fill('aaaaaaa');
+  await expect(codeDialog.getByText('Don’t use the same character over and over')).toBeVisible();
+  await codeDialog.getByLabel('Code', { exact: true }).fill('harbour-blue-77');
+  await codeDialog.getByLabel('Type it again').fill('harbour-blue-7');
+  await expect(codeDialog.getByRole('button', { name: 'Save code' })).toBeDisabled();
+  await codeDialog.getByLabel('Type it again').fill('harbour-blue-77');
+  await codeDialog.getByRole('button', { name: 'Save code' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'set_code')).toMatchObject({ code: 'harbour-blue-77' });
+  await expect(page.getByText('Set', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change code' })).toBeVisible();
+
+  // Close with a wrong code, then the right one.
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  const close = page.getByRole('dialog', { name: 'Close Island Shuttles?' });
+  await expect(close.getByText('Its records are kept, so you can reopen it later.')).toBeVisible();
+  await close.getByLabel('Your removal code').fill('wrong-code');
+  await close.getByRole('button', { name: 'Close operator' }).click();
+  await expect(page.getByText('That removal code is wrong').first()).toBeVisible();
+  await close.getByLabel('Your removal code').fill('harbour-blue-77');
+  await close.getByRole('button', { name: 'Close operator' }).click();
+  await expect(page.getByText('Island Shuttles closed').first()).toBeVisible();
+  await expect(page.getByText('Closed', { exact: true })).toBeVisible();
+  // A closed operator offers only Reopen and Delete everything.
+  await expect(page.getByRole('button', { name: 'Look at this operator' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reopen' })).toBeVisible();
+  await shot(page, 'operators-closed');
+
+  // Reopen, close again, then delete: only by its name and the code.
+  await page.getByRole('button', { name: 'Reopen' }).click();
+  const reopen = page.getByRole('dialog', { name: 'Reopen Island Shuttles?' });
+  await reopen.getByLabel('Your removal code').fill('harbour-blue-77');
+  await reopen.getByRole('button', { name: 'Reopen operator' }).click();
+  await expect.poll(() => calls.filter((c) => c.action === 'reopen').length).toBe(1);
+  await expect(page.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Close Island Shuttles?' }).getByLabel('Your removal code').fill('harbour-blue-77');
+  await page.getByRole('dialog', { name: 'Close Island Shuttles?' }).getByRole('button', { name: 'Close operator' }).click();
+  await page.getByRole('button', { name: 'Delete everything' }).click();
+  const del = page.getByRole('dialog', { name: 'Delete Island Shuttles and everything of it?' });
+  await expect(del.getByText("This can't be undone.", { exact: false })).toBeVisible();
+  await del.getByLabel('Your removal code').fill('harbour-blue-77');
+  await del.getByLabel(/Type Island Shuttles to confirm/).fill('Island');
+  await expect(del.getByRole('button', { name: 'Delete everything' })).toBeDisabled();
+  await del.getByLabel(/Type Island Shuttles to confirm/).fill('Island Shuttles');
+  await shot(page, 'operators-delete');
+  await del.getByRole('button', { name: 'Delete everything' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'delete')).toMatchObject({ operator_id: 'op-b', code: 'harbour-blue-77', confirm_name: 'Island Shuttles' });
+  await expect(page.getByText('Island Shuttles deleted').first()).toBeVisible();
+  await expect(page.getByText('Island Shuttles', { exact: true })).toHaveCount(0);
+});

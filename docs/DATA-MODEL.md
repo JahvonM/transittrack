@@ -98,6 +98,7 @@ Changing records through entityAccess:
 | [NotificationSetting](#notificationsetting) | `notification_setting` | server only | — | — | — | — | through other functions |
 | [OfficeDisplay](#officedisplay) | `office_display` | server only | — | — | — | — | through other functions |
 | [OfficeDisplayPairing](#officedisplaypairing) | `office_display_pairing` | server only | — | — | — | — | through other functions |
+| [OwnerCode](#ownercode) | `owner_code` | server only | — | — | — | — | through other functions |
 | [Part](#part) | `part` | entityAccess | — | — | own company | all companies | all |
 | [PartDiagram](#partdiagram) | `part_diagram` | entityAccess | — | — | — | all companies | all |
 | [PartInterchange](#partinterchange) | `part_interchange` | entityAccess | — | — | — | all companies | all |
@@ -1084,6 +1085,21 @@ A screen asking to be paired as an office display: a short-lived, single-use cod
 | `approved_at` | timestamptz |  |
 | `used_at` | timestamptz |  |
 
+### OwnerCode
+
+Table `owner_code` · server functions only.
+
+The owner's removal code for transport operators (docs/operators.md), kept only as a one-way scramble. Server-only: nothing in the app reads or writes it; functions operators only.
+
+| Field | Type | Notes |
+|---|---|---|
+| `purpose` | text | What the code is for: operator-removal. Required. |
+| `code_hash` | text | PBKDF2-SHA256 of the code with the salt below. Never the code itself. |
+| `salt` | text | **Secret**: never sent to the browser. |
+| `iterations` | double precision |  |
+| `set_by_name` | text | Who last set it (name only). |
+| `set_at` | timestamptz |  |
+
 ### Part
 
 Table `part` · belongs to a company through `company_id` · read and changed through entityAccess.
@@ -1647,12 +1663,16 @@ Table `transport_operator` · server functions only.
 | `banner_url` | text | The operator's picture (https link to an uploaded image): the admin dashboard's banner, the staff app's home card and the driver phone's Today. |
 | `dashboard` | jsonb | The office's admin dashboard layout: { sections: [{ id, hidden, wide }], links: [admin tab ids] } (shared/dashboardLayout.ts). |
 | `is_default` | boolean | McSween Transport, the platform owner: every record that existed before operators belongs to it, and a record falls back to it when nothing else names an operator. Default `false`. |
-| `status` | text | One of: `active`, `suspended`. Default `"active"`. |
+| `status` | text | One of: `active`, `suspended`, `closed`. Default `"active"`. |
 | `plan_name` | text | The operator's plan with McSween Transport, e.g. Standard (Admin → Transport operators → Billing). |
 | `monthly_price` | double precision | What the operator pays each month, in its currency. |
 | `currency` | text | Three-letter currency of the monthly price. Default `"XCD"`. |
 | `billing_email` | text | Where the operator's bills go. |
 | `billing_note` | text | A note about the operator's billing, for main admins. |
+| `closed_at` | timestamptz | When the operator was closed (its people and tablets switched off, its records kept). |
+| `closed_by_name` | text | Who closed it (name only). |
+| `closed_account_ids` | jsonb (list) | The accounts closing switched off, so reopening switches back on only those. Server-only. |
+| `closed_device_ids` | jsonb (list) | The tablets closing switched off, so reopening switches back on only those. Server-only. |
 | `paid_until` | date | The last day the operator has paid for (Record a month paid moves it on). |
 
 ### Trip

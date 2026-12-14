@@ -38,7 +38,8 @@
       "type": "string",
       "enum": [
         "active",
-        "suspended"
+        "suspended",
+        "closed"
       ],
       "default": "active"
     },
@@ -62,6 +63,29 @@
     "billing_note": {
       "type": "string",
       "description": "A note about the operator's billing, for main admins."
+    },
+    "closed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the operator was closed (its people and tablets switched off, its records kept)."
+    },
+    "closed_by_name": {
+      "type": "string",
+      "description": "Who closed it (name only)."
+    },
+    "closed_account_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The accounts closing switched off, so reopening switches back on only those. Server-only."
+    },
+    "closed_device_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The tablets closing switched off, so reopening switches back on only those. Server-only."
     },
     "paid_until": {
       "type": "string",
