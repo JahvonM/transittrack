@@ -6,7 +6,7 @@ import { busRoadStops } from './routeRiders.ts';
 import { placeOnRoad } from './pickupStops.ts';
 import {
   DIRECTIONS, DAY_TYPES, addDays, busRunsOn, dayTypeOf, holidayOn, learnedSpeed, runAnchor, runTimes,
-  scheduleToday, shiftOfRider, assignmentOf, shiftWindow, weekdayOf,
+  scheduleToday, shiftOfRider, assignmentOf, shiftTimes, weekdayOf,
 } from './staffSchedule.ts';
 
 export async function scheduleRows(db, companyId) {
@@ -57,7 +57,7 @@ export async function shiftPreviews(db, shifts, buses) {
       for (const type of DAY_TYPES) {
         const anchor = runAnchor(shift, type, dir);
         if (anchor == null) continue;
-        if (!road) { out[shift.id][dir][type] = { no_road: true, depart: dir === 'to_home' ? anchor : null, arrive: dir === 'to_work' ? anchor : null, stops: [] }; continue; }
+        if (!road) { out[shift.id][dir][type] = { no_road: true, depart: anchor, arrive: null, stops: [] }; continue; }
         const times = runTimes({ stops: road.stops, roadLength: road.roadLength, speed: road.speed, direction: dir, anchor, adjust: shift.runs[dir].adjust });
         const ridersAt = new Map(road.stops.map((s) => [s.key, s.riders.map((r) => r.name || 'Passenger')]));
         out[shift.id][dir][type] = { ...times, speed_kmh: Math.round(road.speed * 3.6), stops: times.stops.map((s) => ({ ...s, riders: ridersAt.get(s.key) || [] })) };
@@ -82,7 +82,7 @@ export async function busSchedule(db, bus, now = Date.now()) {
     date, day_type: dayTypeOf(date, changes), holiday: holidayOn(date, changes)?.name || '',
     runs: runs.map((r) => ({
       ...r, stops: r.stops.map((s) => ({ key: s.key, name: s.name, minute: s.minute })),
-      refs: [...new Set(riders.filter((x) => shiftOfRider(x, date, assignments) === r.shift_id).map((x) => x.contact_id || x.user_id).filter(Boolean))],
+      refs: [...new Set(riders.filter((x) => r.shift_ids.includes(shiftOfRider(x, date, assignments))).map((x) => x.contact_id || x.user_id).filter(Boolean))],
     })),
   };
 }
@@ -111,18 +111,19 @@ export async function riderDays(db, companyId, riders, { days: count = 7, now = 
       const shift = byId.get(shiftOfRider(rider, date, assignments));
       const special = assignmentOf(rider, assignments)?.dates?.[date] || '';
       const day = { date, weekday: weekdayOf(date), day_type: type, holiday: holidayOn(date, changes)?.name || '', special: special ? (special === 'off' ? 'off' : 'changed') : '', shift: null as any, pickup: null as any, dropoff: null as any };
-      const window = shift && shift.active !== false ? shiftWindow(shift, type) : null;
+      const window = shift && shift.active !== false ? shiftTimes(shift, type) : null;
       if (window) {
-        day.shift = { name: shift.name, start: window.start, end: window.end };
+        day.shift = { name: shift.name, pickup: window.pickup, dropoff: window.dropoff };
         for (const dir of DIRECTIONS) {
           const found = await busOf(shift.runs?.[dir]?.vehicle_id);
           if (!found) continue;
           const anchor = runAnchor(shift, type, dir);
+          if (anchor == null) continue;
           const stop = myStop(found.road);
           const times = found.road ? runTimes({ stops: found.road.stops, roadLength: found.road.roadLength, speed: found.road.speed, direction: dir, anchor, adjust: shift.runs[dir].adjust }) : null;
           const at = stop ? times?.stops.find((s) => s.key === stop.key) : null;
           const run = { bus_name: found.bus.name || 'Bus', stop_name: stop?.name || '', minute: at ? at.minute : null };
-          if (dir === 'to_work') day.pickup = { ...run, arrive: anchor };
+          if (dir === 'to_work') day.pickup = { ...run, leaves: anchor, arrive: times?.arrive ?? null };
           else day.dropoff = { ...run, leaves: anchor };
         }
       }
@@ -143,7 +144,7 @@ export async function riderWeek(db, companyId, rider, now = Date.now()) {
 // What a staff member sees for one day, as a short string: two days with the
 // same signature look the same to them.
 export const daySignature = (d) => !d.shift ? 'off'
-  : [d.shift.name, d.shift.start, d.shift.end, d.pickup?.bus_name || '', d.pickup?.minute ?? d.pickup?.arrive ?? '', d.dropoff?.bus_name || '', d.dropoff?.leaves ?? ''].join('|');
+  : [d.shift.name, d.shift.pickup ?? '', d.shift.dropoff ?? '', d.pickup?.bus_name || '', d.pickup?.minute ?? d.pickup?.leaves ?? '', d.dropoff?.bus_name || '', d.dropoff?.leaves ?? ''].join('|');
 export const NOTICE_DAYS = 14;
 
 // The days that changed since the person was last told. `told`: their
@@ -183,7 +184,7 @@ export async function busWeek(db, bus, from) {
         id: r.id, shift_name: r.shift_name, direction: r.direction, depart: r.depart, arrive: r.arrive,
         stops: r.stops.map((s) => ({
           name: s.name, minute: s.minute,
-          riders: (ridersAt.get(s.key) || []).filter((x) => shiftOfRider(x, date, assignments) === r.shift_id).map((x) => x.name || 'Passenger'),
+          riders: (ridersAt.get(s.key) || []).filter((x) => r.shift_ids.includes(shiftOfRider(x, date, assignments))).map((x) => x.name || 'Passenger'),
         })),
       })),
     });

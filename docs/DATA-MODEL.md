@@ -1523,7 +1523,7 @@ Table `staff_check_in` · belongs to a company through `vehicle_id`, then `compa
 
 Table `staff_shift` · server functions only.
 
-A work shift at a company (e.g. Morning 7:00-15:00) with its bus pickup and drop-off runs. Server-only; read and written through staffSchedule.
+A staff shift at a company, set by bus times (e.g. pickup leaves 4:45 AM, drop-off leaves work 7:30 PM), with the bus for each run. Server-only; read and written through staffSchedule.
 
 **Links to:** [Company](#company) (`company_id`), [Workplace](#workplace) (`workplace_id`).
 
@@ -1536,9 +1536,7 @@ A work shift at a company (e.g. Morning 7:00-15:00) with its bus pickup and drop
 | `workplace_name` | text |  |
 | `name` | text | Shift name, e.g. Morning. Required. |
 | `active` | boolean |  |
-| `times` | jsonb | Start and end ('HH:MM', Grenada time) per day type: { weekday: {start,end} \| null, weekend: {start,end} \| null, holiday: {start,end} \| null }. null = no shift that day type. |
-| `arrive_before_min` | bigint | Minutes before the start the pickup run arrives at work. |
-| `leave_after_min` | bigint | Minutes after the end the drop-off run leaves work. |
+| `times` | jsonb | Bus times ('HH:MM', Grenada time) per kind of day: { weekday (Monday to Saturday): { pickup, dropoff } \| null, holiday (Sundays and public holidays): { pickup, dropoff } \| null }. pickup = the pickup bus leaves its first stop, dropoff = the drop-off bus leaves work; either may be '' (no such run). null = no shift that kind of day. |
 | `runs` | jsonb | { to_work: { vehicle_id, vehicle_name, adjust: { stopKey: minutes } }, to_home: { ... } }: the bus for each run and the admin's changes to calculated stop times. |
 
 ### StaffShiftAssignment

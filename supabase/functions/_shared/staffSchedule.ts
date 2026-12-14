@@ -1,22 +1,21 @@
 // Staff shift schedule (Admin → Staff schedule; staff "My bus times"; the
 // driver tablet's runs). Plain rules shared by the server and the app.
 //
-// A shift (StaffShift) has a start and end time per day type: weekday,
-// weekend (Saturday and Sunday) and holiday (Grenada's public holidays, plus a
-// company's own changes in ScheduleHoliday). Each shift has two runs: a pickup
-// run ('to_work') that reaches work `arrive_before_min` before the start, and a
-// drop-off run ('to_home') that leaves work `leave_after_min` after the end.
-// The admin picks each run's bus. Stop times are worked out from where each
+// A shift (StaffShift) has bus times per kind of day: 'weekday' (Monday to
+// Saturday) and 'holiday' (Sundays and Grenada's public holidays, plus a
+// company's own changes in ScheduleHoliday). On each kind of day it has a
+// pickup run ('to_work') that leaves the first stop at `pickup`, and a drop-off
+// run ('to_home') that leaves work at `dropoff`; either can be left out (a
+// Sunday can have more pickups than drop-offs). The admin picks each run's bus.
+// Shifts whose runs leave at the same time on the same bus share one run. Stop times are worked out from where each
 // stop is along the bus's road and the route's learned speed; the admin can
 // move any stop's time by a few minutes (`adjust`, per stop key).
 //
 // Staff are put on shifts per day of the week (StaffShiftAssignment.days).
 
-export const DAY_TYPES = ['weekday', 'weekend', 'holiday'] as const;
+export const DAY_TYPES = ['weekday', 'holiday'] as const;
 export const DIRECTIONS = ['to_work', 'to_home'] as const;
 export const SCHEDULE_TIME_ZONE = 'America/Grenada';
-export const DEFAULT_ARRIVE_BEFORE = 10;
-export const DEFAULT_LEAVE_AFTER = 10;
 export const MAX_ADJUST_MIN = 60;
 // Time a bus waits at each stop, and its speed when the route has no learned
 // times yet (Grenada roads, minibus).
@@ -113,8 +112,7 @@ export function holidayOn(date: string, changes: any[] = []) {
 }
 export function dayTypeOf(date: string, changes: any[] = []) {
   if (holidayOn(date, changes)) return 'holiday';
-  const w = weekdayOf(date);
-  return w === 0 || w === 6 ? 'weekend' : 'weekday';
+  return weekdayOf(date) === 0 ? 'holiday' : 'weekday';
 }
 
 // ---------- checking what the admin sends ----------
@@ -128,16 +126,15 @@ function cleanMinutes(v: unknown, fallback: number, max: number) {
 // A shift as saved, or { error }.
 export function cleanShift(input: any) {
   const name = cleanText(input?.name, 60);
-  if (!name) return { error: 'Give the shift a name, e.g. Morning.' };
-  const times: Record<string, { start: string; end: string } | null> = {};
+  if (!name) return { error: 'Give the shift a name, e.g. Early.' };
+  const times: Record<string, { pickup: string; dropoff: string } | null> = {};
   for (const type of DAY_TYPES) {
     const t = input?.times?.[type];
-    if (!t) { times[type] = null; continue; }
-    if (!validTime(t.start) || !validTime(t.end)) return { error: `Enter the ${type} start and end as times, e.g. 07:00.` };
-    if (t.start === t.end) return { error: `The ${type} start and end can't be the same time.` };
-    times[type] = { start: t.start, end: t.end };
+    const pickup = t?.pickup || '', dropoff = t?.dropoff || '';
+    if ((pickup && !validTime(pickup)) || (dropoff && !validTime(dropoff))) return { error: 'Enter bus times as times, e.g. 04:45.' };
+    times[type] = pickup || dropoff ? { pickup, dropoff } : null;
   }
-  if (!DAY_TYPES.some((t) => times[t])) return { error: 'Give the shift times for at least one kind of day.' };
+  if (!DAY_TYPES.some((t) => times[t])) return { error: 'Give the shift a pickup or drop-off time for at least one kind of day.' };
   const runs: Record<string, any> = {};
   for (const dir of DIRECTIONS) {
     const r = input?.runs?.[dir] || {};
@@ -151,8 +148,6 @@ export function cleanShift(input: any) {
   return { shift: {
     name, active: input?.active !== false, times, runs,
     workplace_id: cleanText(input?.workplace_id, 100), workplace_name: cleanText(input?.workplace_name, 120),
-    arrive_before_min: cleanMinutes(input?.arrive_before_min, DEFAULT_ARRIVE_BEFORE, 120),
-    leave_after_min: cleanMinutes(input?.leave_after_min, DEFAULT_LEAVE_AFTER, 120),
   } };
 }
 
@@ -205,18 +200,20 @@ export function learnedSpeed(travelTimes: any) {
   return Math.min(20, Math.max(3, speed));
 }
 
-// The shift's start and end (minutes) on a kind of day, or null.
-export function shiftWindow(shift: any, dayType: string) {
+// The shift's bus times (minutes, or null) on a kind of day, or null when it
+// doesn't run that day.
+export function shiftTimes(shift: any, dayType: string) {
   const t = shift?.times?.[dayType];
-  if (!t || !validTime(t.start) || !validTime(t.end)) return null;
-  return { start: toMinutes(t.start), end: toMinutes(t.end) };
+  const pickup = validTime(t?.pickup) ? toMinutes(t.pickup) : null;
+  const dropoff = validTime(t?.dropoff) ? toMinutes(t.dropoff) : null;
+  return pickup == null && dropoff == null ? null : { pickup, dropoff };
 }
 
 /**
  * Stop times for one run.
  *   stops: the bus's stops toward work, in road order, each { key, name, along }
  *   roadLength: metres from the road's start to work (its end)
- *   to_work: arrives at work at `anchor`, so each stop is worked back from it
+ *   to_work: leaves the first stop at `anchor` and drives toward work
  *   to_home: leaves work at `anchor` and drives the road backwards
  * -> { depart, arrive, stops: [{ key, name, minute, auto, adjust }] } (minutes)
  */
@@ -225,14 +222,16 @@ export function runTimes({ stops, roadLength, speed, direction, anchor, adjust =
   const ordered = (stops || []).filter((s: any) => Number.isFinite(Number(s?.along))).slice().sort((a: any, b: any) => a.along - b.along);
   const end = Math.max(Number(roadLength) || 0, ...ordered.map((s: any) => Number(s.along)));
   const out: any[] = [];
+  let reachesWork = anchor;
   if (direction === 'to_work') {
-    let t = anchor, at = end;
-    for (let i = ordered.length - 1; i >= 0; i--) {
-      const s = ordered[i];
-      t -= ((at - s.along) / v + DWELL_S) / 60;
+    let t = anchor, at = ordered[0]?.along ?? 0;
+    for (const s of ordered) {
+      t += (s.along - at) / v / 60;
       at = s.along;
-      out.unshift({ key: s.key, name: s.name || 'Stop', auto: Math.round(t) });
+      out.push({ key: s.key, name: s.name || 'Stop', auto: Math.round(t) });
+      t += DWELL_S / 60;
     }
+    reachesWork = Math.round(t + (end - at) / v / 60);
   } else {
     let t = anchor, at = end;
     for (let i = ordered.length - 1; i >= 0; i--) {
@@ -250,17 +249,16 @@ export function runTimes({ stops, roadLength, speed, direction, anchor, adjust =
   }
   const first = out[0]?.minute, last = out[out.length - 1]?.minute;
   return direction === 'to_work'
-    ? { depart: first ?? anchor, arrive: anchor, stops: out }
+    ? { depart: first ?? anchor, arrive: reachesWork, stops: out }
     : { depart: anchor, arrive: last ?? anchor, stops: out };
 }
 
-// The anchor of a run: arrival at work (to_work) or leaving work (to_home).
+// The anchor of a run: leaving the first stop (to_work) or leaving work
+// (to_home); null when the shift has no such run that kind of day.
 export function runAnchor(shift: any, dayType: string, direction: string) {
-  const w = shiftWindow(shift, dayType);
-  if (!w) return null;
-  return direction === 'to_work'
-    ? w.start - (Number.isInteger(shift.arrive_before_min) ? shift.arrive_before_min : DEFAULT_ARRIVE_BEFORE)
-    : w.end + (Number.isInteger(shift.leave_after_min) ? shift.leave_after_min : DEFAULT_LEAVE_AFTER);
+  const t = shiftTimes(shift, dayType);
+  if (!t) return null;
+  return direction === 'to_work' ? t.pickup : t.dropoff;
 }
 
 // The keys a rider can be listed under on an assignment.
@@ -287,18 +285,25 @@ export function shiftOfRider(rider: any, date: string, assignments: any[] = []) 
  */
 export function busRunsOn({ shifts = [], date, changes = [], busId, roadStops, speed }: any) {
   const dayType = dayTypeOf(date, changes);
-  const runs: any[] = [];
+  const byTime = new Map();
   for (const shift of shifts) {
     if (shift?.active === false) continue;
     for (const dir of DIRECTIONS) {
       if (shift?.runs?.[dir]?.vehicle_id !== busId) continue;
       const anchor = runAnchor(shift, dayType, dir);
       if (anchor == null) continue;
-      const times = roadStops ? runTimes({ stops: roadStops.stops, roadLength: roadStops.roadLength, speed, direction: dir, anchor, adjust: shift.runs[dir].adjust }) : { depart: dir === 'to_home' ? anchor : null, arrive: dir === 'to_work' ? anchor : null, stops: [] };
-      runs.push({ id: shift.id + ':' + dir, shift_id: shift.id, shift_name: shift.name, direction: dir, depart: times.depart, arrive: times.arrive, stops: times.stops });
+      // One run per bus, direction and time: shifts that leave together share it
+      // (the first shift's stop changes apply).
+      const id = dir + ':' + fromMinutes(anchor);
+      const same = byTime.get(id);
+      if (same) { same.shift_ids.push(shift.id); same.shift_names.push(shift.name); continue; }
+      const times = roadStops ? runTimes({ stops: roadStops.stops, roadLength: roadStops.roadLength, speed, direction: dir, anchor, adjust: shift.runs[dir].adjust }) : { depart: anchor, arrive: null, stops: [] };
+      byTime.set(id, { id, shift_id: shift.id, shift_ids: [shift.id], shift_names: [shift.name], direction: dir, depart: times.depart, arrive: times.arrive, stops: times.stops });
     }
   }
-  return runs.sort((a, b) => (a.depart ?? a.arrive ?? 0) - (b.depart ?? b.arrive ?? 0));
+  return [...byTime.values()]
+    .map((r) => ({ ...r, shift_name: r.shift_names.length === 1 ? r.shift_names[0] : r.shift_names.join(' / ') }))
+    .sort((a, b) => (a.depart ?? a.arrive ?? 0) - (b.depart ?? b.arrive ?? 0));
 }
 
 // Which of a bus's runs the tablet should be on now: the one in progress, else
