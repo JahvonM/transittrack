@@ -3,6 +3,7 @@ import { hasMainAdminSwitch, isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/ma
 import { operatorOf, viewingOperator } from '../_shared/operators.ts';
 import { ACCESS_ROLES, accessGivenEmail, sendAccountEmail } from '../_shared/accountEmails.ts';
 import { billingState, grenadaToday, isDay, monthStart, paidUntilAfter } from '../_shared/operatorBilling.ts';
+import { ownerCodeIsSet, requireOwnerCode, setOwnerCode } from '../_shared/ownerCode.ts';
 
 // Transport operators (docs/operators.md), Admin → Transport operators.
 //
@@ -20,6 +21,20 @@ import { billingState, grenadaToday, isDay, monthStart, paidUntilAfter } from '.
 //   mark_paid { operator_id, months }
 //                              main admins: billing (payments are taken
 //                              outside the app; this records them)
+//   code_status                main admins: whether the removal code is set
+//   set_code { code, current_code }
+//                              main admins: set the removal code, or change it
+//                              with the current one (shared/ownerCode.ts)
+//   close { operator_id, code }
+//                              main admins, with the removal code: switch off
+//                              its accounts, tablets and office displays and
+//                              keep its records (tt_close_operator)
+//   reopen { operator_id, code }
+//                              switch back on what closing switched off
+//   delete { operator_id, code, confirm_name }
+//                              a closed operator, with the removal code and its
+//                              name typed: everything of it, and its people's
+//                              sign-ins (tt_delete_operator)
 //
 // McSween Transport, the default operator, can't be paused. A main admin's own
 // account stays where it is: switching only changes what they look at.
@@ -39,7 +54,7 @@ function logoOf(value: unknown) {
   return url;
 }
 const slugOf = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'operator';
-const publicOperator = (o: any) => o ? { id: o.id, name: o.name || '', slug: o.slug || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true } : null;
+const publicOperator = (o: any) => o ? { id: o.id, name: o.name || '', slug: o.slug || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true, closed_at: o.status === 'closed' ? o.closed_at || '' : '' } : null;
 // What anyone may know of their own operator: its name and logo for the app's
 // logo spots, and whether it is paused.
 // What main admins see of an operator's billing.
@@ -149,6 +164,7 @@ export default async function (req: Request) {
       if (body.logo_url !== undefined) patch.logo_url = logoOf(body.logo_url);
       if (body.status !== undefined) {
         if (!['active', 'suspended'].includes(body.status)) fail(400, 'Choose active or paused');
+        if (row.status === 'closed') fail(409, 'That operator is closed. Reopen it first.');
         if (body.status === 'suspended' && row.is_default === true) fail(409, "McSween Transport can't be paused");
         patch.status = body.status;
       }
@@ -192,8 +208,47 @@ export default async function (req: Request) {
       return json({ operator: { ...publicOperator(saved), ...billingOf(saved, grenadaToday()) } });
     }
 
+    if (action === 'code_status') return json({ set: await ownerCodeIsSet(db) });
+
+    if (action === 'set_code') {
+      const result = await setOwnerCode(db, { code: body.code, current: body.current_code, by: user.display_name || user.full_name || '' });
+      await audit(result === 'set' ? 'Set the removal code for transport operators' : 'Changed the removal code for transport operators');
+      return json({ ok: true, set: true });
+    }
+
+    if (action === 'close' || action === 'reopen' || action === 'delete') {
+      const row = await load(body.operator_id);
+      if (row.is_default === true) fail(409, `McSween Transport can’t be ${action === 'delete' ? 'deleted' : 'closed'}`);
+      if (action === 'close' && row.status === 'closed') fail(409, 'That operator is already closed');
+      if (action === 'reopen' && row.status !== 'closed') fail(409, 'That operator isn’t closed');
+      if (action === 'delete') {
+        if (row.status !== 'closed') fail(409, 'Close the operator first');
+        if (clean(body.confirm_name, 80).toLowerCase() !== clean(row.name, 80).toLowerCase()) fail(400, `Type the operator’s name, ${row.name}, to delete it`);
+      }
+      await requireOwnerCode(db, body.code);
+      const by = user.display_name || user.full_name || '';
+      const result = await base44.asServiceRole.operatorLifecycle(row.id, action, by);
+      if (action === 'close') {
+        await audit(`Closed transport operator ${row.name}: ${result.accounts} accounts and ${result.devices} tablets or displays switched off, records kept`, row.id);
+        return json({ ok: true, accounts: result.accounts, devices: result.devices });
+      }
+      if (action === 'reopen') {
+        await audit(`Reopened transport operator ${row.name}: ${result.accounts} accounts and ${result.devices} tablets or displays switched back on`, row.id);
+        return json({ ok: true, accounts: result.accounts, devices: result.devices });
+      }
+      // Deleted: now its people's sign-ins, so their emails can sign up again.
+      let signInsLeft = 0;
+      for (const id of Array.isArray(result.sign_ins) ? result.sign_ins : []) {
+        if (!(await base44.asServiceRole.deleteSignIn(String(id)).catch(() => false))) signInsLeft++;
+      }
+      await audit(`Deleted transport operator ${row.name} and everything of it: ${result.total} records${signInsLeft ? `, ${signInsLeft} sign-ins left to remove` : ''}`, row.id);
+      return json({ ok: true, deleted: result.total || 0, sign_ins_left: signInsLeft });
+    }
+
     if (action === 'switch') {
-      const target = body.operator_id === '' || body.operator_id === null || body.operator_id === user.operator_id ? '' : (await load(body.operator_id)).id;
+      const looked = body.operator_id === '' || body.operator_id === null || body.operator_id === user.operator_id ? null : await load(body.operator_id);
+      if (looked?.status === 'closed') fail(409, 'That operator is closed. Reopen it to look at it.');
+      const target = looked ? looked.id : '';
       if ((user.viewing_operator_id || '') !== target) await db.User.update(user.id, { viewing_operator_id: target || null });
       await audit(target ? `Looking at another transport operator` : 'Back to their own transport operator', target);
       return json({ ok: true, viewing: target });
@@ -201,6 +256,7 @@ export default async function (req: Request) {
 
     if (action === 'make_admin') {
       const row = await load(body.operator_id);
+      if (row.status === 'closed') fail(409, 'That operator is closed. Reopen it first.');
       const email = emailOf(body.email);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) fail(400, 'Enter their email address');
       const people = (await db.User.filter({ email: anyCase(email) }, '-updated_date', 5)).filter((u: any) => emailOf(u.email) === email);

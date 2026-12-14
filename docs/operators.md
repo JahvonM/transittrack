@@ -136,6 +136,35 @@ Not built: taking card payments in the app, and sending bills. Both need a
 payment provider account in McSween Transport's name (for example Stripe or
 a local card processor) and the owner's decision on which.
 
+## Removing an operator (your removal code)
+
+Admin → Transport operators. Every step asks for **your removal code**:
+- **Set it** once in the Removal code panel. It's kept only as a slow one-way
+  scramble (PBKDF2, `base44/shared/ownerCode.ts`, table `owner_code`), never as
+  the code, and nothing shows or sends it. Changing it needs the current code,
+  so only whoever knows it can. 5 wrong codes in 15 minutes and it waits.
+- **Close** an operator: its accounts are switched off (signing in and every
+  request are refused), its tablets and office displays are switched off, and
+  anyone looking at it goes back to their own operator. **Its records are
+  kept.** Main admins are never switched off. It shows as Closed.
+- **Reopen** a closed one: exactly the accounts, tablets and displays that
+  closing switched off come back (`closed_account_ids`, `closed_device_ids`).
+- **Delete everything** of a closed one: type its name and the code. In one
+  transaction (`tt_delete_operator`) every record whose `operator_id` is that
+  operator goes, in every table that has one, then the operator; then its
+  people's sign-ins are removed so their emails can sign up again. Files they
+  uploaded stay in storage, no longer linked. This can't be undone.
+
+McSween Transport can never be closed or deleted, and an operator a main admin
+belongs to can't be deleted. Close, reopen and delete run in the database
+(`tt_close_operator`, `tt_reopen_operator`, `tt_delete_operator`), callable
+only by the server. `tools/operator-check.mjs` checks all three on a real
+Postgres; `src/lib/__tests__/operatorRemoval.test.js` checks the code and the
+function.
+
+If the code is forgotten, it can only be cleared directly in the database
+(delete the `owner_code` row), then set again.
+
 ## Still to do
 
 1. Bus and sign-up tablets still show McSween Transport's logo (they have no

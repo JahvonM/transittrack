@@ -125,3 +125,58 @@ await sql("insert into public.company_membership(id,user_id,company_id,scope,act
 assert.equal(await sql("select operator_id from public.app_user where id='u-join'"),def,'joining a company of another operator moves them again');
 console.log('PASS: passengers, drivers and managers move to the operator of the company they join; admins never do');
 
+
+// Deleting an operator: only a closed one that isn't McSween Transport and has
+// no main admin; everything of it goes in one step, nothing of anyone else's.
+await sql(`insert into public.transport_operator(id,name,slug,status) values ('op-del','Gone Tours','gone','active');
+insert into public.company(id,name,operator_id) values ('co-del','Gone Hotel','op-del');
+insert into public.driver(id,full_name,operator_id,auth_user_id) values ('drv-del','Dee','op-del','phone-sign-in-1');
+insert into public.vehicle(id,name,type,company_id,driver_id) values ('bus-del','Bus D','bus','co-del','drv-del');
+insert into public.trip(id,vehicle_id,company_id,status) values ('trip-del','bus-del','co-del','scheduled');
+insert into public.part(id,part_name,quantity_in_stock,operator_id) values ('part-del','Belt',2,'op-del');
+insert into public.app_user(id,email,role,company_id,auth_user_id) values ('u-del','gone@test.invalid','staff','co-del','8d9c1c2e-1111-4a4a-9b9b-222222222222');
+update public.app_user set viewing_operator_id='op-del' where id='u-adm';`);
+const deleteOp = (id) => sql(`select public.tt_delete_operator('${id}')`);
+await assert.rejects(deleteOp('op-del'), /Close the operator first/, 'an open operator is not deleted');
+await assert.rejects(deleteOp(def), /can't be deleted/, 'McSween Transport is never deleted');
+
+// Closing keeps its records but switches off its accounts and tablets; a main
+// admin and anyone already switched off stay as they were; reopening switches
+// back on exactly those closing switched off.
+await sql(`insert into public.app_user(id,email,role,company_id,disabled) values ('u-off','off@test.invalid','staff','co-del',true);
+insert into public.kiosk_device(id,label,kiosk_type,operator_id,status) values ('kd-del','Bus tablet','driver','op-del','active'),('kd-old','Old tablet','driver','op-del','revoked');
+update public.app_user set viewing_operator_id='op-del' where id='u-adm';`);
+await assert.rejects(sql(`select public.tt_close_operator('${def}','Owner')`), /can't be closed/, 'McSween Transport is never closed');
+const closed = JSON.parse(await sql("select public.tt_close_operator('op-del','Owner')"));
+assert.deepEqual(closed, { operator: 'Gone Tours', accounts: 1, devices: 1 });
+assert.equal(await sql("select string_agg(id||'='||coalesce(disabled,false)::text, ',' order by id) from public.app_user where id in ('u-del','u-off')"), 'u-del=true,u-off=true');
+assert.equal(await sql("select string_agg(id||'='||status, ',' order by id) from public.kiosk_device where operator_id='op-del'"), 'kd-del=revoked,kd-old=revoked');
+assert.equal(await sql("select coalesce(viewing_operator_id,'') from public.app_user where id='u-adm'"), '', 'whoever was looking at it goes back');
+assert.equal(await sql("select count(*) from public.trip where id='trip-del'"), '1', 'its records are kept');
+await assert.rejects(sql("select public.tt_close_operator('op-del','Owner')"), /already closed/);
+const reopened = JSON.parse(await sql("select public.tt_reopen_operator('op-del')"));
+assert.deepEqual(reopened, { operator: 'Gone Tours', accounts: 1, devices: 1 });
+assert.equal(await sql("select string_agg(id||'='||coalesce(disabled,false)::text, ',' order by id) from public.app_user where id in ('u-del','u-off')"), 'u-del=false,u-off=true', 'only the accounts closing switched off come back');
+assert.equal(await sql("select string_agg(id||'='||status, ',' order by id) from public.kiosk_device where operator_id='op-del'"), 'kd-del=active,kd-old=revoked');
+assert.equal(await sql("select status from public.transport_operator where id='op-del'"), 'active');
+await assert.rejects(sql("select public.tt_reopen_operator('op-del')"), /isn't closed/);
+console.log('PASS: closing an operator switches off its people and tablets and keeps its records; reopening brings back exactly those');
+
+await sql("select public.tt_close_operator('op-del','Owner')");
+await sql("update public.app_user set viewing_operator_id='op-del' where id='u-adm'");
+await sql("update public.app_user set platform_owner=true, operator_id='op-del' where id='u-mgr'");
+await assert.rejects(deleteOp('op-del'), /main admin/, 'not while a main admin belongs to it');
+await sql("update public.app_user set platform_owner=false, operator_id='op-x' where id='u-mgr'");
+const companiesBefore = await sql("select count(*) from public.company where operator_id<>'op-del'");
+const result = JSON.parse(await deleteOp('op-del'));
+assert.equal(result.operator, 'Gone Tours');
+assert.deepEqual([...result.sign_ins].sort(), ['8d9c1c2e-1111-4a4a-9b9b-222222222222', 'phone-sign-in-1']);
+for (const t of tables) assert.equal(await sql(`select count(*) from public.${t} where operator_id='op-del'`), '0', `${t} emptied`);
+assert.equal(await sql("select count(*) from public.transport_operator where id='op-del'"), '0', 'the operator itself is gone');
+assert.equal(await sql("select coalesce(viewing_operator_id,'') from public.app_user where id='u-adm'"), '', 'nobody is left looking at it');
+assert.equal(await sql("select count(*) from public.company where operator_id<>'op-del'"), companiesBefore, "other operators' records stay");
+assert.equal(await sql("select count(*) from public.vehicle where id in ('bus-1','bus-x','bus-x2')"), '3');
+for (const call of ["tt_delete_operator('op-x')", "tt_close_operator('op-x','x')", "tt_reopen_operator('op-x')"]) {
+  await assert.rejects(sql(`set role authenticated; select public.${call}`), /permission denied/, 'the app itself cannot call ' + call);
+}
+console.log('PASS: deleting an operator takes only a closed one and everything of it, never McSween Transport, a main admin\'s or anyone else\'s');
