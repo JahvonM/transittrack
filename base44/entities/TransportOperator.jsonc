@@ -17,6 +17,18 @@
       "type": "string",
       "description": "The operator's logo, shown where the app has a logo slot; McSween Transport's when empty."
     },
+    "accent_color": {
+      "type": "string",
+      "description": "The operator's colour ('#rrggbb'), the default accent in the admin, staff and driver apps for its people. '' = the app's own."
+    },
+    "banner_url": {
+      "type": "string",
+      "description": "The operator's picture (https link to an uploaded image): the admin dashboard's banner, the staff app's home card and the driver phone's Today."
+    },
+    "dashboard": {
+      "type": "object",
+      "description": "The office's admin dashboard layout: { sections: [{ id, hidden, wide }], links: [admin tab ids] } (shared/dashboardLayout.ts)."
+    },
     "is_default": {
       "type": "boolean",
       "default": false,

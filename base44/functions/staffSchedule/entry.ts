@@ -2,7 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { forOperator } from '../../shared/operators.ts';
 import { riderMembershipLive } from '../../shared/routeRiders.ts';
 import { addDays, clockText, cleanDates, cleanDays, cleanShift, DAY_TYPES, DIRECTIONS, grenadaHolidays, holidaysFor, scheduleToday, validDate } from '../../shared/staffSchedule.ts';
-import { busRoad, busWeek, changedDays, changeLine, daySignature, NOTICE_DAYS, riderDays, riderWeek, scheduleRows, shiftPreviews, suggestStopTimes } from '../../shared/staffScheduleData.ts';
+import { busRoad, busSchedule, busWeek, changedDays, changeLine, daySignature, NOTICE_DAYS, riderDays, riderWeek, scheduleRows, shiftPreviews, suggestStopTimes } from '../../shared/staffScheduleData.ts';
 import { sendPushToTokens } from '../../shared/fcm.ts';
 import { pushWithPolicy } from '../../shared/notificationPolicy.ts';
 import { secrets } from 'base44:runtime';
@@ -140,6 +140,24 @@ export default async function(req) {
     const allowed = await managedCompanies(db, user);
     if (allowed && !allowed.length) fail(403, 'Administrators and company managers only');
     if (body.company_id !== undefined && !idOk(body.company_id)) fail(400, 'Invalid company');
+
+    // Today's runs on every bus (Admin → Overview's "Today's staff runs").
+    if (body.action === 'today_runs') {
+      const ids = allowed || (await db.Company.list('name', 1000)).map((c) => c.id);
+      const wanted = body.company_id ? ids.filter((id) => id === body.company_id) : ids;
+      const shifts = (await db.StaffShift.list('created_date', 1000).catch(() => [])).filter((s) => wanted.includes(s.company_id) && s.active !== false);
+      const busIds = [...new Set(shifts.flatMap((s) => DIRECTIONS.map((d) => s.runs?.[d]?.vehicle_id)).filter(Boolean))].slice(0, 30);
+      const out = [];
+      for (const id of busIds) {
+        const bus = await db.Vehicle.get(id).catch(() => null);
+        if (!bus || !wanted.includes(bus.company_id)) continue;
+        const day = await busSchedule(db, bus).catch(() => null);
+        if (!day?.runs?.length) continue;
+        out.push({ bus_id: bus.id, bus_name: bus.name || 'Bus', company_id: bus.company_id, runs: day.runs.map((r) => ({ id: r.id, direction: r.direction, depart: r.depart, arrive: r.arrive, shift_name: r.shift_name, shift_ids: r.shift_ids, riders: r.refs.length })) });
+      }
+      return Response.json({ date: scheduleToday(), buses: out.sort((a, b) => a.bus_name.localeCompare(b.bus_name)) });
+    }
+
     let companyId = body.company_id || '';
     let companies = null;
     if (!allowed) {

@@ -12,6 +12,7 @@ import { clockText } from "../../../base44/shared/staffSchedule.ts";
 import { RunAlert, TodayRuns } from "@/components/driver/DriverTodayRuns";
 import PhoneJobs from "@/components/driverPhone/PhoneJobs";
 import { SosButton, SosSent } from "@/components/driverPhone/SosButton";
+import { useOperator } from "@/hooks/useOperator";
 
 const time = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) : "");
@@ -52,6 +53,8 @@ function ContactRow({ label, phone }) {
 
 export default function TodayTab({ today, driverName, onPickBus, onStartShift, onEndShift, onWalkaround, backupSentAt, onMessages, onDocuments, onDirectionChange, onMark, onSos, onCancelSos, onJobStep, driving = false, markingRef = "" }) {
   const view = useMemo(() => directionView(today), [today]);
+  // The office's own picture (Admin → Overview → Customise), above Today.
+  const banner = useOperator().operator?.banner_url || "";
   const home = view?.trip_direction === "to_home";
   const { buses = [], bus, route, pickups = [], shift, last_shift: lastShift, notices = [], contacts, workplace, walkaround } = view || {};
   const [panel, setPanel] = useState(null);
@@ -81,6 +84,8 @@ export default function TodayTab({ today, driverName, onPickBus, onStartShift, o
         <p className="text-body-sm text-muted-foreground">{new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</p>
         <h1 className="text-headline">Today</h1>
       </header>
+
+      {banner && <img src={banner} alt="" className="tt-phone-banner h-32 w-full rounded-2xl object-cover" decoding="async" />}
 
       {bus && today?.sos && <SosSent dispatchPhone={contacts?.dispatch_phone} onCancel={onCancelSos} />}
 
