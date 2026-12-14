@@ -1,0 +1,54 @@
+{
+  "name": "OwnerCode",
+  "type": "object",
+  "description": "The owner's removal code for transport operators (docs/operators.md), kept only as a one-way scramble. Server-only: nothing in the app reads or writes it; functions operators only.",
+  "required": [
+    "purpose"
+  ],
+  "properties": {
+    "purpose": {
+      "type": "string",
+      "description": "What the code is for: operator-removal."
+    },
+    "code_hash": {
+      "type": "string",
+      "description": "PBKDF2-SHA256 of the code with the salt below. Never the code itself."
+    },
+    "salt": {
+      "type": "string"
+    },
+    "iterations": {
+      "type": "number"
+    },
+    "set_by_name": {
+      "type": "string",
+      "description": "Who last set it (name only)."
+    },
+    "set_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    }
+  }
+}

@@ -693,6 +693,27 @@ export function createClientFromRequest(req: Request) {
       }
       return res.json();
     },
+    // TransitTrack-only extension: close, reopen or delete a transport
+    // operator, each in one transaction (tt_close_operator, tt_reopen_operator,
+    // tt_delete_operator), for the operators function.
+    async operatorLifecycle(operatorId: string, action: string, by = '') {
+      const call = action === 'close' ? ['tt_close_operator', { p_operator_id: operatorId, p_by: by }]
+        : action === 'reopen' ? ['tt_reopen_operator', { p_operator_id: operatorId }]
+        : action === 'delete' ? ['tt_delete_operator', { p_operator_id: operatorId }] : null;
+      if (!call) throw httpError(400, 'Unknown operator change');
+      const res = await runtime.fetch(`${supabaseUrl()}/rest/v1/rpc/${call[0]}`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(120000),
+        headers: serverHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(call[1]),
+      });
+      if (!res.ok) {
+        const detail = await res.json().catch(() => ({}));
+        if (detail.code === 'P0002') throw httpError(404, 'Operator not found');
+        if (detail.code === '22023') throw httpError(409, String(detail.message || 'That can’t be done to this operator'));
+        throw httpError(503, 'That isn’t available right now. Nothing was changed.');
+      }
+      return res.json();
+    },
     // TransitTrack-only extension: remove a person's Supabase sign-in, for
     // deleteAccount. True once it is gone (or already was); false when
     // Supabase refuses, e.g. a 3D scan still names it as its maker.
