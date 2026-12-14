@@ -77,8 +77,10 @@ class TabletRecordings(private val activity:Activity) {
      }else{
       val name=b.getString("name");val source=store.find(name)
       require(source.isFile && !DashcamFiles.partial(source) && source.length() in 1..33554432L)
-      // Protect before opening so loop cleanup cannot remove an in-flight clip.
-      val held=store.protect(name);val bytes=held.length();require(bytes in 1..33554432L)
+      // Pin while it is sent so loop cleanup cannot remove it, without using up the protected clip space.
+      store.pin(name)
+      try{
+      val held=source;val bytes=held.length();require(bytes in 1..33554432L)
       transferAllowed(s)
       s.peer?.sendJson(JSONObject().put("type","start").put("id",id).put("name",held.name).put("bytes",bytes))
       val digest=java.security.MessageDigest.getInstance("SHA-256");var sent=0L
@@ -89,6 +91,7 @@ class TabletRecordings(private val activity:Activity) {
       require(sent==bytes);transferAllowed(s)
       val hash=digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
       s.peer?.sendJson(JSONObject().put("type","end").put("id",id).put("bytes",sent).put("sha256",hash))
+      }finally{store.unpin(name)}
      }
     }catch(_:CancellationException){throw CancellationException()}
     catch(_:Exception){withContext(Dispatchers.Main){finish(s,"failed")}}
