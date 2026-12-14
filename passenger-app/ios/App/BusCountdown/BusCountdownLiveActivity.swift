@@ -24,8 +24,9 @@ struct BusCountdownLiveActivity: Widget {
                         .lineLimit(1)
                 }
                 Spacer()
-                CountdownText(arrivesAt: context.state.arrivesAt)
+                CountdownText(arrivesAt: context.state.arrivesAt, stale: context.isStale)
                     .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .minimumScaleFactor(0.5)
                     .frame(maxWidth: 120, alignment: .trailing)
             }
             .padding()
@@ -36,7 +37,7 @@ struct BusCountdownLiveActivity: Widget {
                     Text(context.attributes.bus).font(.headline)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    CountdownText(arrivesAt: context.state.arrivesAt)
+                    CountdownText(arrivesAt: context.state.arrivesAt, stale: context.isStale)
                         .font(.title2.bold())
                         .frame(maxWidth: 90, alignment: .trailing)
                 }
@@ -49,7 +50,7 @@ struct BusCountdownLiveActivity: Widget {
             } compactLeading: {
                 Image(systemName: "bus.fill")
             } compactTrailing: {
-                CountdownText(arrivesAt: context.state.arrivesAt)
+                CountdownText(arrivesAt: context.state.arrivesAt, stale: context.isStale)
                     .frame(maxWidth: 52)
             } minimal: {
                 Image(systemName: "bus.fill")
@@ -60,13 +61,19 @@ struct BusCountdownLiveActivity: Widget {
 
 private struct CountdownText: View {
     let arrivesAt: Date
+    let stale: Bool
 
     var body: some View {
         let start = Date.now
-        // A range must not run backwards: once the time has passed, show 0:00.
-        let end = max(arrivesAt, start)
-        Text(timerInterval: start...end, countsDown: true)
-            .monospacedDigit()
-            .multilineTextAlignment(.trailing)
+        // Once the time has passed (the system also marks it stale then) say so
+        // instead of sitting at 0:00. A range must not run backwards.
+        if stale || arrivesAt <= start {
+            Text("Arrived")
+                .multilineTextAlignment(.trailing)
+        } else {
+            Text(timerInterval: start...arrivesAt, countsDown: true)
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+        }
     }
 }
