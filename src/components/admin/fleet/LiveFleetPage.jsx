@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Activity, AlertTriangle, BarChart3, Bus, ChevronRight, Film, History, Lock, MapPin, Search, Users, Video } from "lucide-react";
+import { Activity, AlertTriangle, BarChart3, Bus, ChevronRight, Film, History, Lock, MapPin, Search, Users, Video, Wifi } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import useAdminFocus from "@/hooks/useAdminFocus";
 import useUserLocation from "@/hooks/useUserLocation";
@@ -19,6 +19,7 @@ import { busSummaries, cameraTablets, fleetAlerts } from "@/lib/fleetWorkspace";
 import { healthRows } from "@/lib/fleetHealth";
 import BusPanel from "@/components/admin/fleet/BusPanel";
 import CameraWall, { SavedClips } from "@/components/admin/fleet/CameraWall";
+import DataUsagePanel from "@/components/admin/fleet/DataUsagePanel";
 import FleetHealthTable from "@/components/admin/fleet/FleetHealthTable";
 
 const LiveTransitMap = lazy(() => import("@/components/map3d/LiveTransitMap"));
@@ -363,10 +364,10 @@ export default function LiveFleetPage({
         <SheetContent side="right" className={cn("w-full overflow-y-auto", monitorWindow ? "sm:max-w-none" : "sm:max-w-5xl")}>
           <SheetHeader className="pb-2 text-left">
             <SheetTitle>Cameras</SheetTitle>
-            <SheetDescription>Watch the fleet's cameras, with the map beside them if you like, or play back saved dashcam clips. A bus's name opens it.</SheetDescription>
+            <SheetDescription>Watch the fleet's cameras, with the map beside them if you like, play back saved dashcam clips, or check how much mobile data each bus has used. A bus's name opens it.</SheetDescription>
           </SheetHeader>
           <div className="mb-3 flex rounded-xl bg-secondary p-1" role="tablist" aria-label="Cameras">
-            {[["live", "Watch live", Video], ["clips", "Saved clips", Film]].map(([v, l, Icon]) => (
+            {[["live", "Watch live", Video], ["clips", "Saved clips", Film], ["data", "Data usage", Wifi]].map(([v, l, Icon]) => (
               <button key={v} type="button" role="tab" aria-selected={cameraView === v} onClick={() => setCameraView(v)}
                 className={cn("flex h-9 items-center gap-2 rounded-lg px-3 text-body-sm font-semibold", cameraView === v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}><Icon className="h-4 w-4" aria-hidden="true" />{l}</button>
             ))}
@@ -393,6 +394,7 @@ export default function LiveFleetPage({
             </div>
           )}
           {sheet === "cameras" && cameraView === "live" && <CameraWall rows={rows} cameraOf={cameraOf} cameraIds={cameraIds} alertBusIds={alertBusIds} pickedId={locateId || busFocus} onOpenBus={openBus} monitor={monitorWindow} routes={routes} onLocate={camMap ? (id) => { setLocateId(id); setFocusN((n) => n + 1); } : null} />}
+          {sheet === "cameras" && cameraView === "data" && <DataUsagePanel />}
           {sheet === "cameras" && cameraView === "clips" && <SavedClips key={clipsId} tablets={recordingTablets} vehicles={vehicles} initialId={clipsId} />}
         </SheetContent>
       </Sheet>

@@ -299,3 +299,38 @@ test('snapshot mode: a bus shows a labelled snapshot, never "Live", and can be s
   await expect(wall.getByText(/Snapshot mode: each picture/)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('data usage: each bus, its restriction, measured vs estimated vs carrier, and saving an allowance', async ({ page }) => {
+  const { data, errors } = await open(page);
+  const calls = [];
+  const used = (cam, est, car = 0) => ({ camera: Math.max(cam, est), cameraMeasured: cam, cameraEstimated: est, audio: 0, app: 1e8, total: Math.max(cam, est) + 1e8, carrier: car });
+  await page.route('**/functions/v1/vehicleData', (r) => {
+    const b = r.request().postDataJSON() || {};
+    calls.push(b);
+    if (b.operation !== 'summary') return r.fulfill({ json: { ok: true } });
+    const policy = { allowanceGb: 20, reducePct: 70, restrictPct: 80, suspendPct: 90, blockPct: 100 };
+    return r.fulfill({ json: { note: 'Used = counted by the app on the tablet, or estimated by the server. It is not the carrier’s figure.', defaults: policy, plans: [],
+      vehicles: [
+        { vehicle_id: data.vehicles[0].id, name: data.vehicles[0].name, company_id: 'c1', company_name: 'Alpha', plan_scope: 'default', allowance_gb: 20, policy, billing_day: 1, period_start: '2026-12-01', used: used(0, 15e9, 12e9), today: null, used_pct: 75.5, restriction: 'reduced', message: 'Video quality reduced: this vehicle has used most of its data allowance.', projected: 30e9 },
+        { vehicle_id: data.vehicles[1].id, name: data.vehicles[1].name, company_id: 'c1', company_name: 'Alpha', plan_scope: 'default', allowance_gb: 20, policy, billing_day: 1, period_start: '2026-12-01', used: used(1e9, 0), today: null, used_pct: 5.5, restriction: 'normal', message: '', projected: null },
+      ] } });
+  });
+  const wall = cameras(page);
+  await wall.getByRole('tab', { name: 'Data usage' }).click();
+  const list = wall.getByRole('list', { name: 'Data used by each bus' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  // The bus nearest its limit comes first, with its restriction and the reason in words.
+  await expect(list.getByRole('listitem').first()).toContainText(data.vehicles[0].name);
+  await expect(list.getByRole('listitem').first()).toContainText('Quality reduced');
+  await expect(list.getByRole('listitem').first()).toContainText('Video quality reduced');
+  await expect(list.getByRole('listitem').first()).toContainText('(estimated)');
+  await expect(list.getByRole('listitem').first()).toContainText('carrier says 12.0 GB');
+  await expect(wall.getByText(/not the carrier/)).toBeVisible();
+  // Saving a bus's allowance sends exactly what was typed.
+  await list.getByRole('listitem').first().getByRole('button', { name: /Change this bus/ }).click();
+  const form = wall.getByRole('form', { name: 'Data allowance' });
+  await form.getByLabel('Allowance (GB / month)').fill('8');
+  await form.getByRole('button', { name: /allowance/i }).first().click();
+  await expect.poll(() => calls.filter((x) => x.operation === 'set_plan')).toEqual([expect.objectContaining({ scope: 'vehicle', vehicle_id: data.vehicles[0].id, allowance_gb: 8, reduce_pct: 70, billing_day: 1 })]);
+  expect(errors).toEqual([]);
+});

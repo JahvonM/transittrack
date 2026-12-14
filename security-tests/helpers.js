@@ -65,7 +65,12 @@ function matches(row,query) {
  return Object.entries(query).every(([key,value])=>{
   if(key==='$or')return value.some(q=>matches(row,q));
   if(key==='$and')return value.every(q=>matches(row,q));
-  if(value && typeof value==='object')return value.$in?value.$in.includes(row[key]):value.$ne?row[key]!==value.$ne:false;
+  if(value && typeof value==='object') {
+   if(value.$in)return value.$in.includes(row[key]);
+   if(value.$ne!==undefined)return row[key]!==value.$ne;
+   const cmp=[['$gte',(a,b)=>a>=b],['$gt',(a,b)=>a>b],['$lte',(a,b)=>a<=b],['$lt',(a,b)=>a<b]].filter(([op])=>op in value);
+   return cmp.length>0 && cmp.every(([op,f])=>row[key]!=null && f(row[key],value[op]));
+  }
   return row[key]===value;
  });
 }

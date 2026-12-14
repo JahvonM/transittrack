@@ -45,3 +45,37 @@ describe("mobile data policy", () => {
     expect(streamingAllowance("blocked", "hd")).toMatchObject({ routine: false, onDemand: false });
   });
 });
+
+import { resolvePlan, billingPeriodStart, nextPeriodStart, usageTotals, projectPeriod, estimateCameraBytes } from "../../../base44/shared/dataPolicy.ts";
+describe("data plans and totals", () => {
+  const plans = [
+    { scope: "fleet", allowance_gb: 20 },
+    { scope: "company", company_id: "c1", allowance_gb: 10, billing_day: 15 },
+    { scope: "vehicle", vehicle_id: "v1", allowance_gb: 5, reduce_pct: 50 },
+  ];
+  it("uses the most specific plan", () => {
+    expect(resolvePlan(plans, { id: "v1", company_id: "c1" }).policy.allowanceGb).toBe(5);
+    expect(resolvePlan(plans, { id: "v2", company_id: "c1" })).toMatchObject({ scope: "company", billingDay: 15 });
+    expect(resolvePlan(plans, { id: "v3", company_id: "c9" }).scope).toBe("fleet");
+    expect(resolvePlan([], { id: "v3" })).toMatchObject({ scope: "default", billingDay: 1 });
+  });
+  it("finds the billing cycle that contains a date", () => {
+    const t = Date.UTC(2026, 11, 14);
+    expect(billingPeriodStart(t, 1)).toBe("2026-12-01");
+    expect(billingPeriodStart(t, 20)).toBe("2026-11-20");
+    expect(billingPeriodStart(t, 14)).toBe("2026-12-14");
+    expect(nextPeriodStart("2026-11-20")).toBe("2026-12-20");
+    expect(nextPeriodStart("2026-12-01")).toBe("2027-01-01");
+  });
+  it("totals measured and estimated use without mixing in the carrier's figure", () => {
+    const t = usageTotals([{ camera_bytes: 100, camera_estimated_bytes: 300, audio_bytes: 10, app_bytes: 5, carrier_reported_bytes: 999 }, { camera_bytes: 50, app_bytes: 5 }]);
+    expect(t).toMatchObject({ cameraMeasured: 150, cameraEstimated: 300, camera: 300, audio: 10, app: 10, total: 320, carrier: 999 });
+  });
+  it("projects the cycle only once there is a day of data, and estimates camera bytes", () => {
+    const start = "2026-12-01";
+    expect(projectPeriod(1000, start, Date.UTC(2026, 11, 1, 12))).toBeNull();
+    expect(projectPeriod(1000, start, Date.UTC(2026, 11, 11))).toBe(3100);
+    expect(estimateCameraBytes(60000, 50)).toBe(375000);
+    expect(estimateCameraBytes(-5, 50)).toBe(0);
+  });
+});

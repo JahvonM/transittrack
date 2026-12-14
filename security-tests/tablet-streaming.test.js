@@ -203,4 +203,43 @@ describe("safe tablet failure diagnostics",()=>{
   const f=fixture(),b=await f.begin("screen");await f.call("prepare",b);
   expect((await f.call("quality",{session_id:b.session_id,quality:"enlarged"})).status).toBe(400);
  });
+ it("refuses camera views for a bus that has used its data allowance, says why, and never touches screen support",async()=>{
+  const f=fixture(),day=new Date().toISOString().slice(0,10);
+  f.c.tables.VehicleDataUsage=[{id:"u",vehicle_id:f.d.vehicle_id,day,camera_bytes:21e9}];
+  const r=await f.call("request",{device_id:f.d.id,capability:"camera_back"});
+  expect(r.status).toBe(409);expect(r.body.error).toMatch(/data allowance/i);
+  expect(f.c.tables.TabletSupportSession||[]).toHaveLength(0);
+  expect((await f.call("request",{device_id:f.d.id,capability:"screen"})).status).toBe(200);
+ });
+ it("pauses routine monitoring first, but still allows an admin to look on demand",async()=>{
+  const f=fixture(),day=new Date().toISOString().slice(0,10);
+  f.c.tables.VehicleDataUsage=[{id:"u",vehicle_id:f.d.vehicle_id,day,camera_bytes:16.5e9}]; // 82%
+  const routine=await f.call("request",{device_id:f.d.id,capability:"camera_back",routine:true});
+  expect(routine.status).toBe(409);expect(routine.body.error).toMatch(/on-demand/i);
+  const onDemand=await f.call("request",{device_id:f.d.id,capability:"camera_back"});
+  expect(onDemand.status).toBe(200);
+  expect(f.c.tables.KioskDevice[0].support_request.restriction).toBe("on_demand_only");
+ });
+ it("lowers the picture as the allowance fills, and stops a watched bus at renewal when it runs out",async()=>{
+  const f=fixture(),day=new Date().toISOString().slice(0,10);
+  f.settings.TT_CAMERA_PROFILE="standard";
+  f.c.tables.VehicleDataUsage=[{id:"u",vehicle_id:f.d.vehicle_id,day,camera_bytes:15e9}]; // 75%: reduced
+  const b=await f.begin("camera_back");await f.call("prepare",b);
+  expect((await f.call("publish",b)).body.video.profile).toBe("ultra_eco");
+  await f.call("offer",{...b,sdp:offer});
+  expect((await f.call("renew",{session_id:b.session_id})).status).toBe(200);
+  f.c.tables.VehicleDataUsage[0].camera_bytes=21e9;
+  const r=await f.call("renew",{session_id:b.session_id});
+  expect(r.status).toBe(409);expect(r.body.error).toMatch(/data allowance/i);
+  expect(f.c.tables.TabletSupportSession[0].state).toBe("ended");
+ });
+ it("adds an estimate of what a finished camera view used to the bus's day",async()=>{
+  const f=fixture(),b=await f.begin("camera_back");
+  await f.call("prepare",b);await f.call("offer",{...b,sdp:offer});
+  f.c.tables.TabletSupportSession[0].created_at=new Date(Date.now()-600000).toISOString();
+  await f.call("end",{session_id:b.session_id});
+  const row=f.c.tables.VehicleDataUsage?.find(r=>r.vehicle_id===f.d.vehicle_id);
+  expect(row.camera_estimated_bytes).toBeGreaterThan(3e6); // about 10 minutes at 50 Kbps = 3.75 MB
+  expect(row.camera_estimated_bytes).toBeLessThan(5e6);
+ });
 });

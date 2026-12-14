@@ -1,5 +1,6 @@
 import { secrets } from 'base44:runtime';
 import { encoderSettings, isProfileId, DEFAULT_PROFILE, PROFILES } from './cameraProfiles.ts';
+import { streamingAllowance } from './dataPolicy.ts';
 const PROFILE_ORDER:string[]=PROFILES.map(p=>p.id);
 function iceUrl(value:any,kind:string) {
  if(typeof value!=='string' || value.length>256)return null;
@@ -63,7 +64,7 @@ export function supportBinding(s:any,d:any) {
 // Quality for a camera view. Fleet-wide default is Ultra Eco; TT_CAMERA_PROFILE may name another profile.
 // While an admin has the view enlarged, it is raised to TT_CAMERA_ENLARGED_PROFILE (default Standard), never
 // lowered below the grid profile. The tablet clamps either to what its own camera supports. Screen sharing is not affected.
-export function cameraVideoSettings(capability:string, quality:string='grid') {
+export function cameraVideoSettings(capability:string, quality:string='grid', restriction:string='normal') {
  if(capability==='screen')return null;
  const set=secrets.get('TT_CAMERA_PROFILE');
  const base=isProfileId(set)?set:DEFAULT_PROFILE;
@@ -73,6 +74,8 @@ export function cameraVideoSettings(capability:string, quality:string='grid') {
   const want=isProfileId(big)?big:'standard';
   id=PROFILE_ORDER.indexOf(want)>PROFILE_ORDER.indexOf(base)?want:base;
  }
+ // The vehicle's data allowance can only lower the picture, never raise it.
+ id=streamingAllowance(restriction as any,id as any).profile;
  const e=encoderSettings(id,null);
  return {profile:e.profile,height:e.height,fps:e.fps,bitrateKbps:e.bitrateKbps};
 }

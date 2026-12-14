@@ -18,7 +18,7 @@ async function invoke(operation, extra = {}) {
 // camera. capabilities: which views to offer (default: screen and both
 // cameras). start: a view to ask for as soon as viewing is available, so one
 // tap on the bus starts it (the admin's tap is still the request).
-export default function TabletRemoteViewer({device, compact = false, capabilities = null, start = null, quality = "grid", snapshotEverySec = 0}) {
+export default function TabletRemoteViewer({device, compact = false, capabilities = null, start = null, quality = "grid", snapshotEverySec = 0, routine = false}) {
  const [relay, setRelay] = useState(false), [enabled, setEnabled] = useState(null), [session, setSession] = useState(null);
  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [live, setLive] = useState(false), [cap, setCap] = useState(null);
  const video = useRef(null), room = useRef(null), sessionRef = useRef(null), alive = useRef(false), connecting = useRef(false), epoch = useRef(0);
@@ -45,7 +45,7 @@ export default function TabletRemoteViewer({device, compact = false, capabilitie
   want.current.cap = canAutoReconnect(capability) ? capability : null;
   setBusy(true); setError(""); setCap(capability);
   try {
-   const r = await invoke("request", {device_id:device.id, capability});
+   const r = await invoke("request", {device_id:device.id, capability, ...(routine ? {routine:true} : {})});
    if(!alive.current || (auto && want.current.cap !== capability)) { await invoke("end", {session_id:r.session.id}); return; }
    sessionRef.current = r.session; setSession(r.session);
   } catch(e) {

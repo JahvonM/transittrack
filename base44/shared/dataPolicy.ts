@@ -44,3 +44,45 @@ export const RESTRICTION_TEXT: Record<Restriction, string> = {
  suspended: 'Camera streaming suspended: this vehicle is close to its data allowance.',
  blocked: 'Camera streaming blocked: this vehicle has used its data allowance. Essential services continue.',
 };
+
+// ---- Plans, billing periods and totals ----
+/** The plan that applies to a vehicle: its own row, else its company's, else the fleet's, else defaults. */
+export function resolvePlan(plans: any[], vehicle: {id?: string; company_id?: string} | null | undefined) {
+ const rows = Array.isArray(plans) ? plans : [];
+ const pick = rows.find(p => p.scope === 'vehicle' && vehicle?.id && p.vehicle_id === vehicle.id)
+  || rows.find(p => p.scope === 'company' && vehicle?.company_id && p.company_id === vehicle.company_id)
+  || rows.find(p => p.scope === 'fleet');
+ const policy = resolvePolicy(pick ? {allowanceGb: pick.allowance_gb, reducePct: pick.reduce_pct, restrictPct: pick.restrict_pct, suspendPct: pick.suspend_pct, blockPct: pick.block_pct} : null);
+ const day = Number(pick?.billing_day);
+ return {policy, billingDay: Number.isInteger(day) && day >= 1 && day <= 28 ? day : 1, scope: pick?.scope || 'default', cameraProfile: pick?.camera_profile || null};
+}
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+/** First day (YYYY-MM-DD, UTC) of the billing cycle that contains `nowMs`. */
+export function billingPeriodStart(nowMs: number, billingDay = 1) {
+ const d = new Date(nowMs), bd = Math.min(28, Math.max(1, Math.floor(billingDay) || 1));
+ const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - (d.getUTCDate() < bd ? 1 : 0), bd));
+ return ymd(start);
+}
+export function nextPeriodStart(startDay: string) {
+ const [y, m, d] = startDay.split('-').map(Number);
+ return ymd(new Date(Date.UTC(y, m, d)));
+}
+/** What the app itself counted or estimated. Carrier figures are separate and never added in. */
+export function usageTotals(rows: any[]) {
+ const sum = (k: string) => rows.reduce((t, r) => t + (Number.isFinite(Number(r[k])) ? Number(r[k]) : 0), 0);
+ const cameraMeasured = sum('camera_bytes'), cameraEstimated = sum('camera_estimated_bytes');
+ // Use the larger camera figure so an under-reporting tablet cannot hide real use.
+ const camera = Math.max(cameraMeasured, cameraEstimated), audio = sum('audio_bytes'), app = sum('app_bytes');
+ return {camera, cameraMeasured, cameraEstimated, audio, app, total: camera + audio + app, carrier: sum('carrier_reported_bytes')};
+}
+/** Straight-line estimate of the cycle's total from use so far. Null until there is a day's worth of data. */
+export function projectPeriod(usedBytes: number, startDay: string, nowMs: number) {
+ const start = Date.parse(startDay + 'T00:00:00Z'), end = Date.parse(nextPeriodStart(startDay) + 'T00:00:00Z');
+ const elapsed = nowMs - start;
+ if (!(elapsed >= 86_400_000) || !(usedBytes > 0)) return null;
+ return Math.round(usedBytes * ((end - start) / elapsed));
+}
+/** Rough camera bytes for a view that ran `ms` at a profile's bitrate. An estimate, never a measurement. */
+export function estimateCameraBytes(ms: number, bitrateKbps: number) {
+ return Number.isFinite(ms) && ms > 0 && bitrateKbps > 0 ? Math.round((ms / 1000) * bitrateKbps * 1000 / 8) : 0;
+}

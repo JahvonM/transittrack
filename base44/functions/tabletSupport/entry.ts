@@ -3,6 +3,7 @@ import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicS
 import { strictControlDevice } from '../../shared/tabletControl.ts';
 import { authorizeSupportAdmin, supportRequest, renewSupportLease } from '../../shared/tabletSupportPolicy.ts';
 import { isMainAdmin } from '../../shared/mainAdmin.ts';
+import { restrictionForDevice, addCameraEstimate } from '../../shared/vehicleData.ts';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const terminal=s=>s.ended_at || ['ended','denied','failed','expired'].includes(s.state);
 export default async function(req) {
@@ -22,6 +23,12 @@ export default async function(req) {
    action:'update',entity:'KioskDevice',record_id:s.device_id,page:'/admin/kiosks',
    summary:'Remote support '+event+' · '+s.capability+' · session '+s.id});
   const finish=async(s,state,failure_code=null)=>{
+   if(s.capability!=='screen' && ['connecting','active'].includes(s.state)) {
+    // What this view probably used, for the data dashboard. An estimate, not a measurement.
+    const dev=await db.KioskDevice.get(s.device_id).catch(()=>null);
+    const kbps=cameraVideoSettings(s.capability,dev?.support_request?.quality,dev?.support_request?.restriction)?.bitrateKbps||0;
+    await addCameraEstimate(db,dev,Date.now()-Date.parse(s.created_at),kbps);
+   }
    await db.TabletSupportSession.update(s.id,{state,ended_at:new Date().toISOString(),offer_sdp:'',answer_sdp:'',failure_code:state==='failed'?supportFailureCode(failure_code):null});
    await audit(s,state).catch(()=>{});
    return reply({ok:true,session:publicSupport({...s,state,failure_code})});
@@ -30,6 +37,10 @@ export default async function(req) {
    if(!config)return reply({error:'Direct remote viewing is not enabled yet'},503);
    const d=await db.KioskDevice.get(b.device_id).catch(()=>null);
    const built=supportRequest(admin,d,b.capability);
+   // The bus's data allowance. Never bypassed silently: the admin is told why.
+   const lim=b.capability==='screen'?null:await restrictionForDevice(db,d);
+   if(lim && !lim.cap.onDemand)return reply({error:lim.text},409);
+   if(lim && b.routine===true && !lim.cap.routine)return reply({error:lim.text},409);
    if(d.helper_health?.support_available!==true || d.helper_health?.support_transport!=='webrtc')return reply({error:'Install the direct-viewing kiosk update first'},409);
    if(supportNotice(d)) {
     const prior=await db.TabletSupportSession.get(d.support_request.id).catch(()=>null);
@@ -37,7 +48,7 @@ export default async function(req) {
    }
    const s=await db.TabletSupportSession.create({...built,transport:'webrtc',requested_name:String(admin.full_name||'Administrator').slice(0,80),
     company_id:d.company_id,vehicle_id:d.vehicle_id||'',kiosk_type:d.kiosk_type});
-   await db.KioskDevice.update(d.id,{support_request:{id:s.id,expires_at:s.expires_at}});
+   await db.KioskDevice.update(d.id,{support_request:{id:s.id,expires_at:s.expires_at,restriction:lim?.restriction||'normal'}});
    await audit(s,'requested');
    return reply({session:publicSupport(s)});
   }
@@ -69,8 +80,11 @@ export default async function(req) {
   }
   if(b.operation==='renew') {
    const next=renewSupportLease(s,admin);
+   // Re-check the allowance on every renewal: a bus that has used it up stops being watched.
+   const lim=s.capability==='screen'?null:await restrictionForDevice(db,d);
+   if(lim && !lim.cap.onDemand){await finish(s,'ended');return reply({error:lim.text},409);}
    await db.TabletSupportSession.update(s.id,{expires_at:next.expires_at});
-   await db.KioskDevice.update(d.id,{support_request:{...d.support_request,id:s.id,expires_at:next.expires_at}});
+   await db.KioskDevice.update(d.id,{support_request:{...d.support_request,id:s.id,expires_at:next.expires_at,restriction:lim?.restriction||'normal'}});
    return reply({ok:true,session:publicSupport(next)});
   }
   if(b.operation==='prepare') {
@@ -78,11 +92,11 @@ export default async function(req) {
    await db.TabletSupportSession.update(s.id,{state:'waiting_permission'});await audit(s,'waiting_permission');
    return reply({id:s.id,capability:s.capability,admin_name:s.requested_name,ttl_ms:Math.max(0,Date.parse(s.expires_at)-Date.now())});
   }
-  if(b.operation==='pulse')return reply({ok:true,id:s.id,ttl_ms:Math.max(0,Date.parse(s.expires_at)-Date.now()),video:cameraVideoSettings(s.capability,d.support_request?.quality)});
+  if(b.operation==='pulse')return reply({ok:true,id:s.id,ttl_ms:Math.max(0,Date.parse(s.expires_at)-Date.now()),video:cameraVideoSettings(s.capability,d.support_request?.quality,d.support_request?.restriction)});
   if(b.operation==='publish') {
    if(s.state!=='waiting_permission')return reply({error:'Permission request is not active'},409);
    await audit(s,'publisher_authorized');
-   return reply({id:s.id,capability:s.capability,video:cameraVideoSettings(s.capability,d.support_request?.quality),...await supportIce(config,s,'tablet')});
+   return reply({id:s.id,capability:s.capability,video:cameraVideoSettings(s.capability,d.support_request?.quality,d.support_request?.restriction),...await supportIce(config,s,'tablet')});
   }
   if(b.operation==='offer') {
    if(!['waiting_permission','connecting'].includes(s.state))return reply({error:'Invalid state'},409);

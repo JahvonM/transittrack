@@ -1,4 +1,8 @@
-# Proposal: mobile data tracking (needs approval)
+# Mobile data tracking (approved, built)
+
+Status: approved. The two tables, the `vehicleData` function, server-side limits and the Data usage dashboard are built. Still to do: the tablet reporting its own measured bytes (Android), and a read-only DigitalOcean bandwidth feed. Until tablets report, camera use is an estimate from how long views ran, and the dashboard says so.
+
+Original proposal below.
 
 Nothing in this folder is applied. Files in `supabase/migrations/` are applied to the Supabase project automatically when they reach GitHub, so these two entity schemas are kept in `docs/camera-upgrade/proposed/` until you approve them.
 
