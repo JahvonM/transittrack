@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.57';
+import { forOperator } from '../../shared/operators.ts';
 import { reserveAttempt } from '../../shared/atomicOps.ts';
 import { CLOSED_TRIP as CLOSED, issueVisitorLink, sha256Hex as hash } from '../../shared/visitorLinks.ts';
 
@@ -49,8 +50,10 @@ export default async function(req: Request) {
       if (user?.role !== 'admin') return json({ error: 'Administrators only' }, 403);
       if (typeof body.trip_id !== 'string' || body.trip_id.length > 128) return json({error:'Choose a trip'},400);
       if (!(await reserveAttempt(base44, 'visitor-link:' + user.id, 30, 60_000))) return json({error:'Try again in a minute'},429);
-      const trip = await db.Trip.get(body.trip_id);
-      const link = await issueVisitorLink(db, trip);
+      // A job of their own operator only (shared/operators.ts).
+      const mine = forOperator(db, user);
+      const trip = await mine.Trip.get(body.trip_id);
+      const link = await issueVisitorLink(mine, trip);
       if (!link) return json({error:'Assign an active job to a vehicle first'},409);
       return json(link);
     }

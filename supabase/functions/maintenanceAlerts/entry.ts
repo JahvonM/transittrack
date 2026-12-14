@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { forOperator, inOperatorOffice } from '../_shared/operators.ts';
 import { emailWithPolicy } from '../_shared/notificationPolicy.ts';
 import { remindExpiringCards } from '../_shared/cardExpiry.ts';
 
@@ -69,11 +70,14 @@ export default async function (req) {
     // get one email each). It never holds up the maintenance reminders.
     const cards = await remindExpiringCards(base44).catch(() => ({ due: 0, sent: 0 }));
 
+    // The scheduler covers every operator; an admin or mechanic running it by
+    // hand covers their own operator only (shared/operators.ts).
+    const db = forOperator(base44.asServiceRole.entities, currentUser);
     const [schedules, vehicles, users, settingsList] = await Promise.all([
-      base44.asServiceRole.entities.MaintenanceSchedule.list(),
-      base44.asServiceRole.entities.Vehicle.list(),
-      base44.asServiceRole.entities.User.list(),
-      base44.asServiceRole.entities.MaintenanceSettings.list(),
+      db.MaintenanceSchedule.list(),
+      db.Vehicle.list(),
+      db.User.list(),
+      db.MaintenanceSettings.list(),
     ]);
 
     const vehicleById = new Map(vehicles.map((v) => [v.id, v]));
@@ -129,7 +133,7 @@ export default async function (req) {
     // day with nothing to email.
     if (statusUpdates.length) {
       for (const u of statusUpdates) {
-        try { await base44.asServiceRole.entities.MaintenanceSchedule.update(u.id, { status: u.status }); }
+        try { await db.MaintenanceSchedule.update(u.id, { status: u.status }); }
         catch { /* best-effort */ }
       }
     }
@@ -141,7 +145,9 @@ export default async function (req) {
     const sendResults = [];
     for (const [companyId, items] of dueByCompany) {
       const recipients = new Map();
-      users.filter((u) => u.role === 'admin' && u.email)
+      // The admins of the operator these services belong to.
+      const operator = items[0]?.schedule?.operator_id || '';
+      users.filter((u) => u.role === 'admin' && u.email && u.disabled !== true && inOperatorOffice(u, operator))
         .forEach((u) => recipients.set(u.email, { email: u.email, name: u.full_name || u.email, isAdmin: true }));
       const memberships=await base44.asServiceRole.entities.CompanyMembership.filter({company_id:companyId,scope:'manager',active:true},'-updated_date',1000);
       const approvedManagers=new Set();

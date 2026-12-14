@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { forOperator } from '../../shared/operators.ts';
 import { roadPointsToLine, placeOnRoad, MAX_OFF_ROAD_M, stopsUntilPickup } from '../../shared/pickupStops.ts';
 import { riderMembershipLive, routeStopPlan } from '../../shared/routeRiders.ts';
 
@@ -151,9 +152,12 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const session = await base44.auth.me().catch((e) => { const s = e?.status ?? e?.response?.status; if (s === 401 || s === 403) return null; throw e; });
     if (!session) return Response.json({ error: 'Sign in required' }, { status: 401 });
-    const db = base44.asServiceRole.entities;
-    const user = await db.User.get(session.id).catch(() => null);
+    const all = base44.asServiceRole.entities;
+    const user = await all.User.get(session.id).catch(() => null);
     if (!user || user.id !== session.id) return Response.json({ error: 'Sign in required' }, { status: 401 });
+    // An admin works inside their own operator (shared/operators.ts); for
+    // anyone else this is the database unchanged.
+    const db = forOperator(all, user);
     const body = await req.json().catch(() => ({}));
 
     if (body.action === 'route') {

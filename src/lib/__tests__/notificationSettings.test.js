@@ -278,7 +278,7 @@ describe("myNotifications (passenger's own choices)", () => {
     const got = await mine(sdk, { action: "get" });
     expect(got.body.choices.map((c) => [c.key, c.on, c.available])).toEqual([
       ["return_pickup_push", true, true], ["return_pickup_email", true, true], ["case_update", true, true], ["case_update_email", true, true], ["ride_confirmed", true, true],
-      ["chat_message", true, true], ["bus_approaching_push", true, true], ["bus_approaching_email", true, true],
+      ["chat_message", true, true], ["bus_approaching_push", true, true], ["schedule_changed", true, true], ["bus_approaching_email", true, true],
     ]);
     const off = await mine(sdk, { action: "set", key: "chat_message", on: false });
     expect(off.body.choices.find(c => c.key === "chat_message")).toMatchObject({ key: "chat_message", on: false });
@@ -296,7 +296,7 @@ describe("myNotifications (passenger's own choices)", () => {
       { id: "3", key: "bus_approaching_email", enabled: false, blocked_emails: [] },
     ];
     const got = await mine(sdk, { action: "get" });
-    expect(got.body.choices.map((c) => c.available)).toEqual([true, true, true, true, true, false, false, false]);
+    expect(got.body.choices.map((c) => c.available)).toEqual([true, true, true, true, true, false, false, true, false]);
   });
 });
 

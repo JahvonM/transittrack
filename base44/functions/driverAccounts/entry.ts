@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { forOperator } from '../../shared/operators.ts';
 import { secrets } from 'base44:runtime';
 import { reserveAttempt } from '../../shared/atomicOps.ts';
 import { driverAccountEmail, passwordChangedEmail, sendAccountEmail } from '../../shared/accountEmails.ts';
@@ -134,7 +135,9 @@ export default async function(req) {
     if (!await reserveAttempt(client, 'driver-admin:' + actor.id, 24, 60 * 60_000)) return reply('Too many account changes. Try again later', 429);
     const id = typeof body.driver_id === 'string' ? body.driver_id : '';
     if (!id || id.length > 200) return reply('Driver ID is required');
-    const driver = await db.Driver.get(id).catch(() => null);
+    // A driver of the admin's own operator only (shared/operators.ts). Usernames
+    // stay unique across every operator, so that check reads everyone.
+    const driver = await forOperator(db, actor).Driver.get(id).catch(() => null);
     if (!driver) return reply('Driver not found', 404);
 
     if (action === 'provision') {

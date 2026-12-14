@@ -245,7 +245,12 @@ test('at the hotel the front desk confirms the drop-off; the driver sends a meet
   await expect(dialog.getByRole('button', { name: 'Hotel front desk' })).toHaveAttribute('aria-pressed', 'true');
   await expect(dialog.getByText('Ask the front desk at Grand Hotel to confirm the guests were dropped off here, and sign below.')).toBeVisible();
   await dialog.getByLabel("Receptionist's name").fill('Mary');
-  const pad = await dialog.locator('canvas').boundingBox();
+  // The dialog grows out of the button; sign once it has opened, as a person
+  // would. Its drawing surface is the size shown, not the size it opened at.
+  const canvas = dialog.locator('canvas');
+  await canvas.click({ trial: true });
+  expect(await canvas.evaluate((c) => [c.width - c.offsetWidth, c.height - c.offsetHeight, c.width > 100, c.height > 100])).toEqual([0, 0, true, true]);
+  const pad = await canvas.boundingBox();
   await page.mouse.move(pad.x + 30, pad.y + 40);
   await page.mouse.down();
   await page.mouse.move(pad.x + 200, pad.y + 80, { steps: 6 });

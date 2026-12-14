@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { PageSlots } from "@/components/admin/kit";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import Logo from "@/components/Logo";
+import { OperatorLogo, OperatorName } from "@/components/OperatorBrand";
 import { accountName, nameInitials } from "@/lib/userName";
 import CompanyShell from "@/components/company/CompanyShell";
 
@@ -52,8 +52,8 @@ function PassengerLayout({ children, title, fullBleed = false, back = null }) {
       <header className="sticky top-0 z-40 hidden border-b border-border bg-background/90 backdrop-blur-md md:block">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-8">
           <Link to="/staff" className="flex items-center gap-2.5 font-heading text-title-sm font-bold">
-            <Logo className="h-8 w-8" />
-            <span>McSween <span className="text-primary">Transport</span></span>
+            <OperatorLogo className="h-8 w-8" enabled={!!user} />
+            <OperatorName enabled={!!user} />
           </Link>
           <nav className="flex h-full items-stretch gap-1" aria-label="Main">
             {PASSENGER_NAV.map(({ to, label, also = [] }) => {
@@ -156,8 +156,8 @@ function FullLayout({ children, title }) {
             </Button>
           )}
           <Link to={ROLE_HOME[user?.role] || "/"} className="mr-4 flex items-center gap-2.5 font-heading text-title-sm font-bold">
-            <Logo className="h-8 w-8" />
-            <span className="hidden sm:inline">McSween <span className="text-primary">Transport</span></span>
+            <OperatorLogo className="h-8 w-8" enabled={!!user} />
+            <OperatorName className="hidden sm:inline" enabled={!!user} />
           </Link>
           {nav.length > 0 && (
             <nav className="hidden h-full items-stretch gap-1 md:flex" aria-label="Main">

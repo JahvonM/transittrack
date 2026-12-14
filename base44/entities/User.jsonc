@@ -171,6 +171,10 @@
       "type": "boolean",
       "default": false,
       "description": "Main admin: an admin who also sets up kiosk tablets, sees app errors, the audit log, raw data and email settings, manages ads and downloads the desktop app. Only a main admin can switch it (accessRoles set_main_admin); it counts only while role is admin."
+    },
+    "viewing_operator_id": {
+      "type": "string",
+      "description": "The transport operator a main admin is looking at (TransportOperator), when not their own. Set only through the operators function; counts only while they are a main admin. Their alerts and emails still follow operator_id."
     }
   },
   "required": []

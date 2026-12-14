@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { forOperator } from '../../shared/operators.ts';
 import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding, supportFailureCode, cameraVideoSettings, VIEW_QUALITIES, audioAvailable } from '../../shared/tabletStreaming.ts';
 import { strictControlDevice } from '../../shared/tabletControl.ts';
 import { authorizeSupportAdmin, supportRequest, renewSupportLease } from '../../shared/tabletSupportPolicy.ts';
@@ -13,10 +14,12 @@ export default async function(req) {
   const raw=await req.text();if(raw.length>75000)return reply({error:'Request too large'},413);
   let b;try{b=JSON.parse(raw)}catch{return reply({error:'Invalid request'},400)}
   if(!b || !['config','request','status','viewer','answer','end','prepare','publish','offer','answer_poll','started','pulse','stop','renew','quality'].includes(b.operation))return reply({error:'Invalid operation'},400);
-  const client=createClientFromRequest(req),db=client.asServiceRole.entities;
+  const client=createClientFromRequest(req),all=client.asServiceRole.entities;
   const native=['prepare','publish','offer','answer_poll','started','pulse','stop'].includes(b.operation);
   let admin=null;
   if(!native){admin=await client.auth.me().catch(()=>null);authorizeSupportAdmin(admin);}
+  // An admin reaches their own operator's tablets only (shared/operators.ts).
+  const db=forOperator(all,admin);
   const config=streamingConfig();
   if(b.operation==='config')return reply({enabled:!!config,transport:'webrtc',relay_configured:!!config?.turn,audio_available:audioAvailable(),stun_configured:!!config?.stun});
   const wantsAudio=(dev)=>audioAvailable() && dev?.support_request?.audio===true;

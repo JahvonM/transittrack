@@ -26,9 +26,59 @@
       "type": "string",
       "enum": [
         "active",
-        "suspended"
+        "suspended",
+        "closed"
       ],
       "default": "active"
+    },
+    "plan_name": {
+      "type": "string",
+      "description": "The operator's plan with McSween Transport, e.g. Standard (Admin \u2192 Transport operators \u2192 Billing)."
+    },
+    "monthly_price": {
+      "type": "number",
+      "description": "What the operator pays each month, in its currency."
+    },
+    "currency": {
+      "type": "string",
+      "default": "XCD",
+      "description": "Three-letter currency of the monthly price."
+    },
+    "billing_email": {
+      "type": "string",
+      "description": "Where the operator's bills go."
+    },
+    "billing_note": {
+      "type": "string",
+      "description": "A note about the operator's billing, for main admins."
+    },
+    "closed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the operator was closed (its people and tablets switched off, its records kept)."
+    },
+    "closed_by_name": {
+      "type": "string",
+      "description": "Who closed it (name only)."
+    },
+    "closed_account_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The accounts closing switched off, so reopening switches back on only those. Server-only."
+    },
+    "closed_device_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The tablets closing switched off, so reopening switches back on only those. Server-only."
+    },
+    "paid_until": {
+      "type": "string",
+      "format": "date",
+      "description": "The last day the operator has paid for (Record a month paid moves it on)."
     }
   },
   "rls": {

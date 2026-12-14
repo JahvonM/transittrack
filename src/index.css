@@ -1173,3 +1173,14 @@ html.tt-workshop body { background: hsl(var(--background)); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .tt-glass { background: hsl(var(--background) / 0.96); }
 }
+
+/* Admin → Staff schedule → Print timetable: only the sheet prints, in black on white. */
+@media print {
+  html.tt-printing body * { visibility: hidden !important; }
+  html.tt-printing .tt-print-root, html.tt-printing .tt-print-root * { visibility: visible !important; }
+  html.tt-printing .tt-print-root { position: absolute !important; inset: 0 auto auto 0 !important; width: 100%; overflow: visible !important; background: #fff !important; }
+  html.tt-printing .tt-no-print { display: none !important; }
+  html.tt-printing .tt-print-sheet, html.tt-printing .tt-print-sheet * { color: #000 !important; background: transparent !important; border-color: #999 !important; }
+  html.tt-printing .tt-print-run, html.tt-printing .tt-print-day h2 { break-inside: avoid; }
+  @page { margin: 12mm; }
+}

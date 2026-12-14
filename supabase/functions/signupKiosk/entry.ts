@@ -3,6 +3,7 @@ import { secrets } from '../_shared/base44-compat.ts';
 import { retry429 } from '../_shared/retry429.ts';
 import { reserveAttempt } from '../_shared/atomicOps.ts';
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
+import { sameOperator } from '../_shared/operators.ts';
 
 // Sign-up day iPads (KioskDevice kiosk_type "signup"). Hotel staff sign
 // themselves up on an iPad at the sign-up table; the admin's PC sees what is
@@ -109,7 +110,11 @@ async function pairedSignupIpad(db: any, body: any) {
 // An administrator, or the hotel's own approved manager.
 async function mayRunHotel(db: any, user: any, companyId: string) {
  if (!user || !companyId) return false;
- if (user.role === 'admin') return true;
+ // An admin: a hotel of their own operator (shared/operators.ts).
+ if (user.role === 'admin') {
+  const company = await retry429(async () => db.Company.get(companyId)).catch(() => null);
+  return !company || sameOperator(user, company);
+ }
  if (user.role !== 'company') return false;
  const rows = await retry429(async () => db.CompanyMembership.filter({ user_id: user.id, company_id: companyId, scope: 'manager', active: true }, '-updated_date', 20));
  return rows.some((r: any) => r.company_id === companyId && r.active && (!r.expires_at || Date.parse(r.expires_at) > Date.now()));

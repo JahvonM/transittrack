@@ -2,6 +2,7 @@ import { secrets } from './base44-compat.ts';
 import { sendPushToTokens } from './fcm.ts';
 import { pushWithPolicy } from './notificationPolicy.ts';
 import { durableCreate, operationHash } from './durableOperation.ts';
+import { operatorAdmins } from './operators.ts';
 
 export async function notifyJobProgress(base44,trip,event) {
  const labels={accepted:'Driver accepted the job',started:'Job started',pickup_arrived:'Bus arrived at pickup',pickup:'Pickup confirmed',arrived:'Bus arrived at drop-off',dropoff:'Drop-off confirmed — job completed',completed:'Job completed'};
@@ -17,7 +18,8 @@ export async function notifyJobProgress(base44,trip,event) {
   },id=>db.GroupMessage.get(id));
   if(!created)return;
   // Token role labels are not authorization. Re-read the current admin accounts.
-  const admins=await db.User.filter({role:'admin'},'-updated_date',1000);
+  // The admins of the operator the job belongs to (shared/operators.ts).
+  const admins=await operatorAdmins(db,trip.operator_id||'',1000);
   const emails=admins.filter(u=>u.role==='admin'&&u.email).map(u=>u.email);
   const rows=emails.length?await db.PushToken.filter({email:{$in:emails}},'-updated_date',2000):[];
   const tokens=[...new Set(rows.filter(r=>emails.includes(r.email)).map(r=>r.token).filter(Boolean))];

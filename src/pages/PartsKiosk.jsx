@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import useFutureAppearance from "@/hooks/useFutureAppearance";
 import useHomeScreenApp from "@/hooks/useHomeScreenApp";
 import { homeScreenPage } from "@/lib/homeScreenPages";
-import Logo from "@/components/Logo";
+import { OperatorLogo } from "@/components/OperatorBrand";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import KioskPartForm from "@/components/admin/KioskPartForm";
@@ -81,7 +81,7 @@ export default function PartsKiosk() {
     <div className="tt-phone-future min-h-[100dvh] touch-manipulation bg-background text-foreground">
       <header className="safe-area-top border-b border-border">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-2.5 px-4">
-          <Logo className="h-8 w-8" />
+          <OperatorLogo className="h-8 w-8" />
           <h1 className="text-title-sm font-semibold">Parts</h1>
           <div className="ml-auto flex items-center gap-1">
             <Button variant="secondary" size="sm" className="h-10 rounded-xl md:hidden" onClick={() => setLogOpen(true)} aria-label={`Added on this screen: ${log.length}`}>

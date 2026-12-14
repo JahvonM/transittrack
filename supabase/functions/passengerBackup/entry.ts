@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { forOperator } from '../_shared/operators.ts';
 import { BACKUP_TABLES, differences, readSheet } from '../_shared/passengerBackup.ts';
 
 // Admin -> Passengers -> Backup. Administrators only, and only within 30
@@ -114,7 +115,8 @@ export default async function(req: Request) {
     if (!['export', 'preview', 'restore'].includes(body?.action)) fail(400, 'Unknown action');
     const at = signedInAt(req);
     if (!at || Date.now() - at > RECENT_MS) fail(403, 'For safety, passenger backups need a fresh sign-in. Sign out, sign in again, and try within 30 minutes.', 'sign_in_again');
-    const db = base44.asServiceRole.entities;
+    // Their own operator's passengers only (shared/operators.ts).
+    const db = forOperator(base44.asServiceRole.entities, user);
     const audit = (action: string, summaryText: string) => db.AuditLog.create({
       actor_email: user.email || '', actor_name: user.full_name || user.email || '', actor_role: 'admin',
       action, entity: 'PassengerBackup', record_id: '', page: '/admin/directory', summary: summaryText,

@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { forOperator } from '../_shared/operators.ts';
 import { secrets } from '../_shared/base44-compat.ts';
 import { phoneTokensForDriver } from '../_shared/driverPhone.ts';
 import { sendPushToTokens } from '../_shared/fcm.ts';
@@ -50,7 +51,8 @@ export default async function(req) {
     const user = await base44.asServiceRole.entities.User.get(session.id).catch(() => null);
     if (!user) return Response.json({ error: 'Sign in required' }, { status: 401 });
     const companies = await answerableCompanies(base44, user);
-    const db = base44.asServiceRole.entities;
+    // An admin answers their own operator's drivers only (shared/operators.ts).
+    const db = forOperator(base44.asServiceRole.entities, user);
     const body = await req.json().catch(() => ({}));
     const allowed = (r) => companies === null || companies.includes(r.company_id);
 

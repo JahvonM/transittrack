@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { CalendarPlus, Bus, Contact, LayoutDashboard, LogOut, MapPin, Menu, Route as RouteIcon, Settings, User } from "lucide-react";
+import { CalendarClock, CalendarPlus, Bus, Contact, LayoutDashboard, LogOut, MapPin, Menu, Route as RouteIcon, Settings, User } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import Logo from "@/components/Logo";
+import { OperatorLogo, OperatorName } from "@/components/OperatorBrand";
 import LiveClock from "@/components/LiveClock";
 import { PageSlots } from "@/components/admin/kit";
 import { useAuth } from "@/lib/AuthContext";
@@ -23,6 +23,7 @@ export const COMPANY_NAV = [
   { to: "/manager", label: "Live map", icon: MapPin },
   { to: "/company/vehicles", label: "Buses", icon: Bus },
   { to: "/company/routes", label: "Routes", icon: RouteIcon },
+  { to: "/company/schedule", label: "Staff schedule", icon: CalendarClock },
   { to: "/staff-directory", label: "Passengers", icon: Contact },
 ];
 const PROFILE = { to: "/company/profile", label: "Company profile", icon: User };
@@ -83,8 +84,8 @@ export default function CompanyShell({ title, subtitle, hideTitle = false, child
   const sidebar = (
     <div className="flex h-full flex-col">
       <Link to="/company" onClick={close} className="tt-admin-brand flex h-16 shrink-0 items-center gap-2.5 px-5 font-heading text-title-sm font-bold text-sidebar-foreground">
-        <Logo className="h-8 w-8" />
-        <span>McSween <span className="text-sidebar-primary">Transport</span></span>
+        <OperatorLogo className="h-8 w-8" enabled={!!user} />
+        <OperatorName accentClassName="text-sidebar-primary" enabled={!!user} />
       </Link>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         <nav aria-label="Company" className="tt-admin-nav space-y-1">

@@ -1,6 +1,7 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { strictControlDevice } from '../_shared/tabletControl.ts';
 import { isMainAdmin } from '../_shared/mainAdmin.ts';
+import { operatorOf } from '../_shared/operators.ts';
 import { usageTotals, billingPeriodStart, DEFAULT_POLICY } from '../_shared/dataPolicy.ts';
 import { vehicleDataState, plansFor, recordTabletReport, cleanPlanInput, dayOf } from '../_shared/vehicleData.ts';
 // Mobile data tracking for camera streaming. Tablets report what they sent; administrators see the
@@ -27,7 +28,7 @@ export default async function(req) {
   const admin=await client.auth.me().catch(()=>null);
   if(!admin?.id)return reply({error:'Sign in required'},401);
   if(admin.role!=='admin')return reply({error:'Administrators only'},403);
-  const op=typeof admin.operator_id==='string'&&admin.operator_id?admin.operator_id:'';
+  const op=operatorOf(admin);
   const scoped=rows=>op?rows.filter(r=>!r.operator_id||r.operator_id===op):rows;
   const audit=summary=>db.AuditLog.create({actor_role:'admin',actor_email:admin.email||'',action:'update',entity:'VehicleDataPlan',record_id:'',page:'/admin/data',summary}).catch(()=>{});
   const now=Date.now();

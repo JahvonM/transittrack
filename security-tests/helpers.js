@@ -65,6 +65,7 @@ function matches(row,query) {
  return Object.entries(query).every(([key,value])=>{
   if(key==='$or')return value.some(q=>matches(row,q));
   if(key==='$and')return value.every(q=>matches(row,q));
+  if(value && typeof value==='object' && value.$regex!==undefined)return new RegExp(value.$regex,String(value.$options||'').includes('i')?'i':'').test(String(row[key]??''));
   if(value && typeof value==='object') {
    if(value.$in)return value.$in.includes(row[key]);
    if(value.$ne!==undefined)return row[key]!==value.$ne;
@@ -105,7 +106,49 @@ export function mock(role='staff') {
  })});
  // deleteSignIn stands in for removing the Supabase sign-in (deleteAccount).
  const signInsDeleted=[];
- return {tables,reads,writes,emails,signInsDeleted,auth:{me:async()=>role?structuredClone(tables.User[0]):null},asServiceRole:{entities,integrations:{Core:{SendEmail:async data=>{emails.push(data);return {};}}},deleteSignIn:async id=>{signInsDeleted.push(id);return true;}}};
+ // operatorLifecycle stands in for tt_close_operator, tt_reopen_operator and
+ // tt_delete_operator (the operators function), with the same refusals.
+ const refuse=(status,message)=>{throw Object.assign(new Error(message),{status});};
+ const operatorLifecycle=async(operatorId,action,by='')=>{
+  const op=(tables.TransportOperator||[]).find(o=>o.id===operatorId);
+  if(!op)refuse(404,'Operator not found');
+  if(op.is_default===true)refuse(409,action==='delete'?"McSween Transport can't be deleted":"McSween Transport can't be closed");
+  const devices=[['KioskDevice','kiosk_device'],['OfficeDisplay','office_display']];
+  if(action==='close'){
+   if(op.status==='closed')refuse(409,'That operator is already closed');
+   const accounts=(tables.User||[]).filter(u=>u.operator_id===operatorId&&u.disabled!==true&&u.platform_owner!==true);
+   accounts.forEach(u=>{u.disabled=true;});
+   (tables.User||[]).forEach(u=>{if(u.viewing_operator_id===operatorId)u.viewing_operator_id=null;});
+   const off=[];
+   for(const [name,key] of devices)for(const d of tables[name]||[])if(d.operator_id===operatorId&&d.status==='active'){d.status='revoked';off.push(key+':'+d.id);}
+   Object.assign(op,{status:'closed',closed_at:new Date().toISOString(),closed_by_name:by,closed_account_ids:accounts.map(u=>u.id),closed_device_ids:off});
+   writes.push({name:'TransportOperator',method:'close'});
+   return {operator:op.name,accounts:accounts.length,devices:off.length};
+  }
+  if(action==='reopen'){
+   if(op.status!=='closed')refuse(409,"That operator isn't closed");
+   const ids=new Set(op.closed_account_ids||[]),dev=new Set(op.closed_device_ids||[]);
+   let accounts=0,back=0;
+   for(const u of tables.User||[])if(u.operator_id===operatorId&&ids.has(u.id)){u.disabled=false;accounts++;}
+   for(const [name,key] of devices)for(const d of tables[name]||[])if(d.operator_id===operatorId&&d.status==='revoked'&&dev.has(key+':'+d.id)){d.status='active';back++;}
+   Object.assign(op,{status:'active',closed_at:null,closed_by_name:null,closed_account_ids:null,closed_device_ids:null});
+   writes.push({name:'TransportOperator',method:'reopen'});
+   return {operator:op.name,accounts,devices:back};
+  }
+  if(action==='delete'){
+   if(op.status!=='closed')refuse(409,'Close the operator first');
+   if((tables.User||[]).some(u=>u.operator_id===operatorId&&u.platform_owner===true))refuse(409,'A main admin belongs to this operator');
+   const sign_ins=[...new Set([...(tables.User||[]),...(tables.Driver||[])].filter(r=>r.operator_id===operatorId&&r.auth_user_id).map(r=>String(r.auth_user_id)))];
+   (tables.User||[]).forEach(u=>{if(u.viewing_operator_id===operatorId)u.viewing_operator_id=null;});
+   const deleted={};let total=0;
+   for(const name of Object.keys(tables)){if(name==='TransportOperator')continue;const before=tables[name].length;tables[name]=tables[name].filter(r=>r?.operator_id!==operatorId);const n=before-tables[name].length;if(n){deleted[name]=n;total+=n;}}
+   tables.TransportOperator=tables.TransportOperator.filter(o=>o.id!==operatorId);
+   writes.push({name:'TransportOperator',method:'deleteOperator'});
+   return {operator:op.name,deleted,total,sign_ins};
+  }
+  refuse(400,'Unknown operator change');
+ };
+ return {tables,reads,writes,emails,signInsDeleted,auth:{me:async()=>role?structuredClone(tables.User[0]):null},asServiceRole:{entities,integrations:{Core:{SendEmail:async data=>{emails.push(data);return {};}}},deleteSignIn:async id=>{signInsDeleted.push(id);return true;},operatorLifecycle}};
 }
 
 export function interleaveReads(client,entity,participants) {

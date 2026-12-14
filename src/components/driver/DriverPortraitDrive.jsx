@@ -12,6 +12,8 @@ import { StatusStrip } from "./cockpit/CockpitParts";
 import SosButton from "./SosButton";
 
 // Presentation only: existing session, shift and tracking handlers own all writes.
+import { clockText, minutesNow } from "../../../base44/shared/staffSchedule.ts";
+import { lateness } from "@/lib/scheduledRun";
 const MAP_STYLE_KEY="tt-driver-map-style-v2";
 export default function DriverPortraitDrive({session,vehicle,nav,sharing,shiftActive,directionControl,shiftControl,trackingButton,
  statusItems,attention,panelTop,panelBottom,mapOpen=false,navigationMap,onCloseNavigation,onOpenNavigation,onOpenPassengers,onOpenStops,onOpenMessages,onReportIncident,invoke}) {
@@ -69,6 +71,7 @@ export default function DriverPortraitDrive({session,vehicle,nav,sharing,shiftAc
     <small>{atWork && !target?"Company pickup":home?"Next drop-off":"Next pickup"}</small>
     <h2>{focus?.name || (stops.length?"Route complete":"No route assigned")}</h2>
     <p>{sharing && fresh && nav?.remainingS!=null && nav?.nextStop?.lat===focus?.lat && nav?.nextStop?.lng===focus?.lng ? Math.max(1,Math.round(nav.remainingS/60))+" min away" : target?"Selected next stop":count!=null?count+" assigned to this stop":focus?"Ready to navigate":"Ask dispatch to assign a route"}</p>
+    {focus?.planned_minute!=null && !target && <p className="dk-planned">Planned {clockText(focus.planned_minute)} · {lateness(focus.planned_minute,minutesNow())}</p>}
     <div className="dk-next-actions"><Button onClick={navigate} disabled={!focus}><Navigation/>Navigate</Button><Button variant="outline" onClick={()=>{setPickedStop(null);setChoosing(true);}}><MapPinned/>Change stop</Button></div>
    </section>
    {overviewMap}

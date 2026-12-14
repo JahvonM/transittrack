@@ -25,6 +25,7 @@ import { busOnMap, busSharingLine, jobGroups, todaySummary } from "@/lib/company
 import { TRANSIT_TIME_ZONE } from "@/lib/localTime";
 
 const LiveTransitMap = lazy(() => import("@/components/map3d/LiveTransitMap"));
+const StaffScheduleTab = lazy(() => import("@/components/admin/StaffScheduleTab"));
 
 // The company portal (a hotel whose staff and guests ride the buses). Each
 // section is its own address so the sidebar can link to it.
@@ -33,6 +34,7 @@ const SECTIONS = {
   jobs: { title: "Jobs", subtitle: "Ask for a job, and follow your jobs on the way." },
   vehicles: { title: "Buses", subtitle: "Your buses. Each shows on the map while its shift is open." },
   routes: { title: "Routes", subtitle: "Your routes and their stops." },
+  schedule: { title: "Staff schedule", subtitle: "Shifts, bus times and who works when." },
   profile: { title: "Company profile" },
 };
 // Old addresses: the trips list is part of Jobs now; NFC cards, the card
@@ -118,6 +120,7 @@ export default function CompanyDashboard() {
       {section === "jobs" && <CompanyJobs company={company} trips={trips} vehicles={vehicles} routes={routes} />}
       {section === "vehicles" && <VehiclesTab routes={routes} vehicles={vehicles} workplace={workplace} />}
       {section === "routes" && <RoutesTab routes={routes} workplace={workplace} />}
+      {section === "schedule" && company?.id && <Suspense fallback={null}><StaffScheduleTab companyId={company.id} /></Suspense>}
       {section === "profile" && (
         <div className="grid gap-4 lg:grid-cols-2">
           <AccessCode company={company} onChange={loadAll} />
