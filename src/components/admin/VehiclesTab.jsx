@@ -154,12 +154,11 @@ export default function VehiclesTab({ vehicles, companies, routes, onChange, fau
                     {v.image_url ? <BusArtwork vehicle={v} width={90} loading="lazy" className="h-16 w-24" alt={`${v.name} artwork`} /> : <VehicleModelThumb model={modelIdFor(v)} size={60} />}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <h2 className="min-w-0 truncate text-title-sm font-bold">
-                        {v.name}
-                      </h2>
-                      <VehicleStatusTags vehicle={v} now={now} />
-                    </div>
+                    {/* The name gets its own line, so a long name or the tags never hide it. */}
+                    <h2 className="min-w-0 break-words text-title-sm font-bold leading-tight">
+                      {v.name}
+                    </h2>
+                    <VehicleStatusTags vehicle={v} now={now} className="mt-1" />
                     <p className="truncate text-body-sm text-muted-foreground">{details.join(" · ") || "No details yet"}</p>
                     {v.vin && <p className="truncate text-caption text-muted-foreground">VIN {v.vin}</p>}
                   </div>
@@ -168,7 +167,7 @@ export default function VehiclesTab({ vehicles, companies, routes, onChange, fau
                   {[["Company", v.company_name || "None"], ["Driver", driverCell], ["Route", v.route_id && routeName(v.route_id) ? <Link to={`/admin/route-planner?route=${enc(v.route_id)}`} className="pointer-events-auto underline-offset-4 hover:underline" aria-label={`Open route ${routeName(v.route_id)} of ${v.name}`}>{routeName(v.route_id)}</Link> : "None"]].map(([k, val]) => (
                     <div key={k} className="min-w-0">
                       <dt className="text-caption text-muted-foreground">{k}</dt>
-                      <dd className="truncate font-semibold">{val}</dd>
+                      <dd className="break-words font-semibold">{typeof val === "string" ? val.replace(/\//g, "/\u200b") : val}</dd>
                     </div>
                   ))}
                 </dl>

@@ -88,7 +88,11 @@ export default function LiveFleetPage({
 }) {
   const { toast } = useToast();
   const navigate = useNavigate();
-  const { location: userLoc, error: locationError, retry: retryLocation } = useUserLocation();
+  // Your own position is only asked for when you press "My location", so
+  // opening Live fleet never pops up a location request.
+  const [wantMe, setWantMe] = useState(false);
+  const { location: userLoc, error: locationError, retry: retryLocation } = useUserLocation(wantMe);
+  const showMe = () => { if (wantMe) retryLocation(); else setWantMe(true); };
   const [mapKey, setMapKey] = useState(0);
   const [busyId, setBusyId] = useState(null);
   const [occupancy, setOccupancy] = useState({});
@@ -269,10 +273,10 @@ export default function LiveFleetPage({
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p role="status" className="text-body-sm text-muted-foreground">
-          {locationError || (!userLoc ? "Finding your location…" : userLoc.accuracy > 500 ? `Approximate location · accuracy about ${Math.round(userLoc.accuracy)} metres` : "Your current location is shown on the map")}
+          {!wantMe ? "Your location isn't shown" : locationError || (!userLoc ? "Finding your location…" : userLoc.accuracy > 500 ? `Approximate location · accuracy about ${Math.round(userLoc.accuracy)} metres` : "Your current location is shown on the map")}
           {" · "}{withLocation.length} of {vehicles.length} buses with a last known position{onBoardTotal > 0 ? ` · ${onBoardTotal} on board` : ""}
         </p>
-        <Button size="sm" variant="outline" onClick={() => { closePanel(); setMapKey((n) => n + 1); retryLocation(); }}>
+        <Button size="sm" variant="outline" onClick={() => { closePanel(); setMapKey((n) => n + 1); showMe(); }}>
           <MapPin className="h-4 w-4" aria-hidden="true" /> My location
         </Button>
       </div>

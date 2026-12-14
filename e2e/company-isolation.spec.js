@@ -630,6 +630,10 @@ test('fleet map centers on a late GPS fix and accepts newer less accurate positi
  });
  await page.goto('/admin/fleet');
  await expect(page.locator('.leaflet-container')).toBeVisible({timeout:20000});
+ // Your position is only asked for once you press My location.
+ expect(await page.evaluate(()=>window.gpsCallbacks.size)).toBe(0);
+ await page.getByRole('button',{name:'My location',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.gpsCallbacks.size)).toBeGreaterThan(0);
  await page.evaluate(()=>{
    for(const success of window.gpsCallbacks.values())success({coords:{latitude:12.04,longitude:-61.74,accuracy:5}});
  });
@@ -716,6 +720,8 @@ test('fleet explains denied location permission and allows retry',async({page})=
   navigator.geolocation.clearWatch=()=>{};
  });
  await page.goto('/admin/fleet');
+ await expect(page.getByText("Your location isn't shown")).toBeVisible();
+ await page.getByRole('button',{name:'My location',exact:true}).click();
  await expect(page.getByText('Location permission denied. Enable location access to see yourself on the map.')).toBeVisible();
  await page.getByRole('button',{name:'My location',exact:true}).click();
  await expect(page.getByText('Location permission denied. Enable location access to see yourself on the map.')).toBeVisible();
