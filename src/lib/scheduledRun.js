@@ -9,10 +9,16 @@ import { RUN_ALERT_MIN, clockText, currentRun, minutesNow, scheduleToday } from 
 // The other runs' riders leave the lists while a run is on; anyone on no
 // shift today (not on any run) stays, so nobody disappears before an admin
 // has put them on a shift.
+// Riders on the bus's other runs today and not on this one.
+export function ridersElsewhere(run, runs = []) {
+  if (!run) return new Set();
+  const mine = new Set(run.refs || []);
+  return new Set(runs.filter((r) => r.id !== run.id).flatMap((r) => r.refs || []).filter((ref) => !mine.has(ref)));
+}
+
 export function scheduledView(session, run, runs = []) {
   if (!session || !run) return session;
-  const mine = new Set(run.refs || []);
-  const elsewhere = new Set(runs.filter((r) => r.id !== run.id).flatMap((r) => r.refs || []).filter((ref) => !mine.has(ref)));
+  const elsewhere = ridersElsewhere(run, runs);
   const planned = new Map((run.stops || []).map((s) => [s.key, s.minute]));
   const roadStops = session.road_stops ? {
     ...session.road_stops,
@@ -36,10 +42,10 @@ export function lateness(planned, minute) {
   return d > 0 ? `${d} min late` : `${-d} min early`;
 }
 
-// "Early · Pickup"; a run several shifts share is named by its time instead.
+// "Early · Pickup"; a run several shifts share is just "Pickup" (its time shows beside it).
 export const runLabel = (run) => {
   const what = run.direction === "to_home" ? "Drop-off" : "Pickup";
-  return (run.shift_ids?.length > 1 ? `${clockText(run.depart)} ${what.toLowerCase()}` : `${run.shift_name} · ${what}`);
+  return run.shift_ids?.length > 1 ? what : `${run.shift_name} · ${what}`;
 };
 export const runTimeText = (run) => (run.direction === "to_home" ? `Leaves work ${clockText(run.depart)}` : `Leaves ${clockText(run.depart)}${run.arrive != null ? ` · at work ${clockText(run.arrive)}` : ""}`);
 
