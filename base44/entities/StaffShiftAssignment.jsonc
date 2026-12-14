@@ -34,6 +34,14 @@
     "dates": {
       "type": "object",
       "description": "Single-date changes that win over days: { 'YYYY-MM-DD': StaffShift id or 'off' }."
+    },
+    "notified_days": {
+      "type": "object",
+      "description": "What the person was last told by phone alert, per date: { 'YYYY-MM-DD': what that day looked like }. Days that differ are changes still to tell them about."
+    },
+    "notified_at": {
+      "type": "string",
+      "format": "date-time"
     }
   },
   "rls": {
