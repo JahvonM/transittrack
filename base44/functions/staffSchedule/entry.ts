@@ -1,8 +1,11 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { forOperator } from '../../shared/operators.ts';
 import { riderMembershipLive } from '../../shared/routeRiders.ts';
-import { cleanDates, cleanDays, cleanShift, grenadaHolidays, holidaysFor, scheduleToday, validDate } from '../../shared/staffSchedule.ts';
-import { riderWeek, scheduleRows, shiftPreviews } from '../../shared/staffScheduleData.ts';
+import { addDays, clockText, cleanDates, cleanDays, cleanShift, DAY_TYPES, DIRECTIONS, grenadaHolidays, holidaysFor, scheduleToday, validDate } from '../../shared/staffSchedule.ts';
+import { busRoad, busWeek, changedDays, changeLine, daySignature, NOTICE_DAYS, riderDays, riderWeek, scheduleRows, shiftPreviews, suggestStopTimes } from '../../shared/staffScheduleData.ts';
+import { sendPushToTokens } from '../../shared/fcm.ts';
+import { pushWithPolicy } from '../../shared/notificationPolicy.ts';
+import { secrets } from 'base44:runtime';
 
 // Staff shift schedule (see shared/staffSchedule.ts).
 //
@@ -13,6 +16,11 @@ import { riderWeek, scheduleRows, shiftPreviews } from '../../shared/staffSchedu
 //    Admins get the list of their operator's companies too.
 //  action 'save_shift' / 'delete_shift', 'save_assignment', 'save_date',
 //    'save_holiday' / 'delete_holiday' (same people): change those.
+//  action 'notify_staff': phone alert to each staff member whose next 14
+//    days changed since they were last told (load lists them as `notices`).
+//  action 'bus_week' { bus_id, from }: a bus's 7 days of runs, to print.
+//  action 'suggest' { shift_id, direction, day_type }: stop times from
+//    riders' real taps over the last 4 weeks.
 //  action 'mine' (staff / passenger): their next 7 days: shift, pickup time
 //    and stop, drop-off time. Only their own stop, never anyone else's.
 
@@ -61,6 +69,23 @@ async function companyPeople(db, companyId, buses) {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// Staff with an app account whose bus times changed since they were last
+// told. Only people the schedule covers (they have an assignment row).
+async function pendingNotices(db, companyId, people, rows) {
+  const covered = people.filter((p) => p.user_id && rows.assignments.some((a) => a.person_key === p.key || a.user_id === p.user_id || (p.contact_id && a.contact_id === p.contact_id)));
+  if (!covered.length) return [];
+  const weeks = await riderDays(db, companyId, covered, { days: NOTICE_DAYS, rows });
+  const out = [];
+  covered.forEach((p, i) => {
+    const row = rows.assignments.find((a) => a.person_key === p.key || a.user_id === p.user_id || (p.contact_id && a.contact_id === p.contact_id));
+    const changed = changedDays(weeks[i], row?.notified_days || null);
+    if (changed.length) out.push({ person: p, row, days: weeks[i], changed, first: !row?.notified_days });
+  });
+  return out;
+}
+
+const noticeList = (pending) => pending.map((n) => ({ key: n.person.key, name: n.person.name, first: n.first, changes: n.changed.slice(0, 3).map((d) => changeLine(d, clockText)), count: n.changed.length }));
+
 async function load(db, companyId) {
   const [company, buses, workplaces, rows] = await Promise.all([
     db.Company.get(companyId).catch(() => null),
@@ -83,6 +108,7 @@ async function load(db, companyId) {
     }),
     buses: myBuses.map((b) => ({ id: b.id, name: b.name || 'Bus', route_id: b.route_id || '' })),
     workplaces: workplaces.filter((w) => w.company_id === companyId).map((w) => ({ id: w.id, name: w.name || 'Workplace' })),
+    notices: noticeList(await pendingNotices(db, companyId, people, rows)),
     holidays: { changes: rows.changes, years: [year, year + 1].map((y) => ({ year: y, built_in: grenadaHolidays(y), effective: holidaysFor(y, rows.changes) })) },
   };
 }
@@ -204,7 +230,63 @@ export default async function(req) {
       const row = { company_id: companyId, person_key: person.key, user_id: person.user_id, contact_id: person.contact_id, person_name: person.name, days, dates };
       if (existing) await db.StaffShiftAssignment.update(existing.id, row);
       else await db.StaffShiftAssignment.create(row);
-      return Response.json({ ok: true, days, dates });
+      const after = await scheduleRows(db, companyId);
+      const everyone = await companyPeople(db, companyId, buses.filter((b) => b.company_id === companyId));
+      return Response.json({ ok: true, days, dates, notices: noticeList(await pendingNotices(db, companyId, everyone, after)) });
+    }
+
+    if (body.action === 'notify_staff') {
+      const rows = await scheduleRows(db, companyId);
+      const buses = await db.Vehicle.filter({ company_id: companyId }, 'name', 500);
+      const people = await companyPeople(db, companyId, buses.filter((b) => b.company_id === companyId));
+      const pending = await pendingNotices(db, companyId, people, rows);
+      const serviceAccountJson = secrets.get('FIREBASE_SERVICE_ACCOUNT');
+      let sent = 0, noPhone = 0;
+      for (const n of pending.slice(0, 300)) {
+        const account = await db.User.get(n.person.user_id).catch(() => null);
+        const tokens = account?.email ? (await db.PushToken.filter({ email: account.email }, '-created_date', 20).catch(() => [])).map((t) => t.token).filter((t) => typeof t === 'string' && t) : [];
+        const lines = n.changed.slice(0, 3).map((d) => changeLine(d, clockText));
+        const more = n.changed.length > 3 ? ` and ${n.changed.length - 3} more day${n.changed.length - 3 === 1 ? '' : 's'}` : '';
+        const payload = {
+          title: n.first ? 'Your bus times are ready' : 'Your bus times have changed',
+          body: n.first ? 'Open My rides to see your shifts and bus times for the week.' : lines.join('. ') + more + '. Open My rides for your times.',
+          data: { type: 'schedule_changed' },
+        };
+        let delivered = 0;
+        if (serviceAccountJson && tokens.length) {
+          const r = await pushWithPolicy(base44, 'schedule_changed', tokens, payload, (list) => sendPushToTokens(serviceAccountJson, list, payload, '/rides'), { companyId }).catch(() => null);
+          delivered = r?.sent || 0;
+        }
+        if (delivered) sent++; else noPhone++;
+        // Told (or tried): these days are now what they know.
+        const told = Object.fromEntries(n.days.map((d) => [d.date, daySignature(d)]));
+        if (n.row) await db.StaffShiftAssignment.update(n.row.id, { notified_days: told, notified_at: new Date().toISOString() });
+      }
+      return Response.json({ ok: true, sent, no_phone: noPhone, ...(await load(db, companyId)) });
+    }
+
+    if (body.action === 'bus_week') {
+      if (!idOk(body.bus_id)) fail(400, 'Choose a bus');
+      const bus = await db.Vehicle.get(body.bus_id).catch(() => null);
+      if (!bus || bus.company_id !== companyId) fail(404, 'Bus not found');
+      const today = scheduleToday();
+      const from = validDate(body.from) && body.from >= addDays(today, -7) && body.from <= addDays(today, 366) ? body.from : today;
+      return Response.json(await busWeek(db, bus, from));
+    }
+
+    if (body.action === 'suggest') {
+      if (!idOk(body.shift_id)) fail(400, 'Choose a shift');
+      if (!DIRECTIONS.includes(body.direction)) fail(400, 'Choose a run');
+      if (!DAY_TYPES.includes(body.day_type)) fail(400, 'Choose a kind of day');
+      const rows = await scheduleRows(db, companyId);
+      const shift = rows.shifts.find((s) => s.id === body.shift_id);
+      if (!shift) fail(404, 'Shift not found');
+      const bus = shift.runs?.[body.direction]?.vehicle_id ? await db.Vehicle.get(shift.runs[body.direction].vehicle_id).catch(() => null) : null;
+      if (!bus || bus.company_id !== companyId) return Response.json({ stops: [] });
+      const road = await busRoad(db, bus);
+      const since = new Date(Date.now() - 29 * 86400_000).toISOString();
+      const taps = (await db.StaffCheckIn.filter({ vehicle_id: bus.id, boarded_at: { $gte: since } }, '-boarded_at', 5000).catch(() => [])).filter((t) => t.vehicle_id === bus.id);
+      return Response.json({ stops: suggestStopTimes({ shift, direction: body.direction, dayType: body.day_type, road, taps, assignments: rows.assignments, changes: rows.changes }) });
     }
 
     if (body.action === 'save_holiday') {
