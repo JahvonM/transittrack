@@ -183,7 +183,9 @@ test.describe('admin', () => {
     await shot(page, 'schedule-admin-tell-staff', false);
     await bar.getByRole('button', { name: 'Tell staff' }).click();
     await expect.poll(() => calls.some((c) => c.action === 'notify_staff')).toBe(true);
-    await expect(page.getByText('Told 1 staff member by phone alert')).toBeVisible();
+    // Exact: the pop-up also puts a hidden copy ("Notification Told 1 …") in a
+    // screen-reader announcement for about a second, which a loose match also finds.
+    await expect(page.getByText('Told 1 staff member by phone alert', { exact: true })).toBeVisible();
     await expect(bar).toHaveCount(0);
   });
 
