@@ -19,7 +19,7 @@ The kiosk-only manifest enables optional integrated NFC. The existing `UsbNfc` C
 
 UID bytes are passed in their original order as uppercase hexadecimal, including leading zeros. Existing passenger lookup, authorization, tap IDs, acknowledgement, and delivery retry remain in use. The reader never writes cards or treats detection as acceptance. Card values remain in memory and are not logged.
 
-Integrated polling stays alive across boarding result screens so a held card is not automatically a fresh tap when the screen becomes ready again. Taps outside the active boarding screen are ignored. Backgrounding or disabling reading releases reader mode and cancels the pending receipt. Android NFC state changes and the retry button restart detection.
+Integrated polling stays alive across boarding result screens so a held card is not automatically a fresh tap when the screen becomes ready again. Taps outside the active boarding screen are ignored. Backgrounding or disabling reading releases reader mode and cancels the pending receipt. Android NFC state changes and the retry button restart detection. An ACS USB reader that is plugged in, or appears late at start-up, takes over from the built-in reader.
 
 ## Physical-device acceptance checks
 
@@ -29,6 +29,7 @@ Integrated polling stays alive across boarding result screens so a held card is 
 4. Hold a card through the result screen, remove it, then tap again. Confirm no duplicate from holding, and that a fresh tap works.
 5. Test background/resume, disabled reading, Android NFC off/on, and lost connectivity against the app's existing boarding rules.
 6. Verify an ACR122U installation still reads and acknowledges cards. The store variant must compile without gaining the kiosk NFC permission.
+7. On a tablet with both built-in NFC and an ACR122U: open boarding with the USB reader unplugged (built-in is used), then plug it in. The app should switch to the USB reader by itself; a tap on it should board once.
 
 ## Remaining scanner work
 

@@ -34,6 +34,17 @@ public class UsbNfcPlugin extends Plugin {
             getActivity().runOnUiThread(() -> { stopReader(); startReader(); });
         }
     };
+    /** A USB card reader that appears after boarding chose the built-in one (plugged in
+     *  later, or slow to wake at start-up) takes over, so ACR122U tablets that also have
+     *  phone NFC never stay on the wrong reader. */
+    private final BroadcastReceiver usbAttached = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (!android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction())) return;
+            android.hardware.usb.UsbDevice device = intent.getParcelableExtra(android.hardware.usb.UsbManager.EXTRA_DEVICE);
+            if (device == null || device.getVendorId() != UsbNfcReader.ACS_VENDOR) return;
+            getActivity().runOnUiThread(() -> { if (reader == null) { stopReader(); startReader(); } });
+        }
+    };
     private final BroadcastReceiver permissionResult = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             UsbAutoAcceptService.clearPending(context, "nfc");
@@ -66,13 +77,21 @@ public class UsbNfcPlugin extends Plugin {
         preferences = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         enabled = readerEnabled(getContext());
         builtInAdapter = NfcAdapter.getDefaultAdapter(getContext());
-        readerType = builtInAdapter == null ? "usb" : "built-in";
+        readerType = builtInAdapter != null && !usbReaderAttached() ? "built-in" : "usb";
         IntentFilter filter = new IntentFilter(UsbNfcReader.ACTION_PERMISSION);
         if (Build.VERSION.SDK_INT >= 33) getContext().registerReceiver(permissionResult, filter, Context.RECEIVER_NOT_EXPORTED);
         else getContext().registerReceiver(permissionResult, filter);
+        // NFC on/off comes from the NFC service's own process, not the system one, so a
+        // not-exported receiver never hears it (like Bluetooth in BoardingBluetoothPlugin).
+        // Both actions are protected: only Android itself can send them.
         IntentFilter nfcFilter = new IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED);
-        if (Build.VERSION.SDK_INT >= 33) getContext().registerReceiver(nfcStateChanged, nfcFilter, Context.RECEIVER_NOT_EXPORTED);
+        if (Build.VERSION.SDK_INT >= 33) getContext().registerReceiver(nfcStateChanged, nfcFilter, Context.RECEIVER_EXPORTED);
         else getContext().registerReceiver(nfcStateChanged, nfcFilter);
+        if (builtInAdapter != null) {
+            IntentFilter usbFilter = new IntentFilter(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED);
+            if (Build.VERSION.SDK_INT >= 33) getContext().registerReceiver(usbAttached, usbFilter, Context.RECEIVER_EXPORTED);
+            else getContext().registerReceiver(usbAttached, usbFilter);
+        }
         // Wait for the boarding screen to announce readiness before claiming USB.
     }
     JSObject state() {
@@ -94,12 +113,7 @@ public class UsbNfcPlugin extends Plugin {
         if (!enabled || !foreground || !ready || reader != null) return;
         if (builtInReader != null) { report("Built-in NFC ready"); return; }
         // Preserve ACR122U installations on tablets that also have phone NFC.
-        android.hardware.usb.UsbManager usb = (android.hardware.usb.UsbManager) getContext().getSystemService(Context.USB_SERVICE);
-        boolean hasUsbReader = false;
-        if (usb != null) for (android.hardware.usb.UsbDevice device : usb.getDeviceList().values()) {
-            if (device.getVendorId() == UsbNfcReader.ACS_VENDOR) { hasUsbReader = true; break; }
-        }
-        if (builtInAdapter != null && !hasUsbReader) {
+        if (builtInAdapter != null && !usbReaderAttached()) {
             readerType = "built-in";
             if (!builtInAdapter.isEnabled()) { report("Built-in NFC is off - enable NFC in Android settings"); return; }
             builtInReader = new BuiltInNfcReader(getActivity(), builtInAdapter, receipt, readerListener());
@@ -111,6 +125,13 @@ public class UsbNfcPlugin extends Plugin {
         report("Looking for USB reader");
         UsbNfcReader next = new UsbNfcReader(getContext(), receipt, readerListener());
         reader = next; worker.execute(next);
+    }
+    private boolean usbReaderAttached() {
+        android.hardware.usb.UsbManager usb = (android.hardware.usb.UsbManager) getContext().getSystemService(Context.USB_SERVICE);
+        if (usb != null) for (android.hardware.usb.UsbDevice device : usb.getDeviceList().values()) {
+            if (device.getVendorId() == UsbNfcReader.ACS_VENDOR) return true;
+        }
+        return false;
     }
     private UsbNfcReader.Listener readerListener() {
         return new UsbNfcReader.Listener() {
@@ -190,5 +211,6 @@ public class UsbNfcPlugin extends Plugin {
         foreground = false; ready = false; stopReader(); worker.shutdownNow();
         try { getContext().unregisterReceiver(permissionResult); } catch (IllegalArgumentException ignored) { }
         try { getContext().unregisterReceiver(nfcStateChanged); } catch (IllegalArgumentException ignored) { }
+        try { getContext().unregisterReceiver(usbAttached); } catch (IllegalArgumentException ignored) { }
     }
 }
