@@ -8,6 +8,9 @@ import { useBlockOtherSites } from "@/lib/kioskLinkLock";
 import { saveBoardingDirectory, localCardLookup } from "@/lib/boardingDirectory";
 import { deviceRequest, saveDeviceToken, forgetDeviceToken, pairingProfile } from "@/lib/deviceAuth";
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { Link } from "react-router-dom";
+import { rememberTabletMode } from "@/lib/kioskApp";
+import { CHOOSE_SCREEN_PATH, pairingPath, screenForCode } from "@/lib/tabletPairing";
 import useNoPageZoom from "@/hooks/useNoPageZoom";
 import JourneyLoading from "@/components/JourneyLoading";
 import { base44 } from "@/api/base44Client";
@@ -20,6 +23,7 @@ import BusInfoDisplay from "@/components/kiosk/BusInfoDisplay";
 import { boardingLayout, KIOSK_LAYOUT_KEY } from "@/lib/kioskLayout";
 import JobSigningKiosk from "@/components/kiosk/JobSigningKiosk";
 import KioskConnectionBadge from "@/components/kiosk/KioskConnectionBadge";
+import TabletBattery from "@/components/kiosk/TabletBattery";
 import { saveDevice, loadDevice, forgetTablet, saveDirectory, directoryInfo, warmPhotos, offlineLookup, noteStatus } from "@/lib/kioskOffline";
 import { isNetworkFailure } from "@/lib/offlineQueue";
 import { httpStatus } from "@/lib/requestError";
@@ -37,6 +41,7 @@ const TYPE_META = {
 
 const HEARTBEAT_MS = 30000;
 
+const CODE_LOOKUP_WAIT_MS = 10000;
 const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
   const t = setTimeout(() => reject(Object.assign(new Error("Timed out"), { timedOut: true })), ms);
   promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
@@ -119,6 +124,13 @@ export default function Kiosk() {
         heartbeatId.current = startTabletPoll(()=>heartbeat(res.data.device_id),HEARTBEAT_MS);
       })
       .catch((e) => {
+        // A driver tablet's code: this tablet is becoming a driver tablet.
+        // Open the driver screen, which pairs with the same code.
+        if (screenForCode(e) === "driver") {
+          rememberTabletMode("driver");
+          window.location.replace(pairingPath("driver", value));
+          return;
+        }
         setStatus("error");
         setError(e?.response?.data?.error || "Invalid or expired pairing code.");
       })
@@ -271,8 +283,11 @@ export default function Kiosk() {
     try {
       // A request that never answers (bus WiFi connected but no internet)
       // counts as offline after a few seconds, so card lookups fall back to
-      // the saved list and check-ins are queued instead of hanging.
-      const ms = action === "lookup_tag" || action === "lookup_code" ? 4000 : action === "check_in" ? 12000 : 20000;
+      // the saved list and check-ins are queued instead of hanging. A code
+      // (QR, keypad, Bluetooth or sound) has no saved-list answer and the
+      // server often takes 3-5 s to check one (2 Dec 2026), so it waits 10 s:
+      // at 4 s a slow answer showed "Connect to WiFi" and a red Wi-Fi badge.
+      const ms = action === "lookup_tag" ? 4000 : action === "lookup_code" ? CODE_LOOKUP_WAIT_MS : action === "check_in" ? 12000 : 20000;
       const res = await withTimeout(base44.functions.invoke("kioskCheckIn", deviceRequest(deviceId, { ...payload, action })), ms);
       if (action === "check_in" && payload.staff_id) noteStatus(payload.staff_id, res.data?.record?.status || payload.status, res.data?.record?.boarded_at || payload.occurred_at || Date.now());
       setOnline(true);
@@ -303,7 +318,7 @@ export default function Kiosk() {
 
   if (status === "pairing")
     return (
-      <JourneyLoading context="Boarding tablet" label="Connecting this tablet…" company={device?.company_name ? {name:device.company_name,logo_url:device.company_logo_url} : null} vehicle={device?.context?.vehicle} onRetry={() => window.location.reload()} />
+      <JourneyLoading battery context="Boarding tablet" label="Connecting this tablet…" company={device?.company_name ? {name:device.company_name,logo_url:device.company_logo_url} : null} vehicle={device?.context?.vehicle} onRetry={() => window.location.reload()} />
     );
 
   if (status === "error")
@@ -331,6 +346,8 @@ export default function Kiosk() {
               </div>
             </div>
             <Button variant="outline" className="w-full h-11" onClick={() => { forgetDeviceToken(deviceId); localStorage.removeItem("tt_kiosk_device_id"); forgetTablet(); window.location.reload(); }}>Retry</Button>
+            {/* A tablet set up for the wrong job (say, now a driver tablet). */}
+            <Button asChild variant="ghost" className="w-full h-11"><Link to={CHOOSE_SCREEN_PATH}>Choose tablet screen</Link></Button>
           </CardContent>
         </Card>
       </div>
@@ -358,7 +375,7 @@ export default function Kiosk() {
     <div className="min-h-[100dvh] flex items-center justify-center p-4 bg-gradient-to-br from-primary/15 via-background to-background">
       <div className="max-w-md w-full space-y-4">
         <Card className="relative rounded-3xl shadow-xl border-border/60 overflow-hidden animate-in fade-in slide-in-from-top-4 duration-500">
-          <KioskConnectionBadge online={online} className="absolute top-3 right-3 z-10" />
+          <div className="absolute top-3 right-3 z-10 flex items-center gap-2"><TabletBattery /><KioskConnectionBadge online={online} /></div>
           <CardHeader className="text-center pb-4 pt-6">
             {device?.company_logo_url ? (
               <img

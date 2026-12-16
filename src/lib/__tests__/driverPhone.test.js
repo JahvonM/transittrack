@@ -317,3 +317,54 @@ describe("driver phone and regular days off", () => {
     expect((await send({ action: "today" })).body.pickups.find((p) => p.ref === "p1").skipping).toBe(false);
   });
 });
+
+describe("driver phone: what the bus tablet has", () => {
+  it("gets today's staff schedule runs and this bus's open jobs", async () => {
+    const { sdk, send } = phone();
+    const allDays = { weekday: { pickup: "05:00", dropoff: "19:30" }, holiday: { pickup: "05:00", dropoff: "19:30" } };
+    sdk.tables.StaffShift = [{ id: "s1", company_id: "a", name: "Early", active: true, times: allDays, runs: { to_work: { vehicle_id: "bus-a", adjust: {} }, to_home: { vehicle_id: "bus-a", adjust: {} } } }];
+    sdk.tables.StaffShiftAssignment = [];
+    sdk.tables.ScheduleHoliday = [];
+    sdk.tables.Trip = [
+      { id: "t1", company_id: "a", vehicle_id: "bus-a", status: "scheduled", scheduled_time: "2026-12-14T14:00:00Z", pickup_name: "Airport", dropoff_name: "Hotel", price: 120 },
+      { id: "t2", company_id: "a", vehicle_id: "bus-a", status: "completed", scheduled_time: "2026-12-13T14:00:00Z" },
+      { id: "t3", company_id: "b", vehicle_id: "bus-b", status: "scheduled" },
+    ];
+    const r = await send({ action: "today" });
+    expect(r.status).toBe(200);
+    expect(r.body.schedule.runs.map((x) => x.direction)).toEqual(["to_work", "to_home"]);
+    expect(r.body.jobs.map((j) => j.id)).toEqual(["t1"]);
+    expect(r.body.jobs[0].price).toBeUndefined();
+    expect(r.body.sos).toBe(false);
+  });
+
+  it("sends an SOS for the driver's bus, and cancels it", async () => {
+    const { sdk, send } = phone();
+    const r = await send({ action: "sos" });
+    expect(r.status).toBe(200);
+    expect(sdk.tables.Vehicle[0].status).toBe("emergency");
+    expect(sdk.tables.Incident.at(-1)).toMatchObject({ type: "emergency", vehicle_id: "bus-a", company_id: "a", source: "driver_phone" });
+    expect((await send({ action: "today" })).body.sos).toBe(true);
+    expect((await send({ action: "cancel_sos" })).status).toBe(200);
+    expect(sdk.tables.Vehicle[0].status).toBe("on_trip");
+    expect((await send({ action: "sos", vehicle_id: "bus-b" })).status).toBe(403);
+  });
+
+  it("takes a job through its steps, only on the driver's own bus", async () => {
+    const { sdk, send } = phone();
+    sdk.tables.Trip = [
+      { id: "t1", company_id: "a", vehicle_id: "bus-a", status: "scheduled", scheduled_time: "2026-12-14T14:00:00Z" },
+      { id: "t9", company_id: "a", vehicle_id: "bus-other", status: "scheduled" },
+    ];
+    expect((await send({ action: "job_step", trip_id: "t1", step: "accept" })).body.trip.driver_accepted_at).toBeTruthy();
+    expect((await send({ action: "job_step", trip_id: "t1", step: "on_the_way" })).body.trip.status).toBe("on_the_way");
+    expect(sdk.tables.Vehicle[0].status).toBe("on_trip");
+    expect((await send({ action: "job_step", trip_id: "t1", step: "arrived" })).body.trip.status).toBe("arrived");
+    expect((await send({ action: "job_step", trip_id: "t1", step: "completed" })).body.trip.status).toBe("completed");
+    expect(sdk.tables.Vehicle[0].status).toBe("idle");
+    // Sent again: nothing changes.
+    expect((await send({ action: "job_step", trip_id: "t1", step: "arrived" })).body.trip.status).toBe("completed");
+    expect((await send({ action: "job_step", trip_id: "t9", step: "accept" })).status).toBe(403);
+    expect((await send({ action: "job_step", trip_id: "t1", step: "cancel" })).status).toBe(400);
+  });
+});

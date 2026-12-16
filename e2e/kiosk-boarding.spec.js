@@ -28,9 +28,9 @@ async function setup(page, { heartbeat = () => ({ json: device() }), checkIn = (
     const url = route.request().url();
     let body = {};
     try { body = route.request().postDataJSON() || {}; } catch { /* no body */ }
-    if (url.includes('/functions/kioskHeartbeat')) return route.fulfill(heartbeat(body));
-    if (url.includes('/functions/pairKioskDevice')) { calls.push(['pair', body.pairing_code]); return route.fulfill({ json: { ...device(), device_token: TOKEN } }); }
-    if (url.includes('/functions/kioskCheckIn')) {
+    if (url.includes('/functions/v1/kioskHeartbeat')) return route.fulfill(heartbeat(body));
+    if (url.includes('/functions/v1/pairKioskDevice')) { calls.push(['pair', body.pairing_code]); return route.fulfill({ json: { ...device(), device_token: TOKEN } }); }
+    if (url.includes('/functions/v1/kioskCheckIn')) {
       calls.push([body.action, body.status || '']);
       const r = checkIn(body);
       if (r === 'abort') return route.abort('internetdisconnected');
@@ -92,7 +92,7 @@ test('card tap boards a passenger and the tablet locks again', async ({ page }) 
   await tap(page);
   // A two-way reader records the card by itself: no "boarding or exiting?".
   await expect(page.getByText(/Welcome aboard, Maria!/)).toBeVisible();
-  await expect(page.getByText('Tap your card again when you get off.')).toBeVisible();
+  await expect(page.getByText('Check in the same way again when you get off.')).toBeVisible();
   await expect(page.getByText('Are you boarding or exiting?')).toHaveCount(0);
   await expect(page.locator('.kiosk-mascot-idle, .kiosk-mascot-arm')).toHaveCount(0);
   await expect(page.getByText('Slide to enter a code', { exact: true })).toBeVisible({ timeout: 6000 });
@@ -319,7 +319,7 @@ for(const size of [{width:1280,height:800},{width:800,height:1280},{width:1024,h
  test('boarding loading fits '+size.width+'x'+size.height+' and opens immediately after response',async({page})=>{
   await page.setViewportSize(size);await setup(page);
   let release;const pending=new Promise(resolve=>{release=resolve});
-  await page.route('**/functions/kioskHeartbeat',async r=>{await pending;return r.fallback();});
+  await page.route('**/functions/v1/kioskHeartbeat',async r=>{await pending;return r.fallback();});
   await page.goto('/kiosk');
   const loading=page.getByRole('region',{name:'McSween Transport loading screen'});
   await expect(loading).toBeVisible();
@@ -366,8 +366,7 @@ test('boarding home uses the actual company, counts and admin bus photo',async({
  const custom=device();custom.company_name='Island Transit Co.';custom.context.vehicle.image_url='/images/transit-bus-3d.webp';
  await setup(page,{heartbeat:()=>({json:custom})});await page.goto('/kiosk');
  await expect(page.getByRole('group',{name:'Company banner'})).toContainText('Island Transit Co.');
- await expect(page.locator('.tt-board-brand')).toContainText('Mc Sween’s');
- await expect(page.locator('.tt-board-brand')).toContainText('Transport and Reside Co.');
+ await expect(page.locator('.tt-board-brand')).toContainText('McSween Transport');
  await expect(page.locator('.tt-board-brand')).not.toContainText('TRANSITTRACK');
  // The card-tap animation shows the admin's own photo of this bus.
  await expect(page.locator('.tt-coastal-bus')).toHaveAttribute('src','/images/transit-bus-3d.webp');
@@ -423,11 +422,11 @@ test('boarding scene assets load without a network after being saved',async({pag
  await page.evaluate(()=>navigator.serviceWorker.ready);
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
  await expect.poll(()=>page.evaluate(async()=>{
-  const paths=['/images/boarding-coast.webp','/images/boarding-coaster.webp'];
+  const paths=['/images/boarding-coast.webp','/images/mcsween-van-cut.webp'];
   return (await Promise.all(paths.map(p=>caches.match(p,{cacheName:'tt-assets-v1'})))).every(Boolean);
  }),{timeout:30000}).toBe(true);
  await context.setOffline(true);
- const loaded=await page.evaluate(async()=>Promise.all(['/images/boarding-coast.webp','/images/boarding-coaster.webp'].map(async p=>{
+ const loaded=await page.evaluate(async()=>Promise.all(['/images/boarding-coast.webp','/images/mcsween-van-cut.webp'].map(async p=>{
   const r=await fetch(p);return r.ok && (await r.arrayBuffer()).byteLength>10000;
  })));
  expect(loaded).toEqual([true,true]);
@@ -786,3 +785,22 @@ for(const [orient,size] of [['landscape',{width:1280,height:800}],['portrait',{w
  await page.waitForTimeout(500);
  await shot('code');
 });
+
+test('the top bar shows the tablet battery, red when it runs low', async ({ page }) => {
+  // Kiosk mode hides Android's own status bar, so the kiosk shows the battery itself.
+  await page.addInitScript(() => {
+    const battery = { level: 0.12, charging: false, addEventListener() {}, removeEventListener() {} };
+    Object.defineProperty(Navigator.prototype, 'getBattery', { value: () => Promise.resolve(battery), configurable: true });
+  });
+  await setup(page);
+  await page.goto('/kiosk');
+  const bar = page.locator('.tt-board-header');
+  const level = bar.getByRole('img', { name: 'Battery 12%', exact: true });
+  await expect(level).toBeVisible();
+  await expect(level).toHaveAttribute('data-state', 'low');
+  // Next to the connection light, inside the top bar.
+  const [b, header] = await Promise.all([level.boundingBox(), bar.boundingBox()]);
+  expect(b.y).toBeGreaterThanOrEqual(header.y);
+  expect(b.y + b.height).toBeLessThanOrEqual(header.y + header.height);
+});
+

@@ -1,0 +1,64 @@
+{
+  "name": "StaffShift",
+  "type": "object",
+  "description": "A staff shift at a company, set by bus times (e.g. pickup leaves 4:45 AM, drop-off leaves work 7:30 PM), with the bus for each run. Server-only; read and written through staffSchedule.",
+  "required": [
+    "company_id",
+    "name"
+  ],
+  "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app."
+    },
+    "company_id": {
+      "type": "string"
+    },
+    "company_name": {
+      "type": "string"
+    },
+    "workplace_id": {
+      "type": "string"
+    },
+    "workplace_name": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "description": "Shift name, e.g. Morning."
+    },
+    "active": {
+      "type": "boolean"
+    },
+    "times": {
+      "type": "object",
+      "description": "Bus times ('HH:MM', Grenada time) per kind of day: { weekday (Monday to Saturday): { pickup, dropoff } | null, holiday (Sundays and public holidays): { pickup, dropoff } | null }. pickup = the pickup bus leaves its first stop, dropoff = the drop-off bus leaves work; either may be '' (no such run). null = no shift that kind of day."
+    },
+    "runs": {
+      "type": "object",
+      "description": "{ to_work: { vehicle_id, vehicle_name, adjust: { stopKey: minutes } }, to_home: { ... } }: the bus for each run and the admin's changes to calculated stop times."
+    }
+  },
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

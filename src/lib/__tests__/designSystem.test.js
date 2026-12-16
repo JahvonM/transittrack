@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { vehicleStatusMeta, freshnessOf, formatAge, toneOf, TONES } from '@/components/system/status';
+import { vehicleStatusMeta, vehicleOnline, freshnessOf, formatAge, toneOf, TONES } from '@/components/system/status';
 
 describe('design system status helpers', () => {
   it('describes every stored vehicle status with a tone, label and icon', () => {
@@ -11,6 +11,7 @@ describe('design system status helpers', () => {
     }
     expect(vehicleStatusMeta('on_trip').tone).toBe('live');
     expect(vehicleStatusMeta('emergency').tone).toBe('danger');
+    expect(vehicleStatusMeta('offline').label).toBe('Off duty');
   });
   it('falls back to a readable neutral label for unknown statuses', () => {
     expect(vehicleStatusMeta('out_of_area')).toMatchObject({ tone: 'neutral', label: 'Out of area' });
@@ -25,6 +26,14 @@ describe('design system status helpers', () => {
     expect(freshnessOf('2026-10-04T11:00:00Z', { now }).state).toBe('lost');
     expect(freshnessOf(null, { now })).toEqual({ state: 'unknown', ageMs: null });
     expect(freshnessOf('not a date', { now }).state).toBe('unknown');
+  });
+  it('marks a vehicle online only while active GPS is fresh', () => {
+    const now = Date.parse('2026-10-04T12:00:00Z');
+    const vehicle = { tracking_active: true, current_lat: 12, current_lng: -61, last_location_update: '2026-10-04T11:59:30Z' };
+    expect(vehicleOnline(vehicle, now)).toBe(true);
+    expect(vehicleOnline({ ...vehicle, in_service: false }, now)).toBe(true);
+    expect(vehicleOnline({ ...vehicle, last_location_update: '2026-10-04T11:55:00Z' }, now)).toBe(false);
+    expect(vehicleOnline({ ...vehicle, tracking_active: false }, now)).toBe(false);
   });
   it('formats ages for people', () => {
     expect(formatAge(3000)).toBe('just now');

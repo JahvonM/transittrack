@@ -18,6 +18,8 @@ const toMjs = (file) => ts.transpileModule(fs.readFileSync(new URL(file, root), 
 }).outputText.replace(/from '\.\/([A-Za-z0-9]+)\.ts'/g, "from './$1.mjs'");
 fs.writeFileSync(path.join(dir, "supabaseTables.mjs"), toMjs("supabase/functions/_shared/supabaseTables.ts"));
 fs.writeFileSync(path.join(dir, "supabaseFiles.mjs"), toMjs("supabase/functions/_shared/supabaseFiles.ts"));
+fs.writeFileSync(path.join(dir, "photoMetadata.mjs"), toMjs("supabase/functions/_shared/photoMetadata.ts"));
+fs.writeFileSync(path.join(dir, "emailProviders.mjs"), toMjs("supabase/functions/_shared/emailProviders.ts"));
 fs.writeFileSync(path.join(dir, "compat.mjs"), toMjs("supabase/functions/_shared/base44-compat.ts"));
 const compat = await import(pathToFileURL(path.join(dir, "compat.mjs")).href);
 
@@ -174,6 +176,20 @@ describe("files", () => {
     expect(file_url).not.toMatch(/Jane/);
   });
 
+  it("a photo is stored without the GPS position the phone wrote into it", async () => {
+    const { calls, client } = fake();
+    const jpeg = Buffer.from("/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAIABADAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAABAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAACQcI/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AhTZqCDjlK8//2Q==", "base64");
+    const exif = Buffer.from("Exif\0\0MM\0*\0\0\0\x08\0\0\0\0\0\0GPS-SECRET 12.05N", "latin1");
+    const phone = Buffer.concat([jpeg.subarray(0, 20), Buffer.from([0xff, 0xe1, 0, exif.length + 2]), exif, jpeg.subarray(20)]);
+    const file = new Blob([phone], { type: "image/jpeg" });
+    file.name = "photo.jpg";
+    await client().asServiceRole.integrations.Core.UploadPrivateFile({ file });
+    const put = calls.find((c) => c.url.pathname.startsWith("/storage/v1/object/private/"));
+    expect(Buffer.from(put.body).includes("GPS-SECRET")).toBe(false);
+    expect(Buffer.from(put.body).equals(jpeg)).toBe(true);
+    expect(put.headers["Content-Type"]).toBe("image/jpeg");
+  });
+
   it("saving a signed link stores the file itself: private fields keep it private, public fields copy it", async () => {
     const { calls, client } = fake({ rows: (u, init) => [{ id: "r1", ...JSON.parse(init.body || "{}") }] });
     const db = client().asServiceRole.entities;
@@ -327,4 +343,130 @@ describe('transactional company cleanup extension',()=>{
   await expect(client().asServiceRole.companyLifecycle('admin-id','company-id','delete')).rejects.toMatchObject({status});
   expect(calls).toHaveLength(1);
  });
+});
+
+describe('transactional user profile extension',()=>{
+ it('sends the profile fields through one service-only RPC',async()=>{
+  const {client,calls}=fake({rows:()=>({id:'person',display_name:'New Name',full_name:'New Name',phone:'555-0100'})});
+  const profile=await client().asServiceRole.updateUserProfile('person',{display_name:'New Name',phone:'555-0100'});
+  expect(profile).toMatchObject({id:'person',display_name:'New Name',full_name:'New Name'});
+  expect(calls).toHaveLength(1);
+  expect(calls[0].url.pathname).toBe('/rest/v1/rpc/tt_update_user_profile');
+  expect(JSON.parse(calls[0].body)).toEqual({p_user_id:'person',p_data:{display_name:'New Name',phone:'555-0100'}});
+  expect(calls[0].headers.apikey).toBe(KEY);
+  calls.length=0;
+  await client().asServiceRole.updateUserProfile('person',{full_name:'Legacy Name'});
+  expect(JSON.parse(calls[0].body)).toEqual({p_user_id:'person',p_data:{full_name:'Legacy Name'}});
+ });
+ it('saves a just-uploaded photo as a lasting public file, not the link that ends in a day',async()=>{
+  const {client,calls}=fake({rows:()=>({id:'person'})});
+  const link=`${URL_}/storage/v1/object/sign/private/uploads/2026-12/abc.jpg?token=xyz`;
+  await client().asServiceRole.updateUserProfile('person',{display_name:'New Name',photo_url:link});
+  expect(calls.find(c=>c.url.pathname==='/storage/v1/object/copy')).toBeTruthy();
+  const rpc=calls.find(c=>c.url.pathname==='/rest/v1/rpc/tt_update_user_profile');
+  expect(JSON.parse(rpc.body).p_data.photo_url).toBe(`${URL_}/storage/v1/object/public/public/uploads/2026-12/abc.jpg`);
+ });
+ it.each([['42501',403],['22023',400],['XX000',503]])('maps %s without leaking database details',async(code,status)=>{
+  const {client,calls}=fake({rows:()=>Response.json({code,message:'private details'},{status:400})});
+  await expect(client().asServiceRole.updateUserProfile('person',{display_name:'New Name'})).rejects.toMatchObject({status});
+  expect(calls).toHaveLength(1);
+ });
+});
+
+describe("a database rule's answer reaches the person", () => {
+  it("passes on a PT409 refusal's own words, and keeps other conflicts generic", async () => {
+    const refuse = (code, message) => fake({ rows: (u, init) => (init.method === "POST" ? Response.json({ code, message, details: "private details" }, { status: 409 }) : []) });
+    const shelf = refuse("PT409", "Only 2 left on the shelf");
+    await expect(shelf.client().asServiceRole.entities.Fault.create({ status: "open" })).rejects.toMatchObject({ status: 409, message: "Only 2 left on the shelf" });
+    const twice = refuse("23505", "duplicate key value violates unique constraint \"fault_pkey\"");
+    await expect(twice.client().asServiceRole.entities.Fault.create({ status: "open" })).rejects.toMatchObject({ status: 409, message: "That record already exists" });
+  });
+});
+
+// Email uses Resend only; the paid plan's quota is enforced by Resend.
+describe("emails through Resend", () => {
+  const KEYS = { RESEND_API_KEY: "re_test", BREVO_API_KEY: "brevo_test", MAILJET_API_KEY: "mj_key", MAILJET_SECRET_KEY: "mj_secret" };
+  // answers: provider -> (call number) => Response; counts: the database's counts.
+  function mail({ keys = KEYS, answers = {}, counts = {}, limits = {}, countDown = false } = {}) {
+    const sent = [], returned = [], counted = { ...counts };
+    const host = { "api.resend.com": "resend", "api.brevo.com": "brevo", "api.mailjet.com": "mailjet" };
+    const tries = {};
+    const fetch = async (url, init = {}) => {
+      const u = new URL(url);
+      if (u.pathname === "/rest/v1/rpc/tt_email_take") {
+        if (countDown) return new Response("down", { status: 503 });
+        const { p_provider, p_limit } = JSON.parse(init.body);
+        if ((limits[p_provider] ?? Infinity) <= (counted[p_provider] || 0) || (counted[p_provider] || 0) >= p_limit) return Response.json(false);
+        counted[p_provider] = (counted[p_provider] || 0) + 1;
+        return Response.json(true);
+      }
+      if (u.pathname === "/rest/v1/rpc/tt_email_return") {
+        const body = JSON.parse(init.body); returned.push(body);
+        counted[body.p_provider] -= 1;
+        if (body.p_full) limits[body.p_provider] = 0;
+        return new Response(null, { status: 204 });
+      }
+      if (u.pathname === "/rest/v1/rpc/tt_email_usage") return Response.json(Object.entries(counted).map(([provider, n]) => ({ provider, sent: n, full: limits[provider] === 0 })));
+      const id = host[u.host];
+      if (!id) return new Response("no", { status: 404 });
+      tries[id] = (tries[id] || 0) + 1;
+      sent.push({ id, headers: init.headers, body: JSON.parse(init.body) });
+      const answer = answers[id]?.(tries[id]);
+      if (answer) return answer;
+      return id === "mailjet" ? Response.json({ Messages: [{ Status: "success" }] }) : Response.json({ id: "m1" }, { status: id === "brevo" ? 201 : 200 });
+    };
+    compat.__setRuntimeForTests({ fetch, env: { get: (n) => ({ SUPABASE_URL: URL_, SUPABASE_SECRET_KEYS: JSON.stringify({ default: KEY }), ...keys })[n] } });
+    return { core: compat.createClientFromRequest(new Request("https://x")).asServiceRole.integrations.Core, sent, returned, counted, limits };
+  }
+  const email = { to: "pat@test.invalid", subject: "Hello", body: "<p>Hi</p>" };
+
+  it("sends through Resend even when legacy provider credentials exist", async () => {
+    const m = mail();
+    expect(await m.core.SendEmail(email)).toEqual({ ok: true, provider: "resend" });
+    expect(m.sent).toHaveLength(1);
+    expect(m.sent[0].headers.Authorization).toBe("Bearer re_test");
+    expect(m.sent[0].body).toEqual({ from: "McSween Transport <no-reply@mcsweenstransport.com>", to: "pat@test.invalid", subject: "Hello", html: "<p>Hi</p>" });
+    expect(m.counted).toEqual({ resend: 1 });
+  });
+
+  it("does not enforce the old 95-email cap or fall back when Resend refuses", async () => {
+    const m = mail({ counts: { resend: 95 } });
+    expect(await m.core.SendEmail(email)).toMatchObject({ provider: "resend" });
+    expect(m.sent.map((s) => s.id)).toEqual(["resend"]);
+    expect(m.counted.resend).toBe(96);
+
+    const full = mail({ answers: { resend: () => Response.json({ name: "daily_quota_exceeded", message: "You have reached your daily email sending quota." }, { status: 429 }) } });
+    await expect(full.core.SendEmail(email)).rejects.toMatchObject({ status: 502 });
+    expect(full.returned).toEqual([{ p_provider: "resend", p_full: true }]);
+    expect(full.counted).toEqual({ resend: 0 });
+    expect(full.sent.map((s) => s.id)).toEqual(["resend"]);
+  });
+
+  it("reports Resend failures without trying another provider", async () => {
+    const m = mail({ answers: { resend: () => new Response("oops", { status: 500 }) } });
+    await expect(m.core.SendEmail(email)).rejects.toMatchObject({ status: 502 });
+    expect(m.returned).toEqual([{ p_provider: "resend", p_full: false }]);
+    expect(m.sent.map((s) => s.id)).toEqual(["resend"]);
+  });
+
+  it("requires a Resend key even when legacy provider keys are present", async () => {
+    const m = mail({ keys: { BREVO_API_KEY: "b", MAILJET_API_KEY: "only-half" } });
+    await expect(m.core.SendEmail(email)).rejects.toMatchObject({ status: 503 });
+    expect(m.sent).toEqual([]);
+    const none = mail({ keys: {} });
+    await expect(none.core.SendEmail(email)).rejects.toMatchObject({ status: 503 });
+    expect(none.sent).toEqual([]);
+  });
+
+  it("still sends when today's count can't be reached", async () => {
+    const m = mail({ countDown: true });
+    expect(await m.core.SendEmail(email)).toMatchObject({ provider: "resend" });
+  });
+
+  it("reports Resend usage without advertising a local daily limit", async () => {
+    const m = mail({ keys: { RESEND_API_KEY: "r", BREVO_API_KEY: "b" }, counts: { resend: 40 } });
+    expect(await m.core.EmailUsage()).toEqual({ known: true, quota_managed: true, services: [
+      { id: "resend", label: "Resend", per_day: null, safe_limit: null, configured: true, sent: 40, full: false },
+    ] });
+  });
 });

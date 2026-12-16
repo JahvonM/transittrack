@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { operatorOf } from '../../shared/operators.ts';
 
 // Supabase implements this extension as one database transaction. Base44 has
 // no equivalent transaction API: never fall back to sequential entity writes.
@@ -12,6 +13,19 @@ export default async function(req: Request) {
     const {company_id, action = 'delete'} = body;
     if (typeof company_id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(company_id) || !['delete','recover'].includes(action))
       return Response.json({error:'Valid company_id and action required'}, {status:400});
+    // Only a company of the admin's own operator (shared/operators.ts): one that
+    // exists, or the records a removed one left behind.
+    const op = operatorOf(actor);
+    if (op) {
+      const db = (api.asServiceRole as any).entities;
+      const company = await db.Company.get(company_id).catch(() => null);
+      const theirs = (row: any) => !row?.operator_id || row.operator_id === op;
+      if (company && !theirs(company)) return Response.json({error:'Company not found'}, {status:404});
+      if (!company) for (const name of ['Vehicle','Route','Driver','Contact','CompanyMembership','KioskDevice','NfcCard','CardHolder']) {
+        const rows = await db[name].filter({company_id}, '-created_date', 200).catch(() => []);
+        if (rows.some((row: any) => !theirs(row))) return Response.json({error:'Company not found'}, {status:404});
+      }
+    }
     const lifecycle = (api.asServiceRole as any).companyLifecycle;
     if (typeof lifecycle !== 'function') return Response.json({error:'Transactional company cleanup is unavailable on this backend'}, {status:503});
     return Response.json(await lifecycle(actor.id, company_id, action));

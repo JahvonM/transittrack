@@ -56,7 +56,7 @@ test('the old Fleet workspace address opens the camera wall: a tile per bus with
 // The live-viewing service: switched on; every view waits for the tablet.
 async function liveViewing(page) {
   const support = [];
-  await page.route('**/functions/tabletSupport', (r) => {
+  await page.route('**/functions/v1/tabletSupport', (r) => {
     const b = r.request().postDataJSON() || {};
     support.push(b);
     if (b.operation === 'config') return r.fulfill({ json: { enabled: true, relay_configured: true } });
@@ -73,7 +73,7 @@ test('one tap starts a bus\'s back camera in its box; the driver tablet\'s camer
   const wall = cameras(page);
   const tiles = wall.getByRole('list', { name: 'Bus tiles' });
   await expect(wall.getByRole('region', { name: 'Remote tablet viewing' })).toHaveCount(0);
-  await expect(wall.getByText(/Live cameras are a trial until they're tested on a bus/)).toBeVisible();
+  await expect(wall.getByText(/Tap a bus to watch live/)).toBeVisible();
   await expect(tiles.getByRole('button', { name: `${data.vehicles[1].name}: no live camera` })).toBeDisabled();
   expect(support.filter((x) => x.operation === 'request')).toEqual([]);
   // One tap: the back camera is asked for straight away, inside the box.
@@ -86,7 +86,7 @@ test('one tap starts a bus\'s back camera in its box; the driver tablet\'s camer
   await expect(cams.getByRole('button', { name: 'Back camera' })).toHaveAttribute('aria-pressed', 'true');
   await expect(cams.getByRole('button', { name: 'Front camera' })).toHaveAttribute('aria-pressed', 'false');
   await expect(viewer.getByRole('button', { name: /screen/i })).toHaveCount(0);
-  await expect(wall.getByText(/1 of 4 live views open/)).toBeVisible();
+  await expect(wall.getByText(/1 live view open/)).toBeVisible();
   await page.screenshot({ path: '/tmp/tt-fleet-one-tap.png' });
   // One tap to change camera: the back view ends, the front one is asked for.
   await cams.getByRole('button', { name: 'Front camera' }).click();
@@ -99,19 +99,23 @@ test('one tap starts a bus\'s back camera in its box; the driver tablet\'s camer
   await expect.poll(() => support.filter((x) => x.operation === 'end').map((x) => x.session_id)).toEqual(['view-1', 'view-2']);
   // A view whose tile is searched off the screen ends and stops counting.
   await tiles.getByRole('button', { name: `Open live camera: ${data.vehicles[0].name}` }).click();
-  await expect(wall.getByText(/1 of 4 live views open/)).toBeVisible();
+  await expect(wall.getByText(/1 live view open/)).toBeVisible();
   await wall.getByLabel('Search buses').fill(data.vehicles[1].name);
   await expect(viewer).toHaveCount(0);
-  await expect(wall.getByText(/live views open/)).toHaveCount(0);
+  await expect(wall.getByText(/live views? open/)).toHaveCount(0);
   await wall.getByLabel('Search buses').fill('');
   await expect(tiles.getByRole('button', { name: `Open live camera: ${data.vehicles[0].name}` })).toBeEnabled();
   await expect.poll(() => support.filter((x) => x.operation === 'end').length).toBe(3);
-  // Closing the wall ends any view still open.
+  // Closing the wall ends any view still open. The box shows before the view
+  // is asked for (it checks viewing is available first), so wait for the ask:
+  // closing earlier leaves nothing to end.
   await tiles.getByRole('button', { name: `Open live camera: ${data.vehicles[0].name}` }).click();
   await expect(viewer).toBeVisible();
+  await expect.poll(() => support.filter((x) => x.operation === 'request').length).toBe(4);
   await page.keyboard.press('Escape');
   await expect(wall).toBeHidden();
-  await expect.poll(() => support.filter((x) => x.operation === 'end').length).toBe(4);
+  // Every view asked for was ended, this last one included.
+  await expect.poll(() => support.filter((x) => x.operation === 'end').map((x) => x.session_id)).toEqual(['view-1', 'view-2', 'view-3', 'view-4']);
   await expect(page).toHaveURL(/\/admin\/fleet$/);
   expect(errors).toEqual([]);
 });
@@ -119,7 +123,7 @@ test('one tap starts a bus\'s back camera in its box; the driver tablet\'s camer
 test('a bus box says plainly when live viewing is off, and asks the tablet nothing', async ({ page }) => {
   const { data, errors } = await open(page);
   const support = [];
-  await page.route('**/functions/tabletSupport', (r) => { support.push(r.request().postDataJSON() || {}); return r.fulfill({ json: { enabled: false } }); });
+  await page.route('**/functions/v1/tabletSupport', (r) => { support.push(r.request().postDataJSON() || {}); return r.fulfill({ json: { enabled: false } }); });
   await cameras(page).getByRole('list', { name: 'Bus tiles' }).getByRole('button', { name: `Open live camera: ${data.vehicles[0].name}` }).click();
   const viewer = page.getByRole('region', { name: 'Remote tablet viewing' });
   await expect(viewer.getByText("Live viewing isn't switched on yet.")).toBeVisible();
@@ -182,5 +186,151 @@ test('needs attention, saved clips and reports are on the same page', async ({ p
   await expect(cameras(page)).toBeHidden();
   await page.getByRole('main').getByRole('button', { name: 'Reports', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Reports' }).getByRole('link', { name: /Driving reports/ })).toHaveAttribute('href', '/admin/driving-reports');
+  expect(errors).toEqual([]);
+});
+
+test('the wall: pick a layout, favourite a bus, and show the map beside the cameras', async ({ page }) => {
+  const { data, errors } = await open(page);
+  const wall = cameras(page);
+  const tiles = wall.getByRole('list', { name: 'Bus tiles' });
+  // Layout is a display preference: 2 x 2 shows four tiles per page at most.
+  await wall.getByLabel('Layout', { exact: true }).selectOption('2x2');
+  expect(await tiles.getByRole('listitem').count()).toBeLessThanOrEqual(4);
+  // Favourites filter.
+  const name = data.vehicles[0].name;
+  await wall.getByLabel('Show', { exact: true }).selectOption('all');
+  await tiles.getByRole('button', { name: `Add ${name} to favourites` }).click();
+  await expect(tiles.getByRole('button', { name: `Remove ${name} from favourites` })).toHaveAttribute('aria-pressed', 'true');
+  await wall.getByLabel('Show', { exact: true }).selectOption('favourites');
+  await expect(tiles.getByRole('listitem')).toHaveCount(1);
+  // The map opens beside the cameras and each tile with a location can be found on it.
+  await wall.getByRole('button', { name: 'Show map' }).click();
+  await expect(wall.getByRole('button', { name: 'Hide map' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(tiles.getByRole('button', { name: `Show ${name} on the map` })).toBeVisible();
+  await wall.getByRole('button', { name: 'Hide map' }).click();
+  await expect(tiles.getByRole('button', { name: `Show ${name} on the map` })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('the monitor window: full screen, cycling, and cameras start by themselves only there', async ({ page }) => {
+  const { data, errors } = await open(page, { path: '/admin/fleet-workspace?monitor=1' });
+  const support = await liveViewing(page);
+  const wall = cameras(page);
+  const tiles = wall.getByRole('list', { name: 'Bus tiles' });
+  await expect(wall.getByRole('button', { name: 'Open on another screen' })).toHaveCount(0);
+  await expect(wall.getByRole('button', { name: 'Full screen' })).toBeVisible();
+  await expect(wall.getByLabel('Change page automatically')).toBeVisible();
+  expect(support.filter((x) => x.operation === 'request')).toEqual([]);
+  await wall.getByLabel('Start cameras automatically').check();
+  await expect.poll(() => support.filter((x) => x.operation === 'request').map((x) => x.capability)).toEqual(['camera_back']);
+  await expect(tiles.getByRole('button', { name: `Close camera: ${data.vehicles[0].name}` })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the normal window offers a second-screen window and never starts cameras by itself', async ({ page }) => {
+  const { errors } = await open(page);
+  const support = await liveViewing(page);
+  const wall = cameras(page);
+  await expect(wall.getByRole('button', { name: 'Open on another screen' })).toBeVisible();
+  await expect(wall.getByLabel('Start cameras automatically')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(support.filter((x) => x.operation === 'request')).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('the wall: filter by shift and online state, and pick which camera opens first', async ({ page }) => {
+  const { data, errors } = await open(page);
+  const support = await liveViewing(page);
+  const wall = cameras(page);
+  const tiles = wall.getByRole('list', { name: 'Bus tiles' });
+  await expect(tiles.getByRole('listitem')).toHaveCount(2);
+  await wall.getByLabel('Online', { exact: true }).selectOption('offline');
+  await expect(tiles.getByRole('listitem')).toHaveCount(1);
+  await expect(tiles.getByRole('listitem', { name: data.vehicles[1].name })).toBeVisible();
+  await wall.getByLabel('Online', { exact: true }).selectOption('online');
+  await expect(tiles.getByRole('listitem', { name: data.vehicles[0].name })).toBeVisible();
+  await expect(tiles.getByRole('listitem')).toHaveCount(1);
+  await wall.getByLabel('Online', { exact: true }).selectOption('any');
+  await wall.getByLabel('Shift', { exact: true }).selectOption('active');
+  await expect(tiles.getByRole('listitem').first()).toBeVisible();
+  await wall.getByLabel('Shift', { exact: true }).selectOption('any');
+  await expect(tiles.getByRole('listitem')).toHaveCount(2);
+  await wall.getByLabel('Camera', { exact: true }).selectOption('camera_front');
+  await tiles.getByRole('button', { name: `Open live camera: ${data.vehicles[0].name}` }).click();
+  await expect.poll(() => support.filter((x) => x.operation === 'request').map((x) => x.capability)).toEqual(['camera_front']);
+  expect(errors).toEqual([]);
+});
+
+test('enlarging a camera asks for the better picture, and shrinking it goes back to low data', async ({ page }) => {
+  const { data, errors } = await open(page);
+  const support = await liveViewing(page);
+  const wall = cameras(page);
+  const tiles = wall.getByRole('list', { name: 'Bus tiles' });
+  await tiles.getByRole('button', { name: `Open live camera: ${data.vehicles[0].name}` }).click();
+  await expect(wall.getByRole('region', { name: 'Remote tablet viewing' })).toBeVisible();
+  await expect.poll(() => support.filter((x) => x.operation === 'request').length).toBe(1);
+  expect(support.filter((x) => x.operation === 'quality')).toEqual([]);
+  await tiles.getByRole('button', { name: `Full screen: ${data.vehicles[0].name}` }).click();
+  await expect.poll(() => support.filter((x) => x.operation === 'quality').map((x) => x.quality)).toEqual(['enlarged']);
+  await page.evaluate(() => document.exitFullscreen());
+  await expect.poll(() => support.filter((x) => x.operation === 'quality').map((x) => x.quality)).toEqual(['enlarged', 'grid']);
+  expect(errors).toEqual([]);
+});
+
+test('snapshot mode: a bus shows a labelled snapshot, never "Live", and can be switched to live video', async ({ page }) => {
+  const { data, errors } = await open(page);
+  const support = await liveViewing(page);
+  const wall = cameras(page);
+  const tiles = wall.getByRole('list', { name: 'Bus tiles' });
+  await wall.getByLabel('Live video or snapshots').selectOption('30');
+  await expect(wall.getByText(/Snapshot mode: each picture is labelled with its age/)).toBeVisible();
+  await tiles.getByRole('button', { name: `Open live camera: ${data.vehicles[0].name}` }).click();
+  const viewer = wall.getByRole('region', { name: 'Remote tablet viewing' });
+  await expect(viewer.getByText(/Snapshot · waiting for the first picture · not live|Snapshot ·/)).toBeVisible();
+  await expect(viewer.getByText(/^Live ·/)).toHaveCount(0);
+  await expect(viewer.getByText('Snapshot every 30 s')).toBeVisible();
+  await expect.poll(() => support.filter((x) => x.operation === 'request').length).toBe(1);
+  // One bus can be switched to continuous video, then back.
+  await tiles.getByRole('button', { name: `Watch live: ${data.vehicles[0].name}` }).click();
+  await expect(tiles.getByRole('button', { name: `Back to snapshots: ${data.vehicles[0].name}` })).toBeVisible();
+  await expect(viewer.getByText('Stays live until stopped')).toBeVisible();
+  // Back to live video for the whole wall: the snapshot labels go away.
+  await wall.getByLabel('Live video or snapshots').selectOption('0');
+  await expect(wall.getByText(/Snapshot mode: each picture/)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('data usage: each bus, its restriction, measured vs estimated vs carrier, and saving an allowance', async ({ page }) => {
+  const { data, errors } = await open(page);
+  const calls = [];
+  const used = (cam, est, car = 0) => ({ camera: Math.max(cam, est), cameraMeasured: cam, cameraEstimated: est, audio: 0, app: 1e8, total: Math.max(cam, est) + 1e8, carrier: car });
+  await page.route('**/functions/v1/vehicleData', (r) => {
+    const b = r.request().postDataJSON() || {};
+    calls.push(b);
+    if (b.operation !== 'summary') return r.fulfill({ json: { ok: true } });
+    const policy = { allowanceGb: 20, reducePct: 70, restrictPct: 80, suspendPct: 90, blockPct: 100 };
+    return r.fulfill({ json: { note: 'Used = counted by the app on the tablet, or estimated by the server. It is not the carrier’s figure.', defaults: policy, plans: [],
+      vehicles: [
+        { vehicle_id: data.vehicles[0].id, name: data.vehicles[0].name, company_id: 'c1', company_name: 'Alpha', plan_scope: 'default', allowance_gb: 20, policy, billing_day: 1, period_start: '2026-12-01', used: used(0, 15e9, 12e9), today: null, used_pct: 75.5, restriction: 'reduced', message: 'Video quality reduced: this vehicle has used most of its data allowance.', projected: 30e9 },
+        { vehicle_id: data.vehicles[1].id, name: data.vehicles[1].name, company_id: 'c1', company_name: 'Alpha', plan_scope: 'default', allowance_gb: 20, policy, billing_day: 1, period_start: '2026-12-01', used: used(1e9, 0), today: null, used_pct: 5.5, restriction: 'normal', message: '', projected: null },
+      ] } });
+  });
+  const wall = cameras(page);
+  await wall.getByRole('tab', { name: 'Data usage' }).click();
+  const list = wall.getByRole('list', { name: 'Data used by each bus' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  // The bus nearest its limit comes first, with its restriction and the reason in words.
+  await expect(list.getByRole('listitem').first()).toContainText(data.vehicles[0].name);
+  await expect(list.getByRole('listitem').first()).toContainText('Quality reduced');
+  await expect(list.getByRole('listitem').first()).toContainText('Video quality reduced');
+  await expect(list.getByRole('listitem').first()).toContainText('(estimated)');
+  await expect(list.getByRole('listitem').first()).toContainText('carrier says 12.0 GB');
+  await expect(wall.getByText(/not the carrier/)).toBeVisible();
+  // Saving a bus's allowance sends exactly what was typed.
+  await list.getByRole('listitem').first().getByRole('button', { name: /Change this bus/ }).click();
+  const form = wall.getByRole('form', { name: 'Data allowance' });
+  await form.getByLabel('Allowance (GB / month)').fill('8');
+  await form.getByRole('button', { name: /allowance/i }).first().click();
+  await expect.poll(() => calls.filter((x) => x.operation === 'set_plan')).toEqual([expect.objectContaining({ scope: 'vehicle', vehicle_id: data.vehicles[0].id, allowance_gb: 8, reduce_pct: 70, billing_day: 1 })]);
   expect(errors).toEqual([]);
 });

@@ -10,7 +10,7 @@ import { mockFleet } from './helpers/fleetFixture.js';
 const HUBS = [
   ['Jobs', [['Jobs', 'trips'], ['Completed & billing', 'billing']]],
   ['Vehicles & drivers', [['Vehicles', 'vehicles'], ['Drivers', 'drivers'], ['Driver shifts', 'shifts']]],
-  ['Routes', [['Route planner', 'route-planner'], ['Route explorer', 'route-explorer'], ['Plan pickups', 'plan-pickups'], ['Travel times', 'travel-times']]],
+  ['Routes', [['Route planner', 'route-planner'], ['Route explorer', 'route-explorer'], ['Plan pickups', 'plan-pickups'], ['Staff schedule', 'staff-schedule'], ['Travel times', 'travel-times']]],
 ];
 
 async function open(page, path = '/admin', size = { width: 1440, height: 900 }) {
@@ -124,10 +124,10 @@ test('an old address opens its part of the page, and a hub link comes back to th
   await expect(page).toHaveURL(/\/admin\/fleet$/);
   await expect(nav.getByRole('button', { name: 'Live fleet', exact: true })).toHaveAttribute('aria-current', 'page');
   // Folding groups still work for the rest.
-  await expect(nav.getByRole('button', { name: 'Maintenance', exact: true })).toHaveAttribute('aria-expanded', 'false');
-  await nav.getByRole('button', { name: 'Maintenance', exact: true }).click();
-  await nav.getByRole('button', { name: 'Faults', exact: true }).click();
-  await expect(page).toHaveURL(/\/admin\/faults$/);
+  await expect(nav.getByRole('button', { name: 'Operations', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await nav.getByRole('button', { name: 'Operations', exact: true }).click();
+  await nav.getByRole('button', { name: 'Kiosk tablets', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/kiosks$/);
   await expect(page.getByRole('navigation', { name: /tabs$/ })).toHaveCount(0);
   expect(errors).toEqual([]);
 });

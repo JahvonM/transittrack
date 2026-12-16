@@ -28,6 +28,14 @@ async function open(page, path, data = linkedData()) {
 }
 const tabs = (page, hub) => page.getByRole('navigation', { name: `${hub} tabs` });
 
+test('a vehicle card opens bus information when clicked', async ({ page }) => {
+  const { errors } = await open(page, '/admin/vehicles');
+  await page.locator('#vehicle-bus-a').getByRole('link', { name: 'View Bus 1 bus information' }).click({ position: { x: 400, y: 20 } });
+  await expect(page).toHaveURL('/vehicle/bus-a');
+  await expect(page.getByText('Vehicle information', { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('Vehicles & drivers: a bus leads to its driver and their shifts, and the pick follows the tabs', async ({ page }) => {
   const { errors, session } = await open(page, '/admin/vehicles');
   await page.getByRole('link', { name: 'Open driver Kevin Thomas of Bus 1' }).click();
@@ -147,7 +155,7 @@ test('Routes: the route picked in the planner opens in the explorer, Plan pickup
   const data = linkedData();
   data.tables.Route.push({ id: 'route-b', company_id: 'a', company_name: data.company.name, name: 'Hill route', type: 'staff', active: true, stops: [] });
   const { errors } = await open(page, '/admin/route-planner', data);
-  await page.route('**/functions/routeStops', (route) => route.fulfill({ json: {
+  await page.route('**/functions/v1/routeStops', (route) => route.fulfill({ json: {
     companies: [{ id: 'a', name: data.company.name }],
     routes: [{ id: 'route-a', name: 'Coastal route', company_id: 'a', stops: [] }, { id: 'route-b', name: 'Hill route', company_id: 'a', stops: [] }],
     buses: [{ id: 'bus-a', name: 'Bus 1', company_id: 'a', route_id: 'route-a', route_name: 'Coastal route', capacity: 25, riders: 1 }],
@@ -172,5 +180,24 @@ test('Routes: the route picked in the planner opens in the explorer, Plan pickup
   await page.getByRole('link', { name: 'Open Coastal route in the Route planner' }).click();
   await expect(page).toHaveURL(/\/admin\/route-planner\?route=route-a$/);
   await expect(page.getByRole('region', { name: 'Routes' }).getByRole('button', { name: /Coastal route/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});
+
+// 13 Dec 2026: on a laptop the status tags squeezed bus names to "GRE…", "ST.G…".
+test('vehicle cards show the whole bus name and company on a laptop screen', async ({ page }) => {
+  const data = linkedData();
+  Object.assign(data.vehicles[0], { name: 'Grenville', company_name: 'Six Senses/Intercontinental', status: 'offline', last_location_update: new Date(Date.now() - 13 * 86400e3).toISOString() });
+  Object.assign(data.vehicles[1], { name: 'St.George', company_name: 'Six Senses/Intercontinental', status: 'offline', last_location_update: new Date(Date.now() - 5 * 86400e3).toISOString() });
+  const { errors } = await open(page, '/admin/vehicles', data);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const id of ['bus-a', 'bus-b']) {
+    const name = page.locator(`#vehicle-${id} h2`);
+    await expect(name).toBeVisible();
+    expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+  await expect(page.locator('#vehicle-bus-a h2')).toHaveText('Grenville');
+  const company = page.locator('#vehicle-bus-a dd').first();
+  expect(await company.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  if (process.env.TT_SHOT_DIR) await page.screenshot({ path: `${process.env.TT_SHOT_DIR}/vehicle-cards-laptop.png` });
   expect(errors).toEqual([]);
 });

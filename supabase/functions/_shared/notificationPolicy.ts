@@ -27,6 +27,7 @@ export const NOTIFICATION_TYPES = [
   { key: 'case_update_email', channel: 'email', label: 'Reply to my request (email)', when: 'The office replies to a passenger\'s request or changes its status. Goes to that passenger by email.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'Replies to my requests (email)', passengerWhen: 'An email when the office answers one of your requests.' },
   { key: 'ride_confirmed', channel: 'push', label: 'Boarding and exit confirmed', when: 'A passenger\'s card, QR or code tap on the boarding tablet is recorded: "Boarding confirmed" or "Exit confirmed". Goes to that passenger\'s phone. Not sent for taps a tablet saved offline and sent later.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'Boarding and exit confirmed', passengerWhen: 'A phone alert when your tap on the bus is recorded.' },
   { key: 'company_job_request', channel: 'email', label: 'Company job request', when: 'A company asks for a job (an airport pickup, a transfer…) from its portal.', audiences: ['admin'] },
+  { key: 'sign_in_email', channel: 'email', label: 'Sign-in emails', when: 'Sign-up codes, password reset links and invitations, sent the moment someone asks for one through Resend.', audiences: [], locked: true },
   { key: 'booking_reply', channel: 'email', label: 'Replies to ride requests', when: 'Whoever asked for a ride, on the website or from a company portal, is told it arrived, was confirmed (with their tracking link), was declined or was cancelled.', audiences: [], locked: true },
   { key: 'account_created', channel: 'email', label: 'New account created', when: 'A newly created account completes its first verified sign-in, including Google and Apple.', audiences: ['admin'] },
   { key: 'welcome', channel: 'email', label: 'Welcome email', when: 'A newly created account completes its first verified sign-in. Goes to that person, with the next steps for setting up the app.', audiences: ['passenger', 'company', 'mechanic', 'admin'] },
@@ -42,6 +43,7 @@ export const NOTIFICATION_TYPES = [
   { key: 'chat_message', channel: 'push', label: 'Chat messages', when: 'Someone posts in a bus chat: passengers, drivers, managers, mechanics or dispatch.', audiences: ['admin', 'company', 'mechanic', 'passenger', 'driver'], perCompany: true, selfService: true, passengerLabel: 'Messages in my bus chat', passengerWhen: 'A phone alert when someone posts in your bus\'s chat.' },
   { key: 'stop_ahead', channel: 'push', label: 'Bus one stop away', when: 'A bus leaves the stop before a passenger\'s favourite stop. Passengers also switch this on or off themselves, where they choose their pickup stop.', audiences: ['passenger'], perCompany: true },
   { key: 'bus_approaching_push', channel: 'push', label: 'Your bus is approaching', when: 'Dispatch, a manager or the driver tablet tells a passenger their bus is near.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'My bus is approaching', passengerWhen: 'A phone alert when the office or driver says your bus is near.' },
+  { key: 'schedule_changed', channel: 'push', label: 'Bus times changed', when: 'An administrator or company manager presses "Tell staff" in Staff schedule after changing shifts or bus times. Goes to each staff member whose next two weeks changed.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'My bus times changed', passengerWhen: 'A phone alert when the office changes my shifts or bus times.' },
   { key: 'pickup_moved', channel: 'push', label: 'Pickup moved by the driver', when: 'A driver moves a pickup on the bus road to where the bus can stop. Goes to the passengers who meet there.', audiences: ['passenger'], perCompany: true },
   { key: 'driver_problem', channel: 'push', label: 'Driver problem report', when: 'A driver reports a problem from the driver phone app.', audiences: ['admin'], perCompany: true },
   { key: 'walkaround_problem', channel: 'push', label: 'Walk-around problem', when: 'A driver\'s walk-around check finds something wrong.', audiences: ['admin'], perCompany: true },
@@ -81,6 +83,66 @@ async function ntfOptedOut(base44, policy, emails) {
     const users = await base44.asServiceRole.entities.User.filter({ email: { $in: emails } }, '-created_date', 2000);
     return new Set(users.filter((u) => Array.isArray(u.notification_opt_out) && u.notification_opt_out.includes(policy.key)).map((u) => ntfNorm(u.email)));
   } catch { return new Set(); }
+}
+
+// Legacy daily allowance settings. Resend now enforces its own plan limit;
+// emailAllowance reports provider-managed quota and never blocks a send.
+export const EMAIL_ALLOWANCE = { key: 'email_allowance', perDay: 100, spareFrom: 60, keepSpare: 40 };
+// Held back once the allowance is nearly used: the admins' "new account"
+// alert (they can see new accounts in Admin) and the welcome email.
+export const EMAIL_CAN_WAIT = new Set(['account_created', 'welcome']);
+export const EMAIL_HELD_REASON = 'Held back: most of today\'s email allowance is used, so what is left is kept for sign-up codes';
+
+export function utcDayStart(now = Date.now()) {
+  const d = new Date(now);
+  d.setUTCHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+// Resend usage is informational only; its plan applies the actual sending cap.
+// Older deployments without provider-managed quota keep their previous allowance.
+export async function emailAllowance(base44, now = Date.now()) {
+  let limited = true;
+  try {
+    const row = (await base44.asServiceRole.entities.NotificationSetting.filter({ key: EMAIL_ALLOWANCE.key }, '-updated_date', 1))[0];
+    limited = row?.enabled !== false;
+  } catch { /* unreadable: as if never changed */ }
+  let usage = null;
+  try { usage = await base44.asServiceRole.integrations?.Core?.EmailUsage?.(); }
+  catch { usage = { known: false, quota_managed: true, services: [] }; }
+  if (usage?.quota_managed) {
+    const services = Array.isArray(usage.services) ? usage.services : [];
+    const sentToday = services.reduce((n, x) => n + (Number(x?.sent) || 0), 0);
+    return {
+      limited: false, per_day: null, spare_from: null, sent_today: sentToday,
+      holding: false, quota_managed: true,
+      services: services.map((x) => ({ id: x.id, label: x.label, per_day: x.per_day, sent: Number(x.sent) || 0, configured: !!x.configured, full: !!x.full })),
+    };
+  }
+  const services = usage?.known && Array.isArray(usage.services) ? usage.services : null;
+  const inUse = (services || []).filter((x) => x?.configured);
+  if (inUse.length) {
+    const sum = (f) => inUse.reduce((n, x) => n + (Number(f(x)) || 0), 0);
+    const room = sum((x) => (x.full ? 0 : Math.max(0, x.safe_limit - x.sent)));
+    return {
+      limited, per_day: sum((x) => x.per_day), spare_from: Math.max(0, sum((x) => x.safe_limit) - EMAIL_ALLOWANCE.keepSpare),
+      sent_today: sum((x) => x.sent), left: room, holding: limited && room <= EMAIL_ALLOWANCE.keepSpare,
+      services: services.map((x) => ({ id: x.id, label: x.label, per_day: x.per_day, sent: x.sent, configured: !!x.configured, full: !!x.full })),
+    };
+  }
+  const since = utcDayStart(now);
+  let sentToday = 0, known = true;
+  try {
+    const rows = await base44.asServiceRole.entities.NotificationLog.filter({ channel: 'email' }, '-created_date', 500);
+    for (const row of rows) {
+      const at = Date.parse(row.created_date || row.sent_at || '');
+      if (Number.isFinite(at) && at >= since) sentToday += Number(row.sent) || 0;
+    }
+  } catch { known = false; }
+  return {
+    limited, per_day: EMAIL_ALLOWANCE.perDay, spare_from: EMAIL_ALLOWANCE.spareFrom,
+    sent_today: sentToday, holding: limited && known && sentToday >= EMAIL_ALLOWANCE.spareFrom,
+  };
 }
 
 // Writes one line to the Recent list. Never throws, never blocks the alert.
@@ -162,11 +224,13 @@ export async function emailWithPolicy(base44, key, recipients, sendOne, { title 
     unique.push([email, recipient]);
   }
   const optedOut = off ? new Set() : await ntfOptedOut(base44, policy, unique.map(([email]) => email));
+  // Nearly out of today's emails: the kinds that can wait aren't sent.
+  const held = !off && unique.length > 0 && EMAIL_CAN_WAIT.has(key) && (await emailAllowance(base44)).holding;
   const results = [];
   const delivered = [];
-  let sent = 0, failed = 0, skipped = 0, error = '';
+  let sent = 0, failed = 0, skipped = 0, error = held ? EMAIL_HELD_REASON : '';
   for (const [email, recipient] of unique) {
-    if (off || policy.blocked.has(email) || optedOut.has(email)) { skipped++; results.push({ to: recipient.email, ok: false, skipped: true }); continue; }
+    if (off || held || policy.blocked.has(email) || optedOut.has(email)) { skipped++; results.push({ to: recipient.email, ok: false, skipped: true }); continue; }
     try {
       const result = await sendOne(recipient);
       if (result?.skipped === true) { skipped++; results.push({to:recipient.email,ok:false,skipped:true}); continue; }
@@ -175,5 +239,5 @@ export async function emailWithPolicy(base44, key, recipients, sendOne, { title 
     catch (e) { failed++; error = e?.message || 'Email failed'; delivered.push(email); results.push({ to: recipient.email, ok: false, error }); }
   }
   await recordNotification(base44, { key, channel: 'email', title, recipients: delivered, sent, failed, skipped, off: off && unique.length > 0, error, company_id: companyId });
-  return { results, sent, failed, skipped, enabled: !off };
+  return { results, sent, failed, skipped, enabled: !off, held };
 }

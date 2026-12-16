@@ -17,7 +17,7 @@ const SHELL = "tt-shell-v" + VERSION;
 const ASSETS = "tt-assets-v" + VERSION;
 const RUNTIME = "tt-runtime-v" + VERSION;
 const FIRST_NAV_TIMEOUT_MS = 30000;
-const STATIC_FILES = ["/images/boarding-coast.webp", "/images/boarding-coaster.webp", "/manifest.webmanifest", "/brand/icon.svg", "/brand/favicon-32.png", "/brand/apple-touch-icon.png", "/brand/icon-192.png"];
+const STATIC_FILES = ["/images/boarding-coast.webp", "/images/boarding-coaster.webp", "/images/mcsween-van-cut.webp", "/images/mcsween-van.webp", "/manifest.webmanifest", "/brand/icon.svg", "/brand/favicon-32.png", "/brand/apple-touch-icon.png", "/brand/icon-192.png"];
 
 // A version is only switched to once it's complete: the new page and every
 // file it (or any screen) needs must all be saved first. Until then the
@@ -26,6 +26,21 @@ const STATIC_FILES = ["/images/boarding-coast.webp", "/images/boarding-coaster.w
 let lastCheck = 0;
 let lastHtml = "";
 let staging = null;
+
+// Tablet pages added to a Home Screen as apps of their own (the same list as
+// src/lib/homeScreenPages.js). The saved copy is the app's main page; for one
+// of these paths it is handed out naming that app's manifest, so iPad Safari
+// saves the icon to open there. What gets saved is always the main page.
+const HOME_SCREEN_PAGES = [
+  { path: "/kiosk/signup", manifest: "/signup.webmanifest?v=signup1", title: "Sign-up" },
+  { path: "/parts", manifest: "/parts.webmanifest?v=parts1", title: "Parts" },
+  { path: "/workshop", manifest: "/workshop.webmanifest?v=workshop1", title: "Workshop" },
+];
+const MAIN_APP = { manifest: "/manifest.webmanifest?v=mcsween1", title: "McSween" };
+const homeScreenPage = (path) => HOME_SCREEN_PAGES.find((p) => p.path === String(path || "").replace(/\/+$/, "")) || null;
+const withHomeScreenApp = (html, { manifest, title }) => String(html)
+  .replace(/(<link rel="manifest" href=")[^"]*(")/, `$1${manifest}$2`)
+  .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*(")/, `$1${title}$2`);
 
 const assetRefs = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"?#]+)"/g)].map((m) => m[1]);
 
@@ -141,11 +156,17 @@ function connectionRecovery() {
 
 async function page(event) {
   const network = fetch(event.request);
+  const app = homeScreenPage(new URL(event.request.url).pathname);
   // Refresh the saved app in the background without delaying startup or
-  // replacing the screen the driver is already using.
+  // replacing the screen the driver is already using. A Home Screen page's
+  // copy is saved as the main page.
   event.waitUntil(network.then(response => htmlOf(response.clone()))
-    .then(html => html && update(html)).catch(() => {}));
+    .then(html => html && update(app ? withHomeScreenApp(html, MAIN_APP) : html)).catch(() => {}));
   const cached = await caches.match("/", { cacheName: SHELL }).catch(() => null);
+  if (cached && app) {
+    const html = await cached.text().catch(() => null);
+    if (html) return new Response(withHomeScreenApp(html, app), { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  }
   if (cached) return cached;
   try {
     const response = await withDeadline(network, FIRST_NAV_TIMEOUT_MS);

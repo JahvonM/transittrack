@@ -4,7 +4,8 @@ import { base44 } from "@/api/base44Client";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { StatusChip } from "@/components/admin/kit";
-import { Bus, ClipboardList, IdCard, LogIn, LogOut, MapPin, Nfc } from "lucide-react";
+import ListSkeleton from "@/components/ListSkeleton";
+import { BellOff, Bus, ClipboardList, Clock, IdCard, LogIn, LogOut, MapPin, Nfc } from "lucide-react";
 
 const enc = encodeURIComponent;
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—");
@@ -46,6 +47,12 @@ export default function PassengerPanel({ person, open, onOpenChange, place, canI
         <SheetHeader className="pb-3 text-left">
           <SheetTitle>{person.name}</SheetTitle>
           <SheetDescription>{[person.company_name || "No company", person.phone, person.email].filter(Boolean).join(" · ")}</SheetDescription>
+          {(person.late_active || person.skip_active) && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {person.late_active && <StatusChip tone="warning" dot={false}><Clock className="h-3.5 w-3.5" />Running late{person.late_until ? ` until ${new Date(person.late_until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</StatusChip>}
+              {person.skip_active && <StatusChip tone="neutral" dot={false}><BellOff className="h-3.5 w-3.5" />Skipping today</StatusChip>}
+            </div>
+          )}
         </SheetHeader>
 
         <Section icon={IdCard} title="Card" action={canIssueCards && (
@@ -73,7 +80,7 @@ export default function PassengerPanel({ person, open, onOpenChange, place, canI
             <Link to={`/admin/checkins?person=${enc(key)}`}>See all</Link>
           </Button>
         )}>
-          {boardings === null ? <p role="status" className="text-body-sm text-muted-foreground">Loading…</p>
+          {boardings === null ? <ListSkeleton rows={2} rowClassName="h-10" label="Loading…" />
             : boardings === "error" ? <p className="text-body-sm text-muted-foreground">Couldn't load their boardings. Try the Sign-in log.</p>
               : !boardings.length ? <p className="text-body-sm text-muted-foreground">No boardings recorded yet.</p>
                 : (

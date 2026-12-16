@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { forOperator } from '../_shared/operators.ts';
 import { secrets } from '../_shared/base44-compat.ts';
 import { phoneTokensForDriver } from '../_shared/driverPhone.ts';
 import { sendPushToTokens } from '../_shared/fcm.ts';
@@ -17,10 +18,11 @@ async function digest(value) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 }
-async function liveMembership(base44, row) {
+async function liveMembership(base44, row, companyReads = new Map()) {
   if (!row.expires_at && !row.code_hash) return true;
   if (!row.code_hash || (row.scope !== 'passenger' && !(Date.parse(row.expires_at) > Date.now()))) return false;
-  const company = await base44.asServiceRole.entities.Company.get(row.company_id).catch(() => null);
+  if (!companyReads.has(row.company_id)) companyReads.set(row.company_id, base44.asServiceRole.entities.Company.get(row.company_id).catch(()=>null));
+ const company=await companyReads.get(row.company_id);
   return !!company && row.code_hash === await digest(company.access_code || '');
 }
 // Which companies this person may answer for; null means every company.
@@ -29,7 +31,7 @@ async function answerableCompanies(base44, user) {
   if (user.role !== 'company') fail(403, 'Administrators only');
   const rows = await base44.asServiceRole.entities.CompanyMembership.filter({ user_id: user.id, active: true }, '-updated_date', 100);
   const ids = [];
-  for (const row of rows) if (row.scope === 'manager' && await liveMembership(base44, row)) ids.push(row.company_id);
+  const companyReads=new Map();for (const row of rows) if (row.scope === 'manager' && await liveMembership(base44,row,companyReads)) ids.push(row.company_id);
   if (!ids.length) fail(403, 'Approved company membership required');
   return ids;
 }
@@ -49,7 +51,8 @@ export default async function(req) {
     const user = await base44.asServiceRole.entities.User.get(session.id).catch(() => null);
     if (!user) return Response.json({ error: 'Sign in required' }, { status: 401 });
     const companies = await answerableCompanies(base44, user);
-    const db = base44.asServiceRole.entities;
+    // An admin answers their own operator's drivers only (shared/operators.ts).
+    const db = forOperator(base44.asServiceRole.entities, user);
     const body = await req.json().catch(() => ({}));
     const allowed = (r) => companies === null || companies.includes(r.company_id);
 

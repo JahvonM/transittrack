@@ -3,19 +3,21 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Check } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { errorData } from "@/lib/requestError";
+import { haptics } from "@/lib/haptics";
 import {
   AIRPORT_NAME, SITE_SERVICES, bookingBody, bookingProblems, clearRideDraft, grenadaInputFor, isAirportService, loadRideDraft, saveRideDraft,
   withService,
 } from "@/lib/bookingSite";
 import { routeNumber, sitePath, usePageTitle, useSiteBase, useWhatsApp, whatsappTo } from "@/site/siteKit";
+import WhenPicker from "@/site/WhenPicker";
 
-const DESCRIPTION = "Request an airport pickup, drop-off, transfer, island tour or staff run in Grenada. We confirm the price and your bus by email.";
+const DESCRIPTION = "Request an airport pickup, drop-off, transfer, island tour or staff run in Grenada. We confirm the price and your ride by email.";
 const START = { service: "airport_pickup", when: "", flight_number: "", pickup: "", dropoff: "", guests: "2", luggage: "", name: "", phone: "", email: "", notes: "", website: "" };
 
 function Field({ id, label, hint, error, children }) {
   return (
     <div className="mcs-field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} id={`${id}-label`}>{label}</label>
       {children}
       {hint && <p className="mcs-hint" id={`${id}-hint`}>{hint}</p>}
       {error && <p className="mcs-error" id={`${id}-error`}>{error}</p>}
@@ -107,15 +109,18 @@ export default function BookPage() {
     if (Object.keys(problems).length) {
       // The first answer that needs a look, once it is marked.
       setTimeout(() => formRef.current?.querySelector('[aria-invalid="true"]')?.focus(), 0);
+      haptics.error();
       return;
     }
     setSending(true);
     try {
       await base44.functions.invoke("bookingRequest", bookingBody(form, startedAt.current));
       clearRideDraft();
+      haptics.success();
       setSent({ email: form.email.trim(), name: form.name.trim().split(" ")[0] });
       window.scrollTo({ top: 0, behavior: "instant" });
     } catch (error) {
+      haptics.error();
       setFailure(errorData(error).error || "We couldn't send your request. Check your connection and try again.");
     } finally {
       setSending(false);
@@ -175,7 +180,8 @@ export default function BookPage() {
               <Legend n={2}>When</Legend>
               <div className="mcs-row mcs-row-2">
                 <Field id="when" label={airport && form.service === "airport_pickup" ? "Landing time" : "Pickup time"} hint="Grenada time" error={err("when")}>
-                  <input type="datetime-local" min={minWhen} step={300} {...input("when", { "aria-describedby": describe("when", true) })} />
+                  <WhenPicker id="when" value={form.when} min={minWhen} onChange={(when) => setForm((f) => ({ ...f, when }))}
+                    describedBy={describe("when", true)} invalid={!!err("when")} />
                 </Field>
                 {airport && (
                   <Field id="flight_number" label="Flight number (optional)" error={err("flight_number")}>
@@ -242,8 +248,8 @@ export default function BookPage() {
             <h2 id="next-title">What happens next</h2>
             <ol>
               <li>We email you a copy of your request.</li>
-              <li>We check a bus is free and email you the price. Nothing is booked until then.</li>
-              <li>Before the ride, you get a private link to watch your bus on a map.</li>
+              <li>After confirming availability of the transport requested, we email you the price for confirmation.</li>
+              <li>Before the ride, you get a private link to watch your ride on a map.</li>
             </ol>
             {whatsapp && <p className="mcs-hint">Need a ride in the next hour? <a href={whatsappTo(whatsapp, "Hi McSween Transport, I need a ride soon. ")} target="_blank" rel="noreferrer">Message us on WhatsApp</a>.</p>}
           </div>

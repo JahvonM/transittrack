@@ -3,11 +3,13 @@ const fs=require('node:fs/promises');
 const os=require('node:os');
 const {pathToFileURL}=require('node:url');
 const {execFile}=require('node:child_process');
-const {createReaderProcess}=require('./reader-process.cjs');
+const {readerRequest}=require('./reader-service.cjs');
 const http=require('node:http');
 const {APP_ORIGIN}=require('./policy.cjs');
 const policy=require('./device-policy.cjs');
-function createDeviceSetup({app,BrowserWindow,dialog,ipcMain},parent){
+// reader: the app's background reader service (reader-service.cjs), so Start
+// reader here and the card pages share one helper.
+function createDeviceSetup({app,BrowserWindow,dialog,ipcMain},parent,reader){
  let window,helper,kiosk,busy=false;
  const native=app.isPackaged?path.join(process.resourcesPath,'native'):path.join(__dirname,'native');
  const adb=path.join(native,'adb.exe'),page=path.join(__dirname,'setup.html');
@@ -15,10 +17,6 @@ function createDeviceSetup({app,BrowserWindow,dialog,ipcMain},parent){
  function execute(args,timeout=18000){return new Promise((resolve,reject)=>execFile(adb,args,{windowsHide:true,shell:false,timeout,maxBuffer:1024*1024},(err,stdout)=>err?reject(Error('Tablet command failed. Check USB authorization, installed apps and the selected tablet.')):resolve(stdout)));}
  async function target(value){const id=policy.serial(value);if((await execute(['-s',id,'get-state'])).trim()!=='device')throw Error('This tablet is offline or awaiting USB approval.');return id;}
  const selected=async(value,args,timeout)=>execute(['-s',await target(value),...args],timeout);
- function readerRequest(route){return new Promise((resolve,reject)=>{
-  const req=http.get({hostname:'127.0.0.1',port:8765,path:route,headers:{Origin:APP_ORIGIN},timeout:5000},res=>{let text='';res.on('data',b=>{text+=b;if(text.length>65536)req.destroy(Error('Reader response too large'));});res.on('end',()=>{try{if(res.statusCode!==200)throw Error('Reader unavailable');resolve(JSON.parse(text));}catch(e){reject(e);}});});req.on('timeout',()=>req.destroy(Error('Reader timed out')));req.on('error',()=>reject(Error('Reader is not running. Click Start reader and check the USB connection.')));
- });}
- const readerProcess=createReaderProcess({native,script:path.join(__dirname,'reader.ps1'),isPackaged:app.isPackaged,request:readerRequest});
  async function confirm(message,detail){const r=await dialog.showMessageBox(window,{type:'question',message,detail,buttons:['Cancel','Continue'],defaultId:0,cancelId:0});return r.response===1;}
  const actions={
   scan:async()=>{if(process.platform!=='win32')throw Error('Device setup runs on Windows.');return {devices:policy.devices(await execute(['devices','-l']))};},
@@ -58,7 +56,7 @@ function createDeviceSetup({app,BrowserWindow,dialog,ipcMain},parent){
    for(const [name,args]of steps){try{await selected(input.serial,args);completed.push(name);}catch{throw Error(name+' failed. '+completed.length+' earlier steps applied. Inspect the tablet before retrying; no data was cleared.');}}
    return {message:'Settings applied. On the tablet, check FreeKiosk opens, approve USB reader access, and test a card.',steps:completed};
   },
-  startReader:()=>readerProcess.launch(),
+  startReader:async()=>{await reader.launchForSetup();return readerRequest('/status');},
   readerStatus:()=>readerRequest('/status'),
   testReader:()=>readerRequest('/feedback?kind=success&beep=1&led=1'),
  };
@@ -88,7 +86,8 @@ function createDeviceSetup({app,BrowserWindow,dialog,ipcMain},parent){
   window.loadFile(page,{hash:view});
   window.webContents.once('did-finish-load',()=>{pollTimer=setInterval(()=>{if(!window||window.isDestroyed()){clearInterval(pollTimer);return;}connectEvents();},2000);});
  }
- function stop(){clearInterval(pollTimer);readerProcess.stop();events?.destroy();}
+ // The reader keeps running for the card pages; the app stops it on quit.
+ function stop(){clearInterval(pollTimer);events?.destroy();}
  return {open,stop};
 }
 module.exports={createDeviceSetup};

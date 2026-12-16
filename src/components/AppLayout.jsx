@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { PageSlots } from "@/components/admin/kit";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import Logo from "@/components/Logo";
+import { OperatorLogo, OperatorName } from "@/components/OperatorBrand";
 import { accountName, nameInitials } from "@/lib/userName";
 import CompanyShell from "@/components/company/CompanyShell";
 
@@ -24,7 +24,7 @@ export default function AppLayout(props) {
     return <div>{props.children}</div>;
   }
   // A company account sees every page in its portal's sidebar, like Admin.
-  if (user?.role === "company") return <CompanyShell title={props.title} subtitle={props.subtitle}>{props.children}</CompanyShell>;
+  if (user?.role === "company") return <CompanyShell title={props.title} subtitle={props.subtitle} hideTitle={props.hideTitle}>{props.children}</CompanyShell>;
   if (props.variant === "passenger") return <PassengerLayout {...props} />;
   return <FullLayout {...props} />;
 }
@@ -52,8 +52,8 @@ function PassengerLayout({ children, title, fullBleed = false, back = null }) {
       <header className="sticky top-0 z-40 hidden border-b border-border bg-background/90 backdrop-blur-md md:block">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-8">
           <Link to="/staff" className="flex items-center gap-2.5 font-heading text-title-sm font-bold">
-            <Logo className="h-8 w-8" />
-            <span>McSween <span className="text-primary">Transport</span></span>
+            <OperatorLogo className="h-8 w-8" enabled={!!user} />
+            <OperatorName enabled={!!user} />
           </Link>
           <nav className="flex h-full items-stretch gap-1" aria-label="Main">
             {PASSENGER_NAV.map(({ to, label, also = [] }) => {
@@ -156,8 +156,8 @@ function FullLayout({ children, title }) {
             </Button>
           )}
           <Link to={ROLE_HOME[user?.role] || "/"} className="mr-4 flex items-center gap-2.5 font-heading text-title-sm font-bold">
-            <Logo className="h-8 w-8" />
-            <span className="hidden sm:inline">McSween <span className="text-primary">Transport</span></span>
+            <OperatorLogo className="h-8 w-8" enabled={!!user} />
+            <OperatorName className="hidden sm:inline" enabled={!!user} />
           </Link>
           {nav.length > 0 && (
             <nav className="hidden h-full items-stretch gap-1 md:flex" aria-label="Main">
@@ -212,7 +212,7 @@ function FullLayout({ children, title }) {
         <PageSlots.Provider value={title ? slots : { actions: actionsEl, intro: null }}>{children}</PageSlots.Provider>
       </main>
       {nav.length > 0 && (
-        <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Main">
+        <nav className="tt-hide-while-typing fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Main">
           <div className="grid h-16" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
             {nav.map(({ to, label, icon: Icon }) => {
               const on = isActive(to);

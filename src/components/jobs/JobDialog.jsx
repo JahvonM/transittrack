@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, Plus, Trash2, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowLeftRight, ArrowUp, Copy, Plus, Trash2, XCircle } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,14 +10,18 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
 import { Segmented, StatusChip } from "@/components/admin/kit";
+import { cn } from "@/lib/utils";
 import PlaceField from "@/components/jobs/PlaceField";
 import ClientDialog from "@/components/jobs/ClientDialog";
 import TrackingLinks from "@/components/jobs/TrackingLinks";
+import RepeatSection from "@/components/jobs/RepeatSection";
 import { JOB_ICONS } from "@/components/jobs/JobTypeIcon";
 import { orderedJobPlaces } from "@/lib/jobPlaces";
 import {
-  CURRENCIES, JOB_TYPES, addMinutesToInput, defaultMinutes, findClashes, fromLocalInput, isAirportJob, jobTypeOf, toLocalInput,
+  CURRENCIES, JOB_TYPES, addMinutesToInput, busAvailability, defaultMinutes, findClashes, flightPickupNote, fromLocalInput, isAirportJob,
+  jobTypeOf, jobWindow, pickupFromFlight, toLocalInput,
 } from "@/lib/jobs";
+import { copyForm, hasReturnTrip, repeatCopies, repeatDays, returnTripForm } from "@/lib/jobCopies";
 import { STATUS_LABEL } from "@/lib/trip";
 import { errorData } from "@/lib/requestError";
 import { noteOwnChange } from "@/lib/adminAlerts";
@@ -28,13 +32,24 @@ const placeOf = (t, side) => (t?.[`${side}_name`] ? {
   ...(side === "pickup" && t.route_id ? { route_id: t.route_id, route_name: t.route_name } : {}),
 } : null);
 const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
+const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const NO_REPEAT = { on: false, weekdays: new Set(), until: "" };
 
-function blankForm(day, job, draft) {
+// The form's starting values. startTouched: the pickup time was chosen on
+// purpose (typed, an existing job, a time tapped on the timeline), so a flight
+// time no longer moves it. preset: { form } from the timeline, a return trip
+// or a copy.
+function blankForm(day, job, draft, preset) {
+  if (!job && !draft && preset?.form) {
+    const f = { ...blankForm(day, null), ...preset.form };
+    if (preset.form.start !== undefined && preset.form.end === undefined) f.end = f.start ? addMinutesToInput(f.start, defaultMinutes(f.job_type)) : "";
+    return f;
+  }
   if (!job && draft) {
     const start = toLocalInput(draft.scheduled_time);
     return {
       ...blankForm(day, null),
-      job_type: draft.job_type, start, end: start ? addMinutesToInput(start, defaultMinutes(draft.job_type)) : "",
+      job_type: draft.job_type, start, startTouched: !!start, end: start ? addMinutesToInput(start, defaultMinutes(draft.job_type)) : "",
       flight_number: draft.flight_number || "", pickup: draft.pickup, dropoff: draft.dropoff,
       guests: draft.guests ?? "", luggage: draft.luggage ?? "", passenger_name: draft.passenger_name || "",
       passenger_phone: draft.passenger_phone || "", notes: draft.notes || "", shared: draft.shared_with_company === true,
@@ -44,7 +59,7 @@ function blankForm(day, job, draft) {
     const type = jobTypeOf(job);
     return {
       job_type: type, client_id: job.client_id || "", vehicle_id: job.vehicle_id || "",
-      start: toLocalInput(job.scheduled_time), end: toLocalInput(job.end_time), endTouched: !!job.end_time,
+      start: toLocalInput(job.scheduled_time), startTouched: true, end: toLocalInput(job.end_time), endTouched: !!job.end_time,
       flight_number: job.flight_number || "", flight_time: toLocalInput(job.flight_time),
       pickup: placeOf(job, "pickup"), dropoff: placeOf(job, "dropoff"), stops: (job.stops || []).map((s) => ({ ...s })),
       guests: job.guests ?? "", luggage: job.luggage ?? "", passenger_name: job.passenger_name || "", passenger_phone: job.passenger_phone || "",
@@ -53,7 +68,8 @@ function blankForm(day, job, draft) {
   }
   const start = day ? `${day}T09:00` : "";
   return {
-    job_type: "airport_pickup", client_id: "", vehicle_id: "", start, end: start ? addMinutesToInput(start, defaultMinutes("airport_pickup")) : "", endTouched: false,
+    job_type: "airport_pickup", client_id: "", vehicle_id: "", start, startTouched: false,
+    end: start ? addMinutesToInput(start, defaultMinutes("airport_pickup")) : "", endTouched: false,
     flight_number: "", flight_time: "", pickup: null, dropoff: null, stops: [], guests: "", luggage: "",
     passenger_name: "", passenger_phone: "", notes: "", price: "", currency: "XCD", shared: false,
   };
@@ -61,9 +77,12 @@ function blankForm(day, job, draft) {
 
 // Create or change a job: what kind, for whom, which bus, when, where, and
 // what the driver should know. Saving tells the bus's tablet within a minute.
-export default function JobDialog({ open, onOpenChange, job, draft = null, day, vehicles = [], places = [], clients = [], trips = [], onSaved, onPlaceSaved, onClientSaved }) {
+// A saved job can start its return trip or a copy (onStartNew(preset)), and
+// any job can repeat on chosen weekdays.
+export default function JobDialog({ open, onOpenChange, job, draft = null, preset = null, day, vehicles = [], places = [], clients = [], trips = [], onSaved, onStartNew, onPlaceSaved, onClientSaved }) {
   const { toast } = useToast();
-  const [form, setForm] = useState(() => blankForm(day, job, draft));
+  const [form, setForm] = useState(() => blankForm(day, job, draft, preset));
+  const [repeat, setRepeat] = useState(NO_REPEAT);
   const [saving, setSaving] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
@@ -73,10 +92,11 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, day, 
 
   useEffect(() => {
     if (!open) return;
-    setForm(blankForm(day, job, draft));
+    setForm(blankForm(day, job, draft, preset));
+    setRepeat(NO_REPEAT);
     setConfirmCancel(false);
     setNewClients([]);
-  }, [open, job, day, draft]);
+  }, [open, job, day, draft, preset]);
 
   const allClients = useMemo(() => {
     const ids = new Set(clients.map((c) => c.id));
@@ -86,12 +106,16 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, day, 
   const airportPlace = airport ? { name: airport.name, address: airport.address || "", lat: airport.lat ?? null, lng: airport.lng ?? null, notes: airport.notes || "" } : null;
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
 
-  const setType = (job_type) => setForm((f) => ({
-    ...f, job_type,
-    end: f.endTouched || !f.start ? f.end : addMinutesToInput(f.start, defaultMinutes(job_type)),
-    pickup: f.pickup || (job_type === "airport_pickup" ? airportPlace : null),
-    dropoff: f.dropoff || (job_type === "airport_dropoff" ? airportPlace : null),
-  }));
+  const setType = (job_type) => setForm((f) => {
+    const fromFlight = !f.startTouched && pickupFromFlight(job_type, f.flight_time);
+    const start = fromFlight || f.start;
+    return {
+      ...f, job_type, start,
+      end: f.endTouched || !start ? f.end : addMinutesToInput(start, defaultMinutes(job_type)),
+      pickup: f.pickup || (job_type === "airport_pickup" ? airportPlace : null),
+      dropoff: f.dropoff || (job_type === "airport_dropoff" ? airportPlace : null),
+    };
+  });
   // The airport is filled in for a new airport pickup (also when places load
   // after the form opened). Checked against the form as it is now, not as it
   // was when another job was last open.
@@ -99,7 +123,18 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, day, 
     if (!open || job || !airportPlace) return;
     setForm((f) => (f.job_type === "airport_pickup" && !f.pickup ? { ...f, pickup: airportPlace } : f));
   }, [open, job, airport?.id]);
-  const setStart = (start) => setForm((f) => ({ ...f, start, end: f.endTouched ? f.end : addMinutesToInput(start, defaultMinutes(f.job_type)) }));
+  const setStart = (start) => setForm((f) => ({ ...f, start, startTouched: true, end: f.endTouched ? f.end : addMinutesToInput(start, defaultMinutes(f.job_type)) }));
+  // "Use 2:35 PM": the pickup follows the flight again.
+  const followFlight = () => setForm((f) => {
+    const start = pickupFromFlight(f.job_type, f.flight_time);
+    return start ? { ...f, start, startTouched: false, end: f.endTouched ? f.end : addMinutesToInput(start, defaultMinutes(f.job_type)) } : f;
+  });
+  // The flight time sets the pickup time until that is chosen by hand.
+  const setFlightTime = (flight_time) => setForm((f) => {
+    const start = !f.startTouched && pickupFromFlight(f.job_type, flight_time);
+    if (!start) return { ...f, flight_time };
+    return { ...f, flight_time, start, end: f.endTouched ? f.end : addMinutesToInput(start, defaultMinutes(f.job_type)) };
+  });
   const setClient = (value) => {
     const client_id = value === NONE ? "" : value;
     const client = allClients.find((c) => c.id === client_id);
@@ -126,6 +161,38 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, day, 
   ].filter(Boolean);
   const locked = job && ["completed", "cancelled"].includes(job.status);
 
+  // Which buses are free at this job's time (null until it has a time).
+  const availability = busAvailability({ id: job?.id, job_type: form.job_type, scheduled_time: scheduled, end_time: endIso }, vehicles, trips);
+  const freeCount = availability?.filter((a) => a.clashes.length === 0).length ?? 0;
+  const slot = jobWindow({ job_type: form.job_type, scheduled_time: scheduled, end_time: endIso });
+  const busHint = (v) => {
+    const seats = Number(v.capacity) > 0 ? `${v.capacity} seats` : "";
+    const a = availability?.find((x) => x.vehicle.id === v.id);
+    if (!a) return seats;
+    const first = a.clashes.length ? jobWindow(a.clashes[0]) : null;
+    return (
+      <>
+        {seats}{seats && " · "}
+        {first
+          ? <span className="text-warning">Busy {clock(first.start)}–{clock(first.end)}{a.clashes.length > 1 ? ` +${a.clashes.length - 1}` : ""}</span>
+          : <span className="text-success">Free</span>}
+      </>
+    );
+  };
+  const guests = form.guests === "" ? 0 : Number(form.guests);
+  const tooMany = Number(vehicle?.capacity) > 0 && guests > Number(vehicle.capacity);
+  const flightPickup = isAirportJob(form.job_type) ? pickupFromFlight(form.job_type, form.flight_time) : "";
+
+  // Repeats: the job as it will be saved, for the preview and the copies.
+  const firstDay = form.start ? form.start.split("T")[0] : "";
+  const canRepeat = !locked && !draft;
+  const repeatBase = useMemo(() => ({
+    job_type: form.job_type, vehicle_id: form.vehicle_id || "", scheduled_time: scheduled, end_time: endIso,
+    flight_time: isAirportJob(form.job_type) ? fromLocalInput(form.flight_time) : null,
+    pickup_name: form.pickup?.name || "", dropoff_name: form.dropoff?.name || "",
+  }), [form.job_type, form.vehicle_id, scheduled, endIso, form.flight_time, form.pickup?.name, form.dropoff?.name]);
+  const startNew = (make, title, note) => onStartNew?.({ form: make(blankForm(day, job)), title, note });
+
   const save = async () => {
     setSaving(true);
     try {
@@ -150,7 +217,21 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, day, 
       const saved = job ? await base44.entities.Trip.update(job.id, data) : await base44.entities.Trip.create({ ...data, status: "scheduled" });
       // Your own change doesn't pop up for you (Admin notices).
       noteOwnChange(saved?.id || job?.id);
-      if (!draft) toast({ title: job ? "Job updated" : "Job created", description: vehicle ? `${vehicle.name}'s tablet shows it within a minute.` : "Give it a bus when you're ready." });
+      // Repeats: copies on the chosen days, made after the job itself is safe.
+      let repeated = "";
+      if (canRepeat && repeat.on) {
+        const { copies } = repeatCopies(data, repeatDays(firstDay, repeat.weekdays, repeat.until).days, trips);
+        if (copies.length) {
+          try {
+            const made = await base44.entities.Trip.bulkCreate(copies.map((c) => ({ ...c, status: "scheduled" })));
+            (Array.isArray(made) ? made : []).forEach((m) => noteOwnChange(m?.id));
+            repeated = ` Also ${copies.length === 1 ? "1 more job" : `${copies.length} more jobs`} on the days you chose.`;
+          } catch (e) {
+            toast({ title: "The job is saved, but its repeats weren't", description: errorData(e).error || "Open the job and turn Repeat on again.", variant: "destructive" });
+          }
+        }
+      }
+      if (!draft) toast({ title: job ? "Job updated" : "Job created", description: (vehicle ? `${vehicle.name}'s tablet shows it within a minute.` : "Give it a bus when you're ready.") + repeated });
       // A job made from a website request: the caller confirms it and tells the
       // customer (it reports its own problems; the job is saved either way).
       if (draft) await onSaved?.(saved); else onSaved?.(saved);
@@ -203,11 +284,11 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, day, 
       <DialogContent className="max-h-[92dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            {job ? "Edit job" : draft ? "Make a job from this request" : "New job"}
+            {job ? "Edit job" : draft ? "Make a job from this request" : preset?.title || "New job"}
             {job && <StatusChip status={job.status}>{STATUS_LABEL[job.status] || job.status}</StatusChip>}
           </DialogTitle>
           <DialogDescription>
-            {locked ? "This job is finished; it can't be changed." : draft ? "Check the details, choose the bus and the price. Saving confirms the ride and emails the customer." : "The bus's tablet shows the job and any change within a minute."}
+            {locked ? "This job is finished; it can't be changed." : draft ? "Check the details, choose the bus and the price. Saving confirms the ride and emails the customer." : !job && preset?.note ? preset.note : "The bus's tablet shows the job and any change within a minute."}
           </DialogDescription>
         </DialogHeader>
 
@@ -232,12 +313,20 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, day, 
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="job-bus">Bus and driver</Label>
+              <div className="relative">
+                <Label htmlFor="job-bus">Bus and driver</Label>
+                {/* How many buses are free from pickup to finish; each bus says in the list. */}
+                {availability && vehicles.length > 0 && !locked && (
+                  <span className={cn("absolute right-0 top-1/2 -translate-y-1/2 text-caption", freeCount === 0 ? "text-warning" : "text-muted-foreground")} title={`From ${clock(slot.start)} to ${clock(slot.end)}`}>
+                    {freeCount === vehicles.length ? (vehicles.length === 1 ? "Free then" : "All free then") : freeCount === 0 ? "None free then" : `${freeCount} of ${vehicles.length} free then`}
+                  </span>
+                )}
+              </div>
               <Select value={form.vehicle_id || NONE} onValueChange={(v) => set({ vehicle_id: v === NONE ? "" : v })}>
                 <SelectTrigger id="job-bus"><SelectValue placeholder="Choose a bus" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Not given to a bus yet</SelectItem>
-                  {vehicles.map((v) => <SelectItem key={v.id} value={v.id}>{v.name} · {v.driver_name || "no driver"}</SelectItem>)}
+                  {vehicles.map((v) => <SelectItem key={v.id} value={v.id} hint={busHint(v)}>{v.name} · {v.driver_name || "no driver"}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -246,7 +335,12 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, day, 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="job-start">Pickup time</Label>
-              <Input id="job-start" type="datetime-local" value={form.start} onChange={(e) => setStart(e.target.value)} />
+              <Input id="job-start" type="datetime-local" value={form.start} onChange={(e) => setStart(e.target.value)} aria-describedby={flightPickup ? "job-start-help" : undefined} />
+              {flightPickup && !locked && (form.start === flightPickup
+                ? <p id="job-start-help" className="text-caption text-muted-foreground">Set from the flight: {flightPickupNote(form.job_type)}.</p>
+                : <p id="job-start-help" className="text-caption text-muted-foreground">
+                    <button type="button" className="font-semibold text-primary" onClick={followFlight}>Use {clock(Date.parse(fromLocalInput(flightPickup)))}</button>, {flightPickupNote(form.job_type)}.
+                  </p>)}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="job-end">{tour ? "Back by" : "Finished by"}</Label>
@@ -262,7 +356,7 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, day, 
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="job-flight-time">{form.job_type === "airport_pickup" ? "Lands at" : "Departs at"}</Label>
-                <Input id="job-flight-time" type="datetime-local" value={form.flight_time} onChange={(e) => set({ flight_time: e.target.value })} />
+                <Input id="job-flight-time" type="datetime-local" value={form.flight_time} onChange={(e) => setFlightTime(e.target.value)} />
               </div>
             </div>
           )}
@@ -335,6 +429,12 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, day, 
               </Select>
             </div>
           </div>
+          {tooMany && (
+            <p role="status" className="flex items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-body-sm">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+              {vehicle.name} has {vehicle.capacity} seats; this job has {guests} guests.
+            </p>
+          )}
           {companyId && (
             <div className="flex items-start justify-between gap-3 rounded-xl border border-border p-3">
               <div className="min-w-0">
@@ -348,7 +448,25 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, day, 
             <Label htmlFor="job-notes">Notes for the driver</Label>
             <Textarea id="job-notes" value={form.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="e.g. Hold a sign with the guest's name; child seat needed" maxLength={2000} rows={2} />
           </div>
+          {canRepeat && (
+            <RepeatSection value={repeat} onChange={setRepeat} firstDay={firstDay} base={repeatBase} trips={trips} busName={vehicle?.name} />
+          )}
         </fieldset>
+
+        {job && onStartNew && (
+          <div className="flex flex-wrap gap-2">
+            {hasReturnTrip(job) && (
+              <Button type="button" variant="outline" className="flex-1" disabled={saving}
+                onClick={() => startNew(returnTripForm, "Return trip", "The way back: the two places swapped, the same guests, bus and price. Choose the time.")}>
+                <ArrowLeftRight className="h-4 w-4" /> Make the return trip
+              </Button>
+            )}
+            <Button type="button" variant="outline" className="flex-1" disabled={saving}
+              onClick={() => startNew(copyForm, "Copy of a job", "The same job on the next day. Change the day or anything else, then create it.")}>
+              <Copy className="h-4 w-4" /> Copy to another day
+            </Button>
+          </div>
+        )}
 
         {job && !locked && <TrackingLinks job={job} />}
 

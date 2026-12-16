@@ -135,7 +135,8 @@ function BusMarker({ v, glide, road }) {
   const smooth = useSmoothPosition(glide ? v.current_lat : null, glide ? v.current_lng : null, { road });
   const color = v.marker_color || statusColor(v.status);
   const size = v.marker_size || 46;
-  const heading = v.marker_heading == null ? null : Math.round(v.marker_heading);
+  const markerHeading = v.marker_heading === undefined ? v.heading : v.marker_heading;
+  const heading = markerHeading == null ? null : Math.round(markerHeading);
   const label = v.marker_label ?? v.name;
   const icon = useMemo(() => busIcon(color, { size, heading, label, imageUrl: v.image_url, plain: v.marker_plain === true }),
     [color, size, heading, label, v.image_url, v.marker_plain]);

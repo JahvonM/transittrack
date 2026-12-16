@@ -27,7 +27,7 @@ export default function BoardingCodeForm({ hasCode, saving, onSave, error }) {
         <Label className="block space-y-1"><span>New boarding code</span><Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} disabled={saving} required /></Label>
         <Label className="block space-y-1"><span>Confirm boarding code</span><Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={confirm} onChange={e => setConfirm(e.target.value.replace(/\D/g, ""))} disabled={saving} required /></Label>
         {(invalid || error) && <p role="alert" className="text-sm text-destructive">{invalid || error}</p>}
-        <div className="flex gap-2"><Button type="submit" loading={saving}>Save code</Button>{hasCode && <Button type="button" variant="ghost" disabled={saving} onClick={() => { setEditing(false); setCode(""); setConfirm(""); }}>Cancel</Button>}</div>
+        <div className="flex gap-2"><Button type="submit" status={saving ? "loading" : (invalid || error) ? "error" : undefined}>Save code</Button>{hasCode && <Button type="button" variant="ghost" disabled={saving} onClick={() => { setEditing(false); setCode(""); setConfirm(""); }}>Cancel</Button>}</div>
         <p className="text-xs text-muted-foreground">Forgot the old code? Set a new one here while signed in. No old code is needed.</p>
       </form> : <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => { setEditing(true); setMessage(""); }}>Change code</Button>

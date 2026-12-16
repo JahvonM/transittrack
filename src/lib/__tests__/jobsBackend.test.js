@@ -441,7 +441,7 @@ describe("moving a signing tablet to another bus", () => {
   });
 
   it("in Admin: a signing tablet moved to another bus keeps working", async () => {
-    const { sdk, call, signer } = setup("admin");
+    const { sdk, call, signer } = setup("main-admin");
     const res = await load("entityAccess", sdk).default(request({ entity: "KioskDevice", operation: "update", id: "signer", data: { vehicle_id: "bus-a2", vehicle_name: "Bus A2" } }));
     expect(res.status).toBe(200);
     expect(signer().vehicle_id).toBe("bus-a2");
@@ -452,7 +452,7 @@ describe("moving a signing tablet to another bus", () => {
   });
 
   it("in Admin: other tablets still need a new pairing code after a move", async () => {
-    const { sdk } = setup("admin");
+    const { sdk } = setup("main-admin");
     const board = { id: "board", kiosk_type: "bus_boarding", status: "active", paired: true, company_id: "a", vehicle_id: "bus-a", vehicle_name: "Bus A", pairing_code: "PAIRBOARD123" };
     sdk.tables.KioskDevice.push(board);
     sdk.tables.DeviceCredential.push({ id: "cred-board", device_id: "board", company_id: "a", vehicle_id: "bus-a", kiosk_type: "bus_boarding" });

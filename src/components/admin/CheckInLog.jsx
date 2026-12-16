@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { FileSpreadsheet, FileText, LogIn, LogOut, RefreshCw, CreditCard, QrCode, Search } from "lucide-react";
+import { FileSpreadsheet, FileText, LogIn, LogOut, RefreshCw, CreditCard, QrCode, Search, Hash, Bluetooth, Volume2 } from "lucide-react";
 import { exportToCSV, exportToPDF } from "@/lib/exporters";
 import BusLoader from "@/components/BusLoader";
 import DailyCheckInLog from "@/components/admin/DailyCheckInLog";
@@ -32,6 +32,9 @@ const CHECKIN_COLS = [
 const METHOD_META = {
   nfc: { label: "NFC", icon: CreditCard },
   qr: { label: "QR", icon: QrCode },
+  code: { label: "Code", icon: Hash },
+  bluetooth: { label: "Bluetooth", icon: Bluetooth },
+  sound: { label: "Sound", icon: Volume2 },
   manual: { label: "Manual", icon: Search },
 };
 

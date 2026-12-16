@@ -71,6 +71,70 @@ function KindRow({ type, setting, reach, active, onSelect }) {
   );
 }
 
+// Shows Resend-managed usage or the legacy daily allowance for older setups.
+function AllowancePanel({ allowance, onChanged }) {
+  const { toast } = useToast();
+  const [saving, setSaving] = useState(false);
+  if (!allowance) return null;
+  const { limited, per_day: perDay, spare_from: spareFrom, sent_today: sentToday, holding, services } = allowance;
+  const quotaManaged = allowance.quota_managed === true;
+  const serviceList = Array.isArray(services) ? services : [];
+  const several = serviceList.length > 1;
+  const showServices = quotaManaged || several;
+  const change = async (next) => {
+    setSaving(true);
+    try {
+      const res = await call({ action: "allowance", limited: next });
+      onChanged(res.allowance);
+      toast({ title: "Saved", description: next ? "Daily limits are on." : "Set to no daily limit." });
+    } catch (e) {
+      toast({ title: "Couldn't save", description: errorData(e).error || e.message, variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+  const description = quotaManaged
+    ? "All app emails go through Resend. The app does not set a daily cap; Resend applies your plan's limits. Sign-up codes and office setup emails use the same Resend account."
+    : !limited
+    ? "No daily limit: every email goes out. Switch the limit back on if your email account goes back to a plan with one."
+    : several
+      ? `Emails go out through ${services.map((x) => x.label).join(", then ")}: when one is nearly used up for the day, or refuses, the next takes over. Sign-up codes too. When fewer than 40 are left in all, new-account alerts and welcome emails are held back, so codes still go out. Counts start again at 8 pm Grenada time.`
+      : `Your email account sends up to ${perDay} emails a day, and sign-up codes come out of the same ${perDay}. Once the app has sent ${spareFrom} in a day, new-account alerts and welcome emails are held back, so codes still go out. The count starts again at 8 pm Grenada time.`;
+  return (
+    <Panel className="mb-4" title="Daily email allowance" icon={Mail} description={description}
+      actions={quotaManaged ? null : (
+        <label className="flex items-center gap-2 text-body-sm font-semibold">
+          <Switch className="!min-h-0" checked={limited} disabled={saving} onCheckedChange={change} aria-label="My email account has a daily limit" />
+          {limited ? (several ? "Daily limits" : `${perDay} a day`) : "No limit"}
+        </label>
+      )}
+    >
+      {(limited || quotaManaged) && (
+        <div className="space-y-3 text-body-sm">
+          {showServices && (
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-3" aria-label="Email services">
+              {serviceList.map((x) => (
+                <li key={x.id} className="rounded-xl border border-border px-3 py-2">
+                  <p className="font-semibold">{x.label}</p>
+                  <p className="text-muted-foreground">
+                    {!x.configured ? "Not set up" : quotaManaged ? <><span className="font-semibold tabular-nums text-foreground">{x.sent}</span> sent today; Resend applies the limit</> : x.full ? "Full for today" : <><span className="font-semibold tabular-nums text-foreground">{x.sent}</span> of {x.per_day} today</>}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {quotaManaged
+              ? <span><span className="font-semibold tabular-nums">{sentToday}</span> sent today</span>
+              : <span><span className="font-semibold tabular-nums">{sentToday}</span> of {perDay} {several ? "used today" : "sent by the app today"}</span>}
+            {holding && <StatusChip tone="warning" className="whitespace-normal">Holding back new-account alerts and welcome emails</StatusChip>}
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 function RecentList({ rows, types, empty }) {
   const label = (key) => (key === "test" ? "Test" : types.find((t) => t.key === key)?.label || key);
   if (!rows.length) return <p className="py-4 text-body-sm text-muted-foreground">{empty}</p>;
@@ -262,7 +326,7 @@ function KindDetail({ type, setting, reach, companies, recent, types, onSaved })
         <div className="sticky bottom-0 -mx-5 -mb-5 mt-4 flex items-center justify-end gap-2 rounded-b-2xl border-t border-border bg-card px-5 py-3">
           {dirty && <span className="mr-auto text-body-sm text-muted-foreground">Unsaved changes</span>}
           <Button variant="ghost" disabled={!dirty || saving} onClick={() => { setEnabled(setting.enabled); setBlocked(new Set(setting.blocked_emails)); setBlockedCompanies(new Set(savedCompanies)); }}>Undo</Button>
-          <Button disabled={!dirty || saving} onClick={save}>{saving ? "Saving…" : "Save"}</Button>
+          <Button disabled={!dirty || saving} disabledReason={!dirty ? "No changes to save" : undefined} onClick={save}>{saving ? "Saving…" : "Save"}</Button>
         </div>
       </Panel>
 
@@ -350,6 +414,8 @@ export default function NotificationsTab() {
         <Kpi icon={Send} label="Sent today" value={lastDay.reduce((n, r) => n + r.sent, 0)} detail="Last 24 hours" />
         <Kpi icon={Smartphone} label="Problems today" value={problems} tone={problems ? "danger" : undefined} detail={problems ? "Some didn't arrive" : "Nothing failed"} />
       </KpiRow>
+
+      <AllowancePanel allowance={data.allowance} onChanged={(allowance) => setData((d) => ({ ...d, allowance }))} />
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <Panel title="Notifications" bodyClassName="px-2 pb-2">

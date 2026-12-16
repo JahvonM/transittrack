@@ -42,6 +42,7 @@ export function isCharging() {
 
 let lastBuildCheck = 0;
 let newerBuild = false;
+let newerSince = 0;
 export async function newerVersionPublished() {
   if (newerBuild) return true;
   if (Date.now() - lastBuildCheck < BUILD_CHECK_EVERY_MS) return false;
@@ -51,8 +52,18 @@ export async function newerVersionPublished() {
     if (!r.ok) return false;
     const m = await r.json();
     newerBuild = !!m.build && APP_BUILD !== "dev" && m.build !== APP_BUILD;
+    if (newerBuild && !newerSince) newerSince = Date.now();
   } catch { /* offline */ }
   return newerBuild;
+}
+
+// A newer version installs while charging; one that has waited this long
+// installs on battery too (still only when nobody is using the tablet). Bus
+// phones rarely charge while idle: the St.George reader ran a week-old
+// version (2 Dec to 9 Dec 2026) because it never reloaded on battery.
+export const BATTERY_UPDATE_AFTER_MS = 3 * 3600_000;
+export function updateOnBattery(since, now = Date.now()) {
+  return since > 0 && now - since >= BATTERY_UPDATE_AFTER_MS;
 }
 
 // An admin's "Send update" that this tablet hasn't acted on yet. Requests
@@ -91,7 +102,7 @@ export function useTabletUpdates({ requestedAt, isIdle }) {
       busy = true;
       try {
         if (updateRequested(req.current)) { await applyUpdate(req.current); return; }
-        if (isCharging() && (await newerVersionPublished()) && idle.current?.()) await applyUpdate();
+        if ((await newerVersionPublished()) && (isCharging() || updateOnBattery(newerSince)) && idle.current?.()) await applyUpdate();
       } finally { busy = false; }
     };
     const t = setInterval(tick, CHECK_EVERY_MS);

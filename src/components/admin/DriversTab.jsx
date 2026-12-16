@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/components/ui/use-toast";
 import { telLink, whatsappLink } from "@/lib/driverPhone";
+import { initialsOf } from "@/lib/userName";
 import { driverKey, driverOwnsBus, normalizeDriverUsername, validDriverUsername } from "@/lib/driverAccount";
 import DriverDocumentsDialog, { DocChips } from "@/components/admin/DriverDocuments";
 import DriverAccountActions, { IssuedCredentials, USERNAME_RULE } from "@/components/admin/DriverAccountActions";
@@ -28,11 +29,12 @@ import { Bus, Camera, Car, Loader2, Pencil, Phone, Plus, Search, Smartphone, Tim
 import { EmptyState, FocusNote, PageActions, StatusChip } from "@/components/admin/kit";
 import useAdminFocus from "@/hooks/useAdminFocus";
 import { cn } from "@/lib/utils";
+import VehicleStatusTags from "@/components/admin/VehicleStatusTags";
 
 const enc = encodeURIComponent;
 
 const STATUSES = [
-  { value: "offline", label: "Offline" },
+  { value: "offline", label: "Off duty" },
   { value: "idle", label: "Idle" },
   { value: "on_trip", label: "On trip" },
   { value: "speeding", label: "Speeding" },
@@ -247,7 +249,7 @@ function EditDriverDialog({ driver, companies, open, onOpenChange, onSaved }) {
           <div className="flex items-center gap-3">
             <div className="w-16 h-16 rounded-xl overflow-hidden bg-muted border shrink-0 grid place-items-center">
               {photoUrl ? (
-                <img src={photoUrl} alt="" className="w-full h-full object-cover" />
+                <img src={photoUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
               ) : (
                 <UserIcon className="w-7 h-7 text-muted-foreground" />
               )}
@@ -275,7 +277,7 @@ function EditDriverDialog({ driver, companies, open, onOpenChange, onSaved }) {
   );
 }
 
-function AssignedVehicleRow({ vehicle: v, driverId, routes, onUnassign, onSetStatus, onSetRoute, onSetPin }) {
+function AssignedVehicleRow({ vehicle: v, driverId, routes, now, onUnassign, onSetStatus, onSetRoute, onSetPin }) {
   const [pin, setPin] = useState("");
   const [pinSaving, setPinSaving] = useState(false);
   const [pinMessage, setPinMessage] = useState("");
@@ -294,7 +296,7 @@ function AssignedVehicleRow({ vehicle: v, driverId, routes, onUnassign, onSetSta
           <Link to={`/admin/vehicles?bus=${enc(v.id)}&driver=${enc(driverId || "")}`} className="block truncate font-semibold underline-offset-4 hover:underline" aria-label={`Open ${v.name} in Vehicles`}>{v.name}</Link>
           <div className="truncate text-caption text-muted-foreground">{[v.plate_number, v.company_name].filter(Boolean).join(" · ")}</div>
         </div>
-        <StatusChip status={v.status || "offline"} />
+        <VehicleStatusTags vehicle={v} now={now} />
         <Button variant="ghost" size="icon" className="h-9 w-9 text-danger hover:text-danger" onClick={() => onUnassign(v.id)} aria-label={`Unassign ${v.name}`} title="Unassign">
           <X className="h-4 w-4" />
         </Button>
@@ -345,19 +347,19 @@ function AssignedVehicleRow({ vehicle: v, driverId, routes, onUnassign, onSetSta
   );
 }
 
-function DriverCard({ driver, vehicles, companies, routes, docs = [], onDocsChanged, onAssign, onUnassign, onSetStatus, onSetRoute, onSetPin, onSaved, onRemove, focused = false, onPick }) {
+function DriverCard({ driver, vehicles, companies, routes, now, docs = [], onDocsChanged, onAssign, onUnassign, onSetStatus, onSetRoute, onSetPin, onSaved, onRemove, focused = false, onPick }) {
   const [editOpen, setEditOpen] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
   const assigned = vehicles.filter((v) => driverOwnsBus(v, driver));
   const companyName = companies.find((c) => c.id === driver.company_id)?.name;
   const pool = vehicles.filter((v) => !!driver.company_id && v.company_id === driver.company_id && !driverOwnsBus(v, driver));
 
-  const initials = (driver.full_name || driver.username || "?").split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
+  const initials = initialsOf(driver.full_name || driver.username || "?");
   return (
     <li id={"driver-" + driver.id} aria-current={focused ? "true" : undefined} className={cn("flex flex-col rounded-2xl border border-border bg-card", focused && "ring-2 ring-ring")}>
       <div className="flex items-start gap-4 p-4">
         <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-secondary font-display text-title-sm font-semibold">
-          {driver.photo_url ? <img src={driver.photo_url} alt="" className="h-full w-full object-cover" /> : <span aria-hidden="true">{initials}</span>}
+          {driver.photo_url ? <img src={driver.photo_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <span aria-hidden="true">{initials}</span>}
         </div>
         <div className="min-w-0 flex-1">
           <h2 className="min-w-0 truncate text-title-sm font-bold">
@@ -421,7 +423,7 @@ function DriverCard({ driver, vehicles, companies, routes, docs = [], onDocsChan
         <DriverAccountActions driver={driver} onChanged={onSaved} />
       </div>
       <div className="space-y-2 border-t border-border px-4 py-3">
-        <h3 className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">Assigned buses</h3>
+        <h3 className="text-caption font-semibold text-muted-foreground">Assigned buses</h3>
         {assigned.length === 0 && <p className="text-body-sm text-muted-foreground">No buses assigned yet.</p>}
         {assigned.length > 0 && (
           <ul className="space-y-2">
@@ -431,6 +433,7 @@ function DriverCard({ driver, vehicles, companies, routes, docs = [], onDocsChan
                 vehicle={v}
                 driverId={driver.id}
                 routes={routes}
+                now={now}
                 onUnassign={onUnassign}
                 onSetStatus={onSetStatus}
                 onSetRoute={onSetRoute}
@@ -472,6 +475,11 @@ function DriverCard({ driver, vehicles, companies, routes, docs = [], onDocsChan
 export default function DriversTab({ drivers, vehicles, companies, routes, onChange }) {
   const { toast } = useToast();
   const [docs, setDocs] = useState([]);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
   const loadDocs = () => base44.entities.DriverDocument.list("-updated_date", 1000).then(setDocs).catch(() => {});
   useEffect(() => { loadDocs(); }, []);
 
@@ -621,6 +629,7 @@ export default function DriversTab({ drivers, vehicles, companies, routes, onCha
               vehicles={vehicles}
               companies={companies}
               routes={routes}
+              now={now}
               onAssign={assign}
               onUnassign={unassign}
               onSetStatus={setStatus}

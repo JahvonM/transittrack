@@ -1,11 +1,12 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Activity, AlertTriangle, BarChart3, Bus, ChevronRight, Film, History, Lock, MapPin, Search, Users, Video } from "lucide-react";
+import { Activity, AlertTriangle, BarChart3, Bus, ChevronRight, Film, History, Lock, MapPin, Search, Users, Video, Wifi } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import useAdminFocus from "@/hooks/useAdminFocus";
 import useUserLocation from "@/hooks/useUserLocation";
 import { useToast } from "@/components/ui/use-toast";
 import { Button } from "@/components/ui/button";
+import { isMonitorWindow } from "@/lib/monitorWindow";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PageActions, StatusChip } from "@/components/admin/kit";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,7 @@ import { busSummaries, cameraTablets, fleetAlerts } from "@/lib/fleetWorkspace";
 import { healthRows } from "@/lib/fleetHealth";
 import BusPanel from "@/components/admin/fleet/BusPanel";
 import CameraWall, { SavedClips } from "@/components/admin/fleet/CameraWall";
+import DataUsagePanel from "@/components/admin/fleet/DataUsagePanel";
 import FleetHealthTable from "@/components/admin/fleet/FleetHealthTable";
 
 const LiveTransitMap = lazy(() => import("@/components/map3d/LiveTransitMap"));
@@ -39,14 +41,14 @@ const REPORTS = [
 ];
 const HEALTH_MS = 30_000;
 const SHIFTS_MS = 60_000;
-const TONE_FG = { success: "text-success", warning: "text-warning", danger: "text-danger" };
+const TONE_FG = { warning: "text-warning", danger: "text-danger" };
 const SHEET_OF = { "fleet-workspace": "cameras", health: "health", "location-timeline": "history" };
 
 // A number at the top that also filters the list (or opens what it counts).
 function Tile({ label, value, tone, on, onClick }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={on}
-      className={cn("min-w-0 rounded-2xl border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "border-primary ring-1 ring-primary" : "border-border")}>
+      className={cn("min-w-0 rounded-2xl border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "border-foreground/20 bg-accent" : "border-border")}>
       <span className="block truncate text-caption font-semibold text-muted-foreground">{label}</span>
       <span className={cn("mt-1 block font-display text-[1.75rem] font-semibold leading-none tabular-nums", value > 0 && TONE_FG[tone])}>{value}</span>
     </button>
@@ -82,11 +84,15 @@ function AlertList({ alerts, limit, onOpenBus, busOf }) {
 // (/admin/fleet-workspace, /admin/health, /admin/location-timeline) open
 // this page with that part already open; ?bus= opens that bus.
 export default function LiveFleetPage({
-  mode = "fleet", vehicles = [], routes = [], kiosks = [], checkIns = [], faults = [], inspections = [], onVehicleUpdate, refreshTick = 0,
+  mode = "fleet", vehicles = [], routes = [], kiosks = [], checkIns = [], faults = [], inspections = [], onVehicleUpdate, refreshTick = 0, showErrors = false,
 }) {
   const { toast } = useToast();
   const navigate = useNavigate();
-  const { location: userLoc, error: locationError, retry: retryLocation } = useUserLocation();
+  // Your own position is only asked for when you press "My location", so
+  // opening Live fleet never pops up a location request.
+  const [wantMe, setWantMe] = useState(false);
+  const { location: userLoc, error: locationError, retry: retryLocation } = useUserLocation(wantMe);
+  const showMe = () => { if (wantMe) retryLocation(); else setWantMe(true); };
   const [mapKey, setMapKey] = useState(0);
   const [busyId, setBusyId] = useState(null);
   const [occupancy, setOccupancy] = useState({});
@@ -108,6 +114,9 @@ export default function LiveFleetPage({
   const [historyId, setHistoryId] = useState(busFocus || "");
   const [clipsId, setClipsId] = useState("");
   const [cameraView, setCameraView] = useState("live");
+  const monitorWindow = useMemo(() => isMonitorWindow(window.location.search), []);
+  const [camMap, setCamMap] = useState(false); // cameras + map together
+  const [locateId, setLocateId] = useState("");
 
   // Who's on board: the latest boarding or exit per person per bus.
   useEffect(() => {
@@ -124,13 +133,14 @@ export default function LiveFleetPage({
       const since = Date.now() - 24 * 3600000;
       const [d, e] = await Promise.all([
         base44.entities.KioskDevice.list("-last_seen", 500),
-        base44.entities.ClientError.list("-created_date", 300).catch(() => []),
+        // App errors are for main admins only (lib/mainAdmin.js); others see the tablets alone.
+        showErrors ? base44.entities.ClientError.list("-created_date", 300).catch(() => []) : [],
       ]);
       setDevices(d || []);
       setErrors((e || []).filter((x) => new Date(x.created_date).getTime() >= since));
       setLoadedAt(new Date());
     } catch { /* keep what we had */ } finally { setHealthBusy(false); }
-  }, []);
+  }, [showErrors]);
   useEffect(() => { loadHealth(); const t = setInterval(loadHealth, HEALTH_MS); return () => clearInterval(t); }, [loadHealth, refreshTick]);
   // Open shifts and passenger requests waiting: every minute.
   useEffect(() => {
@@ -263,10 +273,10 @@ export default function LiveFleetPage({
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p role="status" className="text-body-sm text-muted-foreground">
-          {locationError || (!userLoc ? "Finding your location…" : userLoc.accuracy > 500 ? `Approximate location · accuracy about ${Math.round(userLoc.accuracy)} metres` : "Your current location is shown on the map")}
+          {!wantMe ? "Your location isn't shown" : locationError || (!userLoc ? "Finding your location…" : userLoc.accuracy > 500 ? `Approximate location · accuracy about ${Math.round(userLoc.accuracy)} metres` : "Your current location is shown on the map")}
           {" · "}{withLocation.length} of {vehicles.length} buses with a last known position{onBoardTotal > 0 ? ` · ${onBoardTotal} on board` : ""}
         </p>
-        <Button size="sm" variant="outline" onClick={() => { closePanel(); setMapKey((n) => n + 1); retryLocation(); }}>
+        <Button size="sm" variant="outline" onClick={() => { closePanel(); setMapKey((n) => n + 1); showMe(); }}>
           <MapPin className="h-4 w-4" aria-hidden="true" /> My location
         </Button>
       </div>
@@ -355,18 +365,40 @@ export default function LiveFleetPage({
       />
 
       <Sheet open={sheet === "cameras"} onOpenChange={(o) => !o && closeSheet()}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-5xl">
+        <SheetContent side="right" className={cn("w-full overflow-y-auto", monitorWindow ? "sm:max-w-none" : "sm:max-w-5xl")}>
           <SheetHeader className="pb-2 text-left">
             <SheetTitle>Cameras</SheetTitle>
-            <SheetDescription>Watch up to 4 buses at once, or play back saved dashcam clips. A bus's name opens it.</SheetDescription>
+            <SheetDescription>Watch the fleet's cameras, with the map beside them if you like, play back saved dashcam clips, or check how much mobile data each bus has used. A bus's name opens it.</SheetDescription>
           </SheetHeader>
           <div className="mb-3 flex rounded-xl bg-secondary p-1" role="tablist" aria-label="Cameras">
-            {[["live", "Watch live", Video], ["clips", "Saved clips", Film]].map(([v, l, Icon]) => (
+            {[["live", "Watch live", Video], ["clips", "Saved clips", Film], ["data", "Data usage", Wifi]].map(([v, l, Icon]) => (
               <button key={v} type="button" role="tab" aria-selected={cameraView === v} onClick={() => setCameraView(v)}
                 className={cn("flex h-9 items-center gap-2 rounded-lg px-3 text-body-sm font-semibold", cameraView === v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}><Icon className="h-4 w-4" aria-hidden="true" />{l}</button>
             ))}
           </div>
-          {sheet === "cameras" && cameraView === "live" && <CameraWall rows={rows} cameraOf={cameraOf} cameraIds={cameraIds} alertBusIds={alertBusIds} pickedId={busFocus} onOpenBus={openBus} />}
+          {sheet === "cameras" && cameraView === "live" && (
+            <div className="mb-3 space-y-2">
+              <button type="button" aria-expanded={camMap} onClick={() => setCamMap((v) => !v)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-body-sm font-semibold hover:bg-accent">
+                <MapPin className="h-4 w-4" aria-hidden="true" />{camMap ? "Hide map" : "Show map"}
+              </button>
+              {camMap && (
+                <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-muted" />}>
+                  <LiveTransitMap
+                    variant="page"
+                    className="h-64 rounded-2xl border border-border sm:h-80"
+                    vehicles={withLocation}
+                    focusVehicleId={locateId && rowOf.get(locateId)?.vehicle.current_lat != null ? locateId : null}
+                    focusKey={focusN}
+                    routes={routes}
+                    onSelectVehicle={(id) => setLocateId(id)}
+                    label="Live fleet map beside the cameras"
+                  />
+                </Suspense>
+              )}
+            </div>
+          )}
+          {sheet === "cameras" && cameraView === "live" && <CameraWall rows={rows} cameraOf={cameraOf} cameraIds={cameraIds} alertBusIds={alertBusIds} pickedId={locateId || busFocus} onOpenBus={openBus} monitor={monitorWindow} routes={routes} onLocate={camMap ? (id) => { setLocateId(id); setFocusN((n) => n + 1); } : null} />}
+          {sheet === "cameras" && cameraView === "data" && <DataUsagePanel />}
           {sheet === "cameras" && cameraView === "clips" && <SavedClips key={clipsId} tablets={recordingTablets} vehicles={vehicles} initialId={clipsId} />}
         </SheetContent>
       </Sheet>

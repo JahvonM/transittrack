@@ -5,6 +5,10 @@
     "part_name"
   ],
   "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app."
+    },
     "company_id": {
       "type": "string"
     },
@@ -41,6 +45,21 @@
     "photo_url": {
       "type": "string",
       "description": "Photo of the part."
+    },
+    "guide_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The Bus library pages (VehicleGuide ids) of the bus models this part fits. Set by administrators and mechanics."
+    },
+    "min_stock": {
+      "type": "number",
+      "description": "Warn when the stock falls to this or below; empty for no warning."
+    },
+    "bin_location": {
+      "type": "string",
+      "description": "Where it is kept, e.g. Shelf B2."
     }
   },
   "rls": {

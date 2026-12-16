@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import Map, { Marker, Source, Layer } from "react-map-gl";
-import { MAPBOX_TOKEN, mapStyleFor, mapAccentFor } from "@/lib/mapbox";
+import { MAPBOX_TOKEN, hiddenMapLayer, mapStyleFor, mapAccentFor } from "@/lib/mapbox";
 import { applyMapPerspective } from "@/lib/mapPerspective";
 import { useIsDark } from "@/lib/useTheme";
 import { Bus, LocateFixed, Maximize2, Minimize2, Minus, Plus, Satellite, X, Car } from "lucide-react";
@@ -27,9 +27,8 @@ const VEHICLE_ICON = (type) =>
     ? <Car className="inline w-4 h-4 -mt-0.5" aria-hidden="true" />
     : <Bus className="inline w-4 h-4 -mt-0.5" aria-hidden="true" />;
 
-// Hides busy default-style clutter (POI icons, transit icons) so the map reads
-// cleaner — road labels stay on, since without them the basemap goes blank
-// and unreadable wherever there's no live vehicle/stop data yet.
+// Road names and landmarks stay on, like Google Maps; only the public transit
+// icons are hidden, since the app draws its own buses and stops (hiddenMapLayer).
 // Only once the style has loaded: asking for it earlier throws ("Style is not
 // done loading"), which crashed the passenger home on iPhones. The
 // "style.load" listener below runs it again when the style is ready.
@@ -42,7 +41,7 @@ function declutterStyle(map) {
   if (!style || !style.layers) return;
   style.layers.forEach((layer) => {
     const id = layer.id || "";
-    if (id.includes("poi") || id.includes("transit")) {
+    if (hiddenMapLayer(id)) {
       try { map.setLayoutProperty(id, "visibility", "none"); } catch { /* some layers can't be toggled */ }
     }
   });

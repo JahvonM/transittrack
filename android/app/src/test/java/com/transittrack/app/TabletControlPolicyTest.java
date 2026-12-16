@@ -13,6 +13,13 @@ public class TabletControlPolicyTest {
         assertFalse(TabletControlPolicy.proof(id, id, "lock_test", 100, 0));
         assertFalse(TabletControlPolicy.proof(id, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "reboot", 100, 0));
     }
+    @Test public void onlyAnAppUpdateMayLastFifteenMinutes() {
+        assertTrue(TabletControlPolicy.proof(id, id, "app_update", 900000, 0));
+        assertFalse(TabletControlPolicy.proof(id, id, "app_update", 900001, 0));
+        assertFalse(TabletControlPolicy.proof(id, id, "reboot", 900000, 0));
+        assertFalse(TabletControlPolicy.proof(id, id, "kiosk_enable", 900000, 0));
+        assertTrue(NativeAppUpdate.DOWNLOAD_MS < TabletControlPolicy.UPDATE_TTL);
+    }
     @Test public void currentSafetyAndThreeMinuteQuietPeriodRequired() {
         assertTrue(TabletControlPolicy.rebootSafe(true, 200000, 1000, 201000));
         assertFalse(TabletControlPolicy.rebootSafe(false, 200000, 1000, 201000));
@@ -27,5 +34,15 @@ public class TabletControlPolicyTest {
         assertFalse(TabletControlPolicy.id("bad"));
         assertFalse(TabletControlPolicy.token(id));
         assertTrue(TabletControlPolicy.token(id + id));
+    }
+    @Test public void backgroundGpsBlocksOnlyWhileFresh() {
+        long m = 60000;
+        assertFalse(TabletControlPolicy.gpsBusy(false, 1, 1, 100 * m));
+        assertTrue(TabletControlPolicy.gpsBusy(true, 10 * m, 0, 19 * m));
+        assertFalse(TabletControlPolicy.gpsBusy(true, 10 * m, 0, 20 * m));
+        assertTrue(TabletControlPolicy.gpsBusy(true, 10 * m, 30 * m, 39 * m));
+        assertFalse(TabletControlPolicy.gpsBusy(true, 10 * m, 30 * m, 41 * m));
+        assertTrue(TabletControlPolicy.gpsBusy(true, 0, 0, 100 * m));
+        assertTrue(TabletControlPolicy.gpsBusy(true, 10 * m, 0, 5 * m));
     }
 }

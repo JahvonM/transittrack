@@ -70,9 +70,13 @@ test("a change of bus is announced once", async ({ page }) => {
   await expect(page.getByText("Your bus has changed")).toHaveCount(0);
 });
 
+// My rides has Today, Upcoming and History tabs; changes and requests are under Upcoming.
+const ridesTab = (page, name) => page.getByRole("group", { name: "My rides sections" }).getByRole("button", { name, exact: true }).click();
+
 test("My rides: ask for a time change, see its reference and status, and withdraw it", async ({ page }) => {
   const s = await passenger(page);
   await page.goto("/rides");
+  await ridesTab(page, "Upcoming");
   const change = page.getByRole("region", { name: "Change a ride" });
   await change.getByRole("radio", { name: "Change my pickup time" }).check();
   await change.getByRole("button", { name: "Send request" }).click();
@@ -136,7 +140,8 @@ test("My rides lists what's coming up and what was cancelled", async ({ page }) 
     { id: "c3", reference: "TT-CCCCCC", kind: "cancel_ride", status: "confirmed", requested_date: day(3), replies: [], source: "case", created_date: new Date().toISOString() },
   ] });
   await page.goto("/rides");
-  const coming = page.getByRole("region", { name: "Coming up" });
+  await ridesTab(page, "Upcoming");
+  const coming = page.getByRole("region", { name: "Upcoming rides" });
   await expect(coming.getByText("New time 07:15")).toBeVisible();
   await expect(coming.getByText(/TT-AAAAAA/)).toBeVisible();
   await expect(coming.getByText("Confirmed", { exact: true })).toBeVisible();
@@ -150,7 +155,8 @@ test("My rides lists what's coming up and what was cancelled", async ({ page }) 
 test("My rides says nothing is booked when there's nothing coming up", async ({ page }) => {
   await passenger(page);
   await page.goto("/rides");
-  await expect(page.getByRole("region", { name: "Coming up" }).getByText(/Nothing booked or changed/)).toBeVisible();
+  await ridesTab(page, "Upcoming");
+  await expect(page.getByRole("region", { name: "Upcoming rides" }).getByText(/Nothing booked yet/)).toBeVisible();
   await expect(page.getByRole("region", { name: "Cancelled" })).toHaveCount(0);
 });
 
@@ -158,8 +164,12 @@ test("Regular days off: ask for them, see them once approved, and stop them", as
   const data = fleetData();
   const s = await passenger(page, { data });
   await page.goto("/rides");
-  await expect(page.getByRole("region", { name: "Regular days off" })).toContainText("None.");
-  const change = page.getByRole("region", { name: "Change a ride" });
+  // Regular days off are under My schedule.
+  await page.getByRole("button", { name: "My schedule" }).click();
+  const schedule = page.getByRole("region", { name: "My schedule" });
+  await expect(schedule).toContainText("No regular days off are recorded.");
+  await schedule.getByText("Ask for regular days off").click();
+  const change = schedule;
   await change.getByRole("radio", { name: "Days I don’t ride" }).check();
   await change.getByRole("checkbox", { name: "Fri" }).check();
   await change.getByLabel("Which way").selectOption("to_home");
@@ -171,11 +181,12 @@ test("Regular days off: ask for them, see them once approved, and stop them", as
   // Once the office approves it, My rides shows it and it can be stopped.
   data.ridePattern = { days: [5], direction: "to_home", from: "2026-11-02", until: "", reference: "TT-TEST1", case_id: "case-1" };
   await page.reload();
-  const regular = page.getByRole("region", { name: "Regular days off" });
+  await page.getByRole("button", { name: "My schedule" }).click();
+  const regular = page.getByRole("region", { name: "My schedule" });
   await expect(regular).toContainText("Not riding on Fridays (home only) from 2026-11-02");
   await regular.getByRole("button", { name: "Ride on these days again" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Ride again" }).click();
-  await expect(regular).toContainText("None.");
+  await expect(regular).toContainText("No regular days off are recorded.");
   expect(caseCalls(s.calls).some((b) => b.action === "end_pattern")).toBe(true);
   expect(s.errors).toEqual([]);
 });

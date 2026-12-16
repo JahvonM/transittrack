@@ -1,5 +1,5 @@
 import { stopBackgroundGps } from "@/lib/driverBackground";
-import { stopTabletSupport } from "@/lib/nativeTabletSupport";
+import { stopTabletSupport, reportDataUsage } from "@/lib/nativeTabletSupport";
 import { refreshNativeControl } from "@/lib/nativeTabletControl";
 import { setNativeNetworkMode } from "@/lib/nativeTabletNetwork";
 import { useEffect } from "react";
@@ -21,5 +21,16 @@ export default function NativeTabletHealth() {
     tick(); const timer = setInterval(tick, 5000);
     return () => { clearInterval(timer); void stopTabletSupport().catch(() => {}); void refreshNativeControl("").catch(() => {}); };
   }, [tablet, mode]);
+  // Tell the server how much mobile data this tablet has used today (first report after a minute, then every 5).
+  useEffect(() => {
+    if (!mode) return undefined;
+    const send = () => {
+      let id = "";
+      try { id = localStorage.getItem(mode === "driver" ? "tt_driver_device_id" : "tt_kiosk_device_id") || ""; } catch { /* storage unavailable */ }
+      if (id) void reportDataUsage(id).catch(() => {});
+    };
+    const first = setTimeout(send, 60_000), timer = setInterval(send, 300_000);
+    return () => { clearTimeout(first); clearInterval(timer); };
+  }, [mode]);
   return null;
 }

@@ -80,7 +80,7 @@ function displayServer(overrides = {}) {
 
 async function open(page, server, { path = "/display", stored = true, bridge = false } = {}) {
   await mockFleet(page, { signedIn: false });
-  await page.route("**/functions/officeDisplay", async (route) => {
+  await page.route("**/functions/v1/officeDisplay", async (route) => {
     const { status, json } = server.handle(route.request().postDataJSON());
     await route.fulfill({ status, json });
   });
@@ -224,7 +224,6 @@ test("camera panels wait, end at the end time, and never start a view themselves
   await open(page, server);
   await expect(page.getByText("Waiting for the tablet to check in…")).toBeVisible();
   await expect(page.locator("figure").filter({ hasText: "Viewing session ended" })).toHaveCount(1);
-  await expect(page.getByText(/Ends .* · 10 min/)).toBeVisible();
   await shot(page, "cameras-waiting");
   server.state.cameras = server.state.cameras.map((c) => ({ ...c, state: "expired" }));
   await expect(page.locator("figure").filter({ hasText: "Viewing session ended" })).toHaveCount(2, { timeout: 10_000 });

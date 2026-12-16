@@ -1,7 +1,6 @@
-// The app's backend client on Supabase (step 7 of the move from Base44).
-// Used by `vite build --mode supabase` (the Cloudflare build); the normal build
-// keeps backend.base44.js. It answers the same calls the app already makes on
-// the Base44 client, so the screens don't change:
+// The app's backend client: Supabase. Every build uses it (vite.config.js).
+// It answers the same calls the app made when it ran on Base44, so the screens
+// didn't change:
 //   auth.*                 Supabase Auth (email + password with a code,
 //                          Google/Apple, password reset)
 //   functions.invoke       the same functions, on Supabase Edge Functions
@@ -14,13 +13,18 @@
 // never uses the database, realtime or storage clients, so the full
 // supabase-js package would add ~110 KB to the first download for nothing.
 import { AuthClient } from '@supabase/auth-js';
+import { HEIC_PROBLEM, photoForUpload } from '../lib/cleanPhoto.js';
+import { signedInAtFromToken } from '../lib/privacy.js';
+import { siteOrigin } from '../lib/appOrigin.js';
 
 export const BACKEND = 'supabase';
 
 // The project's address and its publishable key are public by design: the
 // browser sends them with every request, and they open nothing by themselves
 // (every table is locked; the functions check who is asking).
-const SUPABASE_URL = String(import.meta.env.VITE_SUPABASE_URL || 'https://ghqpznxqngvhmkiwcauj.supabase.co').replace(/\/+$/, '');
+// A path (the browser tests use '/api') means that path on the page's own address.
+const SUPABASE_URL = ((url) => (url.startsWith('/') && typeof window !== 'undefined' ? window.location.origin + url : url))(
+  String(import.meta.env.VITE_SUPABASE_URL || 'https://ghqpznxqngvhmkiwcauj.supabase.co')).replace(/\/+$/, '');
 const PUBLISHABLE_KEY = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_XeQJGv6I-Yicnl3WAu659g_Q7AqBc2C');
 const REF = (() => { try { return new URL(SUPABASE_URL).hostname.split('.')[0]; } catch { return 'app'; } })();
 export const AUTH_STORAGE_KEY = `sb-${REF}-auth-token`;
@@ -199,6 +203,21 @@ function authError(error, status) {
   return apiError(s, { error: message, code }, message);
 }
 
+// Supabase couldn't send the email ("Error sending confirmation email", a
+// 500). On 25 November 2026 the email account's daily allowance ran out and
+// sign-ups failed with that; a sign-up whose email can't be sent isn't kept.
+export const CODE_NOT_SENT = "We couldn't send the email with your code just now. Try again in a little while, or use Continue with Google.";
+// Supabase's own log shows only "unexpected_failure"; its answer says
+// "Error sending ... email". A database problem also comes back as
+// "unexpected_failure", but says so, and keeps its own wording.
+function emailError(error, message) {
+  const text = String(error?.message || '');
+  const failedSend = /error sending/i.test(text)
+    || (Number(error?.status) >= 500 && error?.code === 'unexpected_failure' && !/database/i.test(text));
+  if (failedSend) return apiError(503, { error: message, code: 'email_not_sent' }, message);
+  return authError(error);
+}
+
 // A reset or invite link that can't be used (any more).
 const LINK_USED = 'This link has expired or was already used. Ask for a new one.';
 function linkError(error) {
@@ -268,8 +287,11 @@ async function invoke(name, payload = {}) {
 }
 
 async function upload(area, params) {
-  const file = params?.file;
-  if (typeof Blob === 'undefined' || !(file instanceof Blob)) throw apiError(400, { error: 'No file' }, 'No file');
+  if (typeof Blob === 'undefined' || !(params?.file instanceof Blob)) throw apiError(400, { error: 'No file' }, 'No file');
+  // HEIC photos become JPEG first: the server can't strip their GPS position.
+  let file;
+  try { file = await photoForUpload(params.file); }
+  catch (e) { throw apiError(e?.status || 415, { error: e?.message || HEIC_PROBLEM }, e?.message || HEIC_PROBLEM); }
   const form = new FormData();
   form.append('area', area);
   form.append('file', file, file.name || 'file');
@@ -316,9 +338,9 @@ export function createBackend() {
       const { data, error } = await sb().auth.signUp({
         email: String(email || '').trim(),
         password,
-        options: { data: full_name ? { full_name } : undefined, emailRedirectTo: `${window.location.origin}/login` },
+        options: { data: full_name ? { full_name } : undefined, emailRedirectTo: `${siteOrigin()}/login` },
       });
-      if (error) throw authError(error);
+      if (error) throw emailError(error, CODE_NOT_SENT);
       // Supabase answers a repeat sign-up without saying so; this is how it shows.
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
         throw authError({ code: 'user_already_exists' }, 409);
@@ -330,16 +352,49 @@ export function createBackend() {
       if (error) throw authError(error);
       return { access_token: data.session?.access_token, user: data.user };
     },
+    // iPhone Home Screen app, first open: the one-time code Safari put in its
+    // start address becomes a sign-in (functions homeScreenSignIn).
+    async signInWithHomeScreenCode(code) {
+      const { data } = await invoke('homeScreenSignIn', { action: 'redeem', code });
+      const { error } = await sb().auth.verifyOtp({ token_hash: String(data?.token_hash || ''), type: 'magiclink' });
+      if (error) throw authError(error);
+    },
+    // The personal code a sign-up day iPad gave them (functions signupKiosk).
+    async signInWithKioskCode(code) {
+      const { data } = await invoke('signupKiosk', { action: 'redeem', code });
+      const { error } = await sb().auth.verifyOtp({ token_hash: String(data?.token_hash || ''), type: 'magiclink' });
+      if (error) throw authError(error);
+    },
+    // "Confirm it's you" before showing or exporting everyone's details: a
+    // code emailed to the signed-in person. Entering it is a fresh sign-in,
+    // which is what signedInAt() reads.
+    async sendCheckCode() {
+      const email = (await sb().auth.getSession()).data?.session?.user?.email;
+      if (!email) throw apiError(401, { error: 'Sign in first' }, 'Not signed in');
+      const { error } = await sb().auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+      if (error) throw emailError(error, CODE_NOT_SENT);
+      return { email };
+    },
+    async verifyCheckCode(code) {
+      const email = (await sb().auth.getSession()).data?.session?.user?.email;
+      if (!email) throw apiError(401, { error: 'Sign in first' }, 'Not signed in');
+      const { error } = await sb().auth.verifyOtp({ email, token: String(code || '').trim(), type: 'email' });
+      if (error) throw authError(error);
+    },
+    async signedInAt() {
+      return signedInAtFromToken((await sb().auth.getSession()).data?.session?.access_token);
+    },
     async resendOtp(email) {
       const { error } = await sb().auth.resend({ type: 'signup', email: String(email || '').trim() });
-      if (error) throw authError(error);
+      if (error) throw emailError(error, CODE_NOT_SENT);
     },
     async resetPasswordRequest(email) {
       // The email (tools/supabase/auth-emails.mjs) links to <this site>/reset-password
       // with a one-time key that is only used when the new password is saved, so
       // it works in any browser and mail scanners that open links can't spend it.
       const { error } = await sbRecovery().auth.resetPasswordForEmail(String(email || '').trim(), {
-        redirectTo: window.location.origin,
+        // The website, also from the phone app (its own pages live on the phone).
+        redirectTo: siteOrigin(),
       });
       if (error) throw authError(error);
     },

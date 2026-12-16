@@ -36,7 +36,7 @@ async function locLoadVehicle(base44, vehicleId) {
 // onRoadNext(route, index, vehicle): on a drawn road, the bus's next stop
 // (body.road_next, from the tablet's own stop list) moved on to `index`.
 export async function applyLocationUpdate(base44, { vehicleId, companyId, companyName, body, onDepartedStop, onRoadNext = null }) {
-  const { lat, lng, speed, status, trail, log_speeding } = body;
+  const { lat, lng, speed, heading, status, trail, log_speeding } = body;
   // Registered before the vehicle is read, so two requests that read the
   // same prior position still agree on which sample is the newer one.
   const sampleKey = 'vehicle-position:' + vehicleId;
@@ -50,6 +50,7 @@ export async function applyLocationUpdate(base44, { vehicleId, companyId, compan
   const sampleMs=body.recorded_at===undefined ? Date.now() : Date.parse(body.recorded_at);
   if(!Number.isFinite(sampleMs) || sampleMs>Date.now()+60000 || sampleMs<Date.now()-72*3600_000) return Response.json({error:'Invalid GPS timestamp'},{status:400});
   if(speed!==undefined && (!Number.isFinite(speed) || speed<0 || speed>100)) return Response.json({error:'Invalid GPS speed'},{status:400});
+  if(heading!==undefined && heading!==null && (!Number.isFinite(heading) || heading<0 || heading>360)) return Response.json({error:'Invalid GPS heading'},{status:400});
   if(vehicle.company_id!==companyId) return Response.json({error:'Vehicle assignment mismatch'},{status:403});
   if(sampleMs<=Date.parse(vehicle.last_location_update||'')) return Response.json({ok:true,ignored:'stale sample'});
   // A newer sample already on its way (a live ping beside a queued one)
@@ -69,6 +70,7 @@ export async function applyLocationUpdate(base44, { vehicleId, companyId, compan
   if(status !== undefined && !['idle','on_trip','speeding','offline'].includes(status)) return Response.json({error:'Invalid tracking status'},{status:400});
   const routineStatus = status || 'on_trip';
   const update = { current_lat: lat, current_lng: lng, speed: newSpeed, status: vehicle.status === 'emergency' ? 'emergency' : routineStatus, last_location_update: now.toISOString() };
+  if (Number.isFinite(heading)) update.heading = heading % 360;
   if (Array.isArray(trail)) update.trail = trail.slice(-300).filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180&&Number.isFinite(Date.parse(p.t))&&Date.parse(p.t)<=sampleMs).map(p=>({lat:p.lat,lng:p.lng,t:p.t}));
 
   // --- Driving-event detection: hard braking / rapid acceleration / possible crash ---

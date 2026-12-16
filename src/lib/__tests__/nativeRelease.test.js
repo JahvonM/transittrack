@@ -7,8 +7,14 @@ const release = { id: "kiosk-2", package_name: "com.transittrack.app", version_c
   bytes: 1024, sha256: "a".repeat(64), url: "https://app.mcsweenstransport.com/native-releases/kiosk-2.apk" };
 afterEach(() => vi.unstubAllGlobals());
 describe("native kiosk release boundary", () => {
-  it("ships without an approved APK and refuses arbitrary URLs or helper identity", () => {
-    expect(NATIVE_RELEASE).toBeNull();
+  it("ships only a release published by the Kiosk APK build, and refuses arbitrary URLs or helper identity", () => {
+    // Empty, or exactly what kiosk-apk.yml prints for kiosk-build-<n>: served by the app site from that release.
+    if (NATIVE_RELEASE !== null) {
+      expect(validNativeRelease(NATIVE_RELEASE)).toBe(true);
+      expect(NATIVE_RELEASE.id).toMatch(/^kiosk-build-[0-9]{1,9}$/);
+      expect(NATIVE_RELEASE.id).toBe("kiosk-build-" + NATIVE_RELEASE.version_code);
+      expect(NATIVE_RELEASE.url).toBe("https://app.mcsweenstransport.com/native-releases/" + NATIVE_RELEASE.id + ".apk");
+    }
     expect(validNativeRelease(release)).toBe(true);
     for (const change of [{ package_name: "com.transittrack.helper" }, { version_code: 1 }, { version_code: 2.5 },
       { bytes: 0 }, { bytes: 151*1024*1024 }, { sha256: "bad" }, { url: "https://evil.test/update.apk" },
@@ -24,8 +30,9 @@ describe("native kiosk release boundary", () => {
     }
   });
   it("admin can inspect readiness but cannot supply a replacement artifact", async () => {
-    const c = mock("admin"), run = b => load("tabletControl", c).default(request({ device_id: "tablet", ...b }));
-    expect(await (await run({ operation: "release" })).json()).toEqual({ release: null });
+    const c = mock("main-admin"), run = b => load("tabletControl", c).default(request({ device_id: "tablet", ...b }));
+    const shipped = NATIVE_RELEASE && { id: NATIVE_RELEASE.id, version_name: NATIVE_RELEASE.version_name, version_code: NATIVE_RELEASE.version_code };
+    expect(await (await run({ operation: "release" })).json()).toEqual({ release: shipped });
     expect((await run({ operation: "request", action: "app_update", release_id: release.id, release })).status).toBe(409);
     expect(c.writes).toHaveLength(0);
   });
@@ -56,13 +63,15 @@ import { inlineShared, digest } from "../../../security-tests/helpers.js";
 // Replace only the empty release catalog in an isolated copy, never live config.
 function releasedHandler(c) {
   let source = inlineShared(fs.readFileSync(new URL("../../../base44/functions/tabletControl/entry.ts", import.meta.url), "utf8"));
-  source = source.replace("const NATIVE_RELEASE: NativeRelease | null = null;", "const NATIVE_RELEASE = " + JSON.stringify(release) + ";").replace(/^import .*;\s*$/gm, "");
+  const catalog = /const NATIVE_RELEASE: NativeRelease \| null = [^;]*;/;
+  expect(source).toMatch(catalog);
+  source = source.replace(catalog, "const NATIVE_RELEASE = " + JSON.stringify(release) + ";").replace(/^import .*;\s*$/gm, "");
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const exports = {}; new Function("exports", "createClientFromRequest", "crypto", js)(exports, () => c, webcrypto);
   return b => exports.default(request({ device_id: "tablet", ...b }));
 }
 function releasedFixture() {
-  const c = mock("admin"), token = "b".repeat(64), d = c.tables.KioskDevice[0];
+  const c = mock("main-admin"), token = "b".repeat(64), d = c.tables.KioskDevice[0];
   d.helper_health = { reported_at: new Date().toISOString(), native_update_available: true, management_owner: true, native_app_package: release.package_name, native_app_code: 1 };
   c.tables.DeviceCredential = [{ device_id: d.id, company_id: d.company_id, vehicle_id: d.vehicle_id, kiosk_type: d.kiosk_type,
     issued_at: new Date().toISOString(), expires_at: "2099-01-01", token_hash: digest(token), pairing_code_hash: digest(d.pairing_code) }];
@@ -78,9 +87,14 @@ describe("configured release lifecycle with isolated catalog", () => {
     const id = (await issued.json()).status.id;
     const claim = () => run({ operation: "claim", command_id: id, device_token: token });
     expect(await (await claim()).json()).toMatchObject({ action: "app_update", release });
-    c.tables.Vehicle[0].tracking_active = true;
-    expect(await (await claim()).json()).toMatchObject({ blocked_code: "TABLET_BUSY" });
-    c.tables.Vehicle[0].tracking_active = false; c.tables.User[0].role = "company";
+    // An update goes through whatever the bus is doing: tracking, moving, on shift.
+    Object.assign(c.tables.Vehicle[0], { tracking_active: true, last_location_update: new Date().toISOString(), speed: 12 });
+    c.tables.DriverShift = [{ id: "open", company_id: c.tables.Vehicle[0].company_id, vehicle_id: c.tables.Vehicle[0].id, started_at: new Date().toISOString() }];
+    const busy = await (await claim()).json();
+    expect(busy).toMatchObject({ action: "app_update", release });
+    expect(busy.blocked_code).toBeUndefined();
+    Object.assign(c.tables.Vehicle[0], { tracking_active: false, speed: 0 }); c.tables.DriverShift = [];
+    c.tables.User[0].role = "company";
     expect((await claim()).status).toBe(403);
     c.tables.User[0].role = "admin";
     const report = code => run({ operation: "result", command_id: id, device_token: token, code });

@@ -81,9 +81,16 @@ const SelectLabel = React.forwardRef(({ className, ...props }, ref) => (
 ))
 SelectLabel.displayName = SelectPrimitive.Label.displayName
 
-const SelectItem = React.forwardRef(({ className, children, ...props }, ref) => (
+// hint: extra words shown in the list only, not in the closed box once chosen
+// (a bus's seats and whether it's free). Screen readers hear it as the
+// option's description.
+const SelectItem = React.forwardRef(({ className, children, hint, ...props }, ref) => {
+  const hintId = React.useId();
+  const hasHint = hint != null && hint !== "";
+  return (
   <SelectPrimitive.Item
     ref={ref}
+    aria-describedby={hasHint ? hintId : undefined}
     className={cn(
       "relative flex max-md:min-h-11 w-full cursor-default select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className
@@ -95,8 +102,10 @@ const SelectItem = React.forwardRef(({ className, children, ...props }, ref) => 
       </SelectPrimitive.ItemIndicator>
     </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+    {hasHint && <span id={hintId} className="ml-auto whitespace-nowrap pl-3 text-caption text-muted-foreground">{hint}</span>}
   </SelectPrimitive.Item>
-))
+  );
+})
 SelectItem.displayName = SelectPrimitive.Item.displayName
 
 const SelectSeparator = React.forwardRef(({ className, ...props }, ref) => (

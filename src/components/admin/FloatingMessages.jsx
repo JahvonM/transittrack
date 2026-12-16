@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import EmptyState from "@/components/EmptyState";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
-import { MessageCircle, X, ChevronLeft, Bus, Users, Building2, Radio, Wrench, SquarePen } from "lucide-react";
+import { MessageCircle, X, ChevronLeft, Bus, Users, Building2, Radio, Wrench, SquarePen, Maximize2 } from "lucide-react";
 import ChatThread from "@/components/chat/ChatThread";
 import { previewText } from "@/components/chat/previewText";
 import { onForegroundMessage } from "@/lib/firebase";
@@ -35,6 +36,7 @@ function senderLabelFor(m, channel) {
 // across every conversation the driver can start.
 export default function FloatingMessages({ vehicles = [], placement = "float" }) {
   const inHeader = placement === "header";
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [composing, setComposing] = useState(false);
   const [activeVehicleId, setActiveVehicleId] = useState(null);
@@ -164,7 +166,11 @@ export default function FloatingMessages({ vehicles = [], placement = "float" })
     <>
       {open && (
         <div className={inHeader ? "fixed right-3 top-[4.5rem] z-50 flex h-[min(70vh,640px)] w-[calc(100vw-1.5rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl" : "fixed bottom-[calc(5.0rem+env(safe-area-inset-bottom))] right-[calc(1rem+env(safe-area-inset-right))] z-50 w-[92vw] max-w-sm h-[65vh] flex flex-col rounded-2xl border bg-card shadow-2xl overflow-hidden"} role="dialog" aria-label="Bus chats">
-          <Button variant="outline" size="sm" className="m-2 shrink-0" onClick={newMessage}><SquarePen className="h-4 w-4" aria-hidden="true" /> New message</Button>
+          <div className="m-2 flex shrink-0 gap-2">
+            <Button variant="outline" size="sm" className="flex-1" onClick={newMessage}><SquarePen className="h-4 w-4" aria-hidden="true" /> New message</Button>
+            {/* Every chat, laid out like a phone's chat app: Admin → Messaging. */}
+            <Button variant="outline" size="sm" onClick={() => { setOpen(false); navigate("/admin/messaging"); }}><Maximize2 className="h-4 w-4" aria-hidden="true" /> Full screen</Button>
+          </div>
           {!activeVehicle ? (
             <>
               <div className="flex items-center justify-between p-3 border-b shrink-0">

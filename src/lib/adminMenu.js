@@ -1,3 +1,6 @@
+import { WORKSHOP_MAINTENANCE, maintenancePath } from "@/lib/workshopMaintenance";
+import { MAIN_ADMIN_SECTIONS } from "@/lib/mainAdmin";
+
 // The admin sidebar, by section id. Each section's label and icon live with
 // ADMIN_SECTIONS in components/admin/AdminShell.jsx.
 //
@@ -29,6 +32,30 @@ export const ADMIN_HUBS = [
     ],
   },
   {
+    // Passengers' problems in one place: what they asked for help with, and
+    // what they left on a bus.
+    id: "passenger-help",
+    label: "Passenger help",
+    carry: [],
+    tabs: [
+      { id: "support", label: "Support requests" },
+      { id: "lost-items", label: "Lost items" },
+    ],
+  },
+  {
+    // Every report in one place: the master report first, then the detailed ones.
+    id: "reports",
+    label: "Reports",
+    carry: [],
+    tabs: [
+      { id: "master-report", label: "Master report" },
+      { id: "vehicle-logs", label: "Vehicle log" },
+      { id: "driving-reports", label: "Driver report" },
+      { id: "route-analytics", label: "Route analysis" },
+      { id: "fleet-analytics", label: "Fleet analysis" },
+    ],
+  },
+  {
     id: "routes",
     label: "Routes",
     carry: ["route"],
@@ -36,6 +63,7 @@ export const ADMIN_HUBS = [
       { id: "route-planner", label: "Route planner" },
       { id: "route-explorer", label: "Route explorer" },
       { id: "plan-pickups", label: "Plan pickups" },
+      { id: "staff-schedule", label: "Staff schedule" },
       { id: "travel-times", label: "Travel times" },
     ],
   },
@@ -58,17 +86,42 @@ export const ADMIN_MENU = [
   { hub: "vehicles-drivers" },
   { hub: "routes" },
   "directory",
+  { hub: "passenger-help" },
   "signup-day",
   "users",
   "companies",
-  { group: "Maintenance", ids: ["service", "faults", "parts", "schedule", "calendar", "templates", "inspection-history", "service-history", "incident-reports", "safety-standards"] },
-  { group: "Operations", ids: ["kiosks", "messaging", "lost-items", "ride-history", "passenger-bookings", "support"] },
+  // Maintenance lives in the Workshop (faults, inspections, services, safety,
+  // parts, the bus library): one link.
+  "workshop",
+  { group: "Operations", ids: ["kiosks", "desktop-app", "messaging", "ride-history", "passenger-bookings"] },
   "divider",
   "ads",
-  { group: "Reports", ids: ["vehicle-logs", "driving-reports", "route-analytics", "fleet-analytics"] },
+  { hub: "reports" },
   "profile",
-  { group: "All tools", ids: ["notifications", "app-errors", "audit", "data"] },
+  { group: "All tools", ids: ["operators", "notifications", "app-errors", "audit", "data"] },
 ];
+
+// The sidebar an admin sees: a main admin sees all of it; other admins see it
+// without the main admins' sections (lib/mainAdmin.js), and a group left
+// empty goes too.
+export function adminMenuFor(mainAdmin) {
+  if (mainAdmin) return ADMIN_MENU;
+  return ADMIN_MENU
+    .map((e) => (e && e.group ? { ...e, ids: e.ids.filter((id) => !MAIN_ADMIN_SECTIONS.has(id)) } : e))
+    .filter((e) => (typeof e === "string" ? !MAIN_ADMIN_SECTIONS.has(e) : !(e.group && !e.ids.length)));
+}
+
+// Sections that are screens of their own, outside the admin area. The menu
+// and the search box open them at their own address. Parts, the Bus library
+// and the maintenance screens moved into the Workshop; their old /admin
+// addresses lead there (App.jsx).
+export const OWN_PAGES = {
+  workshop: "/workshop", parts: "/workshop/parts", library: "/workshop",
+  ...Object.fromEntries(WORKSHOP_MAINTENANCE.map((s) => [s.id, maintenancePath(s.id)])),
+};
+// Reached through the Workshop rather than a menu link of their own.
+export const IN_WORKSHOP = ["parts", "library", ...WORKSHOP_MAINTENANCE.map((s) => s.id)];
+export const adminPath = (section) => OWN_PAGES[section] || "/admin/" + section;
 
 // The hub a section is a tab of, or null.
 export function hubOf(section) {

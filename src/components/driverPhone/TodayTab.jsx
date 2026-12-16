@@ -7,6 +7,12 @@ import { Bus, CircleCheck, ClipboardCheck, Clock, MapPin, Megaphone, MessageCirc
 import { cn } from "@/lib/utils";
 import { telLink, whatsappLink } from "@/lib/driverPhone";
 import { MARKS, marksFor, rideText, rideTone } from "@/lib/rideMarks";
+import { ridersElsewhere, useScheduledRun } from "@/lib/scheduledRun";
+import { clockText } from "../../../base44/shared/staffSchedule.ts";
+import { RunAlert, TodayRuns } from "@/components/driver/DriverTodayRuns";
+import PhoneJobs from "@/components/driverPhone/PhoneJobs";
+import { SosButton, SosSent } from "@/components/driverPhone/SosButton";
+import { useOperator } from "@/hooks/useOperator";
 
 const time = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) : "");
@@ -45,36 +51,47 @@ function ContactRow({ label, phone }) {
   );
 }
 
-export default function TodayTab({ today, driverName, onPickBus, onStartShift, onEndShift, onWalkaround, backupSentAt, onMessages, onDocuments, onDirectionChange, onMark, driving = false, markingRef = "" }) {
+export default function TodayTab({ today, driverName, onPickBus, onStartShift, onEndShift, onWalkaround, backupSentAt, onMessages, onDocuments, onDirectionChange, onMark, onSos, onCancelSos, onJobStep, driving = false, markingRef = "" }) {
   const view = useMemo(() => directionView(today), [today]);
+  // The office's own picture (Admin → Overview → Customise), above Today.
+  const banner = useOperator().operator?.banner_url || "";
   const home = view?.trip_direction === "to_home";
   const { buses = [], bus, route, pickups = [], shift, last_shift: lastShift, notices = [], contacts, workplace, walkaround } = view || {};
   const [panel, setPanel] = useState(null);
   const panelButton = useRef(null);
   const openPanel = (name, event) => { panelButton.current = event.currentTarget; setPanel(name); };
-  const first = (driverName || "").split(" ")[0] || "there";
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const stops = route?.stops || [];
-  const riding = pickups.filter((p) => !p.skipping);
+  // Today's runs from Admin → Staff schedule: the run on now narrows the lists
+  // to its shift's riders (people on no shift stay) and gives stop times.
+  const scheduled = useScheduledRun(today?.schedule, view?.bus?.trip_direction || "to_work", bus ? onDirectionChange : null);
+  const away = ridersElsewhere(scheduled.current, scheduled.runs);
+  const planned = new Map((scheduled.current?.stops || []).map((s) => [s.key, s.minute]));
+  const onRun = pickups.filter((p) => !away.has(p.ref));
+  const riding = onRun.filter((p) => !p.skipping);
   const atStop = (name) => riding.filter((p) => p.stop === name);
-  const skipping = pickups.filter((p) => p.skipping);
+  const skipping = onRun.filter((p) => p.skipping);
   // Who to pick up, in the order the bus reaches their stops (no stop last).
   const stopNumber = new Map(stops.map((s, i) => [s.name, i + 1]));
   const inOrder = [...riding].sort((a, b) => ((stopNumber.get(a.stop) ?? Infinity) - (stopNumber.get(b.stop) ?? Infinity)) || a.name.localeCompare(b.name));
   const hasContacts = telLink(contacts?.dispatch_phone) || telLink(contacts?.manager_phone);
   // From the passengers' own taps and the driver's marks (never GPS).
-  const onBoardNow = pickups.filter((p) => p.ride?.state === "on_board").length;
-  const noShows = pickups.filter((p) => p.ride?.state === "no_show").length;
+  const onBoardNow = onRun.filter((p) => p.ride?.state === "on_board").length;
+  const noShows = onRun.filter((p) => p.ride?.state === "no_show").length;
 
   return (
     <div className="tt-phone-today flex flex-col gap-4">
       <header>
         <p className="text-body-sm text-muted-foreground">{new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</p>
-        <h1 className="text-headline">{greeting}, {first}</h1>
+        <h1 className="text-headline">Today</h1>
       </header>
 
+      {banner && <img src={banner} alt="" className="tt-phone-banner h-32 w-full rounded-2xl object-cover" decoding="async" />}
+
+      {bus && today?.sos && <SosSent dispatchPhone={contacts?.dispatch_phone} onCancel={onCancelSos} />}
+
       {bus && <TripDirectionControl bus={bus} workplace={workplace} onChange={onDirectionChange} />}
+
+      {bus && <RunAlert run={scheduled.alert} minute={scheduled.minute} />}
 
       {!bus ? (
         <Section title="No bus assigned" icon={Bus}>
@@ -82,7 +99,7 @@ export default function TodayTab({ today, driverName, onPickBus, onStartShift, o
         </Section>
       ) : (
         <section className="tt-driver-vehicle-hero rounded-2xl border border-border bg-card p-4" aria-label="Your bus">
-          <BusArtwork vehicle={bus} fallbackUrl="/images/boarding-coaster.webp" width={280} className="w-full h-40 mb-4" />
+          <BusArtwork vehicle={bus} width={280} className="w-full h-40 mb-4" />
           <div className="flex items-center gap-3">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-secondary" aria-hidden="true"><Bus className="h-6 w-6" /></span>
             <div className="min-w-0 flex-1">
@@ -137,6 +154,10 @@ export default function TodayTab({ today, driverName, onPickBus, onStartShift, o
         </section>
       )}
 
+      {bus && <TodayRuns runs={scheduled.runs} current={scheduled.current} next={scheduled.next} minute={scheduled.minute} />}
+
+      {bus && onJobStep && <PhoneJobs jobs={today?.jobs} onStep={onJobStep} driving={driving} />}
+
       {bus && <><div className="tt-phone-trip-summary grid grid-cols-2 gap-3">
         <Section title={home ? "Home drop-offs today" : "Pickups today"}><p className="font-display text-3xl font-bold">{riding.length}</p><p className="text-body-sm text-muted-foreground">{skipping.length} skipping today{onBoardNow ? ` · ${onBoardNow} on board` : ""}{noShows ? ` · ${noShows} didn't show` : ""}</p></Section>
         <Section title="Your route"><p className="font-bold">{route?.name || "Not assigned"}</p><p className="text-body-sm text-muted-foreground">{stops.length} stops</p></Section>
@@ -170,6 +191,8 @@ export default function TodayTab({ today, driverName, onPickBus, onStartShift, o
           </ul>
         </Section>
       )}
+
+      {bus && onSos && !today?.sos && <SosButton onSos={onSos} />}
 
       {bus && <Dialog open={panel !== null} onOpenChange={(open) => { if (!open) setPanel(null); }}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-2xl p-4 pt-10" aria-describedby={undefined} onCloseAutoFocus={(event) => { event.preventDefault(); panelButton.current?.focus(); }}>
@@ -246,7 +269,7 @@ export default function TodayTab({ today, driverName, onPickBus, onStartShift, o
                         {i < stops.length - 1 && <span className="mt-1 w-px flex-1 bg-border" aria-hidden="true" />}
                       </span>
                       <div className="min-w-0 flex-1 pt-0.5">
-                        <p className="font-semibold">{s.name}</p>
+                        <p className="flex items-baseline justify-between gap-2 font-semibold"><span>{s.name}</span>{planned.has(s.key) && <span className="shrink-0 text-body-sm tabular-nums text-muted-foreground">{clockText(planned.get(s.key))}</span>}</p>
                         <p className="text-body-sm text-muted-foreground">
                           {s.fixed === false ? (home ? "Home drop-off · " : "Pickup stop · ") : ""}{people.length > 0 ? `${people.length} ${home ? "drop-off" : "pickup"}${people.length === 1 ? "" : "s"}` : home ? "No drop-offs" : "No pickups"}
                         </p>

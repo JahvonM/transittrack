@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { forOperator } from '../_shared/operators.ts';
 
 // Read-only inventory. Never mutate records in a preview.
 const TYPES = ['Vehicle','Route','Driver','CompanyMembership','CompanyAccessGrant','Contact','KioskDevice','DeviceCredential','VerificationGrant','DriverPinCredential','NfcCard','User','CardHolder','PassengerAccessCredential','PassengerOneTimeCredential','PhoneUnlock'];
@@ -11,8 +12,9 @@ export default async function(req: Request) {
     const user = await base44.auth.me();
     if (!user || user.role !== 'admin') return Response.json({ error: 'Admin required' }, { status: 403 });
     const { company_id, action } = await req.json();
+    // An admin sees their own operator's records only (shared/operators.ts).
+    const db = forOperator(base44.asServiceRole.entities, user);
     if (action === 'orphans') {
-      const db = base44.asServiceRole.entities;
       const scan = async (type: string) => {
         const rows: any[] = [];
         for (let offset=0; offset<100000; offset+=500) {
@@ -42,7 +44,6 @@ export default async function(req: Request) {
       return Response.json({orphans:Object.entries(found).map(([company_id,entry])=>({company_id,...entry})),read_only:true});
     }
     if (typeof company_id !== 'string' || !company_id.trim()) return Response.json({ error: 'company_id required' }, { status: 400 });
-    const db = base44.asServiceRole.entities;
     const company = await db.Company.get(company_id).catch(error => { if (error.status === 404) return null; throw error; });
     const counts: Record<string, number> = {};
     const errors: Record<string, string> = {};

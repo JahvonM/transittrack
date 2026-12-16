@@ -26,7 +26,7 @@ async function fcmAccessToken(serviceAccount) {
   const cryptoKey = await crypto.subtle.importKey('pkcs8', pemToArrayBuffer(private_key), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', cryptoKey, encoder.encode(signingInput));
   const res = await fetch(token_uri, {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(15000),
     body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${encodeURIComponent(`${signingInput}.${base64UrlEncode(signature)}`)}`,
   });
   const data = await res.json();
@@ -49,7 +49,7 @@ export async function sendPushToTokens(serviceAccountJson, tokens, payload, link
   await Promise.all(tokens.map(async (token) => {
     try {
       const res = await fetch(`https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15000),
         // data.link: the phone app opens this page when the alert is tapped.
         // apns sound: iPhone alerts are silent without it.
         body: JSON.stringify({ message: { token, notification: { title: payload.title, body: payload.body }, data: { ...(payload.data || {}), link: String(link) }, webpush: { fcm_options: { link } }, apns: { payload: { aps: { sound: 'default' } } } } }),

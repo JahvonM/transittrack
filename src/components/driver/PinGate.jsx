@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Delete, Lock, Repeat, Unlock } from "lucide-react";
 import { busChoiceMessage } from "@/lib/driverOwnDevice";
+import { haptics } from "@/lib/haptics";
 
 // The reviewer back door only exists in reviewer builds (VITE_REVIEWER_MODE),
 // so a production tablet has no PIN that skips verification.
@@ -51,6 +52,7 @@ export default function PinGate({ vehicle, deviceId, invoke, onUnlock, verify, o
       catch { setError("This tablet could not save the driver pass (its storage is full). Ask dispatch to free up space, then try again."); setPin(""); return; }
       // Finish writing and check storage before changing screens or reloading.
       const pinSaved = await rememberPin(deviceId, value);
+      haptics.success();
       onUnlock({ pinSaved });
     } catch (e) {
       // Only the server can check another bus's PIN, so there's no offline try.
@@ -87,12 +89,13 @@ export default function PinGate({ vehicle, deviceId, invoke, onUnlock, verify, o
   // straight away; a hardware keyboard still types into the field.
   const press = (d) => {
     if (checking || pin.length >= 4) return;
+    haptics.tap();
     setError("");
     const next = pin + d;
     setPin(next);
     if (next.length === 4) submit(next);
   };
-  const back = () => { setError(""); setPin((p) => p.slice(0, -1)); };
+  const back = () => { haptics.tap(); setError(""); setPin((p) => p.slice(0, -1)); };
   // Keys scale with the screen height so the whole gate always fits one
   // screen — a 10.1" tablet in portrait never scrolls to reach Unlock.
   const key = "h-[clamp(3.5rem,7.5vh,5.5rem)] rounded-2xl border border-border bg-background font-display text-[2rem] font-semibold tabular-nums transition-colors hover:bg-accent active:scale-[0.97] active:bg-accent disabled:opacity-50";
@@ -130,7 +133,7 @@ export default function PinGate({ vehicle, deviceId, invoke, onUnlock, verify, o
         </button>
       </div>
       {error && <p className="mt-3 text-body-sm text-danger" role="alert">{error}</p>}
-      <Button size="lg" className="mt-3 h-14 w-full text-body" onClick={() => submit()} disabled={pin.length < 4 || checking} loading={checking}>
+      <Button size="lg" className="mt-3 h-14 w-full text-body" onClick={() => submit()} disabled={pin.length < 4 || checking} status={checking ? "loading" : error ? "error" : undefined} disabledReason={pin.length < 4 && !checking ? "Enter all 4 digits to unlock" : undefined}>
         <Unlock className="w-5 h-5" aria-hidden="true" /> Unlock
       </Button>
       {onSwitchBus ? (

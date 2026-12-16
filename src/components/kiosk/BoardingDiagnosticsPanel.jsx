@@ -11,6 +11,7 @@ import { APP_BUILD } from "@/lib/appHealth";
 import { tabletRecoveryState } from "@/lib/tabletRecovery";
 import { READ_METHOD_TEXT, cameraCount, diagnostics } from "@/lib/boardingDiagnostics";
 import { playTone } from "@/lib/kioskSound";
+import { haptics } from "@/lib/haptics";
 import { protectionState } from "@/lib/kioskProtection";
 
 // Boarding tablet → Tablet settings (bus PIN) → Diagnostics. What works on
@@ -75,7 +76,7 @@ export default function BoardingDiagnosticsPanel({ device, online = true }) {
   ];
   const copy = async () => {
     const text = rows.map(([k, v]) => `${k}: ${v}`).join("\n");
-    try { await navigator.clipboard.writeText(text); setCopied("Copied. Paste it into a message to support."); }
+    try { await navigator.clipboard.writeText(text); haptics.success(); setCopied("Copied. Paste it into a message to support."); }
     catch { setCopied("Couldn't copy on this device. Take a photo of this screen instead."); }
   };
   return (

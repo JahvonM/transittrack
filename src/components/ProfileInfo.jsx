@@ -7,13 +7,13 @@ import { useAuth } from "@/lib/AuthContext";
 import { useToast } from "@/components/ui/use-toast";
 import { accountName } from "@/lib/userName";
 import { Badge } from "@/components/ui/badge";
+import HoldButton from "@/components/HoldButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Image } from "@/components/ui/image";
 import { Building2, Camera, Check, Loader2, Mail, Pencil, Phone, Trash2 } from "lucide-react";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -91,13 +91,8 @@ export default function ProfileInfo({ companyName }) {
   const save = async () => {
     setSaving(true);
     try {
-      // The platform keeps the account name (full_name) read-only, so the name
-      // the person types is saved on their own display_name field instead —
-      // a real save that the app can read back.
+      // The server updates the profile and its current name copies together.
       await base44.auth.updateMe({ display_name: fullName.trim(), phone, photo_url: photoUrl });
-      // Records that already carry this name (directory entry, boarding card,
-      // chat messages) follow the change.
-      await base44.functions.invoke("syncUserName", {}).catch(() => {});
       await checkUserAuth();
       setEditing(false);
       toast({ title: "Profile saved" });
@@ -138,6 +133,7 @@ export default function ProfileInfo({ companyName }) {
             <Input
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
+              maxLength={120}
               placeholder="Your name"
               className="max-w-xs"
             />
@@ -182,6 +178,7 @@ export default function ProfileInfo({ companyName }) {
             <Input
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
+              maxLength={40}
               placeholder="Your phone number"
               className="max-w-xs h-8"
             />
@@ -211,13 +208,13 @@ export default function ProfileInfo({ companyName }) {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={(e) => { e.preventDefault(); handleDelete(); }}
+              <HoldButton
+                onConfirm={handleDelete}
                 disabled={deleting}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
-                {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Delete account"}
-              </AlertDialogAction>
+                {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Hold to delete account"}
+              </HoldButton>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

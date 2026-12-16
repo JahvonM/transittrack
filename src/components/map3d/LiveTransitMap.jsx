@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { Box, Compass, Expand, LocateFixed, Minus, Navigation, Plus, Satellite, Shrink, X } from "lucide-react";
-import { MAPBOX_TOKEN, mapAccentFor } from "@/lib/mapbox";
+import { MAPBOX_TOKEN, mapAccentFor, standardBasemap } from "@/lib/mapbox";
 import { useIsDark } from "@/lib/useTheme";
 import { fetchDrivingRoute, haversineKm } from "@/lib/geo";
 import { formatDistance } from "@/lib/navigation";
@@ -144,11 +144,13 @@ function FullMap({
   topCard = null, // full screen: where you're going, across the top
   overlay = null, // desktop-only panel over the inline map (e.g. other buses)
   defaultSatellite = false,
+  singleFingerPan = false,
   variant = "preview", // "preview" (on a scrolling page) | "page" (fills a screen) | "wall" (office display: read-only, no controls)
   dark = null, // an office display's own Light/Dark, instead of the app's
   wallLabel = null, // office display: (vehicle) => { text, stale } shown beside each bus
   label = "Live map",
   focusKey = 0, // changes when a bus is picked outside the map, to fly to it
+  onSelectVehicle = null, // called with a vehicle's id when it is tapped on the map
   className,
   style,
   onEngineFail,
@@ -182,6 +184,7 @@ function FullMap({
   const [fullscreen, setFullscreen] = useState(false);
   const [bearing, setBearing] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
+  useEffect(() => { if (selectedId) onSelectVehicle?.(selectedId); }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
   // A stop tapped in the selected bus's list: shown as a small popup on the map.
   const [pickedStop, setPickedStop] = useState(null);
   const [routeLine, setRouteLine] = useState([]);
@@ -254,7 +257,7 @@ function FullMap({
         // An office display is looked at, not touched.
         interactive: variant !== "wall",
         antialias: true,
-        config: { basemap: { lightPreset: isDark ? "night" : "day", showPointOfInterestLabels: false, showTransitLabels: false } },
+        config: { basemap: standardBasemap(isDark) },
       });
     } catch {
       onEngineFail?.();
@@ -324,7 +327,7 @@ function FullMap({
     const map = mapRef.current;
     if (!map || !loaded) return;
     map.setStyle(satellite ? STYLE_SATELLITE : STYLE, {
-      config: { basemap: { lightPreset: isDark ? "night" : "day", showPointOfInterestLabels: false, showTransitLabels: false } },
+      config: { basemap: standardBasemap(isDark) },
     });
      
   }, [satellite]);
@@ -344,15 +347,15 @@ function FullMap({
     if (!host || !mapEl) return undefined;
     host.appendChild(mapEl);
     mapRef.current?.resize();
-    // On the scrolling home page one finger scrolls the page; full screen is all map.
-    try { setCooperativeGestures(mapRef.current, variant === "preview" && !fullscreen); } catch { /* older engine */ }
+    // Passenger live maps allow one-finger panning in both inline and full-screen views.
+    try { setCooperativeGestures(mapRef.current, variant === "preview" && !fullscreen && !singleFingerPan); } catch { /* older engine */ }
     if (!fullscreen) return undefined;
     const onKey = (e) => { if (e.key === "Escape") setFullscreen(false); };
     window.addEventListener("keydown", onKey);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prevOverflow; };
-  }, [fullscreen, mapEl]);
+  }, [fullscreen, mapEl, variant, singleFingerPan]);
 
   // --- Data -> map ----------------------------------------------------------
   useEffect(() => {
@@ -812,7 +815,7 @@ function FullMap({
 
 function installLayers(map, layer, s) {
   try { map.setConfigProperty("basemap", "lightPreset", s.isDark ? "night" : "day"); } catch { /* not Standard */ }
-  try { map.setConfigProperty("basemap", "showPointOfInterestLabels", false); } catch { /* not Standard */ }
+  try { map.setConfigProperty("basemap", "showPointOfInterestLabels", true); } catch { /* not Standard */ }
   try { map.setConfigProperty("basemap", "showTransitLabels", false); } catch { /* not Standard */ }
   try {
     if (!map.getSource("tt-dem")) {

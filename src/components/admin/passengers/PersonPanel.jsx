@@ -5,8 +5,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusChip } from "@/components/admin/kit";
-import { Bus, ClipboardList, IdCard, ImageIcon, LogIn, LogOut, MapPin, MessageCircle, Pencil, Trash2 } from "lucide-react";
+import { BellOff, Bus, ClipboardList, Clock, IdCard, ImageIcon, LogIn, LogOut, MapPin, MessageCircle, Pencil, Trash2 } from "lucide-react";
 import { cardArtwork, DEFAULT_CARD_DESIGN } from "@/lib/cardArtwork";
+import ListSkeleton from "@/components/ListSkeleton";
 import { BusLink, CardProgrammer, CardStateChip, CardStopButtons, initials, useCardStops } from "@/components/admin/cardIssuing";
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—");
@@ -81,6 +82,8 @@ export default function PersonPanel({
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 <StatusChip tone={person.kind === "staff" ? "info" : "neutral"} dot={false}>{TYPE_LABEL[passenger ? person.kind : person.type] || person.role}</StatusChip>
                 {person.registered && <StatusChip tone="neutral" dot={false}>Email account</StatusChip>}
+                {person.late_active && <StatusChip tone="warning" dot={false}><Clock className="h-3.5 w-3.5" />Running late{person.late_until ? ` until ${new Date(person.late_until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</StatusChip>}
+                {person.skip_active && <StatusChip tone="neutral" dot={false}><BellOff className="h-3.5 w-3.5" />Skipping today</StatusChip>}
               </div>
             </div>
           </div>
@@ -150,7 +153,7 @@ export default function PersonPanel({
 
         {passenger && (
           <Section icon={ClipboardList} title="Recent sign-ins" action={<Button size="sm" variant="ghost" onClick={() => onOpenLog(person)}>See all</Button>}>
-            {boardings === null ? <p role="status" className="text-body-sm text-muted-foreground">Loading…</p>
+            {boardings === null ? <ListSkeleton rows={2} rowClassName="h-10" label="Loading…" />
               : boardings === "error" ? <p className="text-body-sm text-muted-foreground">Couldn't load their sign-ins. Try the full sign-in log.</p>
                 : !boardings.length ? <p className="text-body-sm text-muted-foreground">No sign-ins recorded yet.</p>
                   : (

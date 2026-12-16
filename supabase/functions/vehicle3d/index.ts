@@ -2,6 +2,7 @@
 // Requires vehicle_3d_scan and vehicle_3d_photo tables and private photo bucket.
 // Supabase secrets are used only inside this Edge Function.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "../_shared/base44-compat.ts";
 
 const URL = Deno.env.get("SUPABASE_URL") || "";
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") || "";
@@ -10,18 +11,14 @@ const PHOTOS_BUCKET = "vehicle-3d-photos";
 const MAX_PHOTOS = 36;
 const SAFE_IMAGE_MIME = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/heic": ".heic", "image/heif": ".heif" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const respond = (body: unknown, status = 200) => Response.json(body, {
-  status,
-  headers: { ...corsHeaders, "cache-control": "no-store" },
-});
-
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+  // Only the app's own sites may call this from a browser (same allowlist as the other functions).
+  const cors = corsHeaders(req.headers.get("Origin"));
+  const respond = (body: unknown, status = 200) => Response.json(body, {
+    status,
+    headers: { ...cors, "cache-control": "no-store" },
+  });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") return respond({ error: "POST required" }, 405);
   if (!URL || !ANON || !SECRET) return respond({ error: "Backend not configured" }, 503);
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
@@ -114,7 +111,24 @@ Deno.serve(async (req) => {
       const { data: stored, error: storageError } = await admin.storage.from(PHOTOS_BUCKET).info(path);
       if (storageError || !stored) return respond({ error: "Photo upload not found" }, 409);
       if (stored.size !== bytes) return respond({ error: "Uploaded size mismatch" }, 409);
-      const { count } = await admin.from("vehicle_3d_photo").select("id", { count: "exact", head: true }).eq("scan_id", scan.id);
+      // An interrupted confirmation may be retried after the gallery reaches
+      // 36 frames. Return success for the exact same confirmed photo BEFORE
+      // checking the capacity limit, without ever permitting replacement.
+      const { data: prior, error: priorError } = await admin.from("vehicle_3d_photo")
+        .select("id,scan_id,object_path,capture_pass,bytes,content_type")
+        .eq("id", fileId).maybeSingle();
+      if (priorError) throw priorError;
+      if (prior) {
+        if (prior.scan_id !== scan.id || prior.object_path !== path ||
+            prior.capture_pass !== capturePass || prior.bytes !== bytes ||
+            prior.content_type !== mime) {
+          return respond({ error: "Photo ID conflict" }, 409);
+        }
+        return respond({ confirmed: true, alreadyConfirmed: true });
+      }
+      const { count, error: countError } = await admin.from("vehicle_3d_photo")
+        .select("id", { count: "exact", head: true }).eq("scan_id", scan.id);
+      if (countError) throw countError;
       if ((count || 0) >= MAX_PHOTOS) return respond({ error: "Photo limit reached" }, 409);
       const { error } = await admin.from("vehicle_3d_photo").insert({ id: fileId, scan_id: scan.id, object_path: path, capture_pass: capturePass, bytes, content_type: mime });
       // Never allow a scan owner to overwrite another scan's photo metadata.

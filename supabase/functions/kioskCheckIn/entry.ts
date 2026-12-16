@@ -1,5 +1,5 @@
-import { forwardToSupabase } from '../_shared/forwardToSupabase.ts';
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { sameOperator } from '../_shared/operators.ts';
 import { secrets } from '../_shared/base44-compat.ts';
 import { boardingSecretHash, currentBoardingCode } from '../_shared/boardingCredentials.ts';
 // Shared request budgets use the configured Supabase RPC and fail closed.
@@ -10,10 +10,11 @@ import { sendPushToTokens } from '../_shared/fcm.ts';
 import { automaticTapAdvice, modeStatus, onBoardCount, readerMode, repeatOf, reviewReason, suggestedStatus, tapAdvice } from '../_shared/boardingEvents.ts';
 
 
-async function liveMembership(base44, row) {
+async function liveMembership(base44, row, companyReads = new Map()) {
  if (!row.expires_at && !row.code_hash) return true; // Explicit admin approval.
  if (!row.code_hash || (row.scope !== 'passenger' && !(Date.parse(row.expires_at) > Date.now()))) return false;
- const company=await base44.asServiceRole.entities.Company.get(row.company_id).catch(()=>null);
+ if (!companyReads.has(row.company_id)) companyReads.set(row.company_id, base44.asServiceRole.entities.Company.get(row.company_id).catch(()=>null));
+ const company=await companyReads.get(row.company_id);
  if(!company) return false;
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(company.access_code || ''));
  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
@@ -23,13 +24,13 @@ async function liveMembership(base44, row) {
 async function approvedCompanies(base44, user, scope) {
   const rows = await base44.asServiceRole.entities.CompanyMembership.filter({ user_id: user.id, active: true }, '-updated_date', 100);
   const approved=[];
-  for(const row of rows) if(row.scope === (scope || (user.role === 'company' ? 'manager' : 'passenger')) && await liveMembership(base44,row)) approved.push(row.company_id);
+  const companyReads=new Map();for(const row of rows) if(row.scope === (scope || (user.role === 'company' ? 'manager' : 'passenger')) && await liveMembership(base44,row,companyReads)) approved.push(row.company_id);
   return approved;
 }
 async function approvedPassengerMemberships(base44, companyId) {
   const rows = await base44.asServiceRole.entities.CompanyMembership.filter({ company_id: companyId, active: true, scope: 'passenger' }, '-updated_date', 5000);
   const live=[];
-  for(const row of rows) if(await liveMembership(base44,row)) live.push(row);
+  const companyReads=new Map();for(const row of rows) if(await liveMembership(base44,row,companyReads)) live.push(row);
   return live;
 }
 async function approvedStaffIds(base44, companyId) {
@@ -382,9 +383,6 @@ async function tellRider(base44, { person, status, vehicleName, companyId, at })
 }
 
 export default async function(req) {
-  // After the switch, calls from the installed tablet app go on to Supabase.
-  const forwarded = await forwardToSupabase(req, 'kioskCheckIn');
-  if (forwarded) return forwarded;
   try {
     const body = await req.json();
     const { device_id, action } = body;
@@ -410,6 +408,9 @@ export default async function(req) {
       if (!user || user.role !== 'admin') return Response.json({ error: 'Invalid or unpaired kiosk device' }, { status: 401 });
       companyId = sanitize(body.company_id);
       if (!companyId) return Response.json({ error: 'company_id required' }, { status: 400 });
+      // A company of the admin's own operator only (shared/operators.ts).
+      const company = await base44.asServiceRole.entities.Company.get(companyId).catch(() => null);
+      if (company && !sameOperator(user, company)) return Response.json({ error: 'Company not found' }, { status: 404 });
       companyName = ''; vehicleId = null; vehicleName = '';
     }
     if (VEHICLE_ONLY_ACTIONS.has(action) && !vehicleId) {
@@ -515,10 +516,15 @@ export default async function(req) {
           await base44.asServiceRole.entities.PassengerOneTimeCredential.update(current.id, { consumed_at: new Date().toISOString() });
         }
         const mode = readerMode(device?.reader_mode);
-        const advice = tapAdvice(await recentTaps(base44, companyId, vehicleId, person.nfc_tag || person.id), mode, Date.now());
+        // A QR or sound code on a both-way reader records by itself, like a
+        // card (the owner's rule): on, then off at the next one. The tablet
+        // asks with auto_toggle; keypad and Bluetooth codes still ask the rider.
+        const automatic = body.auto_toggle === true && mode === 'both';
+        const taps = await recentTaps(base44, companyId, vehicleId, person.nfc_tag || person.id);
+        const advice = automatic ? automaticTapAdvice(taps, Date.now()) : tapAdvice(taps, mode, Date.now());
         const status = advice.status;
         const binding = { ...await boardingBinding(base44,device,person,'code'), ...(credentialVersion ? { credential_version: credentialVersion } : {}) };
-        return Response.json({ staff: { id: person.id, full_name: person.full_name, photo_url: person.photo_url }, next_status: status, reader_mode: mode, already: advice.repeat ? { status: advice.repeat.status, at: advice.repeat.at } : null, code_type: codeType, verification_grant: await issueGrant(base44, device, 'boarding', person.id, 24 * 3600_000,binding) });
+        return Response.json({ staff: { id: person.id, full_name: person.full_name, photo_url: person.photo_url }, next_status: status, reader_mode: mode, automatic, already: advice.repeat ? { status: advice.repeat.status, at: advice.repeat.at } : null, code_type: codeType, verification_grant: await issueGrant(base44, device, 'boarding', person.id, 24 * 3600_000,binding) });
       }
 
       // --- admin app (Staff Directory): generate a persistent access code for
@@ -584,14 +590,14 @@ export default async function(req) {
             }
           }
         }
-        if (['nfc', 'qr', 'code', 'bluetooth'].includes(method) && !locallyVerified && (!person || !(await validGrant(base44, device, body.verification_grant, 'boarding', person.id)) || !(await currentBoardingEligibility(base44,device,person,body.verification_grant,method)))) return Response.json({ error: 'Card authorization expired or changed. Refresh the tablet passenger list.' }, { status: 403 });
+        if (['nfc', 'qr', 'code', 'bluetooth', 'sound'].includes(method) && !locallyVerified && (!person || !(await validGrant(base44, device, body.verification_grant, 'boarding', person.id)) || !(await currentBoardingEligibility(base44,device,person,body.verification_grant,method)))) return Response.json({ error: 'Card authorization expired or changed. Refresh the tablet passenger list.' }, { status: 403 });
         // Directory grants are reusable for offline card verification. Lookup
         // grants authorize one completed check-in. Identical request-ID retries
         // already returned above. Save the digest with the record so a failed
         // create leaves the grant retryable. Sequential protection only;
         // concurrent exclusion still needs atomic storage.
         let boardingGrantHash = '';
-        if (['nfc', 'qr', 'code', 'bluetooth'].includes(method) && !locallyVerified) {
+        if (['nfc', 'qr', 'code', 'bluetooth', 'sound'].includes(method) && !locallyVerified) {
           boardingGrantHash = await hashSecret(body.verification_grant);
           const used = await base44.asServiceRole.entities.StaffCheckIn.filter({
             device_id: device.id, company_id: companyId, vehicle_id: vehicleId,
@@ -638,7 +644,7 @@ export default async function(req) {
           run_key: run.run_key, shift_id: run.shift_id, review_reason: review, saved_offline: replay,
           company_id: companyId, company_name: companyName,
           vehicle_id: vehicleId, vehicle_name: resolvedVehicleName,
-          check_in_method: ['nfc', 'qr', 'manual', 'code', 'bluetooth'].includes(method) ? method : 'manual',
+          check_in_method: ['nfc', 'qr', 'manual', 'code', 'bluetooth', 'sound'].includes(method) ? method : 'manual',
         }));
         // A summary failure must not turn a completed write into a retry.
         // The passenger's phone alert goes out at the same time, so the tap

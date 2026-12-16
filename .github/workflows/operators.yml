@@ -1,0 +1,36 @@
+name: Operators database acceptance
+# Every migration applied in order to a real PostgreSQL database, with records
+# from before operators: they all belong to McSween Transport afterwards,
+# nothing looks changed, and new records get the right operator
+# (tools/operator-check.mjs, docs/operators.md).
+on:
+  pull_request:
+    paths: ['supabase/migrations/**', 'tools/operator-check.mjs', '.github/workflows/operators.yml']
+  push:
+    branches: [main]
+    paths: ['supabase/migrations/**', 'tools/operator-check.mjs', '.github/workflows/operators.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  operators:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tt_operator_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: node tools/operator-check.mjs
+        env:
+          TT_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/tt_operator_test

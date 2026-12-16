@@ -1,7 +1,8 @@
 // Reviewed combined-kiosk APK only. Never point this at helperRelease.
 // Populate only after signing with the EXISTING combined-app key and acceptance tests.
 export type NativeRelease = { id: string; package_name: string; version_code: number; version_name: string; bytes: number; sha256: string; url: string };
-export const NATIVE_RELEASE: NativeRelease | null = null;
+// McSween Kiosk 2.5.0 (build 18), GitHub release kiosk-build-18, published by the Kiosk APK run for faf373e.
+export const NATIVE_RELEASE: NativeRelease | null = { id: 'kiosk-build-18', package_name: 'com.transittrack.app', version_code: 18, version_name: '2.5.0', bytes: 21886938, sha256: 'f71b676d028dcee61785a548894afca4ba75741bd25e3f57c4f581e957caf061', url: 'https://app.mcsweenstransport.com/native-releases/kiosk-build-18.apk' };
 export function validNativeRelease(r: NativeRelease | null): r is NativeRelease {
   if (!r || !/^[a-zA-Z0-9_-]{1,64}$/.test(r.id) || r.package_name !== 'com.transittrack.app' ||
       !Number.isSafeInteger(r.version_code) || r.version_code < 2 ||

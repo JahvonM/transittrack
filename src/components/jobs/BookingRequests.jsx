@@ -10,6 +10,7 @@ import { EmptyState, Panel } from "@/components/admin/kit";
 import JobTypeIcon from "@/components/jobs/JobTypeIcon";
 import { jobTypeLabel } from "@/lib/jobs";
 import { TRANSIT_TIME_ZONE } from "@/lib/localTime";
+import ListSkeleton from "@/components/ListSkeleton";
 import { errorData } from "@/lib/requestError";
 
 // Admin → Jobs → Requests: rides asked for on the website, or by a company
@@ -110,7 +111,7 @@ export default function BookingRequests({ requests = [], loading = false, madeJo
   return (
     <Panel title="Ride requests" icon={Globe} description="Asked for on the website, or by a company in its portal. Make a job to confirm a ride, or decline it. Whoever asked is emailed either way.">
       {loading && requests.length === 0 ? (
-        <p className="px-1 py-6 text-center text-body-sm text-muted-foreground" role="status">Loading requests…</p>
+        <ListSkeleton label="Loading requests…" />
       ) : requests.length === 0 ? (
         <EmptyState icon={Globe} title="No new requests" className="border-0">Rides asked for on mcsweenstransport.com or from a company portal show up here.</EmptyState>
       ) : (

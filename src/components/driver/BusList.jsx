@@ -1,11 +1,12 @@
 import React from "react";
+import ListSkeleton from "@/components/ListSkeleton";
 import { Bus } from "lucide-react";
 
 // The company's buses as big tap targets: free buses first, then the bus this
 // device is on now and buses with a driver on shift elsewhere (not tappable).
 // Used by a driver's own phone (Choose bus) and a bus's tablet (Switch bus).
 export default function BusList({ buses, currentId = null, pickingId = "", disabled = false, onPick, pickLabel = "Drive this bus", pickingLabel = "Choosing…", emptyText }) {
-  if (buses === null) return <p className="py-8 text-center text-muted-foreground" role="status">Loading buses…</p>;
+  if (buses === null) return <ListSkeleton label="Loading buses…" />;
   if (buses.length === 0) return <p className="rounded-xl border px-4 py-6 text-center text-muted-foreground">{emptyText}</p>;
   const free = buses.filter((b) => !b.busy && b.id !== currentId);
   const current = buses.filter((b) => b.id === currentId);

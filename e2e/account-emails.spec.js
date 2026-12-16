@@ -48,12 +48,46 @@ async function signupDay(page) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await mockFleet(page, { role: "admin", data: fleetData() });
-  await page.route("**/functions/nfcCards", async (route) => route.fulfill({ json: server.handle(route.request().postDataJSON()) }));
+  await page.route("**/functions/v1/nfcCards", async (route) => route.fulfill({ json: server.handle(route.request().postDataJSON()) }));
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto("/admin/signup-day");
   await expect(page.getByText("Ben Charles")).toBeVisible();
   return { server, errors };
 }
+
+test("on a wide screen a dialog grows out of the button that opened it", async ({ page }) => {
+  await signupDay(page);
+  await page.getByRole("button", { name: "Add person" }).click();
+  const grew = await page.getByRole("dialog").evaluate((el) =>
+    el.getAnimations().some((a) => a.effect.getKeyframes().some((k) => k.scale && k.scale !== "1 1")));
+  expect(grew).toBe(true);
+  await expect(page.getByRole("dialog").getByLabel("Name")).toBeVisible();
+});
+
+test("on a phone a dialog is a bottom sheet you can drag down to close", async ({ page }) => {
+  await signupDay(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Add person" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByLabel("Name")).toBeVisible();
+  await page.waitForTimeout(500); // let it finish rising
+  const box = await sheet.boundingBox();
+  expect(box.x).toBe(0);
+  expect(box.width).toBe(390);
+  expect(Math.round(box.y + box.height)).toBe(844); // sits on the bottom edge
+  const grab = await sheet.locator("[data-sheet-handle]").boundingBox();
+  const x = grab.x + grab.width / 2, y = grab.y + 10;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 40, { steps: 4 });
+  await page.mouse.up();                               // a short pull springs back
+  await expect(sheet).toBeVisible();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 220, { steps: 8 });
+  await page.mouse.up();                               // a long pull closes it
+  await expect(sheet).toHaveCount(0);
+});
 
 test("sign-up day: adding someone with an email sends their setup email, and it can be sent again", async ({ page }) => {
   const { server, errors } = await signupDay(page);
@@ -106,9 +140,11 @@ test("sign-up day: an imported list gets its setup emails in turns", async ({ pa
 test("a setup link: signed out it asks to sign in with that address; signed in it joins with the link, not a code", async ({ page }) => {
   await mockFleet(page, { role: "staff", signedIn: false });
   await page.goto(`/join#invite=${INVITE}`);
-  await expect(page.getByText("Setup link received. You won't need a company code.")).toBeVisible();
+  // Signed out: straight to making their account, with the link kept.
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await expect(page.getByText("Setup link received. You won't need a company code.", { exact: false })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("");
-  await page.getByRole("link", { name: "I already have an account" }).click();
+  await page.getByRole("link", { name: "Log in" }).click();
   await expect(page.getByText("Setup link received.", { exact: false })).toBeVisible();
   await expect(page.getByText("with the email address it was sent to", { exact: false })).toBeVisible();
 });
@@ -116,7 +152,7 @@ test("a setup link: signed out it asks to sign in with that address; signed in i
 test("a setup link for someone else says so and leaves the code box", async ({ page }) => {
   const sent = [];
   await mockFleet(page, { role: "staff" });
-  await page.route("**/functions/companyAccess", async (route) => {
+  await page.route("**/functions/v1/companyAccess", async (route) => {
     const body = route.request().postDataJSON();
     sent.push(body);
     if (body.action === "verify") return route.fulfill({ status: 403, json: { error: "This setup link was sent to a different email address. Sign in with that address, or type your company code.", code: "INVITE_OTHER_EMAIL" } });
@@ -138,7 +174,7 @@ test("after a password reset the sign-in page says the password changed", async 
 test("Users & roles: a role change goes through the server, which tells the person when it gives office access", async ({ page }) => {
   const sent = [];
   await mockFleet(page, { role: "admin", data: fleetData() });
-  await page.route("**/functions/accessRoles", async (route) => {
+  await page.route("**/functions/v1/accessRoles", async (route) => {
     const body = route.request().postDataJSON();
     if (body.action === "set_user_role") { sent.push(body); return route.fulfill({ json: { ok: true, emailed: true } }); }
     return route.fulfill({ json: { roles: [], assignments: [] } });

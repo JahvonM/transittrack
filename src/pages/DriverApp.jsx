@@ -1,11 +1,12 @@
 import { stopBackgroundGps } from "@/lib/driverBackground";
 import { useTabletWorkSafety } from "@/lib/nativeTabletControl";
+import { driverWorkSafe } from "@/lib/driverWorkSafety";
 import "@/components/driver/driverPortrait.css";
 import "@/components/driver/driverLandscape.css";
 import "@/components/driver/driverApple.css";
 import useDriverLandscape from "@/hooks/useDriverLandscape";
 import { DriverKioskHeader, DriverKioskMore, DriverKioskPassengers, DriverKioskHistory } from "@/components/driver/DriverPortraitPanels";
-import { directionView } from "@/lib/driverDirection";
+import { directionView, tripDirection } from "@/lib/driverDirection";
 import TripDirectionControl from "@/components/driver/TripDirectionControl";
 import useFutureAppearance from "@/hooks/useFutureAppearance";
 import CompanyBanner from "@/components/CompanyBanner";
@@ -15,6 +16,8 @@ import { saveDeviceToken, forgetDeviceToken } from "@/lib/deviceAuth";
 import { forgetPin } from '@/lib/offlinePin';
 import ErrorState from '@/components/system/ErrorState';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { isDriverStoreInstall, rememberTabletMode } from "@/lib/kioskApp";
+import { pairingPath, screenForCode } from "@/lib/tabletPairing";
 import useNoPageZoom from "@/hooks/useNoPageZoom";
 import JourneyLoading from "@/components/JourneyLoading";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
@@ -54,7 +57,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/components/ui/use-toast";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { idleFor, useTabletUpdates } from "@/lib/tabletUpdate";
+import { applyAdminGpsChoice } from "@/lib/driverGps";
 import { rememberUnlockDay, forgetUnlockDay, unlockDayMarked, localDayKey } from "@/lib/localDay";
+import HowToVideo from "@/components/HowToVideo";
+import { scheduledView, useScheduledRun } from "@/lib/scheduledRun";
+import { RunAlert, RunNow, TodayRuns } from "@/components/driver/DriverTodayRuns";
 
 // "navigate" is kept as an alias: Track and Navigate are one Drive screen.
 // Safety and Profile now live under More (old links still work).
@@ -94,16 +101,21 @@ export default function DriverApp() {
   // Follow the URL (e.g. "Continue" after an inspection goes to /driver/track).
   useEffect(() => { const t = tabFromStage(urlStage); if (t) setActiveTab(t); }, [urlStage]);
   const { session: rawSession, loading, error: sessionError, offline, invoke, refresh } = useDriverSession(deviceId, { chatActive: activeTab === "chat" || activeTab === "more" });
-  const session = useMemo(() => directionView(rawSession), [rawSession]);
-  useTabletWorkSafety(deviceId, !!session && !loading && !offline && !unlocked && !phoneUnlockOpen &&
-    !session.open_shift && session.vehicle?.tracking_active === false &&
-    typeof session.vehicle?.speed === "number" && session.vehicle.speed >= 0 && session.vehicle.speed < 0.5);
+  const directed = useMemo(() => directionView(rawSession), [rawSession]);
+  // Re-checked every minute: tracking left on goes stale with no new render.
+  const [safetyNow, setSafetyNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setSafetyNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
+  useTabletWorkSafety(deviceId, driverWorkSafe({ session: directed, loading, offline, phoneUnlockOpen, now: safetyNow }));
   const changeDirection = async (direction) => {
     const result = await invoke("set_direction", { direction });
     if (!result?.ok) throw new Error("Couldn't save direction. Try again.");
     patchDriverSession({ vehicle: { ...rawSession.vehicle, trip_direction: direction } });
     await refresh().catch(() => {});
   };
+  // Today's runs (Admin → Staff schedule): the run on now narrows the lists to
+  // its shift and switches the direction once when it starts.
+  const scheduled = useScheduledRun(rawSession?.schedule, tripDirection(rawSession?.vehicle), rawSession ? changeDirection : null);
+  const session = useMemo(() => scheduledView(directed, scheduled.current, scheduled.runs), [directed, scheduled.current, scheduled.runs]);
   useEffect(() => {
     const lock = () => { unlockedDayRef.current = null; setUnlocked(false); };
     window.addEventListener("tt-driver-locked", lock);
@@ -115,6 +127,10 @@ export default function DriverApp() {
     requestedAt: session?.update_requested_at,
     isIdle: () => idleFor(3 * 60 * 1000) && (window.__ttHelperHealth?.parked === true || (session?.vehicle?.speed || 0) < 0.5),
   });
+  // Admin → Kiosk tablets chose this tablet's GPS (module or the tablet's own):
+  // switch to it when the choice arrives, which is within one check-in.
+  const adminGps = session && !session.personal ? session.gps_source || null : null;
+  useEffect(() => { if (adminGps) void applyAdminGpsChoice(adminGps).catch(() => {}); }, [adminGps]);
   const [localDone, setLocalDone] = useState(readLocalDone);
 
   // Driver tablets are mounted and always powered — keep the screen on so
@@ -304,7 +320,16 @@ export default function DriverApp() {
             setAutoPairing(false);
           }
         })
-        .catch(() => setAutoPairing(false));
+        .catch((e) => {
+          // A bus kiosk's code (say, a driver tablet becoming a kiosk): open
+          // the kiosk screen, which pairs with the same code.
+          if (screenForCode(e) === "kiosk" && !isDriverStoreInstall()) {
+            rememberTabletMode("kiosk");
+            window.location.replace(pairingPath("kiosk", pairCode));
+            return;
+          }
+          setAutoPairing(false);
+        });
     }
   }, [deviceId, pairCode, autoPairing, navigate]);
 
@@ -446,12 +471,12 @@ export default function DriverApp() {
 
   if (!deviceId) {
     if (autoPairing)
-      return <JourneyLoading context="Driver tablet" label="Connecting this tablet…" onRetry={() => window.location.reload()} />;
+      return <JourneyLoading battery context="Driver tablet" label="Connecting this tablet…" onRetry={() => window.location.reload()} />;
     return <DriverPairing onPaired={handlePaired} />;
   }
 
   if (loading && !session)
-    return <JourneyLoading context="Driver tablet" label="Loading your bus and route…" company={session?.company_name ? {name:session.company_name,logo_url:session.company_logo_url} : null} vehicle={session?.vehicle} onRetry={() => window.location.reload()} />;
+    return <JourneyLoading battery context="Driver tablet" label="Loading your bus and route…" company={session?.company_name ? {name:session.company_name,logo_url:session.company_logo_url} : null} vehicle={session?.vehicle} onRetry={() => window.location.reload()} />;
 
   if (!session && sessionError)
     return <div className="min-h-[100dvh] grid place-items-center p-6"><ErrorState title="Couldn't reconnect to this tablet" description={sessionError} onRetry={refresh} retrying={loading} /></div>;
@@ -570,9 +595,11 @@ export default function DriverApp() {
             shiftControl={(
               <ShiftCard variant="deck" session={session} invoke={invoke} refresh={refresh} onChange={setShiftOpen} beforeStart={() => beforeShift("start_shift")} beforeEnd={() => beforeShift("end_shift")} />
             )}
-            panelTop={dueInspections.length > 0 ? (
-              <DueInspectionsBanner compact due={dueInspections} onStart={(t) => openInspection(t, { from: "unlock" })} />
-            ) : null}
+            panelTop={(dueInspections.length > 0 || scheduled.runs.length > 0) ? (<>
+              <RunAlert run={scheduled.alert} minute={scheduled.minute} />
+              {!scheduled.alert && <RunNow runs={scheduled.runs} current={scheduled.current} next={scheduled.next} onOpen={() => selectTab("stops")} />}
+              {dueInspections.length > 0 && <DueInspectionsBanner compact due={dueInspections} onStart={(t) => openInspection(t, { from: "unlock" })} />}
+            </>) : null}
             panelBottom={session.trips?.length > 0 ? (
               <DriverTrips
                 compact
@@ -594,6 +621,7 @@ export default function DriverApp() {
                 session={session}
                 invoke={invoke}
                 refresh={refresh}
+                runs={scheduled.runs.length > 0 ? <TodayRuns runs={scheduled.runs} current={scheduled.current} next={scheduled.next} minute={scheduled.minute} /> : null}
                 trips={session.trips?.length > 0 ? <DriverTrips trips={session.trips} vehicle={session.vehicle} signingTablet={!!session.has_signing_tablet} onNameSign={showNameSign} invoke={invoke} refresh={refresh} startSharing={() => invoke("start_tracking").catch(() => {})} /> : null}
                 passengers={<StaffRouteList staff={session.staff || []} vehicle={session.vehicle} nearbyStaff={[]} onAttend={() => {}} />}
               />
@@ -611,7 +639,7 @@ export default function DriverApp() {
             {activeTab === "settings" && <div className="dk-content"><DriverDevicePanel session={session} deviceId={deviceId} onUnpair={handleUnpair} onChangeBus={isOwnDevice(session) ? changeBus : () => setSwitchingBus(true)} /><ReportAppProblemButton where="driver tablet" className="w-full justify-start" /></div>}
             {activeTab === "trips" && <div className="dk-content"><h1>Jobs & history</h1>{session.trips?.length?<DriverTrips trips={session.trips} vehicle={session.vehicle} signingTablet={!!session.has_signing_tablet} onNameSign={showNameSign} invoke={invoke} refresh={refresh} startSharing={()=>invoke("start_tracking").catch(()=>{})}/>:<p>No jobs for this bus.</p>}<h2>Shift</h2><ShiftCard session={session} invoke={invoke} refresh={refresh} beforeStart={()=>beforeShift("start_shift")} beforeEnd={()=>beforeShift("end_shift")}/><DriverKioskHistory session={session}/></div>}
             {activeTab === "safety" && <div className="dk-content"><h1>Safety standards</h1><SafetyStandardsContent/></div>}
-            {activeTab === "help" && <div className="dk-content"><h1>Help & support</h1><p className="dk-muted">Contact your transport team through Messages, or report an app problem below.</p><Button onClick={()=>selectTab("chat")}>Message your bus team</Button><ReportAppProblemButton where="driver tablet" className="w-full justify-start"/></div>}
+            {activeTab === "help" && <div className="dk-content"><h1>Help & support</h1><div className="flex flex-wrap gap-2"><HowToVideo video="driver-shift"/><HowToVideo video="driver-pickups"/></div><p className="dk-muted">Contact your transport team through Messages, or report an app problem below.</p><Button onClick={()=>selectTab("chat")}>Message your bus team</Button><ReportAppProblemButton where="driver tablet" className="w-full justify-start"/></div>}
             {activeTab === "more" && <DriverKioskMore session={session} selectTab={selectTab} onReport={()=>setIsReportOpen(true)} unread={hasUnreadChat} onHelp={()=>selectTab("help")} onNameSign={()=>showNameSign(null)}/>}
 
           </section>

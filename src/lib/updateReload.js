@@ -4,6 +4,7 @@
 // do that once for them instead of showing an error. If it happens again
 // within a minute, or the device is offline, the error shows as before.
 import { stageNewVersion } from "@/lib/swStage";
+import { isBundledApp } from "@/lib/appOrigin";
 
 const KEY = "tt_update_reload_at";
 const WINDOW_MS = 60_000;
@@ -19,9 +20,12 @@ export async function reloadIntoNewest({ stage = stageNewVersion, reload = () =>
   reload();
 }
 
-export function reloadForUpdate({ now = Date.now(), storage = window.sessionStorage, online = navigator.onLine, reload = () => { reloadIntoNewest(); } } = {}) {
+export function reloadForUpdate({ now = Date.now(), storage = window.sessionStorage, online = navigator.onLine, bundled = isBundledApp(), reload = () => { reloadIntoNewest(); } } = {}) {
   if (reloading) return true;
   if (online === false) return false;
+  // The phone app carries its screens inside it: a reload brings the same ones
+  // back, so a missing file is a real fault and its error shows.
+  if (bundled) return false;
   try {
     const last = storage.getItem(KEY);
     if (last && now - Number(last) < WINDOW_MS) return false;

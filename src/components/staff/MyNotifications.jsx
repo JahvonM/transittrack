@@ -6,6 +6,7 @@ import { errorData } from "@/lib/requestError";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
+import ListSkeleton from "@/components/ListSkeleton";
 import { useToast } from "@/components/ui/use-toast";
 
 const call = async (body) => (await withRateLimitRetry(() => base44.functions.invoke("myNotifications", body), { attempts: 3 })).data;
@@ -49,7 +50,7 @@ export default function MyNotifications() {
             <Button variant="outline" size="sm" onClick={load}>Try again</Button>
           </div>
         ) : !choices ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <ListSkeleton label="Loading…" />
         ) : (
           <ul className="space-y-2" aria-label="Notifications">
             {choices.map((c) => {

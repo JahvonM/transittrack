@@ -3,6 +3,10 @@
   "type": "object",
   "description": "Admin choices for one kind of notification (Admin → Notifications): whether it is sent at all, and the people who should not get it. A kind with no row is on for everyone who would normally get it.",
   "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app."
+    },
     "key": {
       "type": "string",
       "description": "Which notification (see base44/shared/notificationPolicy.ts)."

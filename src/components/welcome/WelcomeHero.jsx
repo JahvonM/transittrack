@@ -10,16 +10,17 @@ const bookHref = () => (typeof window !== "undefined" && isSiteHost(window.locat
 export default function WelcomeHero() {
   return (
     <section className="tt-welcome-hero" aria-label="Welcome to McSween Transport">
-      <img src="/images/transit-welcome.webp" alt="White shuttle bus on a Caribbean coastal road at dusk" className="tt-welcome-art" fetchPriority="high" />
+      <img src="/images/mcsween-van.webp" alt="White McSween Transport van at a Caribbean coastal lookout" className="tt-welcome-art" fetchPriority="high" />
       <div className="tt-welcome-copy">
         <p className="tt-welcome-kicker">Staff transfers · Airport pickups · Taxi service</p>
-        <h1>Your journey,<br /><span className="text-primary">Connected.</span></h1>
+        <h1>Your bus, live<br /><span className="text-primary">from pickup to <span className="whitespace-nowrap">drop-off</span></span></h1>
         <p className="tt-welcome-lead">Track your bus, choose your pickup and stay connected along the way.</p>
         <div className="tt-welcome-actions">
           <Button asChild className="h-14 rounded-xl text-base"><Link to="/login">Sign in <ChevronRight className="w-5 h-5" /></Link></Button>
           <Button asChild variant="outline" className="h-14 rounded-xl text-base"><a href={bookHref()}><Car className="w-5 h-5" /> Book a taxi</a></Button>
           <Button asChild variant="outline" className="h-14 rounded-xl text-base"><Link to="/track"><MapPin className="w-5 h-5" /> Track a ride</Link></Button>
         </div>
+        <p className="tt-welcome-signup">New here? <Link to="/register">Create an account</Link></p>
         <p className="tt-welcome-note">Drivers and crew sign in with a code — no email account needed.</p>
       </div>
     </section>

@@ -8,6 +8,23 @@ import { nearestBusRoad, nearestRoutePoint, suggestPickup, suggestPickups } from
 const call=(sdk,body,name="nfcCards")=>load(name,sdk).default(request(body));
 afterEach(()=>{vi.unstubAllGlobals();vi.clearAllMocks();});
 describe("email account directory",()=>{
+ it("shows active running-late and skip-today flags but hides expired flags",async()=>{
+  const sdk=mock("admin");
+  sdk.tables.User.push({
+   id:"flagged-user", role:"passenger", email:"flagged@test.invalid", full_name:"Flagged Passenger",
+   company_id:"a", late_snooze_active:true, late_until:new Date(Date.now()+60*60*1000).toISOString(),
+   skip_pickup_today:true, skip_pickup_until:new Date(Date.now()+60*60*1000).toISOString(),
+  });
+  sdk.tables.CompanyMembership.push({id:"flagged-membership",user_id:"flagged-user",company_id:"a",scope:"passenger",active:true});
+  let people=(await (await call(sdk,{action:"directory"})).json()).people;
+  expect(people.find(p=>p.key==="user:flagged-user")).toMatchObject({late_active:true,skip_active:true});
+
+  const user=sdk.tables.User.find(u=>u.id==="flagged-user");
+  user.late_until=new Date(Date.now()-60*1000).toISOString();
+  user.skip_pickup_until=new Date(Date.now()-60*1000).toISOString();
+  people=(await (await call(sdk,{action:"directory"})).json()).people;
+  expect(people.find(p=>p.key==="user:flagged-user")).toMatchObject({late_active:false,skip_active:false});
+ });
  it("shows unassigned email passengers to admin without duplicating records or exposing credentials",async()=>{
   const sdk=mock("admin");
   sdk.tables.User.push({id:"email-user",role:"passenger",email:"new@test.invalid",full_name:"New Passenger",company_id:"b",nfc_tag_id:"SECRETUID",access_code:"SECRETCODE"});

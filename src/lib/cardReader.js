@@ -41,21 +41,45 @@ function helperRemembered() {
   try { return localStorage.getItem(HELPER_FLAG) === "1"; } catch { return false; }
 }
 
+// McSween Transport Desktop (0.2.9 and later) runs the reader helper itself,
+// hidden, from the moment it opens: card pages just connect, and Try again
+// asks the app to start it again. Older desktop versions and browsers don't
+// have this, and keep Connect reader and the setup window.
+export const desktopReader = () => (typeof window !== "undefined" ? window.transittrackDesktop?.reader || null : null);
+const STARTING = { state: "starting", error: null, reader: null };
+
 export function useCardReader(onTap, { active = true } = {}) {
-  const [enabled, setEnabled] = useState(helperRemembered);
+  const [desktop] = useState(desktopReader);
+  const [enabled, setEnabled] = useState(() => helperRemembered() || !!desktop);
   const [attempt, setAttempt] = useState(0);
-  const [helper, setHelper] = useState(() => (helperRemembered() ? "connecting" : "idle")); // idle | connecting | connected | offline
+  const [helper, setHelper] = useState(() => (helperRemembered() || desktop ? "connecting" : "idle")); // idle | connecting | connected | offline
+  const [desktopStatus, setDesktopStatus] = useState(desktop ? STARTING : null); // the desktop app's reader: starting | running | stopped | failed
   const [access, setAccess] = useState("unknown"); // Chrome local-network permission: granted | prompt | denied | unknown
   const [reader, setReader] = useState(null); // reader name when plugged in
   const [log, setLog] = useState([]);
   const onTapRef = useRef(onTap);
   onTapRef.current = onTap;
+  const askedDesktop = useRef(false); // asked the desktop app to start its reader
   const activeRef = useRef(active);
   activeRef.current = active;
 
   const addLog = useCallback((text, level = "info") => {
     setLog((prev) => [...prev.slice(-199), { t: new Date(), text, level }]);
   }, []);
+
+  // In the desktop app: follow its reader, and connect the moment it's up.
+  useEffect(() => {
+    if (!desktop) return undefined;
+    let live = true;
+    const take = (status) => { if (live && status?.state) setDesktopStatus(status); };
+    desktop.status().then(take).catch(() => {});
+    const off = desktop.onChange((status) => {
+      take(status);
+      if (status?.state === "running") setAttempt((a) => a + 1);
+      else if (status?.state === "failed") addLog(`The card reader couldn't start: ${status.error || "unknown reason"}`, "error");
+    });
+    return () => { live = false; off?.(); };
+  }, [desktop, addLog]);
 
   // USB reader via the helper (Server-Sent Events). EventSource reconnects by
   // itself; if the helper isn't running at all we retry every few seconds.
@@ -106,7 +130,17 @@ export function useCardReader(onTap, { active = true } = {}) {
         }
         setHelper("offline");
         localAccessState().then(setAccess);
-        if (!announcedOffline) { addLog("Can't reach the reader helper on this computer", "warn"); announcedOffline = true; }
+        if (!announcedOffline) {
+          addLog("Can't reach the reader helper on this computer", "warn");
+          announcedOffline = true;
+          // The desktop app keeps the reader running; ask it once to start
+          // it again (it does nothing if it's already starting). After that,
+          // Try again asks.
+          if (desktop && !askedDesktop.current) {
+            askedDesktop.current = true;
+            desktop.start().then((status) => status?.state && setDesktopStatus(status)).catch(() => {});
+          }
+        }
         retry = setTimeout(open, 5000);
       };
     };
@@ -118,13 +152,18 @@ export function useCardReader(onTap, { active = true } = {}) {
       .catch(() => localAccessState().then(setAccess))
       .finally(open);
     return () => { closed = true; clearTimeout(retry); es?.close(); };
-  }, [enabled, attempt, addLog]);
+  }, [enabled, attempt, addLog, desktop]);
 
   const connect = useCallback(() => {
-    addLog("Connecting to the reader helper…");
+    if (desktop) {
+      askedDesktop.current = true;
+      addLog("Starting the card reader…");
+      setDesktopStatus(STARTING);
+      desktop.start().then((status) => status?.state && setDesktopStatus(status)).catch(() => setDesktopStatus({ state: "failed", error: "Update McSween Transport Desktop and try again.", reader: null }));
+    } else addLog("Connecting to the reader helper…");
     setEnabled(true);
     setAttempt((a) => a + 1);
-  }, [addLog]);
+  }, [addLog, desktop]);
 
   // Built-in NFC (Chrome on Android) — reads the same UID, no helper needed.
   const [webNfc] = useState(() => typeof window !== "undefined" && "NDEFReader" in window);
@@ -155,7 +194,10 @@ export function useCardReader(onTap, { active = true } = {}) {
     if (res?.apdu) addLog(`> ${res.apdu}  ${res.ok ? "90 00" : "(" + (res.error || "no response") + ")"}`, "apdu");
   }, [helper, addLog]);
 
-  return { helper, reader, webNfc, log, addLog, feedback, connect, access };
+  // While the desktop app is still starting its reader, the page is waiting
+  // for it rather than failing to reach it.
+  const waiting = desktopStatus && helper === "offline" && (desktopStatus.state === "starting" || desktopStatus.state === "stopped");
+  return { helper: waiting ? "connecting" : helper, reader, webNfc, log, addLog, feedback, connect, access, desktop: desktopStatus };
 }
 
 // Kiosk pages on a PC that has used the helper: turn its card taps into the

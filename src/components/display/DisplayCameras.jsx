@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Hourglass, VideoOff, VolumeX, Video } from "lucide-react";
+import { VideoOff, VolumeX, Video } from "lucide-react";
 import { createSupportViewer } from "@/lib/directTabletViewer";
 import { base44 } from "@/api/base44Client";
-import { clock, minutesLeft } from "@/lib/officeDisplay";
 import { Chip, ScreenMessage } from "./DisplayParts";
 import { WallMap } from "./DisplayLayouts";
 import { cn } from "@/lib/utils";
@@ -87,7 +86,6 @@ function CameraTile({ view, token, bus, label, onLive, now }) {
           <span className="font-display text-[1.35rem] font-bold">{bus}</span>
           <span className="text-muted-foreground"> · {label} · back camera</span>
         </span>
-        {!over && view.expires_at && <Chip tone="info" icon={Hourglass}>Ends {clock(view.expires_at)} · {minutesLeft(view.expires_at, now)} min</Chip>}
       </figcaption>
       <div className="relative min-h-0 flex-1 bg-black">
         <video
@@ -160,7 +158,7 @@ export function CamerasLayout({ feed, token, dark, now }) {
         <div className="rounded-2xl border border-border bg-card">
           <ScreenMessage icon={Video} title={feed?.camera_choices ? "No camera view running" : "No cameras chosen"}>
             {feed?.camera_choices
-              ? "An administrator starts viewing from Office displays. Each view lasts 10 minutes and nothing is recorded."
+              ? "An administrator starts viewing from Office displays. A view continues while this display is on and nothing is recorded."
               : "Choose up to four driver tablets for this display in Office displays."}
           </ScreenMessage>
         </div>

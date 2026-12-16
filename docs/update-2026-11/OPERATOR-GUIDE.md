@@ -130,6 +130,11 @@ Notifications.
   tick box. On a person's page, **Send the setup email again** sends a fresh
   link (wait 2 minutes between sends). The hotel needs a join code (Admin →
   Companies).
+  To begin a separate list, choose **Start new sign-up day** and name it.
+  The previous list stays available from the day selector; the new list starts
+  empty without removing staff or changing their sign-in, pickup or card
+  details. **Export totals** and **Export people CSV** work for the active or
+  selected previous day.
 - **New accounts** get a welcome email with the next steps.
 - **Password changed**: after a reset with the email link, and when a driver
   changes theirs or you reset a driver's (only if the driver record has a

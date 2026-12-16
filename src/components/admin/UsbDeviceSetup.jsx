@@ -3,6 +3,7 @@ import { CheckCircle2, CircleAlert, Loader2, Play, Plug, ShieldCheck, Upload, Us
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/admin/kit";
 import { canTakeOwnership, connectProblem, readiness } from "@/lib/usbSetup";
+import { siteOrigin } from "@/lib/appOrigin";
 
 // Admin → Kiosk tablets → Set up a device. The phone or tablet is plugged
 // into this PC; Chrome or Edge talks to Android's USB debugging directly, so
@@ -118,7 +119,7 @@ export default function UsbDeviceSetup() {
       <Panel title="Set up a device" icon={Usb} description="Install the kiosk app and make it the owner, over a USB cable.">
         <p className="text-body-sm">
           Open this page in <b>Chrome</b> or <b>Microsoft Edge</b> on your Windows PC to use it
-          ({typeof window !== "undefined" ? `${window.location.origin}/admin/kiosks` : "Admin → Kiosk tablets"}).
+          ({typeof window !== "undefined" ? `${siteOrigin()}/admin/kiosks` : "Admin → Kiosk tablets"}).
           {typeof window !== "undefined" && window.transittrackDesktop ? " The desktop app can't reach USB devices." : " This browser can't reach USB devices."}
         </p>
       </Panel>

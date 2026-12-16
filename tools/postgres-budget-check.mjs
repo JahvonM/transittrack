@@ -1,6 +1,6 @@
 // Database acceptance test: ONLY a disposable localhost database named tt_atomic_test.
 import {spawn} from 'node:child_process';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 const connection=process.env.TT_TEST_DATABASE_URL;
@@ -63,3 +63,34 @@ for(const role of ['anon','authenticated']) {
 await assert.rejects(sql('set role service_role;select * from tt_atomic.operation_receipt;'),/permission denied/);
 console.log('PASS: receipt table private; only backend service role can invoke RPCs');
 await sql(`delete from tt_atomic.operation_receipt where scope_hash='${opScope}';`);
+
+// Each free email service's count for today (supabase/migrations/*_email_send_counts.sql).
+const emailCounts=(await readdir(new URL('../supabase/migrations/',import.meta.url))).find(f=>f.endsWith('_email_send_counts.sql'));
+await sql(await readFile(new URL('../supabase/migrations/'+emailCounts,import.meta.url),'utf8'));
+await sql(await readFile(new URL('../supabase/migrations/'+emailCounts,import.meta.url),'utf8')); // safe to run twice
+await sql(`delete from tt_atomic.email_send_day where provider in ('testmail','testfull');`);
+const take=(provider,limit=5)=>sql(`set role service_role; select public.tt_email_take('${provider}',${limit});`);
+const sends=await Promise.all(Array.from({length:20},()=>take('testmail')));
+assert.equal(sends.filter(x=>x==='t').length,5);
+console.log('PASS: 20 sends at once take exactly the five left for the day');
+await sql(`set role service_role; select public.tt_email_return('testmail',false);`);
+assert.equal(await take('testmail'),'t');
+assert.equal(await take('testmail'),'f');
+console.log('PASS: a send the service did not make is given back, and the limit holds');
+assert.equal(await take('testfull',100),'t');
+await sql(`set role service_role; select public.tt_email_return('testfull',true);`);
+assert.equal(await take('testfull',100),'f');
+const usage=JSON.parse(await sql(`set role service_role; select public.tt_email_usage();`));
+assert.deepEqual(usage.filter(u=>u.provider.startsWith('test')).sort((a,b)=>a.provider.localeCompare(b.provider)),[{provider:'testfull',sent:0,full:true},{provider:'testmail',sent:5,full:false}]);
+console.log('PASS: a service that says it is full is skipped for the rest of the day, and today\'s counts read back');
+await assert.rejects(take('Bad Name'),/Invalid email count request/);
+await assert.rejects(take('testmail',0),/Invalid email count request/);
+for(const role of ['anon','authenticated']){
+ await assert.rejects(sql(`set role ${role};select public.tt_email_take('testmail',5);`),/permission denied/);
+ await assert.rejects(sql(`set role ${role};select public.tt_email_return('testmail',true);`),/permission denied/);
+ await assert.rejects(sql(`set role ${role};select public.tt_email_usage();`),/permission denied/);
+ await assert.rejects(sql(`set role ${role};select * from tt_atomic.email_send_day;`),/permission denied/);
+}
+await assert.rejects(sql('set role service_role;select * from tt_atomic.email_send_day;'),/permission denied/);
+console.log('PASS: email counts are private; only the backend can take, give back or read them');
+await sql(`delete from tt_atomic.email_send_day where provider in ('testmail','testfull');`);

@@ -23,7 +23,10 @@ import {
   AddStaffDialog, CardCheck, IssuedCards, ReaderBadge, ReaderHelp, SendAllToTablets, initials, useClaimReader, useSharedCardReader,
 } from "@/components/admin/cardIssuing";
 import PersonPanel, { TYPE_LABEL, place } from "@/components/admin/passengers/PersonPanel";
-import { ChevronRight, ClipboardList, IdCard, ImageIcon, LogIn, LogOut, Nfc, Plus, RefreshCw, Search, ShieldCheck, UserPlus, Users, Usb } from "lucide-react";
+import BackupPanel from "@/components/admin/passengers/BackupPanel";
+import { BellOff, ChevronRight, ClipboardList, Clock, DatabaseBackup, IdCard, ImageIcon, LogIn, LogOut, Nfc, Plus, RefreshCw, Search, ShieldCheck, UserPlus, Users, Usb } from "lucide-react";
+import ListSkeleton from "@/components/ListSkeleton";
+import HowToVideo from "@/components/HowToVideo";
 
 const KIND_LABEL = { all: "All", staff: "Company passengers", passenger: "Other passengers" };
 // Card status filter: the tiles pick "Card issued" or "No card yet"; the
@@ -42,12 +45,16 @@ const TOOL_VIEWS = [["bulk", "Bulk setup"], ["issued", "Issued cards"], ["check"
 const localDay = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "—");
 
+// A working card reads green, no card grey, and only a card that needs
+// attention (expired, revoked, lost) amber.
+const cardChipTone = (status) => (status === "Card Issued" || status === "Active" ? "success" : !status || status === "Unassigned" ? "neutral" : "warning");
+
 // A number at the top that also filters the list (or opens the sign-in log).
 function Tile({ label, value, tone, on, onClick }) {
-  const fg = { success: "text-success", warning: "text-warning", info: "text-info" }[tone];
+  const fg = { warning: "text-warning" }[tone];
   return (
     <button type="button" onClick={onClick} aria-pressed={on}
-      className={cn("min-w-0 rounded-2xl border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "border-primary ring-1 ring-primary" : "border-border")}>
+      className={cn("min-w-0 rounded-2xl border bg-card px-4 py-3 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "border-foreground/20 bg-accent" : "border-border")}>
       <span className="block truncate text-caption font-semibold text-muted-foreground">{label}</span>
       <span className={cn("mt-1 block font-display text-[1.75rem] font-semibold leading-none tabular-nums", fg)}>{value}</span>
     </button>
@@ -63,7 +70,7 @@ function TodaySignIns({ rows, loading, onOpenPerson, onOpenLog, onRefresh }) {
         <h2 id="today-signins" className="flex-1 text-body font-semibold">Today's sign-ins</h2>
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onRefresh} aria-label="Refresh sign-ins"><RefreshCw className="h-4 w-4" /></Button>
       </div>
-      {loading ? <p role="status" className="px-4 py-6 text-center text-body-sm text-muted-foreground">Loading…</p>
+      {loading ? <ListSkeleton label="Loading…" />
         : rows.length === 0 ? <p className="px-4 py-6 text-center text-body-sm text-muted-foreground">Nobody has signed in yet today.</p>
           : (
             <ul className="max-h-[320px] divide-y divide-border overflow-y-auto">
@@ -128,7 +135,7 @@ function StaffCards({ people, onOpenPerson }) {
               <button type="button" onClick={() => onOpenPerson(p.key)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-accent/60">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-caption font-bold" aria-hidden="true">{initials(p.name)}</span>
                 <span className="min-w-0 flex-1"><span className="block truncate font-medium">{p.name}</span><span className="block truncate text-caption text-muted-foreground">{[TYPE_LABEL[p.type] || p.role, p.company_name, p.assigned_vehicle].filter(Boolean).join(" · ")}</span></span>
-                <StatusChip tone={p.status === "Card Issued" ? "success" : p.status === "Unassigned" ? "neutral" : "warning"} dot={false}>{p.status === "Unassigned" ? "No card" : p.status}</StatusChip>
+                <StatusChip tone={cardChipTone(p.status)} dot={false}>{p.status === "Unassigned" ? "No card" : p.status}</StatusChip>
               </button>
             </li>
           ))}
@@ -315,7 +322,9 @@ export default function PassengersPage({ mode = "directory", refreshTick = 0 }) 
   return (
     <>
       <PageActions>
+        <HowToVideo video="office-passenger-card" label="How to add a passenger and card" />
         {canEdit && <Button variant="outline" size="sm" onClick={() => openSheet("tools", "bulk")}><IdCard className="h-4 w-4" /> Card tools</Button>}
+        {canEdit && <Button variant="outline" size="sm" onClick={() => openSheet("backup")}><DatabaseBackup className="h-4 w-4" /> Backup</Button>}
         <Button size="sm" onClick={() => { setEditing(null); setFormOpen(true); }}><Plus className="h-4 w-4" /> Add passenger</Button>
       </PageActions>
 
@@ -358,7 +367,7 @@ export default function PassengersPage({ mode = "directory", refreshTick = 0 }) 
                 checked={filtered.some((c) => c.company_id) && filtered.filter((c) => c.company_id).every((c) => selectedKeys.has(c.key))}
                 onCheckedChange={(checked) => setSelectedKeys((prev) => { const next = new Set(prev); for (const c of filtered) if (c.company_id) { if (checked) next.add(c.key); else next.delete(c.key); } return next; })} />Select visible passengers</label>
               <span className="text-sm text-muted-foreground">{selectedPassengers.length} selected</span>
-              <Button size="sm" onClick={bulkIssue} disabled={!selectedPassengers.length}><Nfc className="h-4 w-4" /> Bulk issue cards</Button>
+              <Button size="sm" onClick={bulkIssue} disabled={!selectedPassengers.length} disabledReason={"Select passengers first"}><Nfc className="h-4 w-4" /> Bulk issue cards</Button>
               {selectedKeys.size > 0 && <Button size="sm" variant="ghost" onClick={() => setSelectedKeys(new Set())}>Clear selection</Button>}
             </div>
           )}
@@ -383,9 +392,15 @@ export default function PassengersPage({ mode = "directory", refreshTick = 0 }) 
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-semibold">{c.name}</span>
                             <span className="block truncate text-body-sm text-muted-foreground">{[companyName(c) || "No company", c.assigned_vehicle || "No bus", pickup ? "Pickup: " + pickup : "No pickup"].join(" · ")}</span>
+                            {(c.late_active || c.skip_active) && (
+                              <span className="mt-1 flex flex-wrap gap-1.5">
+                                {c.late_active && <StatusChip tone="warning" dot={false}><Clock className="h-3.5 w-3.5" aria-hidden="true" /> Running late{c.late_until ? ` until ${new Date(c.late_until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</StatusChip>}
+                                {c.skip_active && <StatusChip tone="neutral" dot={false}><BellOff className="h-3.5 w-3.5" aria-hidden="true" /> Skipping today</StatusChip>}
+                              </span>
+                            )}
                           </span>
                           <span className="hidden shrink-0 sm:inline-flex">
-                            <StatusChip tone={c.status === "Card Issued" ? "success" : c.status && c.status !== "Unassigned" ? "warning" : "neutral"} dot={false}><Nfc className="h-3.5 w-3.5" aria-hidden="true" /> {c.status === "Card Issued" ? "Card issued" : c.status && c.status !== "Unassigned" ? c.status + " card" : "No card"}</StatusChip>
+                            <StatusChip tone={cardChipTone(c.status)} dot={false}><Nfc className="h-3.5 w-3.5" aria-hidden="true" /> {c.status === "Card Issued" ? "Card issued" : c.status && c.status !== "Unassigned" ? c.status + " card" : "No card"}</StatusChip>
                           </span>
                           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                         </button>
@@ -443,6 +458,16 @@ export default function PassengersPage({ mode = "directory", refreshTick = 0 }) 
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-5xl">
           <SheetHeader className="pb-2 text-left"><SheetTitle>Card design</SheetTitle></SheetHeader>
           {sheet === "design" && <CardDesignerTab />}
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={sheet === "backup"} onOpenChange={(o) => !o && closeSheet()}>
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
+          <SheetHeader className="pb-2 text-left">
+            <SheetTitle>Passenger backup</SheetTitle>
+            <SheetDescription>Passengers and bus cards in one Excel file, and putting them back.</SheetDescription>
+          </SheetHeader>
+          {sheet === "backup" && canEdit && <BackupPanel onRestored={load} />}
         </SheetContent>
       </Sheet>
 
