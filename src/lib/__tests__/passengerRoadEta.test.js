@@ -76,8 +76,10 @@ describe("the bus's next stop on a drawn road", () => {
     expect(sdk.tables.Vehicle[0].road_next_stop).toBe(1);
     await drive(0.31, 1);
     expect(told()).toHaveLength(2);
-    // The alert never names anyone else's pickup.
-    expect(JSON.stringify(sdk.tables.NotificationLog)).not.toMatch(/Cara|Ben Cole|12\.0/);
+    // The alert never names anyone else's pickup. The log's own date-times are
+    // left out: one written at 04:09:12.05 contains "12.0" by chance.
+    const logged = JSON.stringify(sdk.tables.NotificationLog, (key, value) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) ? undefined : value));
+    expect(logged).not.toMatch(/Cara|Ben Cole|12\.0/);
   });
 
   it("a new run along the road counts from the start again", async () => {

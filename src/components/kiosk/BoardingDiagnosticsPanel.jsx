@@ -11,6 +11,7 @@ import { APP_BUILD } from "@/lib/appHealth";
 import { tabletRecoveryState } from "@/lib/tabletRecovery";
 import { READ_METHOD_TEXT, cameraCount, diagnostics } from "@/lib/boardingDiagnostics";
 import { playTone } from "@/lib/kioskSound";
+import { haptics } from "@/lib/haptics";
 import { protectionState } from "@/lib/kioskProtection";
 
 // Boarding tablet → Tablet settings (bus PIN) → Diagnostics. What works on
@@ -18,7 +19,7 @@ import { protectionState } from "@/lib/kioskProtection";
 // fixing it. Nothing secret: no card numbers, codes, names or device keys.
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { timeZone: TRANSIT_TIME_ZONE, day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Never");
-const MODE_TEXT = { both: "Boarding and getting off (asks each time)", boarding: "Boarding only", exit: "Getting off only" };
+const MODE_TEXT = { both: "Boarding and getting off (tap on, tap again to get off)", boarding: "Boarding only", exit: "Getting off only" };
 
 function Row({ label, value, warn = false }) {
   return <div className="grid grid-cols-[minmax(0,40%)_1fr] gap-3 py-1.5 text-sm"><dt className="text-muted-foreground">{label}</dt><dd className={warn ? "font-semibold text-warning" : ""}>{value}</dd></div>;
@@ -75,7 +76,7 @@ export default function BoardingDiagnosticsPanel({ device, online = true }) {
   ];
   const copy = async () => {
     const text = rows.map(([k, v]) => `${k}: ${v}`).join("\n");
-    try { await navigator.clipboard.writeText(text); setCopied("Copied. Paste it into a message to support."); }
+    try { await navigator.clipboard.writeText(text); haptics.success(); setCopied("Copied. Paste it into a message to support."); }
     catch { setCopied("Couldn't copy on this device. Take a photo of this screen instead."); }
   };
   return (

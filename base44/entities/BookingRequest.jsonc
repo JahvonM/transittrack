@@ -3,6 +3,10 @@
   "type": "object",
   "description": "A ride asked for on the public website (mcsweenstransport.com/book). Dispatch confirms it by making a job (trip_id), or declines it; the customer is emailed either way. Written only by the bookingRequest function.",
   "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app."
+    },
     "service": {
       "type": "string",
       "enum": [

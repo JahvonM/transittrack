@@ -12,11 +12,17 @@ import { StatusStrip } from "./cockpit/CockpitParts";
 import SosButton from "./SosButton";
 
 // Presentation only: existing session, shift and tracking handlers own all writes.
+import { clockText, minutesNow } from "../../../base44/shared/staffSchedule.ts";
+import { lateness } from "@/lib/scheduledRun";
+const MAP_STYLE_KEY="tt-driver-map-style-v2";
 export default function DriverPortraitDrive({session,vehicle,nav,sharing,shiftActive,directionControl,shiftControl,trackingButton,
  statusItems,attention,panelTop,panelBottom,mapOpen=false,navigationMap,onCloseNavigation,onOpenNavigation,onOpenPassengers,onOpenStops,onOpenMessages,onReportIncident,invoke}) {
  const landscape=useDriverLandscape();
- const [mapStyle,setMapStyle]=useState(()=>{try{return localStorage.getItem("tt-driver-map-style") || "satellite";}catch{return "satellite";}});
- const changeMapStyle=value=>{setMapStyle(value);try{localStorage.setItem("tt-driver-map-style",value);}catch{/* storage optional */}};
+ // Street by default (10 Dec 2026): satellite photos of Grenada are often
+ // cloud-covered. A driver's own choice is kept; the key is new so every tablet
+ // starts on Street once.
+ const [mapStyle,setMapStyle]=useState(()=>{try{return localStorage.getItem(MAP_STYLE_KEY) || "streets";}catch{return "streets";}});
+ const changeMapStyle=value=>{setMapStyle(value);try{localStorage.setItem(MAP_STYLE_KEY,value);}catch{/* storage optional */}};
  const [pickedStop,setPickedStop]=useState(null);
  const [choosing,setChoosing]=useState(false);
  const [target,setTarget]=useState(getNavTarget);
@@ -62,9 +68,10 @@ export default function DriverPortraitDrive({session,vehicle,nav,sharing,shiftAc
    <h1 className="sr-only">Your journey</h1>
    {directionControl}
    <section className="dk-simple-next" aria-label="Next stop">
-    <small>{atWork && !target?"COMPANY PICKUP":home?"NEXT DROP-OFF":"NEXT PICKUP"}</small>
+    <small>{atWork && !target?"Company pickup":home?"Next drop-off":"Next pickup"}</small>
     <h2>{focus?.name || (stops.length?"Route complete":"No route assigned")}</h2>
     <p>{sharing && fresh && nav?.remainingS!=null && nav?.nextStop?.lat===focus?.lat && nav?.nextStop?.lng===focus?.lng ? Math.max(1,Math.round(nav.remainingS/60))+" min away" : target?"Selected next stop":count!=null?count+" assigned to this stop":focus?"Ready to navigate":"Ask dispatch to assign a route"}</p>
+    {focus?.planned_minute!=null && !target && <p className="dk-planned">Planned {clockText(focus.planned_minute)} · {lateness(focus.planned_minute,minutesNow())}</p>}
     <div className="dk-next-actions"><Button onClick={navigate} disabled={!focus}><Navigation/>Navigate</Button><Button variant="outline" onClick={()=>{setPickedStop(null);setChoosing(true);}}><MapPinned/>Change stop</Button></div>
    </section>
    {overviewMap}
@@ -73,7 +80,7 @@ export default function DriverPortraitDrive({session,vehicle,nav,sharing,shiftAc
 
    <details className="dk-details"><summary>Trip details<ChevronRight/></summary><div><p>{session?.occupancy ?? 0} on board{vehicle?.capacity?" · "+vehicle.capacity+" seats":""}</p><Button variant="outline" onClick={onOpenPassengers}><Users/>Passengers</Button><StatusStrip items={statusItems}/><Button variant="outline" onClick={onOpenStops}>All stops & pickup tools</Button>{panelBottom}<Button variant="outline" onClick={onReportIncident}>Report an incident</Button></div></details>
   </div></div><div className="dk-fixed-controls"><div className="dk-drive-controls" aria-label="Driving controls">{!shiftActive && shiftControl}{trackingButton}{shiftActive && shiftControl}</div>
-   <div className="dk-drive-footer"><Button variant="ghost" onClick={onOpenMessages}><MessageCircle/>Messages</Button><SosButton vehicle={vehicle} invoke={invoke} emergencyContacts={session?.emergency_contacts} compact/></div>
+   <div className="dk-drive-footer"><Button variant="ghost" onClick={onOpenMessages}><MessageCircle/>Messages</Button><SosButton vehicle={vehicle} invoke={invoke} emergencyContacts={session?.emergency_contacts} driverName={session?.driver_name} compact/></div>
   </div>
  {stopChooser}
  </div>;

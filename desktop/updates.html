@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';"><title>Updates</title><link rel="stylesheet" href="setup.css"><link rel="stylesheet" href="updates.css"></head><body>
+<header><span class="brand">TRANSITTRACK</span><h1>Updates</h1><p>New versions of McSween Transport Desktop download here, inside the app, and install when you choose.</p></header>
+<main>
+<section class="wide" aria-labelledby="this-pc"><div class="heading"><span class="badge">01</span><h2 id="this-pc">This PC</h2></div>
+<dl class="facts"><div><dt>Installed version</dt><dd id="current">…</dd></div><div><dt>Newest version</dt><dd id="latest">Not checked yet</dd></div></dl>
+<p id="status" role="status">Checking for updates…</p>
+<div id="progressRow" class="progress" hidden><progress id="progress" max="100" value="0" aria-label="Download progress"></progress><span id="percent">0%</span></div>
+<p id="error" class="error" role="alert" hidden></p>
+<div class="buttons"><button id="download" hidden>Download update</button><button id="install" hidden>Install now</button><button id="browser" class="secondary" hidden>Download in browser</button><button id="showFile" class="secondary" hidden>Show the file</button><button id="check" class="secondary">Check for updates</button></div>
+<p class="small">Your account and saved app settings are kept when you update. Install now closes McSween Transport and opens the installer; Windows may say the publisher is unknown because the installer isn't signed yet.</p>
+</section>
+<section class="wide" aria-labelledby="kept-heading"><div class="heading"><span class="badge">02</span><h2 id="kept-heading">Installers kept on this PC</h2></div>
+<p>Kept in the app's own folder, each checked against the fingerprint GitHub publishes, so you can install again later. Older versions are removed after you update.</p>
+<ul id="kept" class="kept"><li class="empty">None yet.</li></ul>
+</section>
+</main><script src="updates.js"></script></body></html>

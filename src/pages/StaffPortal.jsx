@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/AuthContext";
 import AppLayout from "@/components/AppLayout";
 import CodeGate from "@/components/CodeGate";
 import AccountWaiting from "@/components/AccountWaiting";
-import { takePendingInvite, takePendingJoinCode, markCompanyLeft, hasLeftCompany } from "@/lib/companyJoin";
+import { peekPendingInvite, peekPendingJoinCode, takePendingInvite, takePendingJoinCode, markCompanyLeft, hasLeftCompany } from "@/lib/companyJoin";
 import { useCompanyAlerts } from "@/components/StaffAlerts";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import useUserLocation from "@/hooks/useUserLocation";
@@ -36,6 +36,7 @@ import useStopEtas from "@/components/passenger/useStopEtas";
 import { drawnRoad } from "@/lib/routeRoad";
 import { pickupMissesBus, pickupOnAssignedRoad } from "@/lib/pickupOnBus";
 import { Button } from "@/components/ui/button";
+import { keepHomeScreenCode } from "@/lib/homeScreenSignIn";
 
 // The live 3D map (mapbox-gl + three.js) loads after the page around it.
 const LiveTransitMap = lazy(() => import("@/components/map3d/LiveTransitMap"));
@@ -75,8 +76,14 @@ export default function StaffPortal() {
   // A company join QR scanned in this tab: check its code instead of
   // restoring the saved company (it may be a different company).
   // Or a sign-up day setup link (#invite=), checked the same way.
-  const [joinInvite] = useState(() => takePendingInvite());
-  const [joinCode] = useState(() => (joinInvite ? "" : takePendingJoinCode()));
+  // Read while drawing, forgotten once this screen is shown: React can throw
+  // a first drawing away and draw again, and the code must still be there.
+  const [joinInvite] = useState(() => peekPendingInvite());
+  const [joinCode] = useState(() => (joinInvite ? "" : peekPendingJoinCode()));
+  useEffect(() => {
+    if (joinInvite) takePendingInvite();
+    else if (joinCode) takePendingJoinCode();
+  }, [joinInvite, joinCode]);
   const joining = !!(joinCode || joinInvite);
   // The passenger home as this person last saw it on this device (up to a day
   // old): shown straight away, while the company check and the fresh data load
@@ -98,6 +105,12 @@ export default function StaffPortal() {
   const pickupRef = useRef("");
   const statusRef = useRef(Object.fromEntries((snapshot?.result?.trips || []).map((x) => [x.id, x.status])));
   const [company, setCompany] = useState(knownCompany);
+  // iPhone Safari: the Home Screen app this person adds opens signed in.
+  const joined = !!company;
+  useEffect(() => {
+    if (!joined || !user?.id) return undefined;
+    return keepHomeScreenCode({ win: window, role: user.role, userId: user.id, issue: async () => (await base44.functions.invoke("homeScreenSignIn", { action: "issue" })).data });
+  }, [joined, user?.id, user?.role, pathname]);
   const [companiesLoaded, setCompaniesLoaded] = useState(!!knownCompany);
   // The bus the company put this passenger on (Admin → Passengers): { id, name } or null.
   const [myBus, setMyBus] = useState(() => snapshot?.myBus || null);
@@ -189,6 +202,9 @@ export default function StaffPortal() {
       const { data } = await withRateLimitRetry(() => base44.functions.invoke('companyAccess', { action: 'context', grant, restore: !hasLeftCompany() }));
       if (attempt !== companyAttempt.current) return;
       if (data.grant) localStorage.setItem('tt_company_access_grant', data.grant);
+      // The pickup spot set for them on a sign-up day was just copied to
+      // their account: reload it so the home shows it instead of "Choose".
+      if (data.pickup_updated) checkAuthRef.current?.();
       setCompany(data.company);
       setCompanyPhone(data.company.phone || '');
       setMyBus(data.my_bus || null);
@@ -412,10 +428,14 @@ export default function StaffPortal() {
 
   // SOS is admin/management-only — never surface the "emergency" status to
   // staff/passengers here (it drives the map pin color and its tooltip text).
+  // The server sends a passenger only their own bus's position, and only while
+  // its shift runs, and never a bus's path. A home saved on the phone before
+  // that change must not draw a path either: it can show where the bus
+  // stopped for other passengers.
   const locatedVehicles = useMemo(
     () => vehicles
       .filter((v) => v.current_lat != null)
-      .map((v) => (v.status === "emergency" ? { ...v, status: "on_trip" } : v)),
+      .map((v) => ({ ...v, trail: undefined, ...(v.status === "emergency" ? { status: "on_trip" } : {}) })),
     [vehicles]
   );
 
@@ -634,7 +654,7 @@ export default function StaffPortal() {
           mapOpen={mapOpen} setMapOpen={setMapOpen} bookedTrips={upcomingTrips} cancelledTrips={cancelledTrips} pickupName={pickupName} eta={eta}
           logout={()=>{clearPassengerSnapshot();logout();}} lastSynced={lastSynced} offline={offline}
           renderMap={() => <Suspense fallback={<div className="h-72 animate-pulse bg-muted" />}>
-            <LiveTransitMap defaultSatellite className="h-80 lg:h-[520px]" vehicles={locatedVehicles}
+            <LiveTransitMap defaultSatellite singleFingerPan className="h-80 lg:h-[520px]" vehicles={locatedVehicles}
               focusVehicleId={busOnMap?.id || myVehicle?.id || null} routes={routes} stops={mapStops}
               road={drawnRoad(timelineRoute)} dropoff={returning ? {name:user?.pickup_name,lat:user?.pickup_lat,lng:user?.pickup_lng} : workplace}
               myStop={stop} nextStopIndex={nextStopIndex} userLocation={userLoc} callout={callout}

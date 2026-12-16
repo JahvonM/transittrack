@@ -41,7 +41,7 @@ function adminServer() {
 async function openPage(page, server, { bridge = false, viewport = { width: 1440, height: 1000 } } = {}) {
   await page.setViewportSize(viewport);
   await mockFleet(page, { role: "admin", data: fleetData() });
-  await page.route("**/functions/officeDisplay", async (route) => {
+  await page.route("**/functions/v1/officeDisplay", async (route) => {
     const r = server.handle(route.request().postDataJSON());
     await route.fulfill(r?.status ? { status: r.status, json: r.json } : { json: r });
   });
@@ -141,9 +141,9 @@ test("cameras start only from an explicit button and can be stopped", async ({ p
   await expect(dialog.getByText("Rotation")).toHaveCount(0); // cameras never rotate
   await dialog.getByRole("button", { name: "Add display" }).click();
   expect(server.calls.filter((c) => c.action === "camera_start")).toHaveLength(0);
-  await expect(page.getByRole("button", { name: "Start viewing (10 min)" })).toBeDisabled(); // window not open yet
+  await expect(page.getByRole("button", { name: "Start viewing" })).toBeDisabled(); // window not open yet
   await page.getByRole("button", { name: "Open", exact: true }).click();
-  await page.getByRole("button", { name: "Start viewing (10 min)" }).click();
+  await page.getByRole("button", { name: "Start viewing" }).click();
   await expect(page.getByText(/Viewing until/)).toBeVisible();
   await page.getByRole("button", { name: "Stop viewing" }).click();
   await expect(page.getByText(/Viewing until/)).toHaveCount(0);

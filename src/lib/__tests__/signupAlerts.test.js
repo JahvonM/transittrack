@@ -41,6 +41,15 @@ describe('new-account admin alerts',()=>{
   const sdk=fixture();sdk.tables.NotificationSetting=[{id:'off',key:'account_created',enabled:false}];
   await call(sdk);expect(toAdmins(sdk)).toEqual([]);expect(sdk.tables.NotificationLog.find(l=>l.key==='account_created').status).toBe('off');
  });
+ it('near the day\'s email limit, holds back the alert and the welcome for good, so sign-up codes still go out',async()=>{
+  const sdk=fixture();sdk.tables.NotificationLog=[{id:'busy',key:'signup_invite',channel:'email',sent:60,created_date:new Date().toISOString()}];
+  const first=await call(sdk);expect(await first.json()).toEqual({ok:true});
+  expect(sdk.emails).toEqual([]);expect(sdk.tables.SignupAlert[0].completed).toBe(true);
+  expect(sdk.tables.NotificationLog.filter(l=>l.key==='account_created'||l.key==='welcome').map(l=>l.status)).toEqual(['held','held']);
+  // Not sent later either: a backlog would use up the next day's emails.
+  for(const policy of sdk.atomicRows.values())for(const row of policy.rows.values())row.at-=61000;
+  sdk.tables.NotificationLog=[];await call(sdk);expect(sdk.emails).toEqual([]);
+ });
 });
 
 describe('welcome email to the new person',()=>{

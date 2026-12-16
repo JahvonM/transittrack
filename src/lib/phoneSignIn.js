@@ -17,6 +17,7 @@
 // Another app claiming the same link name gets only sealed data it can't
 // open, and a link someone else made can't sign this app in or out.
 import { Capacitor } from "@capacitor/core";
+import { siteOrigin } from "@/lib/appOrigin";
 
 export const PHONE_SIGNIN_SCHEME = "com.transittrack.app";
 export const PHONE_SIGNIN_PATH = "/phone-signin";
@@ -91,7 +92,8 @@ export async function openPhoneSignIn(provider, returnTo) {
   return startPhoneSignIn({
     provider,
     returnTo,
-    origin: window.location.origin,
+    // The sign-in page is on the website, also when the app's own pages are on the phone.
+    origin: siteOrigin(),
     storage: window.localStorage,
     openBrowser: (url) => Browser.open({ url }),
   });

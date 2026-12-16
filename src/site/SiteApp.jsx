@@ -3,8 +3,6 @@ import { Link, Route, Routes, useLocation } from "react-router-dom";
 import { LOGO_URL } from "@/components/Logo";
 import { APP_ORIGIN, isSiteHost, sitePage } from "@/lib/bookingSite";
 import { SiteBase, sitePath, useSiteBase } from "@/site/siteKit";
-import "@fontsource-variable/figtree";
-import "@fontsource-variable/big-shoulders-display";
 import "@/site/site.css";
 
 // The public website. On mcsweenstransport.com it is the whole site; inside
@@ -24,7 +22,7 @@ function Header() {
       <div className="mcs-wrap">
         <Link to={to("/")} className="mcs-brand" aria-label="McSween Transport, home">
           <img src={LOGO_URL} alt="" width="42" height="42" />
-          <span>McSween Transport</span>
+          <span><b>McSween</b> <b>Transport</b></span>
         </Link>
         <nav className="mcs-nav" aria-label="Main">
           <Link className="mcs-nav-more" to={`${to("/")}#services`}>Services</Link>
@@ -45,7 +43,7 @@ function Footer() {
       <div className="mcs-wrap">
         <div>
           <p className="mcs-footer-brand"><img src={LOGO_URL} alt="" width="34" height="34" loading="lazy" /><strong>McSween Transport</strong></p>
-          <p className="mcs-footer-note">McSween's Transport and Reside Co., Grenada. Times on this site are Grenada time.</p>
+          <p className="mcs-footer-note">McSween's Transport and Reside Co., Grenada. Times on this site are Atlantic Standard Time (GMT-4).</p>
         </div>
         <nav aria-label="More">
           <Link to={to("/book")}>Request a ride</Link>
@@ -59,10 +57,13 @@ function Footer() {
   );
 }
 
+// The site's typeface, Archivo (wide for headings and labels, normal width
+// for reading), comes with the app (src/fonts.css), not from Google Fonts.
+
 // Marketing pages get the site's header and footer; tracking and the legal
 // pages keep their own look. The page behind them (seen when a phone pulls
 // past the top or bottom) and the browser bar match the dark header.
-const SITE_INK = "#0b2e35";
+const SITE_INK = "#0b1f2e";
 function Framed({ children }) {
   useEffect(() => {
     const root = document.documentElement;

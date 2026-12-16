@@ -27,6 +27,13 @@ test('timeout terminates only owned helper and permits a clean retry',async()=>{
  const f=fixture();await assert.rejects(f.helper.launch(),/within 30 seconds/);
  assert.equal(f.waited,60);assert.equal(f.kills,1);
 });
+test('a ready helper that stops by itself is reported once; one stopped on purpose is not',async()=>{
+ const exits=[];const proc=new EventEmitter();proc.stdout=new EventEmitter();proc.stderr=new EventEmitter();proc.kill=()=>{};let polls=0;
+ const helper=createReaderProcess({native:'native',script:'reader.ps1',isPackaged:true,platform:'win32',onExit:code=>exits.push(code),
+  request:async()=>{if(polls++>=1)return {reader:'ACR122U'};throw Error('offline');},start:()=>proc,wait:async()=>{}});
+ await helper.launch();proc.emit('exit',3);assert.deepEqual(exits,[3]);
+ polls=0;await helper.launch();helper.stop();proc.emit('exit',0);assert.deepEqual(exits,[3]);
+});
 test('missing native helper tells user to reinstall',async()=>{
  const f=fixture();let scheduled=false;
  const helper=createReaderProcess({native:'native',script:'reader.ps1',isPackaged:true,platform:'win32',
@@ -38,6 +45,6 @@ test('Windows build compiles canonical C# helper and includes it outside the arc
  assert.match(script,/tools\\card-reader\\TTCardReader.cs/);
  assert.match(pkg.scripts['build:win'],/build:reader/);
  assert.ok(pkg.build.extraResources.some(r=>r.to==='native'&&r.filter.includes('TransitTrack-Card-Reader.exe')));
- assert.ok(pkg.build.files.includes('reader-process.cjs'));
+ assert.ok(pkg.build.files.includes('reader-process.cjs'));assert.ok(pkg.build.files.includes('reader-service.cjs'));
  assert.equal(pkg.version,require('./package-lock.json').version);
 });

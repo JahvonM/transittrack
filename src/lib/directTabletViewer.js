@@ -1,5 +1,6 @@
 // One-way WebRTC receiver. No camera/microphone requests, sender tracks or data channels.
-export function createSupportViewer({ video, onEnded, isCancelled = () => false, Peer = globalThis.RTCPeerConnection }) {
+// Sound from the bus is received only when the admin asked to listen to this view (audio: true).
+export function createSupportViewer({ video, audio = false, onEnded, isCancelled = () => false, Peer = globalThis.RTCPeerConnection }) {
  if (!Peer) throw new Error("This browser does not support live viewing.");
  const pc = new Peer({iceServers: []});
  let closed = false, timer, pendingReject;
@@ -13,8 +14,15 @@ export function createSupportViewer({ video, onEnded, isCancelled = () => false,
  };
  pc.ontrack = event => {
   if(closed || isCancelled()) return;
+  if(event.track.kind === "audio" && audio) {
+   const stream = video.srcObject || new MediaStream();
+   stream.addTrack(event.track); video.srcObject = stream;
+   void video.play().catch(()=>{});
+   return;
+  }
   if(event.track.kind !== "video") { close(); onEnded?.(); return; }
-  video.srcObject = new MediaStream([event.track]);
+  const stream = video.srcObject || new MediaStream();
+  stream.addTrack(event.track); video.srcObject = stream;
   event.track.onended = () => { if(!closed) { close(); onEnded?.(); } };
   void video.play().catch(()=>{});
  };
@@ -26,8 +34,9 @@ export function createSupportViewer({ video, onEnded, isCancelled = () => false,
   if(!Array.isArray(auth.iceServers) || auth.iceServers.length>4 || typeof auth.sdp!=="string" || auth.sdp.length>65536)
    throw new Error("Invalid viewing configuration");
   const media=auth.sdp.split(/\r?\n/).filter(l=>l.startsWith("m="));
-  if(media.length!==1 || !media[0].startsWith("m=video ") || !auth.sdp.split(/\r?\n/).includes("a=sendonly"))
-   throw new Error("Expected video-only sender");
+  const shapeOk = media.length===1 || (audio && media.length===2 && media[1].startsWith("m=audio "));
+  if(!shapeOk || !media[0].startsWith("m=video ") || !auth.sdp.split(/\r?\n/).includes("a=sendonly"))
+   throw new Error(audio ? "Expected a video, or video and audio, sender" : "Expected video-only sender");
   if(!auth.sdp.includes("a=candidate:")) throw new Error("No tablet connection address. Configure a STUN/TURN server.");
   pc.setConfiguration({iceServers:auth.iceServers});
   await pc.setRemoteDescription({type:"offer",sdp:auth.sdp});assertOpen();

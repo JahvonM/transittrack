@@ -141,7 +141,7 @@ describe('network commands through the real backend functions', () => {
   });
 
   it('kioskNetwork is admin-only and checks the tablet before storing a command', async () => {
-    const admin = { id: 'u1', role: 'admin', email: 'admin@test.invalid', full_name: 'Admin' };
+    const admin = { id: 'u1', role: 'admin', platform_owner: true, email: 'admin@test.invalid', full_name: 'Admin' };
     let f = fakeClient({ device: boarding, credentials: [credentialFor(boarding)], user: { ...admin, role: 'company' } });
     expect((await handler('kioskNetwork', f.client)(post({ device_id: 'tablet', action: 'scan' }))).status).toBe(403);
     f = fakeClient({ device: boarding, credentials: [], user: admin });

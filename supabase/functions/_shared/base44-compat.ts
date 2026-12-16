@@ -27,6 +27,8 @@
 
 import { SUPABASE_TABLES } from './supabaseTables.ts';
 import { FILE_COLUMNS } from './supabaseFiles.ts';
+import { stripPhotoMetadata } from './photoMetadata.ts';
+import { EMAIL_PROVIDERS, accepted, configuredProviders, outForToday, providerRequest } from './emailProviders.ts';
 
 type Env = { get(name: string): string | undefined };
 // Records are loosely typed, as they are in the Base44 functions that use them.
@@ -369,6 +371,9 @@ async function rest(path: string, init: Omit<RequestInit, 'headers'> & { headers
   let detail: { code?: string; message?: string } = {};
   try { detail = JSON.parse(body); } catch { /* not JSON */ }
   console.error(`[supabase] ${init.method || 'GET'} ${path.split('?')[0]}: ${res.status} ${detail.code || ''} ${(detail.message || body).slice(0, 300)}`);
+  // A database rule's answer meant for the person, e.g. "Only 2 left on the
+  // shelf" (SQLSTATE PT409, which PostgREST sends as 409 with its message).
+  if (detail.code === 'PT409' && typeof detail.message === 'string' && detail.message) throw httpError(409, detail.message.slice(0, 200));
   if (res.status === 409 || detail.code === '23505') throw httpError(409, 'That record already exists');
   if (res.status === 429) throw httpError(429, 'Too many requests');
   if (res.status === 404) throw httpError(404, 'Not found');
@@ -497,10 +502,13 @@ function storagePath(name: string) {
 async function upload(bucket: 'public' | 'private', file: Blob & { name?: string }) {
   if (!file || typeof (file as Blob).arrayBuffer !== 'function') throw httpError(400, 'No file');
   const path = storagePath(file.name || '');
+  // Photos lose the GPS position and other details the phone wrote into them
+  // (photoMetadata.ts); the picture itself is unchanged.
+  const raw = new Uint8Array(await file.arrayBuffer());
   const res = await runtime.fetch(`${supabaseUrl()}/storage/v1/object/${bucket}/${path}`, {
     method: 'POST',
     headers: serverHeaders({ 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'false' }),
-    body: file,
+    body: stripPhotoMetadata(raw) ?? raw,
   });
   if (!res.ok) {
     console.error(`[supabase] upload ${bucket}: ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`);
@@ -510,25 +518,85 @@ async function upload(bucket: 'public' | 'private', file: Blob & { name?: string
   return path;
 }
 
-async function sendEmail(input: { to?: string; subject?: string; body?: string; from_name?: string }) {
-  const key = runtime.env.get('RESEND_API_KEY');
-  if (!key) throw httpError(503, 'Email is not set up yet');
-  const from = runtime.env.get('EMAIL_FROM') || 'no-reply@mcsweenstransport.com';
-  const res = await runtime.fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: `${input.from_name || 'McSween Transport'} <${from}>`, to: input.to, subject: input.subject || '', html: input.body || '' }),
+// ---------- email ----------
+// Every email goes through Resend. Today's usage count lives in the database
+// for Admin → Notifications, but never blocks a send. If the count can't be
+// reached the email is still sent.
+
+async function emailCount(fn: 'tt_email_take' | 'tt_email_return' | 'tt_email_usage', body: Record<string, unknown>): Promise<unknown> {
+  const res = await runtime.fetch(`${supabaseUrl()}/rest/v1/rpc/${fn}`, {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+    headers: serverHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
   });
-  if (!res.ok) {
-    console.error(`[email] ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`);
-    throw httpError(502, 'The email could not be sent');
+  if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`${fn} ${res.status}`); }
+  return await res.json().catch(() => null);
+}
+
+// timeout_ms: how long all the tries may take together (the sign-up code
+// hook has to answer Supabase quickly).
+async function sendEmail(input: { to?: string; subject?: string; body?: string; from_name?: string; timeout_ms?: number }) {
+  const providers = configuredProviders(runtime.env);
+  if (!providers.length) throw httpError(503, 'Email is not set up yet');
+  const msg = {
+    to: String(input.to || ''), subject: String(input.subject || ''), body: String(input.body || ''),
+    fromName: String(input.from_name || 'McSween Transport'),
+    fromEmail: runtime.env.get('EMAIL_FROM') || 'no-reply@mcsweenstransport.com',
+  };
+  const budget = Number(input.timeout_ms) > 0 ? Number(input.timeout_ms) : 0;
+  const started = Date.now();
+  for (const provider of providers) {
+    let counted = false;
+    try {
+      const countLimit = provider.safeLimit ?? 100000;
+      counted = (await emailCount('tt_email_take', { p_provider: provider.id, p_limit: countLimit })) === true;
+      if (!counted && provider.safeLimit !== null) continue;
+    } catch {
+      counted = false;
+      console.error(`[email] ${provider.id}: today's count unavailable; sending anyway`);
+    }
+    const giveBack = (full: boolean) => counted
+      ? emailCount('tt_email_return', { p_provider: provider.id, p_full: full }).catch(() => {})
+      : Promise.resolve();
+    const left = budget ? budget - (Date.now() - started) : 15000;
+    if (left < 300) { await giveBack(false); break; }
+    const { url, init } = providerRequest(provider, runtime.env, msg);
+    try {
+      const res = await runtime.fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(Math.min(15000, left)) });
+      const text = await res.text().catch(() => '');
+      if (accepted(provider, res.status, text)) return { ok: true, provider: provider.id };
+      const full = outForToday(res.status, text);
+      console.error(`[email] ${provider.id} ${res.status}${full ? ' full for today' : ''} ${text.slice(0, 200)}`);
+      await giveBack(full);
+    } catch (error) {
+      console.error(`[email] ${provider.id}: ${(error as Error)?.name || 'no answer'}`);
+      await giveBack(false);
+    }
   }
-  return await res.json().catch(() => ({}));
+  throw httpError(502, 'The email could not be sent');
+}
+
+// Today's count for each email service, for Admin -> Notifications.
+async function emailUsage() {
+  const configured = new Set(configuredProviders(runtime.env).map((p) => p.id));
+  let rows: Row[] = [];
+  let known = true;
+  try { rows = ((await emailCount('tt_email_usage', {})) as Row[]) || []; } catch { known = false; }
+  return {
+    known,
+    quota_managed: EMAIL_PROVIDERS.some((p) => configured.has(p.id) && p.safeLimit === null),
+    services: EMAIL_PROVIDERS.map((p) => {
+      const row = Array.isArray(rows) ? rows.find((r) => r?.provider === p.id) : null;
+      return { id: p.id, label: p.label, per_day: p.perDay, safe_limit: p.safeLimit, configured: configured.has(p.id), sent: Number(row?.sent) || 0, full: row?.full === true };
+    }),
+  };
 }
 
 const integrations = {
   Core: {
     SendEmail: sendEmail,
+    // TransitTrack-only: today's count per email service.
+    EmailUsage: emailUsage,
     // Lands in the private area; the signed link shows it now, and saving it into
     // a public field copies it to the public area (see storedFile).
     async UploadPublicFile({ file }: { file: Blob & { name?: string } }) {
@@ -589,6 +657,26 @@ async function fromScheduler(req: Request) {
 export function createClientFromRequest(req: Request) {
   let me: Promise<Row> | null = null;
   const serviceRole = { entities, integrations,
+    async updateUserProfile(userId: string, data: Row) {
+      // The database writes these fields as given, so a photo just uploaded
+      // (a link that ends in a day) is saved as the file itself first, as
+      // every other save does (9 Dec 2026: a profile photo stopped loading).
+      const fields: Row = { ...data };
+      if (typeof fields.photo_url === 'string')
+        fields.photo_url = await storedFile(fields.photo_url, FILE_COLUMNS.User?.photo_url === 'public' ? 'public' : 'private');
+      const res = await runtime.fetch(`${supabaseUrl()}/rest/v1/rpc/tt_update_user_profile`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
+        headers: serverHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ p_user_id: userId, p_data: fields }),
+      });
+      if (!res.ok) {
+        const detail = await res.json().catch(() => ({}));
+        if (detail.code === '42501') throw httpError(403, 'Profile update refused');
+        if (detail.code === '22023') throw httpError(400, 'Invalid profile update');
+        throw httpError(503, 'Profile update unavailable');
+      }
+      return res.json();
+    },
     // TransitTrack-only extension, not a Base44 SDK method. Never emulate this
     // with separate REST writes: PostgreSQL owns authorization and atomicity.
     async companyLifecycle(actorId: string, companyId: string, action: string) {
@@ -604,6 +692,39 @@ export function createClientFromRequest(req: Request) {
         throw httpError(503, 'Transactional company cleanup unavailable');
       }
       return res.json();
+    },
+    // TransitTrack-only extension: close, reopen or delete a transport
+    // operator, each in one transaction (tt_close_operator, tt_reopen_operator,
+    // tt_delete_operator), for the operators function.
+    async operatorLifecycle(operatorId: string, action: string, by = '') {
+      const call = action === 'close' ? ['tt_close_operator', { p_operator_id: operatorId, p_by: by }]
+        : action === 'reopen' ? ['tt_reopen_operator', { p_operator_id: operatorId }]
+        : action === 'delete' ? ['tt_delete_operator', { p_operator_id: operatorId }] : null;
+      if (!call) throw httpError(400, 'Unknown operator change');
+      const res = await runtime.fetch(`${supabaseUrl()}/rest/v1/rpc/${call[0]}`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(120000),
+        headers: serverHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(call[1]),
+      });
+      if (!res.ok) {
+        const detail = await res.json().catch(() => ({}));
+        if (detail.code === 'P0002') throw httpError(404, 'Operator not found');
+        if (detail.code === '22023') throw httpError(409, String(detail.message || 'That can’t be done to this operator'));
+        throw httpError(503, 'That isn’t available right now. Nothing was changed.');
+      }
+      return res.json();
+    },
+    // TransitTrack-only extension: remove a person's Supabase sign-in, for
+    // deleteAccount. True once it is gone (or already was); false when
+    // Supabase refuses, e.g. a 3D scan still names it as its maker.
+    async deleteSignIn(authUserId: string) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(authUserId || ''))) return false;
+      const res = await runtime.fetch(`${supabaseUrl()}/auth/v1/admin/users/${authUserId}`, {
+        method: 'DELETE', redirect: 'error', signal: AbortSignal.timeout(30000),
+        headers: serverHeaders(),
+      });
+      await res.body?.cancel().catch(() => {});
+      return res.ok || res.status === 404;
     },
   };
   return {
@@ -641,7 +762,6 @@ const DEFAULT_ORIGINS = [
   // The public website (booking form and ride tracking).
   'https://mcsweenstransport.com',
   'https://www.mcsweenstransport.com',
-  'https://eager-transit-track-go.base44.app',
   // The Supabase build on Cloudflare while it is tested side by side.
   'https://new.mcsweenstransport.com',
   'https://mcsween-transport.pages.dev',

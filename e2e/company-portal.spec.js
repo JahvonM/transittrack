@@ -9,21 +9,21 @@ const bus = (id, name, shared, at = {}) => ({ id, name, company_id: 'a', company
 
 async function portal(page, { vehicles = [], trips = [], requests = [] } = {}) {
   const calls = [];
-  await page.addInitScript(() => localStorage.setItem('base44_access_token', 'mock-authenticated-session'));
+  await page.addInitScript(() => localStorage.setItem('sb-localhost-auth-token',JSON.stringify({access_token:'mock-authenticated-session',refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:4102444800,user:{id:'test-user'}})));
   await page.route('**/api/**', async (route) => {
     const req = route.request(), url = req.url();
     if (url.includes('/entities/')) return route.fulfill({ status: 403, json: { error: 'Direct access blocked' } });
-    if (url.includes('/functions/entityAccess')) {
+    if (url.includes('/functions/v1/entityAccess')) {
       const body = req.postDataJSON();
       let result = [];
       if (body.entity === 'User') result = { id: 'caller', role: 'company', company_id: 'a', email: 'desk@hotel.invalid', full_name: 'Front Desk' };
       else if (body.entity === 'Company') result = [company];
-      else if (body.entity === 'Vehicle') result = vehicles;
+      else if (body.entity === 'Vehicle') result = body.operation === 'get' ? vehicles.find((v) => v.id === body.id) || null : vehicles;
       else if (body.entity === 'Trip') result = trips;
       else if (body.entity === 'LiveLists') result = { lists: { Vehicle: vehicles, Trip: trips }, errors: {} };
       return route.fulfill({ json: { result } });
     }
-    if (url.includes('/functions/bookingRequest')) {
+    if (url.includes('/functions/v1/bookingRequest')) {
       const body = req.postDataJSON();
       calls.push(body);
       if (body.action === 'company_requests') return route.fulfill({ json: { requests } });
@@ -42,11 +42,27 @@ test('the overview shows a bus only while it is on shift', async ({ page }) => {
   await expect(buses.getByText('Bus A', { exact: true })).toBeVisible();
   await expect(buses.getByText('Off shift', { exact: true })).toBeVisible();
   await expect(buses.getByText('On shift', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('On the map now')).toBeVisible();
+  // The admin-style photo strip: its headline, the summary and the numbers.
+  const today = page.getByRole('region', { name: 'Today' });
+  await expect(today.getByRole('heading', { name: 'Your buses today' })).toBeVisible();
+  await expect(today.getByText('1 of 2 buses is on the map now.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Company overview' }).getByRole('button', { name: /On the map now/ })).toContainText('1');
   // Same sidebar as Admin, with the company's sections.
   const nav = page.getByRole('navigation', { name: 'Company' });
   for (const name of ['Overview', 'Jobs', 'Live map', 'Buses', 'Routes', 'Passengers']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page');
+});
+
+test('bus tiles open vehicle information from the overview and Buses page', async ({ page }) => {
+  await portal(page, { vehicles: [bus('bus-a', 'Bus A', '', { fleet_number: '12', plate_number: 'GR-1234' })] });
+  await page.goto('/company');
+  await page.getByRole('link', { name: 'View Bus A bus information' }).click();
+  await expect(page).toHaveURL('/vehicle/bus-a');
+  await expect(page.getByText('Vehicle information', { exact: true })).toBeVisible();
+  await page.goto('/company/vehicles');
+  await page.getByRole('link', { name: 'View Bus A bus information' }).click();
+  await expect(page).toHaveURL('/vehicle/bus-a');
+  await expect(page.getByText('Vehicle information', { exact: true })).toBeVisible();
 });
 
 test('a company asks for a job and dispatch is told', async ({ page }) => {

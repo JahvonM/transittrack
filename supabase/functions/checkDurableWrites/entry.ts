@@ -1,10 +1,11 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { acquireOperation, durableWritesEnabled, operationHash } from '../_shared/durableOperation.ts';
+import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 // Explicit admin diagnostic. Synthetic private receipts only; never app/device writes.
 export default async function(req) {
  if(req.method!=='POST') return Response.json({error:'POST required'},{status:405});
  const client=createClientFromRequest(req),user=await client.auth.me().catch(()=>null);
- if(user?.role!=='admin') return Response.json({error:'Admins only'},{status:403});
+ if(!isMainAdmin(user)) return Response.json({error:MAIN_ADMINS_ONLY},{status:403});
  try {
   const scope='diagnostic:'+crypto.randomUUID(),hash=await operationHash('synthetic-operation-check-v1');
   const claims=await Promise.all(Array.from({length:5},()=>acquireOperation(scope,hash)));

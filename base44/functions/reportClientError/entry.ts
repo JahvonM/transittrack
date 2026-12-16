@@ -1,6 +1,7 @@
 import { reserveAttempt } from '../../shared/atomicOps.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { emailWithPolicy } from '../../shared/notificationPolicy.ts';
+import { isMainAdmin } from '../../shared/mainAdmin.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 // This endpoint is callable without a login, so cap what it can do per hour
@@ -87,7 +88,8 @@ export default async function (req) {
     });
 
     if (!alreadyAlerted && await reserveAttempt(base44,'crash-message:v2:'+message,1,HOUR_MS)) {
-      const admins = (await base44.asServiceRole.entities.User.list()).filter((u) => u.role === 'admin' && u.email);
+      // Only main admins see App errors, so only they get the email.
+      const admins = (await base44.asServiceRole.entities.User.list()).filter((u) => isMainAdmin(u) && u.email);
       const subjectLine = sanitize(message, 80) || 'unknown error';
       const crashed = record.source === 'boundary';
       const saw = WHAT_THEY_SAW[record.source] || 'The screen kept working; this happened in the background.';

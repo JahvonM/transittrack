@@ -92,6 +92,8 @@ public class TabletControlPlugin extends Plugin {
             out.put("locked", locked()); out.put("temporaryLock", prefs.getBoolean("lease", false));
             out.put("leaseSeconds", Math.max(0, (prefs.getLong("leaseElapsed", 0) - SystemClock.elapsedRealtime()) / 1000));
             out.put("rebootSupported", Build.VERSION.SDK_INT >= 24);
+            // The screen may hand over an update at once (no idle wait, GPS left on).
+            out.put("updateAnytime", true);
             out.put("lastCode", prefs.getString("lastCode", ""));
             call.resolve(out);
         });
@@ -144,7 +146,7 @@ public class TabletControlPlugin extends Plugin {
             if (Build.VERSION.SDK_INT < 24) return "UNSUPPORTED";
             long lastReboot = ledger.lastRebootAt();
             if (lastReboot > 0 && System.currentTimeMillis() - lastReboot < 120000) return "CONTROL_COOLDOWN";
-            if (DriverLocationService.active() || !device.equals(safeDevice) || !TabletControlPolicy.rebootSafe(safe, safetyAt, interactionAt, SystemClock.elapsedRealtime())) return "TABLET_BUSY";
+            if (DriverLocationService.tracking() || !device.equals(safeDevice) || !TabletControlPolicy.rebootSafe(safe, safetyAt, interactionAt, SystemClock.elapsedRealtime())) return "TABLET_BUSY";
             // Persist the requested outcome BEFORE reboot. If process exits immediately,
             // next heartbeat can forward this receipt without repeating the side effect.
             if (!saveReceipt(activeId, "REBOOT_REQUESTED")) return "STORAGE_ERROR";
@@ -160,7 +162,8 @@ public class TabletControlPlugin extends Plugin {
         if (SystemClock.elapsedRealtime() >= deadline) return "EXPIRED";
         if (!owner()) return "DEVICE_OWNER_REQUIRED";
         if (getActivity().isFinishing() || getActivity().isDestroyed() || !getActivity().hasWindowFocus()) return "APP_NOT_VISIBLE";
-        if (DriverLocationService.active() || !device.equals(safeDevice) || !TabletControlPolicy.rebootSafe(safe, safetyAt, interactionAt, SystemClock.elapsedRealtime())) return "TABLET_BUSY";
+        // An update installs whenever an admin sends it (the owner's rule):
+        // no waiting for a parked bus, stopped GPS or an untouched screen.
         return "";
     }
     private String gateOnMain(String device, long deadline) throws InterruptedException {
@@ -174,7 +177,7 @@ public class TabletControlPlugin extends Plugin {
             if (NativeAppUpdate.pending(getContext())) return "TABLET_BUSY";
             String gate = gateOnMain(device, deadline); if (!gate.isEmpty()) return gate;
             JSONObject release = proof.getJSONObject("release");
-            java.io.File file = NativeAppUpdate.download(getContext(), release, Math.min(deadline, SystemClock.elapsedRealtime() + 60000));
+            java.io.File file = NativeAppUpdate.download(getContext(), release, Math.min(deadline, SystemClock.elapsedRealtime() + NativeAppUpdate.DOWNLOAD_MS));
             session = NativeAppUpdate.prepare(getContext(), file);
             // Re-authorize AFTER download/session preparation: same request, release and current admin.
             long started = SystemClock.elapsedRealtime();

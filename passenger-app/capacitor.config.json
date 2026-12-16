@@ -1,0 +1,41 @@
+{
+  "appId": "com.transittrack.app",
+  "appName": "McSween Transport",
+  "webDir": "../dist",
+  "ios": {
+    "path": "ios"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#0B0B0D",
+      "showSpinner": false
+    },
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    },
+    "BluetoothLe": {
+      "displayStrings": {
+        "scanning": "Looking for buses...",
+        "cancel": "Cancel",
+        "availableDevices": "Pick your bus",
+        "noDeviceFound": "No bus found nearby"
+      }
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "updateUrl": "",
+      "channelUrl": "",
+      "appReadyTimeout": 15000,
+      "responseTimeout": 30,
+      "autoDeleteFailed": false,
+      "autoDeletePrevious": true,
+      "resetWhenUpdate": true
+    }
+  }
+}

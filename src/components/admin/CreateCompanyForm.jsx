@@ -9,7 +9,9 @@ import { Label } from "@/components/ui/label";
 import { Building2 } from "lucide-react";
 
 
-export default function CreateCompanyForm({ onChange }) {
+// The form for a new company. inSheet: shown inside Companies → Add company,
+// whose panel already has the title; onCreated closes it.
+export default function CreateCompanyForm({ onChange, onCreated, inSheet = false }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [bossPhone, setBossPhone] = useState("");
@@ -30,6 +32,7 @@ export default function CreateCompanyForm({ onChange }) {
       setName(""); setPhone(""); setBossPhone(""); setSecretaryPhone(""); setLogoUrl("");
       setStaff(true); setTaxi(false); setAirport(false);
       onChange();
+      onCreated?.();
     } catch (e) { toast({ title: "Couldn't create company", description: e.message, variant: "destructive" }); }
     finally { setSaving(false); }
   };
@@ -40,30 +43,24 @@ export default function CreateCompanyForm({ onChange }) {
     { key: "airport", label: "Airport", val: airport, set: setAirport },
   ];
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base flex items-center gap-2">
-          <Building2 className="w-4 h-4" /> New company
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
+  const fields = (
+      <>
         <div className="space-y-1.5">
-          <Label>Company name</Label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Island Transit Co." />
+          <Label htmlFor="new-company-name">Company name</Label>
+          <Input id="new-company-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Island Transit Co." />
         </div>
         <CompanyLogoPicker name={name} value={logoUrl} onChange={setLogoUrl} onBusyChange={setUploading} disabled={saving} />
         <div className="space-y-1.5">
-          <Label>Contact phone</Label>
-          <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+1 473-..." />
+          <Label htmlFor="new-company-phone">Contact phone</Label>
+          <Input id="new-company-phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+1 473-..." />
         </div>
         <div className="space-y-1.5">
-          <Label>Boss / owner's phone (WhatsApp, for SOS alerts)</Label>
-          <Input value={bossPhone} onChange={(e) => setBossPhone(e.target.value)} placeholder="+1 473-..." />
+          <Label htmlFor="new-company-boss">Boss / owner's phone (WhatsApp, for SOS alerts)</Label>
+          <Input id="new-company-boss" value={bossPhone} onChange={(e) => setBossPhone(e.target.value)} placeholder="+1 473-..." />
         </div>
         <div className="space-y-1.5">
-          <Label>Secretary / dispatch phone (WhatsApp, for SOS alerts)</Label>
-          <Input value={secretaryPhone} onChange={(e) => setSecretaryPhone(e.target.value)} placeholder="+1 473-..." />
+          <Label htmlFor="new-company-secretary">Secretary / dispatch phone (WhatsApp, for SOS alerts)</Label>
+          <Input id="new-company-secretary" value={secretaryPhone} onChange={(e) => setSecretaryPhone(e.target.value)} placeholder="+1 473-..." />
         </div>
         <div className="space-y-1.5">
           <Label>Services</Label>
@@ -72,6 +69,7 @@ export default function CreateCompanyForm({ onChange }) {
               <button
                 key={s.key}
                 type="button"
+                aria-pressed={s.val}
                 onClick={() => s.set(!s.val)}
                 className={`px-3 h-9 rounded-lg border text-sm transition-colors ${
                   s.val ? "bg-primary text-primary-foreground border-primary" : "bg-card"
@@ -85,7 +83,17 @@ export default function CreateCompanyForm({ onChange }) {
         <Button className="w-full" onClick={submit} disabled={saving || uploading || !name}>
           {saving ? "Creating…" : "Create company"}
         </Button>
-      </CardContent>
+      </>
+  );
+  if (inSheet) return <div className="space-y-3">{fields}</div>;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base flex items-center gap-2">
+          <Building2 className="w-4 h-4" /> New company
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">{fields}</CardContent>
     </Card>
   );
 }

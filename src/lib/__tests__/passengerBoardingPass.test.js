@@ -32,14 +32,6 @@ function fixture(role = 'staff') {
       ? { items: structuredClone((sdk.tables[name] || []).filter(row => matches(row, query)).slice(0, options.limit || 50)), has_more: false }
       : target[name].filter(query, options, ...rest),
     count: async query => (sdk.tables[name] || []).filter(row => matches(row, query)).length,
-    upsert: async (rows, { key }) => {
-      const records = [];
-      for (const data of rows) {
-        const found = (sdk.tables[name] || []).find(row => key.every(k => row[k] === data[k]));
-        records.push(found ? await target[name].update(found.id, data) : await target[name].create(data));
-      }
-      return { records };
-    },
   }) });
   function load(name) {
     const source = fs.readFileSync(new URL(`../../../base44/functions/${name}/entry.ts`, import.meta.url), 'utf8');
@@ -78,6 +70,16 @@ describe('permanent personal boarding QR and chosen code', () => {
     expect(JSON.stringify(credential)).not.toContain('583920');
     expect(f.sdk.tables.Contact[0].access_code).toBe('');
     for (let i = 0; i < 2; i++) expect((await f.tablet({ action: 'lookup_code', code: '583920' })).status).toBe(200);
+  });
+  it('records a QR by itself on a both-way reader: on, then off at the next one', async () => {
+    const f = fixture(), pass = await getPass(f);
+    const look = async (extra = {}) => (await f.tablet({ action: 'lookup_code', code: pass.qr_token, ...extra })).json();
+    const first = await look({ auto_toggle: true });
+    expect(first).toMatchObject({ next_status: 'boarded', automatic: true, already: null });
+    expect((await f.tablet({ action: 'check_in', staff_id: first.staff.id, method: 'qr', status: 'boarded', verification_grant: first.verification_grant, client_request_id: 'qr-auto-1', occurred_at: new Date(Date.now() - 10 * 60_000).toISOString() })).status).toBe(200);
+    expect(await look({ auto_toggle: true })).toMatchObject({ next_status: 'off_board', automatic: true, already: null });
+    // A tablet that doesn't ask for it still lets the rider choose.
+    expect((await look()).automatic).toBe(false);
   });
   it('uses the same QR for both boarding and exiting without consuming it', async () => {
     const f = fixture(), pass = await getPass(f);
@@ -151,7 +153,22 @@ describe('permanent personal boarding QR and chosen code', () => {
 });
 // Backup boarding over Bluetooth: the phone sends the same code as the QR, and
 // the check-in is verified exactly like a scanned QR.
-describe('Bluetooth boarding uses the boarding QR credential', () => {
+describe('Bluetooth and sound boarding use the boarding QR credential', () => {
+  it('records a verified sound check-in as sound', async () => {
+    const f = fixture(), pass = await getPass(f);
+    const data = await (await f.tablet({ action: 'lookup_code', code: pass.qr_token })).json();
+    const response = await f.tablet({ action: 'check_in', staff_id: data.staff.id, method: 'sound', status: 'boarded', verification_grant: data.verification_grant, client_request_id: 'sound-boarding-1', occurred_at: new Date().toISOString() });
+    expect(response.status).toBe(200);
+    expect(f.sdk.tables.StaffCheckIn[0].check_in_method).toBe('sound');
+  });
+  it('refuses a sound check-in without a valid lookup', async () => {
+    const f = fixture(), pass = await getPass(f);
+    const data = await (await f.tablet({ action: 'lookup_code', code: pass.qr_token })).json();
+    for (const verification_grant of [undefined, 'f'.repeat(64)]) {
+      expect((await f.tablet({ action: 'check_in', staff_id: data.staff.id, method: 'sound', status: 'boarded', verification_grant })).status).toBe(403);
+    }
+    expect(f.sdk.tables.StaffCheckIn || []).toHaveLength(0);
+  });
   it('records a verified Bluetooth check-in', async () => {
     const f = fixture(), pass = await getPass(f);
     const lookup = await f.tablet({ action: 'lookup_code', code: pass.qr_token });

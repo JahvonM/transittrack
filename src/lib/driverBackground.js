@@ -15,6 +15,11 @@ export async function setBackgroundGpsEnabled(enabled) {
 export async function stopBackgroundGps() {
  if (backgroundGpsAvailable()) await Native.stop();
 }
+// While an app update downloads and installs, background GPS stays off: the
+// tablet app (up to build 16) refuses to install while it runs.
+let pausedUntil = 0;
+export function pauseBackgroundGps(ms) { pausedUntil = ms > 0 ? Date.now() + ms : 0; }
+const gpsPaused = () => Date.now() < pausedUntil;
 export async function configureBackgroundGps(vehicle) {
  if (!backgroundGpsAvailable() || !vehicle?.id || !vehicle?.company_id) return false;
  const state = await backgroundGpsState();
@@ -32,7 +37,7 @@ export function useDriverBackgroundTracking(sharing, vehicle) {
   if (!sharing || !backgroundGpsAvailable()) return undefined;
   let stopped = false, busy = false, retry = false;
   const sync = async () => {
-   if (stopped || document.visibilityState === "hidden") return;
+   if (stopped || document.visibilityState === "hidden" || gpsPaused()) return;
    if (busy) { retry = true; return; }
    busy = true;
    try { if (await configureBackgroundGps(vehicle)) window.__ttBackgroundSetupError = ""; } catch (e) { window.__ttBackgroundSetupError = e?.message || "Could not start background GPS."; }

@@ -1,0 +1,70 @@
+{
+  "name": "VehicleDataUsage",
+  "description": "Measured mobile data per vehicle per day. camera_bytes and audio_bytes are counted by the tablet; camera_estimated_bytes is the server's estimate from how long camera views ran. carrier_reported_bytes is typed in by an admin from the carrier and is always shown separately. Server-only: read and changed through the vehicleData function.",
+  "type": "object",
+  "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to. Set by the server and the database (tt_fill_operator), never by the app."
+    },
+    "company_id": {
+      "type": "string"
+    },
+    "vehicle_id": {
+      "type": "string"
+    },
+    "device_id": {
+      "type": "string"
+    },
+    "day": {
+      "type": "string",
+      "description": "YYYY-MM-DD in the transit time zone."
+    },
+    "camera_bytes": {
+      "type": "number",
+      "description": "Measured: video sent for live camera views."
+    },
+    "audio_bytes": {
+      "type": "number",
+      "description": "Measured: microphone audio sent."
+    },
+    "app_bytes": {
+      "type": "number",
+      "description": "Measured: all other app traffic (GPS, sign-in, sync)."
+    },
+    "carrier_reported_bytes": {
+      "type": "number",
+      "description": "Entered by an admin from the carrier's bill or portal. Never mixed with measured figures."
+    },
+    "camera_estimated_bytes": {
+      "type": "number",
+      "description": "Estimated by the server: how long camera views ran times the profile's bitrate. Not a measurement."
+    }
+  },
+  "required": [
+    "vehicle_id",
+    "day"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    }
+  }
+}

@@ -9,6 +9,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import HoldButton from "@/components/HoldButton";
+import SlideToConfirm from "@/components/SlideToConfirm";
 
 // In-app replacement for window.confirm. Call `await confirmAction({...})`
 // from anywhere; the single <ConfirmHost /> mounted in App.jsx shows it.
@@ -42,12 +44,23 @@ export default function ConfirmHost() {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => close(false)}>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => close(true)}
-            className={req?.destructive === false ? "" : "bg-destructive text-destructive-foreground hover:bg-destructive/90"}
-          >
-            {req?.confirmLabel || "Delete"}
-          </AlertDialogAction>
+          {req?.slide ? (
+            <div className="w-full sm:w-64"><SlideToConfirm label={`Slide to ${String(req?.confirmLabel || "confirm").toLowerCase()}`} onConfirm={() => close(true)} /></div>
+          ) : req?.hold ? (
+            <HoldButton
+              onConfirm={() => close(true)}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Hold to {String(req?.confirmLabel || "Delete").toLowerCase()}
+            </HoldButton>
+          ) : (
+            <AlertDialogAction
+              onClick={() => close(true)}
+              className={req?.destructive === false ? "" : "bg-destructive text-destructive-foreground hover:bg-destructive/90"}
+            >
+              {req?.confirmLabel || "Delete"}
+            </AlertDialogAction>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

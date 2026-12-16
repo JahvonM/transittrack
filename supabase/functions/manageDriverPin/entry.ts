@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { forOperator } from '../_shared/operators.ts';
 
 async function pinHash(pin, salt) {
  let bytes;
@@ -49,7 +50,8 @@ export default async function(req) {
   if (typeof body.pin !== 'string' || (body.pin !== '' && !/^\d{4}$/.test(body.pin))) return Response.json({ error: 'PIN must contain four digits' }, { status: 400 });
   if (typeof body.vehicle_id !== "string" || !body.vehicle_id) return Response.json({ error: "Choose an assigned bus first", code: "PIN_BUS_REQUIRED" }, { status: 400 });
   stage = "PIN_VEHICLE_READ";
-  const vehicle = await base44.asServiceRole.entities.Vehicle.get(body.vehicle_id);
+  // A bus of the admin's own operator only (shared/operators.ts).
+  const vehicle = await forOperator(base44.asServiceRole.entities, user).Vehicle.get(body.vehicle_id).catch(() => null);
   if (!vehicle?.company_id) return Response.json({ error: 'Vehicle not found' }, { status: 404 });
   await setProtectedPin(base44, vehicle, body.pin, next => { stage = next; });
   return Response.json({ ok: true });

@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
-import { forwarding } from '../../shared/forwardToSupabase.ts';
+import { forOperatorId, operatorsToRun } from '../../shared/operators.ts';
 import { emailWithPolicy } from '../../shared/notificationPolicy.ts';
 
 // These jobs can be reached over plain HTTP with no login (that's how the
@@ -39,9 +39,6 @@ function buildEmail(name, items) {
 // template id — and computes a due date from last-run + frequency_days. A
 // vehicle that has never run a given template is treated as already overdue.
 export default async function (req) {
-  // After the switch this job runs on Supabase, on Supabase's own schedule.
-  // The Base44 copy stands down so nobody gets the same email twice.
-  if (forwarding()) return Response.json({ skipped: 'Runs on Supabase now' });
   try {
     const base44 = createClientFromRequest(req);
 
@@ -53,74 +50,86 @@ export default async function (req) {
       return Response.json({ ok: true, skipped: 'already ran recently' });
     }
 
-    const [templates, vehicles, results, users, settingsList] = await Promise.all([
-      base44.asServiceRole.entities.InspectionTemplate.list(),
-      base44.asServiceRole.entities.Vehicle.list(),
-      base44.asServiceRole.entities.InspectionResult.list('-inspection_date', 2000),
-      base44.asServiceRole.entities.User.list(),
-      base44.asServiceRole.entities.MaintenanceSettings.list(),
-    ]);
-
-    // Driver-only templates are scheduled in the driver app, not by mechanics.
-    const recurringTemplates = templates.filter((t) => (t.frequency_days || 0) > 0 && t.audience !== 'driver');
-    if (recurringTemplates.length === 0) {
-      return Response.json({ alerted: false, count: 0, message: 'No recurring inspection templates configured.' });
-    }
-
+    // Each operator's own buses and checklists, to its own admins and
+    // mechanics (shared/operators.ts). An admin or mechanic running it by hand
+    // covers their own operator only.
+    const all = base44.asServiceRole.entities;
+    const settingsList = await all.MaintenanceSettings.list();
     const reminderDays = settingsList[0]?.inspection_reminder_days ?? 1;
     const today = new Date();
+    let anyTemplates = false, dueCount = 0;
+    const sendResults = [];
+    for (const operator of await operatorsToRun(all, currentUser)) {
+      const db = forOperatorId(all, operator);
+      const [templates, vehicles, results, users] = await Promise.all([
+        db.InspectionTemplate.list(),
+        db.Vehicle.list(),
+        db.InspectionResult.list('-inspection_date', 2000),
+        db.User.list(),
+      ]);
 
-    // Latest inspection_date per (vehicle_id, inspection_name).
-    const lastRunByKey = new Map();
-    for (const r of results) {
-      if (!r.inspection_date) continue;
-      const key = `${r.vehicle_id}|${r.inspection_name}`;
-      const existing = lastRunByKey.get(key);
-      if (!existing || new Date(r.inspection_date) > new Date(existing)) {
-        lastRunByKey.set(key, r.inspection_date);
-      }
-    }
+      // Driver-only templates are scheduled in the driver app, not by mechanics.
+      const recurringTemplates = templates.filter((t) => (t.frequency_days || 0) > 0 && t.audience !== 'driver');
+      if (recurringTemplates.length === 0) continue;
+      anyTemplates = true;
 
-    const dueItems = [];
-    for (const vehicle of vehicles) {
-      if (vehicle.in_service === false) continue;
-      for (const t of recurringTemplates) {
-        if (t.company_id && t.company_id !== vehicle.company_id) continue;
-        const key = `${vehicle.id}|${t.name}`;
-        const lastRun = lastRunByKey.get(key);
-        let isOverdue = false;
-        let isDue = false;
-        let dueLabel = '';
-        if (!lastRun) {
-          isOverdue = true;
-          dueLabel = 'Never run';
-        } else {
-          const due = new Date(new Date(lastRun).getTime() + t.frequency_days * DAY_MS);
-          const diffDays = Math.ceil((due.getTime() - today.getTime()) / DAY_MS);
-          dueLabel = `Last run ${fmtDate(new Date(lastRun))} · due ${fmtDate(due)}`;
-          if (diffDays < 0) isOverdue = true;
-          else if (diffDays <= reminderDays) isDue = true;
-        }
-        if (isDue || isOverdue) {
-          dueItems.push({ vehicleName: vehicle.name, templateName: t.name, isOverdue, dueLabel });
+      // Latest inspection_date per (vehicle_id, inspection_name).
+      const lastRunByKey = new Map();
+      for (const r of results) {
+        if (!r.inspection_date) continue;
+        const key = `${r.vehicle_id}|${r.inspection_name}`;
+        const existing = lastRunByKey.get(key);
+        if (!existing || new Date(r.inspection_date) > new Date(existing)) {
+          lastRunByKey.set(key, r.inspection_date);
         }
       }
+
+      const dueItems = [];
+      for (const vehicle of vehicles) {
+        if (vehicle.in_service === false) continue;
+        for (const t of recurringTemplates) {
+          if (t.company_id && t.company_id !== vehicle.company_id) continue;
+          const key = `${vehicle.id}|${t.name}`;
+          const lastRun = lastRunByKey.get(key);
+          let isOverdue = false;
+          let isDue = false;
+          let dueLabel = '';
+          if (!lastRun) {
+            isOverdue = true;
+            dueLabel = 'Never run';
+          } else {
+            const due = new Date(new Date(lastRun).getTime() + t.frequency_days * DAY_MS);
+            const diffDays = Math.ceil((due.getTime() - today.getTime()) / DAY_MS);
+            dueLabel = `Last run ${fmtDate(new Date(lastRun))} · due ${fmtDate(due)}`;
+            if (diffDays < 0) isOverdue = true;
+            else if (diffDays <= reminderDays) isDue = true;
+          }
+          if (isDue || isOverdue) {
+            dueItems.push({ vehicleName: vehicle.name, templateName: t.name, isOverdue, dueLabel });
+          }
+        }
+      }
+      if (dueItems.length === 0) continue;
+      dueCount += dueItems.length;
+
+      const recipients = users.filter((u) => (u.role === 'admin' || u.role === 'mechanic') && u.email && u.disabled !== true);
+      const itemLines = dueItems.map(formatItem);
+      const subject = `Inspection Reminder — ${dueItems.length} inspection(s) due`;
+      const { results: sent } = await emailWithPolicy(base44, 'inspection_reminder', recipients, (r) => base44.asServiceRole.integrations.Core.SendEmail({
+        to: r.email,
+        subject,
+        body: buildEmail(r.full_name || r.email, itemLines),
+      }), { title: subject });
+      sendResults.push(...(sent || []));
     }
 
-    if (dueItems.length === 0) {
+    if (!anyTemplates) {
+      return Response.json({ alerted: false, count: 0, message: 'No recurring inspection templates configured.' });
+    }
+    if (dueCount === 0) {
       return Response.json({ alerted: false, count: 0, message: 'No recurring inspections due soon.' });
     }
-
-    const recipients = users.filter((u) => (u.role === 'admin' || u.role === 'mechanic') && u.email);
-    const itemLines = dueItems.map(formatItem);
-    const subject = `Inspection Reminder — ${dueItems.length} inspection(s) due`;
-    const { results: sendResults } = await emailWithPolicy(base44, 'inspection_reminder', recipients, (r) => base44.asServiceRole.integrations.Core.SendEmail({
-      to: r.email,
-      subject,
-      body: buildEmail(r.full_name || r.email, itemLines),
-    }), { title: subject });
-
-    return Response.json({ alerted: true, dueCount: dueItems.length, recipients: sendResults });
+    return Response.json({ alerted: true, dueCount, recipients: sendResults });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }

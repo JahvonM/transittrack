@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-const env = vi.hoisted(() => ({ available: true, plugin: {} }));
+const env = vi.hoisted(() => ({ available: true, idle: true, plugin: {} }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: { isNativePlatform: () => env.available, getPlatform: () => "android", isPluginAvailable: name => name === "TabletControl" && env.available },
   registerPlugin: () => env.plugin,
 }));
-vi.mock("../tabletUpdate", () => ({ idleFor: () => true }));
+vi.mock("../tabletUpdate", () => ({ idleFor: () => env.idle }));
 import { handleTabletControl, rebootWorkSafe } from "../nativeTabletControl";
 const id = "a".repeat(32), token = "b".repeat(64);
 beforeEach(() => {
@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", { getItem: key => values.get(key) || null, setItem: (k,v) => values.set(k,v) });
   vi.stubGlobal("window", {});
   vi.stubGlobal("document", { visibilityState: "visible" });
-  env.available = true;
+  env.available = true; env.idle = true;
   env.plugin.setWorkSafety = vi.fn(async () => {});
   env.plugin.getState = vi.fn(async () => ({ available: true, deviceOwner: true }));
   env.plugin.pendingReceipts = vi.fn(async () => ({ ids: [] }));
@@ -35,6 +35,27 @@ describe("native privileged handoff", () => {
     env.plugin.pendingReceipts.mockResolvedValue({ ids: [id, id, "invalid"] });
     await Promise.all(Array.from({ length: 20 }, () => handleTabletControl("tablet1", { id })));
     expect(env.plugin.execute).toHaveBeenCalledOnce();
+  });
+  it("an update installs on click: newer tablet apps at once, even mid-use", async () => {
+    env.idle = false;
+    env.plugin.getState = vi.fn(async () => ({ available: true, updateAnytime: true }));
+    env.plugin.execute = vi.fn(async () => ({ code: "UPDATE_REQUESTED" }));
+    await handleTabletControl("tablet1", { id, action: "app_update" });
+    expect(env.plugin.execute).toHaveBeenCalledExactlyOnceWith({ device_id: "tablet1", device_token: token, command_id: id });
+    expect(env.plugin.setWorkSafety).toHaveBeenCalledWith({ device_id: "tablet1", safe: true });
+  });
+  it("older tablet apps get the update once the screen has been untouched for 3 minutes, never a restart", async () => {
+    env.idle = false;
+    await handleTabletControl("tablet1", { id, action: "app_update" });
+    expect(env.plugin.execute).not.toHaveBeenCalled();
+    env.idle = true;
+    vi.useFakeTimers();
+    const done = handleTabletControl("tablet1", { id, action: "app_update" });
+    await vi.runAllTimersAsync(); await done;
+    vi.useRealTimers();
+    expect(env.plugin.execute).toHaveBeenCalledExactlyOnceWith({ device_id: "tablet1", device_token: token, command_id: id });
+    // The ready signal is sent only for the update, right before handing it over.
+    expect(env.plugin.setWorkSafety).toHaveBeenCalledWith({ device_id: "tablet1", safe: true });
   });
   it("unknown pages and unreadable storage fail closed for reboot", () => {
     expect(rebootWorkSafe("tablet1")).toBe(false);

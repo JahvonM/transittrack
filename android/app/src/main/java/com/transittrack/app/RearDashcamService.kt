@@ -258,7 +258,7 @@ class RearDashcamService:Service() {
    store.clips().lastOrNull{!DashcamFiles.partial(it)}?.let{store.protect(it.name)}
    message="Current and previous clips protected from loop deletion."
    main.post{if(!stopping)try{foreground()}catch(_:Exception){}}
-  }catch(_:Exception){message="Could not protect the previous clip; current clip will be protected."}
+  }catch(_:Exception){message=if(try{store.protectedFull()}catch(_:Exception){false})"Protected clip space is full. Export or delete incident clips; recording continues." else "Could not protect the previous clip; current clip will be protected."}
  }
  private fun shutdown(reason:String,error:Boolean) {
   if(stopping)return

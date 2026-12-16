@@ -1,22 +1,21 @@
-import { forwardToSupabase } from '../_shared/forwardToSupabase.ts';
 import {createClientFromRequest} from '../_shared/base44-compat.ts';
+import { forOperator } from '../_shared/operators.ts';
 import {strictControlDevice} from '../_shared/tabletControl.ts';
 import {streamingConfig,supportIce} from '../_shared/tabletStreaming.ts';
 import {recordingsAdmin,recordingsRequest,recordingsBinding,recordingsNotice,recordingsTerminal,publicRecordings,validateRecordingsSdp} from '../_shared/tabletRecordings.ts';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export default async function(req){
-  // After the switch, calls from the installed tablet app go on to Supabase.
-  const forwarded = await forwardToSupabase(req, 'tabletRecordings');
-  if (forwarded) return forwarded;
  try{
   if(req.method!=='POST')return reply({error:'POST required'},405);
   if(Number(req.headers.get('Content-Length')||0)>75000)return reply({error:'Request too large'},413);
   const raw=await req.text();if(raw.length>75000)return reply({error:'Request too large'},413);
   let b;try{b=JSON.parse(raw)}catch{return reply({error:'Invalid request'},400);}
   if(!b || !['request','status','viewer','answer','end','prepare','offer','answer_poll','pulse','stop'].includes(b.operation))return reply({error:'Invalid operation'},400);
-  const client=createClientFromRequest(req),db=client.asServiceRole.entities;
+  const client=createClientFromRequest(req),all=client.asServiceRole.entities;
   const native=['prepare','offer','answer_poll','pulse','stop'].includes(b.operation);
   let admin=null;if(!native){admin=await client.auth.me().catch(()=>null);recordingsAdmin(admin);}
+  // An admin reaches their own operator's tablets only (shared/operators.ts).
+  const db=forOperator(all,admin);
   const config=streamingConfig();
   const audit=async(s,event)=>db.AuditLog.create({actor_role:native?'device':'admin',actor_email:admin?.email||'',action:'update',entity:'KioskDevice',record_id:s.device_id,page:'/admin/kiosks',summary:'Saved recording access '+event+' · session '+s.id});
   const finish=async(s,state)=>{await db.TabletRecordingSession.update(s.id,{state,ended_at:new Date().toISOString(),offer_sdp:'',answer_sdp:''});await audit(s,state).catch(()=>{});return reply({session:publicRecordings({...s,state})});};

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { installMemoryStorage } from "./memoryStorage";
 vi.mock("@/lib/appHealth", () => ({ APP_BUILD: "2026-10-05 10:00" }));
-import { applyUpdate } from "@/lib/tabletUpdate";
+import { applyUpdate, updateOnBattery, BATTERY_UPDATE_AFTER_MS } from "@/lib/tabletUpdate";
 
 function worker(ok) {
   const controller = { postMessage: vi.fn((msg, [port]) => setTimeout(() => port.postMessage({ ok }), 0)) };
@@ -21,6 +21,13 @@ describe("tablet updates", () => {
     expect(controller.postMessage.mock.calls[0][0]).toEqual({ type: "tt-stage-update" });
     expect(reload).not.toHaveBeenCalled();
     expect(localStorage.getItem("tt_update_applied_at")).toBeNull();
+  });
+  it("a version that has waited 3 hours installs on battery too", () => {
+    const now = Date.parse("2026-12-12T12:00:00Z");
+    expect(updateOnBattery(0, now)).toBe(false);
+    expect(updateOnBattery(now - BATTERY_UPDATE_AFTER_MS + 60_000, now)).toBe(false);
+    expect(updateOnBattery(now - BATTERY_UPDATE_AFTER_MS, now)).toBe(true);
+    expect(BATTERY_UPDATE_AFTER_MS).toBe(3 * 3600_000);
   });
   it("reloads into the new version once it's saved", async () => {
     const { reload } = worker(true);

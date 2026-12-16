@@ -1,5 +1,4 @@
 import { notifyJobProgress } from '../../shared/jobNotifications.ts';
-import { forwardToSupabase } from '../../shared/forwardToSupabase.ts';
 import { cleanHardwareHealth } from '../../shared/tabletHardwareHealth.ts';
 import { recordingsNotice } from '../../shared/tabletRecordings.ts';
 import { supportNotice } from '../../shared/tabletStreaming.ts';
@@ -8,6 +7,7 @@ import { nativeReleaseHealth } from '../../shared/nativeRelease.ts';
 import { controlNotice } from '../../shared/tabletControl.ts';
 import { cleanRequestMetrics } from '../../shared/requestMetrics.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { companyOperator, inOperatorOffice } from '../../shared/operators.ts';
 import { passengerPushTokens } from '../../shared/chatPush.ts';
 import { applyLocationUpdate } from '../../shared/vehicleLocation.ts';
 import { cleanNetworkHealth, networkCheckIn } from '../../shared/tabletNetwork.ts';
@@ -17,16 +17,19 @@ import { reserveAttempt, createOnce, withLock } from '../../shared/atomicOps.ts'
 import { pushWithPolicy, emailWithPolicy } from '../../shared/notificationPolicy.ts';
 import { placeOnRoad, roadPointsToLine } from '../../shared/pickupStops.ts';
 import { busRoadStops } from '../../shared/routeRiders.ts';
+import { busSchedule } from '../../shared/staffScheduleData.ts';
 import { onBoardCount } from '../../shared/boardingEvents.ts';
 import { RIDE_MARK_KINDS, recordRideMark, rideOf } from '../../shared/rideMarks.ts';
 import { patternSkips } from '../../shared/ridePattern.ts';
 import { JOB_STEPS, jobForBus, jobStepTime, signJob, tabletTrip } from '../../shared/jobSignature.ts';
+import { stopSharingLeftBus } from '../../shared/busLeft.ts';
 
 
-async function liveMembership(base44, row) {
+async function liveMembership(base44, row, companyReads = new Map()) {
  if (!row.expires_at && !row.code_hash) return true; // Explicit admin approval.
  if (!row.code_hash || (row.scope !== 'passenger' && !(Date.parse(row.expires_at) > Date.now()))) return false;
- const company=await base44.asServiceRole.entities.Company.get(row.company_id).catch(()=>null);
+ if (!companyReads.has(row.company_id)) companyReads.set(row.company_id, base44.asServiceRole.entities.Company.get(row.company_id).catch(()=>null));
+ const company=await companyReads.get(row.company_id);
  if(!company) return false;
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(company.access_code || ''));
  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
@@ -36,7 +39,7 @@ async function liveMembership(base44, row) {
 async function approvedCompanies(base44, user, scope) {
   const rows = await base44.asServiceRole.entities.CompanyMembership.filter({ user_id: user.id, active: true }, '-updated_date', 100);
   const approved=[];
-  for(const row of rows) if(row.scope === (scope || (user.role === 'company' ? 'manager' : 'passenger')) && await liveMembership(base44,row)) approved.push(row.company_id);
+  const companyReads=new Map();for(const row of rows) if(row.scope === (scope || (user.role === 'company' ? 'manager' : 'passenger')) && await liveMembership(base44,row,companyReads)) approved.push(row.company_id);
   return approved;
 }
 async function approvedPassengerMemberships(base44, companyId) {
@@ -124,7 +127,7 @@ async function getFcmAccessToken(serviceAccount) {
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', cryptoKey, encoder.encode(signingInput));
   const jwt = `${signingInput}.${base64UrlEncode(signature)}`;
   const res = await fetch(token_uri, {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(15000),
     body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${encodeURIComponent(jwt)}`,
   });
   const data = await res.json();
@@ -136,7 +139,7 @@ async function sendPushToToken(serviceAccountJson, token, payload) {
     const serviceAccount = JSON.parse(serviceAccountJson);
     const accessToken = await getFcmAccessToken(serviceAccount);
     const res = await fetch(`https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15000),
       body: JSON.stringify({ message: { token, notification: { title: payload.title, body: payload.body }, data: payload.data || {}, webpush: { fcm_options: { link: '/' } }, apns: { payload: { aps: { sound: 'default' } } } } }),
     });
     return res.ok;
@@ -168,9 +171,11 @@ async function pushTokensForChannel(base44, channel, companyId) {
   if (channel === 'company' && companyId) roles.push('company');
   if (channel === 'mechanic') roles.push('mechanic');
   const users = await recipientRows(db, 'User', { role: { $in: roles } });
+  // The office of the operator the bus's company belongs to (shared/operators.ts).
+  const op = await companyOperator(db, companyId);
   const tokens = new Set();
   for (const user of users) {
-    if (!user.email) continue;
+    if (!user.email || !inOperatorOffice(user, op)) continue;
     if (user.role === 'company' && !(await approvedCompanies(base44, user, 'manager')).includes(companyId)) continue;
     for (const row of await recipientRows(db, 'PushToken', { email: user.email })) {
       if (typeof row.token === 'string' && row.token) tokens.add(row.token);
@@ -430,6 +435,8 @@ function cleanHelperHealth(h: unknown): Record<string, unknown> | null {
   if (typeof o.parked === 'boolean') out.parked = o.parked;
   const reader = str(o.reader, 40); if (reader) out.reader = reader;
   const gps = str(o.gps, 40); if (gps) out.gps = gps;
+  // Which GPS the tablet is using now: the USB module or its own.
+  if (o.gps_source === 'usb' || o.gps_source === 'tablet') out.gps_source = o.gps_source;
   const hotspot = str(o.hotspot, 40); if (hotspot) out.hotspot = hotspot;
   const lastCard = str(o.last_card_at, 40); if (lastCard) out.last_card_at = lastCard;
   // Helper 1.9: whether Admin set this driver tablet's hotspot to always on.
@@ -683,19 +690,29 @@ async function ownDeviceIdle(base44, device) {
     update_requested_at: device.update_requested_at || null,
   };
 }
+// The company's buses in service, marking ones another device has a shift on.
+async function companyBuses(base44, device) {
+  const db = base44.asServiceRole.entities;
+  const [vehicles, shifts] = await Promise.all([
+    db.Vehicle.filter({ company_id: device.company_id }, 'name', 300),
+    db.DriverShift.filter({ company_id: device.company_id }, '-started_at', 300).catch(() => []),
+  ]);
+  const busy = new Set(shifts.filter((s) => !s.ended_at && s.device_id !== device.id).map((s) => s.vehicle_id));
+  const buses = vehicles.filter((v) => v.company_id === device.company_id && v.in_service !== false)
+    .map((v) => ({ id: v.id, name: v.name || 'Bus', plate_number: v.plate_number || '', type: v.type || 'bus', busy: busy.has(v.id) }));
+  return { buses, current: device.vehicle_id || null };
+}
+// The bus this device is on, or null when it was removed (or moved to another
+// company). A shift on a removed bus can't go on, so it never blocks a move.
+async function currentBus(base44, device) {
+  const bus = device.vehicle_id ? await loadVehicle(base44, device.vehicle_id) : null;
+  return bus && bus.company_id === device.company_id ? bus : null;
+}
 async function ownDeviceAction(base44, device, body, action) {
   const db = base44.asServiceRole.entities;
-  if (action === 'list_buses') {
-    const [vehicles, shifts] = await Promise.all([
-      db.Vehicle.filter({ company_id: device.company_id }, 'name', 300),
-      db.DriverShift.filter({ company_id: device.company_id }, '-started_at', 300).catch(() => []),
-    ]);
-    const busy = new Set(shifts.filter((s) => !s.ended_at && s.device_id !== device.id).map((s) => s.vehicle_id));
-    const buses = vehicles.filter((v) => v.company_id === device.company_id && v.in_service !== false)
-      .map((v) => ({ id: v.id, name: v.name || 'Bus', plate_number: v.plate_number || '', type: v.type || 'bus', busy: busy.has(v.id) }));
-    return Response.json({ buses, current: device.vehicle_id || null });
-  }
-  if (device.vehicle_id && (await openShiftsOn(base44, device.vehicle_id)).some((s) => s.device_id === device.id)) {
+  if (action === 'list_buses') return Response.json(await companyBuses(base44, device));
+  const leaving = await currentBus(base44, device);
+  if (leaving && (await openShiftsOn(base44, device.vehicle_id)).some((s) => s.device_id === device.id)) {
     return Response.json({ error: `End your shift on ${device.vehicle_name || 'this bus'} before changing bus`, code: 'SHIFT_OPEN' }, { status: 409 });
   }
   let next = null;
@@ -717,13 +734,63 @@ async function ownDeviceAction(base44, device, body, action) {
   await db.KioskDevice.update(device.id, { vehicle_id: vehicleId, vehicle_name: next?.name || '' });
   try { await db.DeviceCredential.update(credential.id, { vehicle_id: vehicleId }); }
   catch (error) { await db.KioskDevice.update(device.id, { vehicle_id: device.vehicle_id || '', vehicle_name: device.vehicle_name || '' }); throw error; }
+  await stopSharingLeftBus(db, leaving, device.id).catch(() => {});
   return Response.json({ ok: true, vehicle: next ? tabletVehicle(next) : null });
 }
 
+// ---- A bus's own driver tablet moved to another bus ----
+// On the locked tablet: "Switch bus", pick the bus it is in now and enter THAT
+// bus's PIN. The old bus's PIN isn't asked for, so a tablet whose bus was
+// removed isn't stuck. The new bus's PIN is checked under its own attempt
+// limit (shared with its own tablet), and this tablet also gets 10 tries per
+// 15 minutes in all, so it can't be used to guess PINs across the fleet. A
+// tablet can't leave a bus while its driver is on shift, or join a bus that
+// has a driver on shift on another device. The tablet and its credential move
+// together, so it stays paired, and it opens on the new bus straight away.
+const TABLET_BUS_ACTIONS = ['list_buses', 'switch_bus'];
+async function tabletBusAction(base44, device, body, action) {
+  const db = base44.asServiceRole.entities;
+  const current = await currentBus(base44, device);
+  const shiftOpen = !!current && (await openShiftsOn(base44, current.id)).some((s) => s.device_id === device.id);
+  const shiftMessage = `End the shift on ${current?.name || 'this bus'} before switching bus`;
+  // shift_open: the tablet says so before anyone picks a bus or types a PIN.
+  if (action === 'list_buses') return Response.json({ ...(await companyBuses(base44, device)), ...(shiftOpen ? { shift_open: shiftMessage } : {}) });
+  if (typeof body.vehicle_id !== 'string' || !VEHICLE_ID.test(body.vehicle_id)) return Response.json({ error: 'Choose a bus' }, { status: 400 });
+  if (current && current.id === body.vehicle_id) return Response.json({ error: `This tablet is already on ${current.name || 'that bus'}. Enter its PIN on the first screen.`, code: 'SAME_BUS' }, { status: 409 });
+  if (shiftOpen) return Response.json({ error: shiftMessage, code: 'SHIFT_OPEN' }, { status: 409 });
+  const next = await loadVehicle(base44, body.vehicle_id);
+  if (!next || next.company_id !== device.company_id) return Response.json({ error: 'That bus was not found' }, { status: 404 });
+  if (next.in_service === false) return Response.json({ error: `${next.name || 'That bus'} is not in service` }, { status: 409 });
+  if ((await openShiftsOn(base44, next.id)).some((s) => s.device_id !== device.id)) {
+    return Response.json({ error: `${next.name || 'That bus'} already has a driver on shift`, code: 'BUS_BUSY' }, { status: 409 });
+  }
+  // A tablet paired before credentials existed has nothing to move: it needs a new pairing code.
+  const credential = (await db.DeviceCredential.filter({ device_id: device.id }, '-issued_at', 1))[0];
+  if (!credential) return Response.json({ error: 'Pair this tablet again', code: 'DEVICE_ACCESS_REQUIRED' }, { status: 401 });
+  if (!(await reserveAttempt(base44, 'driver-switch-bus:' + device.id, 10, 15 * 60_000))) {
+    return Response.json({ error: 'Too many tries on this tablet. Wait 15 minutes and try again.' }, { status: 429 });
+  }
+  const pinResult = await pinAttempt(base44, next, body.pin);
+  if (pinResult === 'locked') return Response.json({ error: 'Too many PIN attempts. Try again in 15 minutes.' }, { status: 429 });
+  if (pinResult === 'wrong') return Response.json({ error: `Incorrect PIN for ${next.name || 'that bus'}` }, { status: 403 });
+  await db.KioskDevice.update(device.id, { vehicle_id: next.id, vehicle_name: next.name || '' });
+  try { await db.DeviceCredential.update(credential.id, { vehicle_id: next.id }); }
+  catch (error) { await db.KioskDevice.update(device.id, { vehicle_id: device.vehicle_id || '', vehicle_name: device.vehicle_name || '' }); throw error; }
+  // Nothing on the old bus shares its position now: it stops showing as live.
+  await stopSharingLeftBus(db, current, device.id).catch(() => {});
+  await db.AuditLog.create({
+    actor_name: 'Driver tablet', actor_role: 'driver', action: 'update', entity: 'KioskDevice', record_id: device.id, page: 'driver tablet',
+    summary: `Driver tablet "${device.label || 'Driver tablet'}" switched from ${current?.name || device.vehicle_name || 'a removed bus'} to ${next.name || 'another bus'} with that bus's PIN`,
+  }).catch(() => {});
+  // The new bus's PIN was just given, so the tablet opens unlocked on it.
+  const moved = { ...device, vehicle_id: next.id, vehicle_name: next.name || '' };
+  return Response.json({
+    ok: true, vehicle: tabletVehicle(next), driver_name: next.driver_name || '',
+    driver_grant: await issueGrant(base44, moved, 'driver', next.id, 20 * 3600_000),
+  });
+}
+
 export default async function(req) {
-  // After the switch, calls from the installed tablet app go on to Supabase.
-  const forwarded = await forwardToSupabase(req, 'driverSession');
-  if (forwarded) return forwarded;
   try {
     const body = await req.json();
     const { device_id, action } = body;
@@ -737,11 +804,13 @@ export default async function(req) {
     const vehicleId = device.vehicle_id;
     const ownDevice = device.personal === true;
     if (ownDevice && OWN_DEVICE_ACTIONS.includes(action)) return ownDeviceAction(base44, device, body, action);
+    if (!ownDevice && TABLET_BUS_ACTIONS.includes(action)) return tabletBusAction(base44, device, body, action);
     if (ownDevice && !vehicleId) {
       if (action === 'heartbeat') return Response.json(await ownDeviceIdle(base44, device));
       return Response.json({ error: 'Choose the bus you are driving first', code: 'BUS_REQUIRED' }, { status: 409 });
     }
-    if (!vehicleId) return Response.json({ error: 'No vehicle assigned to this device' }, { status: 400 });
+    // BUS_GONE: the tablet offers "Switch bus" instead of the old bus's PIN.
+    if (!vehicleId) return Response.json({ error: 'No vehicle assigned to this device', code: 'BUS_GONE' }, { status: 400 });
 
     if (!['heartbeat', 'verify_pin', 'request_pin_reset', 'register_push_token', 'sos', 'phone_unlock_code', 'phone_unlock_status'].includes(action) && !(await validGrant(base44, device, body.driver_grant, 'driver', vehicleId))) return Response.json({ error: 'Driver PIN verification required', code: 'DRIVER_PIN_REQUIRED' }, { status: 401 });
 
@@ -824,7 +893,7 @@ export default async function(req) {
       }
       case 'verify_pin': {
         const vehicle = await loadVehicle(base44, vehicleId);
-        if (!vehicle || vehicle.company_id !== companyId) return Response.json({ error: 'Vehicle assignment mismatch' }, { status: 403 });
+        if (!vehicle || vehicle.company_id !== companyId) return Response.json({ error: 'This tablet\'s bus was removed. Tap Switch bus and choose the bus it is in now.', code: 'BUS_GONE' }, { status: 403 });
         const pinResult = await pinAttempt(base44, vehicle, body.pin);
         if (pinResult === 'locked') return Response.json({ error: 'Too many PIN attempts. Try again in 15 minutes.' }, { status: 429 });
         if (pinResult === 'wrong') return Response.json({ error: 'Incorrect PIN or no PIN configured' }, { status: 403 });
@@ -1004,8 +1073,9 @@ export default async function(req) {
       }
       case 'heartbeat': {
         const vehicle = await loadVehicle(base44, vehicleId);
-        if (!vehicle) return Response.json({ error: 'Vehicle not found' }, { status: 404 });
-        if (vehicle.company_id !== companyId) return Response.json({ error: 'Vehicle assignment mismatch' }, { status: 403 });
+        const gone = { code: 'BUS_GONE', ...(ownDevice ? { personal: true } : {}) };
+        if (!vehicle) return Response.json({ error: 'Vehicle not found', ...gone }, { status: 404 });
+        if (vehicle.company_id !== companyId) return Response.json({ error: 'Vehicle assignment mismatch', ...gone }, { status: 403 });
         // Passengers' names, contact details and pickup points only reach a
         // tablet the driver has unlocked with the bus PIN (or the phone app).
         const unlocked = await validGrant(base44, device, body.driver_grant, 'driver', vehicleId);
@@ -1062,7 +1132,11 @@ export default async function(req) {
         const hasDriverPin = light ? null : !!vehicle.driver_pin || !!(await base44.asServiceRole.entities.DriverPinCredential.filter({ vehicle_id: vehicleId }, '-updated_date', 1))[0]?.enabled;
         // A guest-facing signing tablet on this bus (full check-ins only; it rarely changes).
         const hasSigningTablet = light ? null : (await base44.asServiceRole.entities.KioskDevice.filter({ vehicle_id: vehicleId, kiosk_type: 'job_signing', status: 'active' }, '-created_date', 1).catch(() => [])).some((d) => d.paired && d.company_id === companyId);
+        // Today's shift runs for this bus (Admin → Staff schedule): times and
+        // which riders (by id) are on each shift, no names or places.
+        const schedule = light ? null : await busSchedule(base44.asServiceRole.entities, vehicle).catch(() => null);
         const reply = {
+          schedule,
           vehicle: tabletVehicle(vehicle), driver_name: ownDevice ? device.driver_name || vehicle.driver_name || '' : vehicle.driver_name || '', has_driver_pin: hasDriverPin, has_signing_tablet: hasSigningTablet,
           ...(ownDevice ? { personal: true } : {}),
           company_id: companyId, company_name: companyDisplayName, company_logo_url: companyLogoUrl, staff: manifest, route: tabletRoute(route, companyId), road_stops: roadStops, workplace, emergency_contacts: emergencyContacts, ...boardingStats(checkIns),
@@ -1077,6 +1151,8 @@ export default async function(req) {
             status: i.status, created_date: i.created_date,
           })),
           update_requested_at: device.update_requested_at || null,
+          // Admin's GPS choice for this tablet ('usb', 'tablet' or null: the tablet's own setting).
+          gps_source: !ownDevice && ['usb', 'tablet'].includes(device.gps_source) ? device.gps_source : null,
           network_command: network?.command || null,
           control_notice: controlNotice(device),
           support_notice: supportNotice(device),
@@ -1085,7 +1161,7 @@ export default async function(req) {
         if (light) {
           // Left out, so the tablet keeps what the last full check-in sent. A
           // locked tablet still gets an empty passenger list and no stops.
-          for (const key of ['has_driver_pin', 'has_signing_tablet', 'company_name', 'company_logo_url', 'route', 'workplace', 'emergency_contacts', 'inspection_templates', 'recent_inspections']) delete reply[key];
+          for (const key of ['schedule', 'has_driver_pin', 'has_signing_tablet', 'company_name', 'company_logo_url', 'route', 'workplace', 'emergency_contacts', 'inspection_templates', 'recent_inspections']) delete reply[key];
           if (unlocked) { delete reply.staff; delete reply.road_stops; }
           reply.light = true;
         }
@@ -1212,9 +1288,10 @@ export default async function(req) {
         if(!Array.isArray(body.points) || body.points.length>300 || !body.points.length) return Response.json({error:'GPS batch must contain 1 to 300 points'},{status:400});
         const nowMs = Date.now();
         const points = (Array.isArray(body.points) ? body.points : []).slice(0, 300)
-          .map((p) => ({ t: new Date(p?.t).getTime(), lat: p?.lat, lng: p?.lng, speed: p?.speed ?? 0 }))
+          .map((p) => ({ t: new Date(p?.t).getTime(), lat: p?.lat, lng: p?.lng, speed: p?.speed ?? 0, heading: p?.heading }))
           .filter((p) => Number.isFinite(p.t) && p.t <= nowMs + 60_000 && p.t >= nowMs - 72 * 3600_000
-            && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180 && Number.isFinite(p.speed) && p.speed>=0 && p.speed<=100)
+            && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180 && Number.isFinite(p.speed) && p.speed>=0 && p.speed<=100
+            && (p.heading == null || (Number.isFinite(p.heading) && p.heading >= 0 && p.heading <= 360)))
           .sort((a, b) => a.t - b.t);
         if(points.length!==body.points.length) return Response.json({error:'Invalid GPS point; batch retained'},{status:400});
 
@@ -1249,6 +1326,7 @@ export default async function(req) {
         if (newest.t > lastSeen) {
           await base44.asServiceRole.entities.Vehicle.update(vehicleId, {
             current_lat: newest.lat, current_lng: newest.lng, speed: Number.isFinite(newest.speed) ? newest.speed : 0,
+            ...(Number.isFinite(newest.heading) ? { heading: newest.heading % 360 } : {}),
             last_location_update: new Date(newest.t).toISOString(),
           }).catch(() => {});
         }

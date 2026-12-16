@@ -2,6 +2,7 @@ import TabletCellularPanel from "@/components/driver/TabletCellularPanel";
 import NativeNetworkPanel from "@/components/driver/NativeNetworkPanel";
 import TabletRecoveryPanel from "@/components/driver/TabletRecoveryPanel";
 import BoardingBluetoothPanel from "@/components/driver/BoardingBluetoothPanel";
+import SoundBoardingPanel from "@/components/driver/SoundBoardingPanel";
 import { Link } from "react-router-dom";
 import TabletDiagnosticsPanel from "@/components/driver/TabletDiagnosticsPanel";
 import UsbNfcPanel from "@/components/driver/UsbNfcPanel";
@@ -113,7 +114,7 @@ export default function BoardingSettingsGate({ open, onClose, deviceId, invoke, 
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className={unlocked ? "max-w-5xl w-[96vw] h-[92dvh] p-0 border-0 bg-transparent shadow-none overflow-hidden [&>button.absolute]:hidden" : "max-w-lg max-h-[95dvh] overflow-y-auto"} onPointerDownCapture={poke} onKeyDownCapture={poke}>
+      <DialogContent sheet={false} className={unlocked ? "max-w-5xl w-[96vw] h-[92dvh] p-0 border-0 bg-transparent shadow-none overflow-hidden [&>button.absolute]:hidden" : "max-w-lg max-h-[95dvh] overflow-y-auto"} onPointerDownCapture={poke} onKeyDownCapture={poke}>
         <DialogHeader className={unlocked ? "sr-only" : undefined}>
           <DialogTitle className="flex items-center gap-2">{unlocked ? "Tablet settings" : <><Lock className="h-5 w-5" /> Bus PIN</>}</DialogTitle>
           <DialogDescription>{unlocked ? "Closes by itself after 2 minutes without a tap." : "Enter the bus PIN to change this tablet's Internet settings."}</DialogDescription>
@@ -129,6 +130,7 @@ export default function BoardingSettingsGate({ open, onClose, deviceId, invoke, 
             sections={[
               { id: "reader", label: "Card reader", content: <UsbNfcPanel /> },
               { id: "bluetooth", label: "Bluetooth boarding", content: <BoardingBluetoothPanel /> },
+              { id: "sound", label: "Sound boarding", content: <SoundBoardingPanel /> },
               { id: "connection", label: "Connection", content: <><TabletNetworkPanel boarding /><NativeNetworkPanel boarding /><TabletCellularPanel /></> },
               { id: "startup", label: "Startup", content: <><TabletRecoveryPanel /><Button asChild variant="outline" className="w-full"><Link to="/tablet?choose=1">Choose tablet screen</Link></Button></> },
               { id: "diagnostics", label: "Diagnostics", content: <BoardingDiagnosticsPanel device={device} online={online} /> },

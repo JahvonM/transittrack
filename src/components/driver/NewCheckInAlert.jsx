@@ -1,6 +1,6 @@
 import { TRANSIT_TIME_ZONE } from "@/lib/localTime";
 import React, { useEffect, useRef } from "react";
-import { User as UserIcon, CreditCard, QrCode, Hash, Search } from "lucide-react";
+import { User as UserIcon, CreditCard, QrCode, Hash, Search, Bluetooth, Volume2 } from "lucide-react";
 
 const AUTO_DISMISS_MS = 6000;
 
@@ -8,6 +8,8 @@ const METHOD_META = {
   nfc: { label: "NFC", Icon: CreditCard },
   qr: { label: "QR", Icon: QrCode },
   code: { label: "CODE", Icon: Hash },
+  bluetooth: { label: "BLUETOOTH", Icon: Bluetooth },
+  sound: { label: "SOUND", Icon: Volume2 },
   manual: { label: "MANUAL", Icon: Search },
 };
 
@@ -43,7 +45,7 @@ export default function NewCheckInAlert({ checkIn, onDismiss }) {
               : <UserIcon className="w-20 h-20 text-muted-foreground" />}
           </div>
           <div className="min-w-0 flex-1 pt-0.5">
-            <p className={`text-sm font-bold uppercase tracking-wider ${boarded ? "text-success" : "text-info"}`}>
+            <p className={`text-sm font-bold ${boarded ? "text-success": "text-info"}`}>
               {boarded ? "Boarded" : "Exited"}
             </p>
             <p className="font-heading font-bold text-3xl sm:text-5xl leading-tight break-words">{checkIn.staff_name}</p>

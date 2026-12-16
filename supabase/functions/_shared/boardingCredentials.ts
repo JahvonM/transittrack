@@ -25,8 +25,7 @@ export async function personalBoardingCredential(base44, user, companyId) {
     token_hash: row?.token_hash || '', qr_token: qrToken, qr_hash: await boardingSecretHash(qrToken),
     qr_issued_at: row?.qr_issued_at || new Date().toISOString() };
   if (row) return await retry429(() => db.PassengerAccessCredential.update(row.id, data));
-  const result = await retry429(() => db.PassengerAccessCredential.upsert([data], { key: ['user_id', 'company_id'] }));
-  return result.records[0];
+  return await retry429(() => db.PassengerAccessCredential.create(data));
 }
 
 export async function savePersonalBoardingCode(base44, credential, code) {

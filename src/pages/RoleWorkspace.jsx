@@ -4,6 +4,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { ROLE_SECTIONS } from "../../base44/shared/accessRoles.ts";
+import ListSkeleton from "@/components/ListSkeleton";
 import { loadScreen, saveScreen } from "@/lib/savedScreen";
 
 const cell = value => value == null || value === "" ? "—" : Array.isArray(value)
@@ -49,7 +50,7 @@ export default function RoleWorkspace() {
     {!allowed ? <div role="alert" className="rounded-xl border bg-card p-6">This screen is not included in your role. Ask your administrator to enable the screens you need.</div> : <>
      <div className="flex items-center justify-between gap-3"><h1 className="text-2xl font-bold">{ROLE_SECTIONS[section]?.label}</h1><Button variant="outline" disabled={loading} onClick={()=>setRevision(value=>value+1)}>Refresh</Button></div>
      {error && <p role="alert" className="rounded-lg border border-danger p-3">{error}</p>}
-     {loading && !data && <p role="status">Loading…</p>}
+     {loading && !data && <ListSkeleton rows={2} rowClassName="h-10" label="Loading…" />}
      {data && <div className="overflow-x-auto rounded-xl border bg-card"><table className="w-full text-left text-sm"><thead><tr>{data.fields.map(field=><th key={field} className="whitespace-nowrap border-b p-3">{label(field)}</th>)}</tr></thead><tbody>{data.rows.map(row=><tr key={row.id}>{data.fields.map(field=><td key={field} className="max-w-sm border-b p-3 align-top [overflow-wrap:anywhere]">{cell(row[field])}</td>)}</tr>)}</tbody></table>{!data.rows.length && <p className="p-6 text-muted-foreground">Nothing to show yet.</p>}</div>}
      {data?.more && <Button onClick={more} disabled={loading}>Show more</Button>}
     </>}

@@ -10,6 +10,9 @@
 // and survives the reload.
 import { useEffect, useRef } from "react";
 import { APP_BUILD } from "@/lib/appHealth";
+import { stageNewVersion } from "@/lib/swStage";
+
+export { stageNewVersion };
 
 const APPLIED_KEY = "tt_update_applied_at";
 const CHECK_EVERY_MS = 60 * 1000;
@@ -39,6 +42,7 @@ export function isCharging() {
 
 let lastBuildCheck = 0;
 let newerBuild = false;
+let newerSince = 0;
 export async function newerVersionPublished() {
   if (newerBuild) return true;
   if (Date.now() - lastBuildCheck < BUILD_CHECK_EVERY_MS) return false;
@@ -48,8 +52,18 @@ export async function newerVersionPublished() {
     if (!r.ok) return false;
     const m = await r.json();
     newerBuild = !!m.build && APP_BUILD !== "dev" && m.build !== APP_BUILD;
+    if (newerBuild && !newerSince) newerSince = Date.now();
   } catch { /* offline */ }
   return newerBuild;
+}
+
+// A newer version installs while charging; one that has waited this long
+// installs on battery too (still only when nobody is using the tablet). Bus
+// phones rarely charge while idle: the St.George reader ran a week-old
+// version (2 Dec to 9 Dec 2026) because it never reloaded on battery.
+export const BATTERY_UPDATE_AFTER_MS = 3 * 3600_000;
+export function updateOnBattery(since, now = Date.now()) {
+  return since > 0 && now - since >= BATTERY_UPDATE_AFTER_MS;
 }
 
 // An admin's "Send update" that this tablet hasn't acted on yet. Requests
@@ -61,26 +75,6 @@ export function updateRequested(requestedAt) {
   let applied = 0;
   try { applied = Date.parse(localStorage.getItem(APPLIED_KEY) || "") || 0; } catch { /* ignore */ }
   return t > applied;
-}
-
-// Asks the service worker to save the whole new version for offline use.
-// True when it's saved (or there's no service worker to ask, e.g. a dev build).
-export async function stageNewVersion(timeoutMs = 90_000) {
-  const sw = typeof navigator !== "undefined" ? navigator.serviceWorker : null;
-  if (!sw) return true;
-  let reg = null;
-  try { reg = await sw.getRegistration(); } catch { /* ignore */ }
-  if (!reg) return true;
-  try { await reg.update(); } catch { /* keep the current worker */ }
-  const worker = sw.controller || reg.active;
-  if (!worker) return true;
-  return new Promise((resolve) => {
-    const channel = new MessageChannel();
-    const timer = setTimeout(() => resolve(false), timeoutMs);
-    channel.port1.onmessage = (e) => { clearTimeout(timer); resolve(e.data?.ok === true); };
-    try { worker.postMessage({ type: "tt-stage-update" }, [channel.port2]); }
-    catch { clearTimeout(timer); resolve(false); }
-  });
 }
 
 // Reloads into the newest version only once it's fully saved on the tablet.
@@ -108,7 +102,7 @@ export function useTabletUpdates({ requestedAt, isIdle }) {
       busy = true;
       try {
         if (updateRequested(req.current)) { await applyUpdate(req.current); return; }
-        if (isCharging() && (await newerVersionPublished()) && idle.current?.()) await applyUpdate();
+        if ((await newerVersionPublished()) && (isCharging() || updateOnBattery(newerSince)) && idle.current?.()) await applyUpdate();
       } finally { busy = false; }
     };
     const t = setInterval(tick, CHECK_EVERY_MS);

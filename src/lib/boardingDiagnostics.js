@@ -11,7 +11,7 @@ export const noteSync = () => write({ last_sync_at: new Date().toISOString() });
 export const noteProblem = (code) => write({ last_problem: String(code || "").slice(0, 60), last_problem_at: new Date().toISOString() });
 export const diagnostics = () => read();
 
-export const READ_METHOD_TEXT = { nfc: "card", qr: "QR code", code: "keypad code", bluetooth: "phone (Bluetooth)" };
+export const READ_METHOD_TEXT = { nfc: "card", qr: "QR code", code: "keypad code", bluetooth: "phone (Bluetooth)", sound: "phone (sound)" };
 
 // Cameras the browser can see, without asking for permission (labels stay
 // hidden until a camera has been used, but the count is known).

@@ -5,10 +5,13 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import { confirmAction } from "@/components/ConfirmHost";
-import { EmptyState, Kpi, KpiRow, PageIntro, Panel, Segmented, StatusChip } from "@/components/admin/kit";
+import { EmptyState, FocusNote, Kpi, KpiRow, PageIntro, Panel, Segmented, StatusChip } from "@/components/admin/kit";
+import useAdminFocus from "@/hooks/useAdminFocus";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import PassengerPickupDialog from "@/components/directory/PassengerPickupDialog";
+import { DEFAULT_BUS_ART } from "@/components/BusArtwork";
 import { Link } from "react-router-dom";
 import BusLoader from "@/components/BusLoader";
 import { drawnRoad } from "@/lib/routeRoad";
@@ -46,7 +49,7 @@ function Seats({ bus }) {
     <div className="min-w-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <span className="break-words font-semibold">{bus.name}</span>
-        <span className="shrink-0 text-body-sm tabular-nums">{bus.riders}{cap ? ` / ${cap}` : ""} <span className="text-muted-foreground">assigned</span></span>
+        <span className="shrink-0 text-body-sm tabular-nums">{bus.riders}{cap ? ` / ${cap}` : ""} <span className="text-muted-foreground">Assigned</span></span>
       </div>
       <p className="truncate text-caption text-muted-foreground">{bus.route_name || "No route"}</p>
       {cap > 0 && (
@@ -77,6 +80,7 @@ export default function PlanPickupsTab({ companyId: fixedCompanyId = '' }) {
   const [issue, setIssue] = useState("all");
   const [search, setSearch] = useState("");
   const [activeKey, setActiveKey] = useState("");
+  const [pickupPerson, setPickupPerson] = useState(null);
   const [selected, setSelected] = useState(new Set());
   const [choice, setChoice] = useState(null);
   const detailRef = useRef(null);
@@ -188,8 +192,12 @@ export default function PlanPickupsTab({ companyId: fixedCompanyId = '' }) {
     } finally { actionLock.current = false; }
   };
 
+  // A route picked in the planner, explorer or Travel times: its riders only.
+  const [routeFocus, setRouteFocus] = useAdminFocus("route");
+  const focusRoute = routeFocus ? routes.find((r) => r.id === routeFocus) : null;
   const attention = people.filter((p) => !["ok", "no_pickup"].includes(p.status));
   const visible = people.filter((p) => {
+    if (focusRoute && p.route_id !== focusRoute.id) return false;
     if (view === "attention" && ["ok", "no_pickup"].includes(p.status)) return false;
     if (view === "ready" && p.status !== "ok") return false;
     if (view === "no_pickup" && p.status !== "no_pickup") return false;
@@ -218,6 +226,25 @@ export default function PlanPickupsTab({ companyId: fixedCompanyId = '' }) {
     setChoice(null);
     if (window.matchMedia("(max-width: 1023px)").matches) requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
+  const editPickup = (person) => {
+    review(person.key);
+    const personRouteId = person.key === active?.key
+      ? activeRoute?.id || person.route_id || person.nearby?.route_id || person.suggested?.route_id
+      : person.route_id || person.nearby?.route_id || person.suggested?.route_id;
+    const personRoute = routes.find((route) => route.id === personRouteId);
+    const pickupRoutes = personRoute
+      ? [personRoute]
+      : routes.filter((route) => route.company_id === person.company_id && route.active !== false);
+    setPickupPerson({
+      key: person.key,
+      name: person.name,
+      pickup_name: person.pickup?.name || "",
+      pickup_lat: person.pickup?.lat ?? null,
+      pickup_lng: person.pickup?.lng ?? null,
+      routes: pickupRoutes,
+      selected_route_id: personRoute?.id || "",
+    });
+  };
 
   if (error) return <EmptyState icon={TriangleAlert} title="Couldn't load the plan" action={<Button onClick={load}>Try again</Button>}>{error}</EmptyState>;
   if (!data) return <div className="grid place-items-center py-16"><BusLoader label="Sorting passengers onto buses…" /></div>;
@@ -225,6 +252,11 @@ export default function PlanPickupsTab({ companyId: fixedCompanyId = '' }) {
   return (
     <div className="space-y-4">
       <PageIntro>Review pickups and assign the right bus. Changes apply only after confirmation.</PageIntro>
+      {focusRoute && (
+        <FocusNote onClear={() => { setRouteFocus(""); setActiveKey(""); setChoice(null); }} clearLabel="Show all routes">
+          Showing riders of <span className="font-semibold">{focusRoute.name}</span> only.
+        </FocusNote>
+      )}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {!fixedCompanyId && companies.length > 1 && <div className="w-full sm:w-60"><Select value={companyId} onValueChange={changeCompany} disabled={!!busy}>
           <SelectTrigger aria-label="Company" className="rounded-xl"><SelectValue /></SelectTrigger>
@@ -262,10 +294,14 @@ export default function PlanPickupsTab({ companyId: fixedCompanyId = '' }) {
               return <li key={p.key} className={cn("flex items-start gap-3 rounded-xl border p-3 transition-colors", active?.key === p.key ? "border-primary bg-primary/8" : "border-border hover:bg-accent/40")}>
                 {canSelect && <Checkbox className="mt-2 h-5 w-5 shrink-0 max-md:h-11 max-md:w-11 max-md:min-w-11" aria-label={`Select ${p.name}`} checked={selected.has(p.key)} disabled={!!busy} onCheckedChange={(checked) => toggle(p.key, checked)} />}
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/15 text-caption font-bold text-primary" aria-hidden="true">{p.name.split(" ").slice(0, 2).map((n) => n[0]).join("")}</span><span className="min-w-0 break-words font-semibold">{p.name}</span><StatusChip tone={s.tone || "neutral"}>{s.label}</StatusChip></div>
-                  <p className="mt-2 text-body-sm text-muted-foreground"><MapPin className="mr-1 inline h-3.5 w-3.5" />{p.pickup?.name || (p.pickup ? "Saved pickup" : "No pickup set")}{p.route_name ? " · " + p.route_name : ""}</p>
-                  <p className="mt-1 text-body-sm">Current: <span className="text-muted-foreground">{p.bus_name || "No bus"}</span>{p.suggested && <> → <span className="font-semibold text-primary">{p.suggested.name}</span></>}</p>
-                  <Button className="mt-2 h-9" size="sm" variant="outline" aria-label={`Review ${p.name}`} onClick={() => review(p.key)}>Review pickup</Button>
+                  <button type="button" className="block w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Review ${p.name}`} onClick={() => review(p.key)}>
+                    <span className="flex flex-wrap items-center gap-2"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/15 text-caption font-bold text-primary" aria-hidden="true">{p.name.split(" ").slice(0, 2).map((n) => n[0]).join("")}</span><span className="min-w-0 break-words font-semibold">{p.name}</span><StatusChip tone={s.tone || "neutral"}>{s.label}</StatusChip></span>
+                    <span className="mt-2 block text-body-sm text-muted-foreground"><MapPin className="mr-1 inline h-3.5 w-3.5" />{p.pickup?.name || (p.pickup ? "Saved pickup" : "No pickup set")}{p.route_name ? " · " + p.route_name : ""}</span>
+                    <span className="mt-1 block text-body-sm">Current: <span className="text-muted-foreground">{p.bus_name || "No bus"}</span>{p.suggested && <> → <span className="font-semibold text-primary">{p.suggested.name}</span></>}</span>
+                  </button>
+                  <Button className="mt-2 h-9" size="sm" variant="outline" onClick={() => editPickup(p)} disabled={!!busy}>
+                    <MapPin className="mr-1.5 h-4 w-4" aria-hidden="true" />{p.pickup ? "Change pickup" : "Set pickup"}
+                  </Button>
                 </div>
               </li>;
             })}</ul>}
@@ -290,7 +326,7 @@ export default function PlanPickupsTab({ companyId: fixedCompanyId = '' }) {
             </div>}
             {active && eligible.length > 0 && <div className="space-y-3 rounded-xl border border-primary/25 bg-primary/5 p-4">
               <p className="text-caption font-semibold text-muted-foreground">{active.status === "ok" ? "Assigned bus" : chosen?.id === active.nearby?.bus_id && !active.suggested ? "Nearby bus option" : "Recommended bus"}</p>
-              {chosen && <div className="flex min-w-0 items-center gap-3"><img src="/images/transit-bus-3d.webp" alt="" className="h-20 w-24 shrink-0 object-contain" /><div className="min-w-0 flex-1"><Seats bus={chosen} /></div></div>}
+              {chosen && <div className="flex min-w-0 items-center gap-3"><img loading="lazy" decoding="async" src={DEFAULT_BUS_ART} alt="" className="h-20 w-24 shrink-0 object-contain" /><div className="min-w-0 flex-1"><Seats bus={chosen} /></div></div>}
               {eligible.length > 1 && <BusChoice label="Choose another bus" value={chosenId} onChange={(id) => setChoice({ key: active.key, id })} buses={eligible} disabled={!!busy} />}
               {chosen && chosen.id !== active.bus_id && <>
                 {chosen.capacity > 0 && chosen.riders >= chosen.capacity && <p className="text-body-sm text-warning">This bus is at its assigned capacity. Review seats before assigning.</p>}
@@ -317,7 +353,7 @@ export default function PlanPickupsTab({ companyId: fixedCompanyId = '' }) {
           </details>
         </div>
       </div>
+      {pickupPerson && <PassengerPickupDialog person={pickupPerson} routes={pickupPerson.routes} selectedRouteId={pickupPerson.selected_route_id} onClose={() => setPickupPerson(null)} onSaved={load} />}
     </div>
   );
 }
-

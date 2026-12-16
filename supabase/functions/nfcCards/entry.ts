@@ -1,8 +1,10 @@
+import { changePassengerCompany, removePassenger } from '../_shared/passengerCompany.ts';
 import { retry429 } from '../_shared/retry429.ts';
 import { CARD_STATUS_TEXT, STOP_REASON, STOP_STATUSES, canReactivate, cardStatus } from '../_shared/cardStatus.ts';
 import { signupDay } from '../_shared/signupDay.ts';
 import { cardEmail, rideChangedEmail, sendAccountEmail } from '../_shared/accountEmails.ts';
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { clientForOperator } from '../_shared/operators.ts';
 
 
 async function liveMembership(base44, row, companyReads = new Map()) {
@@ -23,13 +25,13 @@ async function liveMembership(base44, row, companyReads = new Map()) {
 async function approvedCompanies(base44, user, scope) {
   const rows = await base44.asServiceRole.entities.CompanyMembership.filter({ user_id: user.id, active: true }, '-updated_date', 100);
   const approved=[];
-  for(const row of rows) if(row.scope === (scope || (user.role === 'company' ? 'manager' : 'passenger')) && await liveMembership(base44,row)) approved.push(row.company_id);
+  const companyReads=new Map();for(const row of rows) if(row.scope === (scope || (user.role === 'company' ? 'manager' : 'passenger')) && await liveMembership(base44,row,companyReads)) approved.push(row.company_id);
   return approved;
 }
 async function approvedStaffIds(base44, companyId) {
   const rows = await base44.asServiceRole.entities.CompanyMembership.filter({ company_id: companyId, active: true, scope: 'passenger' }, '-updated_date', 5000);
   const ids=new Set();
-  for(const row of rows) if(await liveMembership(base44,row)) ids.add(row.user_id);
+  const companyReads=new Map();for(const row of rows) if(await liveMembership(base44,row,companyReads)) ids.add(row.user_id);
   return ids;
 }
 
@@ -38,7 +40,8 @@ async function approvedStaffIds(base44, companyId) {
 // match on, so an issued card works for check-in straight away.
 //
 // Actions: people · issue · verify · revoke (suspend / lost / revoke) ·
-// reactivate · add_holder · set_bus · send_to_bus · keypad_code
+// reactivate · add_holder · set_bus · send_to_bus · keypad_code ·
+// set_company · remove_person (admins only)
 // Admins see everyone; company managers only their own company.
 // Bus staff belong to a company and are linked to one bus; their card list
 // is sent to that bus's boarding tablet.
@@ -51,6 +54,7 @@ function randomDigits(len) {
 
 const normalizeUid = (v) => String(v || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
 const clean = (v, max = 120) => String(v ?? '').replace(/[\u0000-\u001F\u007F<>]/g, '').trim().slice(0, max);
+const flagActive = (on, until) => !!on && !!until && Date.parse(until) > Date.now();
 
 const ACCESS_BY_ROLE = {
   Driver: 'DEPOT_DRIVER_ZONE',
@@ -132,14 +136,17 @@ async function loadPeople(base44, companyFilter) {
       employee_id: c.employee_id || u.employee_id || '', company_id: c.company_id || '', company_name: c.company_name || '', phone: c.phone || u.phone || '', photo_url: u.photo_url || '', registered: !!u.id,
       pickup_name: c.pickup_name || u.pickup_name || '', pickup_lat: c.pickup_lat ?? u.pickup_lat, pickup_lng: c.pickup_lng ?? u.pickup_lng, dropoff_name: c.dropoff_name || '', dropoff_lat: c.dropoff_lat, dropoff_lng: c.dropoff_lng,
       vehicle_id: c.vehicle_id || '', assigned_vehicle: (c.vehicle_id && vehicleName.get(c.vehicle_id)) || c.vehicle_name || '',
-      legacy_tag: (useAccount ? u.nfc_tag_id : c.nfc_card_tag) || '', access_code: c.access_code || '' });
+      legacy_tag: (useAccount ? u.nfc_tag_id : c.nfc_card_tag) || '', access_code: c.access_code || '',
+      late_active: flagActive(u.late_snooze_active, u.late_until), late_until: u.late_until || null,
+      skip_active: flagActive(u.skip_pickup_today, u.skip_pickup_until), skip_until: u.skip_pickup_until || null });
   }
   for (const [email, u] of staffUsers) {
     if (contactEmails.has(u.company_id + ':' + email) || !inCompany(u.company_id)) continue;
     people.push({ source: 'user', id: u.id, type: 'staff', role: 'Staff', name: u.display_name || u.full_name || u.email, email: u.email || '',
       employee_id: u.employee_id || '', company_id: u.company_id || '', company_name: companyName.get(u.company_id) || '', phone: u.phone || '', photo_url: u.photo_url || '', registered: true,
       pickup_name: u.pickup_name || '', pickup_lat: u.pickup_lat, pickup_lng: u.pickup_lng, vehicle_id: u.vehicle_id || '', assigned_vehicle: vehicleName.get(u.vehicle_id) || u.vehicle_name || '', legacy_tag: u.nfc_tag_id || '',
-      access_code: '' });
+      access_code: '', late_active: flagActive(u.late_snooze_active, u.late_until), late_until: u.late_until || null,
+      skip_active: flagActive(u.skip_pickup_today, u.skip_pickup_until), skip_until: u.skip_pickup_until || null });
   }
   for (const h of holders) {
     if (!inCompany(h.company_id)) continue;
@@ -256,13 +263,19 @@ async function loadVehicleFor(base44, vehicleId, companyFilter) {
 
 // Who (if anyone) already holds this UID, from card records or older badge fields.
 async function findOwner(base44, uid) {
-  const sr = base44.asServiceRole.entities;
+  // A card number is unique across every operator, so look everywhere; but a
+  // holder of another operator is never named (shared/operators.ts).
+  const sr = base44.asServiceRole.everyone || base44.asServiceRole.entities;
+  const op = base44.asServiceRole.operatorId || '';
+  const elsewhere = (row) => !!op && !!row?.operator_id && row.operator_id !== op;
   const [cards, contacts, users, drivers] = await Promise.all([
     sr.NfcCard.filter({ card_uid: uid, is_active: true }),
     sr.Contact.filter({ nfc_card_tag: uid }),
     Promise.resolve([]),
     sr.Driver.filter({ nfc_card_uid: uid }),
   ]);
+  const first = cards[0] || contacts[0] || users[0] || drivers[0];
+  if (elsewhere(first)) return { key: 'elsewhere', name: 'another operator', card: null, elsewhere: true };
   if (cards.length) return { key: `${cards[0].holder_source}:${cards[0].holder_id}`, name: cards[0].holder_name, card: cards[0] };
   if (contacts.length) return { key: `contact:${contacts[0].id}`, name: contacts[0].name };
   if (users.length) return { key: `user:${users[0].id}`, name: users[0].full_name || users[0].email };
@@ -299,12 +312,15 @@ async function allocatePassengerCode(base44,person,companyId) {
 }
 export default async function (req) {
   try {
-    const base44 = createClientFromRequest(req);
-    const user = await base44.auth.me().catch(error => {
+    const client = createClientFromRequest(req);
+    const user = await client.auth.me().catch(error => {
       if ((error?.status ?? error?.response?.status) === 401) return null;
       throw error;
     });
     if (!user || !['admin', 'company'].includes(user.role)) return Response.json({ error: 'Admins only' }, { status: 403 });
+    // An admin works inside their own operator (shared/operators.ts): every
+    // helper below reads and writes through this client.
+    const base44 = clientForOperator(client, user);
     const approved = user.role === 'admin' ? [] : await approvedCompanies(base44, user);
     if (user.role === 'company' && approved.length !== 1) return Response.json({ error: 'Approved company membership required' }, { status: 403 });
     const companyFilter = user.role === 'company' ? approved[0] : null;
@@ -317,11 +333,40 @@ export default async function (req) {
         return Response.json(await loadPeople(base44, companyFilter));
       case 'directory': {
         const { people, vehicles } = await loadPeople(base44, companyFilter);
-        const fields = ['key','source','id','name','email','phone','photo_url','company_id','company_name','employee_id','vehicle_id','assigned_vehicle','pickup_name','pickup_lat','pickup_lng','registered','status','directory_type','dropoff_name','dropoff_lat','dropoff_lng'];
+        const fields = ['key','source','id','name','email','phone','photo_url','company_id','company_name','employee_id','vehicle_id','assigned_vehicle','pickup_name','pickup_lat','pickup_lng','registered','status','directory_type','dropoff_name','dropoff_lat','dropoff_lng','late_active','late_until','skip_active','skip_until'];
         return Response.json({
           people: people.filter(p => p.type === 'staff').map(p => Object.fromEntries(fields.filter(k => p[k] !== undefined).map(k => [k,p[k]]))),
           vehicles,
         });
+      }
+
+      case 'set_company': {
+        if (user.role !== 'admin') return Response.json({ error: 'Only admins can assign a company' }, { status: 403 });
+        if (typeof body.company_id !== 'string' || !body.company_id) return Response.json({ error: 'Choose a company' }, { status: 400 });
+        const company = await sr.Company.get(body.company_id);
+        if (!company) return Response.json({ error: 'Company not found' }, { status: 404 });
+        const { people } = await loadPeople(base44, null);
+        const person = people.find(p => p.key === body.person_key && p.type === 'staff');
+        if (!person) return Response.json({ error: 'Passenger not found' }, { status: 404 });
+        if (person.company_id === company.id) return Response.json({ ok: true });
+        await changePassengerCompany(sr, person, company);
+        await audit(base44, user, { action: 'update', entity: person.source === 'user' ? 'User' : 'Contact', record_id: person.id, summary: `Assigned ${person.name} to ${company.name}` });
+        await refreshCompanyTablets(base44, person.company_id);
+        return Response.json({ ok: true });
+      }
+
+      // Admin → Passengers → Remove passenger: out completely (see removePassenger).
+      case 'remove_person': {
+        if (user.role !== 'admin') return Response.json({ error: 'Only admins can remove a passenger' }, { status: 403 });
+        const { people } = await loadPeople(base44, null);
+        const person = people.find(p => p.key === body.person_key && p.type === 'staff');
+        if (!person) return Response.json({ error: 'Passenger not found' }, { status: 404 });
+        const done = await removePassenger(sr, person, base44.asServiceRole.deleteSignIn?.bind(base44.asServiceRole));
+        await audit(base44, user, { action: 'delete', entity: person.source === 'user' ? 'User' : 'Contact', record_id: person.id, page: '/admin/directory',
+          summary: `Removed passenger ${person.name}: ${done.cards} card${done.cards === 1 ? '' : 's'} stopped${done.logins ? ', app login deleted' : ''}` });
+        // Their boarding tablets drop them at the next list download.
+        for (const companyId of done.companies) await refreshCompanyTablets(base44, companyId);
+        return Response.json({ ok: true, cards_stopped: done.cards, login_deleted: done.logins > 0 });
       }
 
       case 'issue': {
@@ -532,7 +577,7 @@ export default async function (req) {
         const liveRows = async (userId) => {
           const rows = await sr.CompanyMembership.filter({ user_id: userId, company_id: person.company_id, scope: 'passenger', active: true }, '-updated_date', 100);
           const out = [];
-          for (const row of rows) if (row.company_id === person.company_id && await liveMembership(base44, row)) out.push(row);
+          const companyReads=new Map();for (const row of rows) if (row.company_id === person.company_id && await liveMembership(base44,row,companyReads)) out.push(row);
           return out;
         };
         if (person.source === 'contact') {
@@ -573,8 +618,8 @@ export default async function (req) {
 
       // Sign-up day at a hotel (Admin → Sign-up day), for the same people:
       // admins, and a hotel's own approved manager for that hotel only.
-      case 'signup_state': case 'signup_claim': case 'signup_app': case 'signup_add': case 'signup_import': case 'signup_invite':
-        return await signupDay(base44, user, body, { companyFilter, loadPeople, audit });
+      case 'signup_remove': case 'signup_state': case 'signup_claim': case 'signup_app': case 'signup_add': case 'signup_import': case 'signup_invite': case 'signup_edit': case 'signup_start_day': case 'signup_history':
+        return await signupDay(base44, user, body, { companyFilter, loadPeople, linkedStaffIds: approvedStaffIds, audit });
 
       default:
         return Response.json({ error: 'Unknown action' }, { status: 400 });

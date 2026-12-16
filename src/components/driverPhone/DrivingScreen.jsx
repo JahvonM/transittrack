@@ -1,9 +1,11 @@
 import React from "react";
 import { Bus } from "lucide-react";
+import { SosButton } from "@/components/driverPhone/SosButton";
 
-// Covers the whole app while the bus is moving: nothing to read or tap.
+// Covers the whole app while the bus is moving: nothing to read or tap
+// except SOS.
 // It lifts by itself once the bus has been stopped for a few seconds.
-export default function DrivingScreen({ busName, waiting, sendingGps }) {
+export default function DrivingScreen({ busName, waiting, sendingGps, onSos, sosSent = false }) {
   return (
     <div role="alertdialog" aria-modal="true" aria-labelledby="driving-title" aria-describedby="driving-body"
       className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-background px-6 text-center">
@@ -16,6 +18,9 @@ export default function DrivingScreen({ busName, waiting, sendingGps }) {
       </p>
       {waiting > 0 && <p className="text-body text-muted-foreground">{waiting} new message{waiting === 1 ? "" : "s"} waiting</p>}
       {sendingGps && <p className="text-body-sm font-semibold text-primary">Sending the bus position (backup GPS)</p>}
+      {/* An emergency can't wait for the bus to stop. */}
+      {sosSent ? <p role="alert" className="text-title-sm font-bold text-danger">SOS sent. Dispatch has been alerted.</p>
+        : onSos && <SosButton onSos={onSos} large className="mt-4 w-full max-w-xs" />}
     </div>
   );
 }

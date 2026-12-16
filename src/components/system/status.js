@@ -2,6 +2,7 @@ import {
   CircleCheck, TriangleAlert, OctagonAlert, Info, WifiOff, Radio, Circle,
   Navigation, PauseCircle, Gauge, Siren, Wrench,
 } from "lucide-react";
+import { serverNow } from "@/lib/serverClock";
 
 // Status tones. Lime ("live") is the brand accent and marks live/active
 // things only; the other tones use the fixed status palette in index.css.
@@ -30,7 +31,7 @@ const VEHICLE = {
   idle: { tone: "neutral", label: "Idle", icon: PauseCircle },
   speeding: { tone: "warning", label: "Speeding", icon: Gauge },
   emergency: { tone: "danger", label: "Emergency", icon: Siren },
-  offline: { tone: "offline", label: "Offline", icon: WifiOff },
+  offline: { tone: "offline", label: "Off duty", icon: WifiOff },
   maintenance: { tone: "warning", label: "Maintenance", icon: Wrench },
 };
 
@@ -45,8 +46,19 @@ export function vehicleStatusMeta(status) {
 export function freshnessOf(updatedAt, { now = Date.now(), liveMs = 2 * 60_000, lostMs = 10 * 60_000 } = {}) {
   const t = updatedAt ? new Date(updatedAt).getTime() : NaN;
   if (!Number.isFinite(t)) return { state: "unknown", ageMs: null };
-  const ageMs = Math.max(0, now - t);
+  // `now` is this device's clock; a bus's fix time comes from the bus. A device
+  // whose clock is off is corrected to the server's time (lib/serverClock).
+  const ageMs = Math.max(0, serverNow(now) - t);
   return { state: ageMs <= liveMs ? "live" : ageMs <= lostMs ? "stale" : "lost", ageMs };
+}
+
+export function vehicleOnline(vehicle, now = Date.now()) {
+  return Boolean(
+    vehicle?.tracking_active &&
+    vehicle.current_lat != null &&
+    vehicle.current_lng != null &&
+    freshnessOf(vehicle.last_location_update, { now }).state === "live"
+  );
 }
 
 export function formatAge(ageMs) {

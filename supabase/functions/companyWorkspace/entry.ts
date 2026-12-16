@@ -1,15 +1,18 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { riderMembershipLive } from '../_shared/routeRiders.ts';
+import { forOperator } from '../_shared/operators.ts';
 
 const project=(row,fields)=>Object.fromEntries(fields.map(key=>[key,row[key]??null]));
 const pick=(rows,fields)=>rows.map(row=>project(row,fields.split(' ')));
 export default async function(req) {
  try {
-  const client=createClientFromRequest(req), db=client.asServiceRole.entities;
+  const client=createClientFromRequest(req), all=client.asServiceRole.entities;
   const session=await client.auth.me();
   if(!session)return Response.json({error:'Sign in required'},{status:401});
-  const user=await db.User.get(session.id);
+  const user=await all.User.get(session.id);
   if(!user || user.id!==session.id || user.role!=='admin')return Response.json({error:'Administrators only'},{status:403});
+  // Their own operator's companies only (shared/operators.ts).
+  const db=forOperator(all,user);
   const body=await req.json();
   if(typeof body.company_id!=='string' || !body.company_id || body.company_id.length>200)return Response.json({error:'Choose a company'},{status:400});
   const company=await db.Company.get(body.company_id);
@@ -25,10 +28,13 @@ export default async function(req) {
    if(await riderMembershipLive(db,row,codes))memberships.push(row);
   }
   const ids=[...new Set(memberships.map(row=>row.user_id))], users=[];
-  for(let at=0;at<ids.length;at+=100) users.push(...await db.User.filter({id:{$in:ids.slice(at,at+100)}},'-updated_date',100));
+  // The company's members, whichever operator their account started in.
+  for(let at=0;at<ids.length;at+=100) users.push(...await all.User.filter({id:{$in:ids.slice(at,at+100)}},'-updated_date',100));
   const people=memberships.flatMap(m=>{
    const u=users.find(u=>u.id===m.user_id);
-   return u?[{id:m.id,user_id:u.id,name:u.display_name||u.full_name||u.email||'Member',email:u.email||'',phone:u.phone||'',scope:m.scope,vehicle_id:m.vehicle_id||''}]:[];
+   const lateActive=!!u?.late_snooze_active&&!!u?.late_until&&Date.parse(u.late_until)>Date.now();
+   const skipActive=!!u?.skip_pickup_today&&!!u?.skip_pickup_until&&Date.parse(u.skip_pickup_until)>Date.now();
+   return u?[{id:m.id,user_id:u.id,name:u.display_name||u.full_name||u.email||'Member',email:u.email||'',phone:u.phone||'',scope:m.scope,vehicle_id:m.vehicle_id||'',late_active:lateActive,late_until:u.late_until||null,skip_active:skipActive,skip_until:u.skip_pickup_until||null}]:[];
   });
   return Response.json({
    vehicles:pick(rows.Vehicle,'id name plate_number capacity status route_id driver_name driver_email in_service'),

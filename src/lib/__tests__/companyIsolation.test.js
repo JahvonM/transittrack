@@ -31,7 +31,7 @@ function sdk(role='company',approved=true) {
   Advertisement:[{id:'ad',title:'Public ad',active:true}],
   GroupMessage:[{id:'message-a',company_id:'a',vehicle_id:'bus-a',channel:'staff',text:'Hello',sender_id:'other'},{id:'message-b',company_id:'b',channel:'staff',text:'Private B'}],
  };
- let writes=0;
+ let writes=0, profileWrites=0;
  const entities=new Proxy({}, {get:(_,name)=>({
   get:async id=>(tables[name]||[]).find(r=>r.id===id),
   filter:async(query,_sort,limit,skip=0)=>(tables[name]||[]).filter(r=>match(r,query)).slice(skip,skip+(limit||1000)),
@@ -40,7 +40,15 @@ function sdk(role='company',approved=true) {
   update:async(id,data)=>{writes++;return Object.assign((tables[name]||[]).find(r=>r.id===id),data);},
   delete:async id=>{writes++;tables[name]=(tables[name]||[]).filter(r=>r.id!==id);},
  })});
- return {tables,writes:()=>writes,auth:{me:async()=>role?user:null},asServiceRole:{entities}};
+ return {tables,writes:()=>writes,profileWrites:()=>profileWrites,auth:{me:async()=>role?user:null},asServiceRole:{
+  entities,
+  updateUserProfile:async(id,data)=>{
+   profileWrites++;
+   const row=tables.User.find(item=>item.id===id);
+   const displayName=String(data.display_name??data.full_name??'').trim();
+   return Object.assign(row,data,{display_name:displayName,full_name:displayName||row.email||row.full_name||''});
+  },
+ }};
 }
 const request=body=>new Request('https://test.local',{method:'POST',body:JSON.stringify(body)});
 async function call(client,body) {
@@ -74,8 +82,19 @@ describe('company and role access boundaries',()=>{
  });
  it('allows own-company writes and refuses changing company assignment',async()=>{
   const client=sdk();
-  expect((await call(client,{entity:'Vehicle',operation:'update',id:'bus-a',data:{name:'Updated'}})).status).toBe(200);
-  expect((await call(client,{entity:'Vehicle',operation:'update',id:'bus-a',data:{company_id:'b'}})).status).toBe(403);
+  expect((await call(client,{entity:'Fault',operation:'create',data:{vehicle_id:'bus-a',company_id:'a',title:'Allowed'}})).status).toBe(200);
+  expect([400,403]).toContain((await call(client,{entity:'Fault',operation:'create',data:{vehicle_id:'bus-a',company_id:'b',title:'Moved'}})).status);
+ });
+ it('shows a company its buses and routes but never lets it change them',async()=>{
+  const client=sdk();
+  expect((await call(client,{entity:'Vehicle',operation:'get',id:'bus-a'})).status).toBe(200);
+  for(const req of [
+   {entity:'Vehicle',operation:'update',id:'bus-a',data:{name:'Updated'}},
+   {entity:'Vehicle',operation:'create',data:{name:'New bus',company_id:'a'}},
+   {entity:'Vehicle',operation:'delete',id:'bus-a'},
+   {entity:'Route',operation:'create',data:{name:'New route',company_id:'a',stops:[]}},
+  ]) expect((await call(client,req)).status).toBe(403);
+  expect(client.writes()).toBe(0);
  });
  it('rejects cross-company related records and mismatched vehicle assignment',async()=>{
   const client=sdk();
@@ -121,7 +140,9 @@ describe('company and role access boundaries',()=>{
    const result=await call(sdk(role),{entity:'Advertisement',operation,id:'ad',data:{title:'Changed'}});
    expect([401,403]).toContain(result.status);
   }
-  for(const role of ['admin','company']) { const client=sdk(role);client.tables.Advertisement[0].company_id='a';expect((await call(client,{entity:'Advertisement',operation:'update',id:'ad',data:{title:'Changed'}})).status).toBe(200); }
+  for(const role of ['admin','company']) { const client=sdk(role);if(role==='admin')client.tables.User[0].platform_owner=true;client.tables.Advertisement[0].company_id='a';expect((await call(client,{entity:'Advertisement',operation:'update',id:'ad',data:{title:'Changed'}})).status).toBe(200); }
+  // Ads are a main admin's: other admins can't change them.
+  expect((await call(sdk('admin'),{entity:'Advertisement',operation:'update',id:'ad',data:{title:'Changed'}})).status).toBe(403);
  });
  it('requires authentication for other public entity reads',async()=>{
   for(const entity of ['Vehicle','Company','Contact','StaffCheckIn','Fault']) expect((await call(sdk(null),{entity,operation:'list'})).status).toBe(401);
@@ -130,6 +151,21 @@ describe('company and role access boundaries',()=>{
   const client=sdk('staff');
   expect((await call(client,{entity:'User',operation:'update',id:'caller',data:{phone:'555'}})).status).toBe(200);
   for(const data of [{company_id:'b'},{role:'company'},{nfc_tag_id:'OTHER'},{access_code:'12345'}]) expect((await call(client,{entity:'User',operation:'update',id:'caller',data})).status).toBe(403);
+ });
+ it('refuses profile text thousands of characters long, but keeps normal edits',async()=>{
+  const client=sdk('staff');
+  const essay='word '.repeat(5000);
+  for(const field of ['display_name','full_name','phone','home_address','pickup_name','boarding_note']) {
+   const res=await call(client,{entity:'User',operation:'update',id:'caller',data:{[field]:essay}});
+   expect([field,res.status]).toEqual([field,400]);
+   expect(res.data.error).toMatch(/too long: up to \d+ characters/);
+  }
+  expect((await call(client,{entity:'User',operation:'update',id:'caller',data:{display_name:'😀 Pat Smith',boarding_note:'A lower step, please. '.repeat(20).trim(),home_address:'Lot 12, Grand Anse, St. George'}})).status).toBe(200);
+  expect(client.profileWrites()).toBe(1);
+  expect(client.tables.User[0]).toMatchObject({display_name:'😀 Pat Smith',full_name:'😀 Pat Smith'});
+  expect((await call(client,{entity:'User',operation:'update',id:'caller',data:{full_name:'Legacy Name'}})).status).toBe(200);
+  expect(client.profileWrites()).toBe(2);
+  expect(client.tables.User[0]).toMatchObject({display_name:'Legacy Name',full_name:'Legacy Name'});
  });
  it('requires an explicit admin assignment to approve company membership',async()=>{
   const client=sdk('admin');
@@ -207,4 +243,30 @@ describe('company and role access boundaries',()=>{
   expect((await call(client,{...body,data:{...body.data,request_actor_id:'other'}})).status).toBe(400);
  });
 
+});
+
+// Admin lists: Remove → Hide from this list (kept, hidden_at set) or Delete.
+describe('hiding and deleting from the admin lists',()=>{
+ const seed=client=>Object.assign(client.tables,{
+  Incident:[{id:'inc-a',company_id:'a',vehicle_id:'bus-a',title:'Incident A'}],
+  Trip:[{id:'trip-a',company_id:'a',vehicle_id:'bus-a',status:'completed'}],
+  InspectionResult:[{id:'ins-a',company_id:'a',vehicle_id:'bus-a'}],
+  Broadcast:[{id:'msg-a',company_id:'a',title:'Hello'}],
+  LostItemReport:[{id:'lost-a',company_id:'a',description:'Umbrella'}],
+ });
+ const ROWS=[['Fault','fault-a'],['Incident','inc-a'],['Trip','trip-a'],['InspectionResult','ins-a'],['Broadcast','msg-a'],['LostItemReport','lost-a']];
+ it.each(ROWS)('an administrator can hide a %s and show it again, and delete it',async(entity,id)=>{
+  const client=sdk('admin');seed(client);
+  const at='2026-11-24T10:00:00.000Z';
+  expect((await call(client,{entity,operation:'update',id,data:{hidden_at:at}})).status).toBe(200);
+  expect(client.tables[entity].find(r=>r.id===id).hidden_at).toBe(at);
+  expect((await call(client,{entity,operation:'update',id,data:{hidden_at:null}})).status).toBe(200);
+  expect((await call(client,{entity,operation:'delete',id})).status).toBe(200);
+  expect(client.tables[entity].find(r=>r.id===id)).toBeUndefined();
+ });
+ it('only an administrator can hide records',async()=>{
+  const client=sdk('company');seed(client);
+  expect((await call(client,{entity:'Fault',operation:'update',id:'fault-a',data:{hidden_at:'2026-11-24T10:00:00.000Z'}})).status).toBe(403);
+  expect(client.tables.Fault.find(r=>r.id==='fault-a').hidden_at).toBeUndefined();
+ });
 });

@@ -6,28 +6,29 @@ import { addBreadcrumb } from "@/lib/breadcrumbs";
 import useFutureAppearance from "@/hooks/useFutureAppearance";
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SupportNumberSetting from "@/components/admin/SupportNumberSetting";
+import BusinessDetailsSetting from "@/components/admin/BusinessDetailsSetting";
 import { Navigate, Link, useParams, useNavigate } from "react-router-dom";
+import { adminPath } from "@/lib/adminMenu";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
+import { canOpenSection, isMainAdmin, MAIN_ADMIN_SECTIONS } from "@/lib/mainAdmin";
 import { EmbeddedLayout } from "@/components/AppLayout";
 import PullToRefresh from "@/components/PullToRefresh";
 import AdminShell from "@/components/admin/AdminShell";
 import AdminOverview from "@/components/admin/AdminOverview";
 import JobsTab from "@/components/jobs/JobsTab";
-import LiveFleetTab from "@/components/admin/LiveFleetTab";
+import LiveFleetPage from "@/components/admin/fleet/LiveFleetPage";
 import CompletedTripsTab from "@/components/admin/CompletedTripsTab";
 import ProfileInfo from "@/components/ProfileInfo";
 import DriversTab from "@/components/admin/DriversTab";
 import VehiclesTab from "@/components/admin/VehiclesTab";
 import KioskTablets from "@/components/admin/KioskTablets";
-import CheckInLog from "@/components/admin/CheckInLog";
 import MessagingTab from "@/components/admin/MessagingTab";
 import AdsTab from "@/components/admin/AdsTab";
 import CompaniesTab from "@/components/admin/CompaniesTab";
 import UsersTab from "@/components/admin/UsersTab";
 import ServiceQueueTab from "@/components/admin/ServiceQueueTab";
 import FaultsTab from "@/components/admin/FaultsTab";
-import PartsTab from "@/components/admin/PartsTab";
 import MaintenanceScheduleTab from "@/components/admin/MaintenanceScheduleTab";
 import MaintenanceCalendarTab from "@/components/admin/MaintenanceCalendarTab";
 import InspectionTemplatesTab from "@/components/admin/InspectionTemplatesTab";
@@ -41,6 +42,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Car,
+  Tv,
   ChevronDown,
   ExternalLink,
   FlaskConical,
@@ -72,19 +74,17 @@ import {
   Bug,
   Database,
   ChevronRight,
+  Network,
 } from "lucide-react";
 import { DATASETS, PAGE, SECTION_DATA } from "@/lib/adminData";
 import BusLoader from "@/components/BusLoader";
 import ShiftsTab from "@/components/admin/ShiftsTab";
 import AuditLogTab from "@/components/admin/AuditLogTab";
-import CardIssuingTab from "@/components/admin/CardIssuingTab";
-import CardDesignerTab from "@/components/admin/CardDesignerTab";
-import FleetHealthTab from "@/components/admin/FleetHealthTab";
 import LostItemsTab from "@/components/admin/LostItemsTab";
-import FleetWorkspace from "@/components/admin/FleetWorkspace";
 import TravelTimesTab from "@/components/admin/TravelTimesTab";
 import { loadScreen, saveScreen } from "@/lib/savedScreen";
 import "@/components/admin/adminApple.css";
+import "@/components/admin/adminSea.css";
 
 // The overview's lists are kept on this device (for this admin, up to a day)
 // so the console opens with them straight away and refreshes behind them.
@@ -106,6 +106,8 @@ const PORTAL_LINKS = [
 // Full pages that also open inside the admin area, under the sidebar, so the
 // management tools are one click away instead of behind the Overview.
 const ADMIN_PAGES = {
+  // Reports → Master report: every report's headline numbers and bar charts.
+  "master-report": lazy(() => import("@/pages/MasterReport")),
   "vehicle-logs": lazy(() => import("@/pages/VehicleLogs")),
   "driving-reports": lazy(() => import("@/pages/DrivingReports")),
   "route-analytics": lazy(() => import("@/pages/RouteAnalytics")),
@@ -113,13 +115,17 @@ const ADMIN_PAGES = {
   "route-planner": lazy(() => import("@/pages/RoutePlanner")),
   "route-explorer": lazy(() => import("@/pages/RouteExplorer")),
   "plan-pickups": lazy(() => import("@/components/admin/PlanPickupsTab")),
+  "staff-schedule": lazy(() => import("@/components/admin/StaffScheduleTab")),
   "service-history": lazy(() => import("@/pages/ServiceHistory")),
   "incident-reports": lazy(() => import("@/pages/IncidentReports")),
   "safety-standards": lazy(() => import("@/pages/SafetyStandards")),
-  directory: lazy(() => import("@/pages/StaffDirectory")),
   // A team at a hotel signs its staff up together, each on their own device.
   "signup-day": lazy(() => import("@/components/admin/signup/SignupDayTab")),
   "office-displays": lazy(() => import("@/components/admin/displays/OfficeDisplaysTab")),
+  // Download McSween Transport Desktop for Windows; in the desktop app, open its Updates.
+  "desktop-app": lazy(() => import("@/components/admin/DesktopAppTab")),
+  // Main admins: every transport operator (docs/operators.md).
+  operators: lazy(() => import("@/components/admin/OperatorsTab")),
   "ride-history": lazy(() => import("@/pages/RideHistory")),
   "passenger-bookings": lazy(() => import("@/pages/PassengerBookings")),
   // Requests and problems passengers send from the app (passengerCases).
@@ -140,18 +146,34 @@ const MGMT_LINKS = [
   { to: "/admin/fleet-analytics", label: "Fleet Analytics", icon: LineChart },
   { to: "/admin/ride-history", label: "Ride History", icon: History },
   { to: "/admin/passenger-bookings", label: "Passenger Bookings", icon: BookOpen },
-  { to: "/admin/directory", label: "Passenger directory", icon: Users },
+  { to: "/admin/directory", label: "Passengers", icon: Users },
   { to: "/notifications", label: "Notifications", icon: Bell },
   { to: "/admin/support", label: "Passenger Support", icon: LifeBuoy },
 ];
 
+// Passengers is one page; card issuing, card design and the sign-in log open on it.
+const PassengersPage = lazy(() => import("@/components/admin/passengers/PassengersPage"));
+const PASSENGER_SECTIONS = ["directory", "cards", "card-designs", "checkins"];
+// Live fleet is one page too; Fleet workspace and Fleet health open on it.
+const FLEET_SECTIONS = ["fleet", "fleet-workspace", "health"];
+
 export default function Admin() {
   const { user, logout, checkUserAuth } = useAuth();
   useFutureAppearance(user?.role === "admin", "tt-admin-app");
+  // The website look (adminSea.css), on <html> so dialogs get it too.
+  useEffect(() => {
+    if (user?.role !== "admin") return undefined;
+    const root = document.documentElement;
+    root.classList.add("tt-admin-sea");
+    return () => root.classList.remove("tt-admin-sea");
+  }, [user?.role]);
   const { permission: pushPermission, enableNotifications } = usePushNotifications({ email: user?.email, role: "admin" });
   const navigate = useNavigate();
   const { section: urlSection } = useParams();
   const section = urlSection === "location-timeline" ? "fleet" : urlSection || "overview";
+  // The main admins' sections (lib/mainAdmin.js) show who can open them instead.
+  const mainAdmin = isMainAdmin(user);
+  const view = canOpenSection(user, section) ? section : "main-admin-only";
   // Each section asks only for the lists it shows (see lib/adminData). Lists
   // are kept once loaded, so coming back to a section is instant, and a change
   // made inside a tab refreshes just that section's lists.
@@ -171,10 +193,10 @@ export default function Admin() {
   const adminLoader=useMemo(()=>createAdminBatchLoader(keys=>withRateLimitRetry(()=>base44.functions.invoke("entityAccess",{entity:"AdminBootstrap",operation:"list",datasets:keys}))),[user?.id]);
 
 
-  const go = (s) => navigate("/admin/" + s);
+  const go = (s) => navigate(adminPath(s));
 
   const sectionKeys = useMemo(
-    () => section === "directory" ? [] : ["vehicles", ...(SECTION_DATA[section] || [])].filter((k, i, a) => a.indexOf(k) === i),
+    () => PASSENGER_SECTIONS.includes(section) ? [] : ["vehicles", ...(SECTION_DATA[section] || [])].filter((k, i, a) => a.indexOf(k) === i),
     [section]
   );
 
@@ -244,6 +266,8 @@ export default function Admin() {
   // A tab that saved something re-reads its own section, not the whole console.
   // Whatever another section had cached may now be out of date, so it re-reads
   // the next time it is opened instead of showing a stale number.
+  // Pages that load their own lists (Passengers) reload when this changes.
+  const [refreshTick, setRefreshTick] = useState(0);
   const refresh = async () => {
     // Pages that load their own data (App errors, Notifications) reload too.
     window.dispatchEvent(new Event("tt-admin-refresh"));
@@ -414,7 +438,7 @@ export default function Admin() {
 
   const linkGroup = (title, Icon, links, note) => (
     <div>
-      <h3 className="flex items-center gap-2 text-body-sm font-bold uppercase tracking-wide text-muted-foreground">
+      <h3 className="flex items-center gap-2 text-body-sm font-bold text-muted-foreground">
         <Icon className="h-4 w-4" aria-hidden="true" /> {title}
       </h3>
       {note && <p className="mt-1 text-body-sm text-muted-foreground">{note}</p>}
@@ -459,9 +483,16 @@ export default function Admin() {
         pushPermission={pushPermission}
         onEnableNotifications={enableNotifications}
       >
-        <PullToRefresh onRefresh={refresh}>
+        <PullToRefresh inPageActions onRefresh={async () => { setRefreshTick((t) => t + 1); await refresh(); }}>
         {failedKeys.length>0 && <ErrorState compact title={problem.title} description={problem.description} onRetry={retryFailed} retrying={retrying}/>}
-        {section === "overview" && (
+        {view === "main-admin-only" && (
+          <section role="status" className="rounded-2xl border border-border bg-card px-5 py-6">
+            <h2 className="text-title-sm font-bold">Only a main admin can open this</h2>
+            <p className="mt-1 text-body-sm text-muted-foreground">Ask McSween Transport's main admin if you need something here.</p>
+            <Button className="mt-4" variant="outline" onClick={() => go("overview")}>Back to Overview</Button>
+          </section>
+        )}
+        {view === "overview" && (
           <AdminOverview
             vehicles={vehicles}
             kiosks={kiosks}
@@ -479,7 +510,7 @@ export default function Admin() {
           />
         )}
 
-        {section === "trips" && (
+        {view === "trips" && (
           <JobsTab
             vehicles={vehicles}
             routes={routes}
@@ -490,11 +521,17 @@ export default function Admin() {
             onChange={refresh}
           />
         )}
-        {section === "fleet" && (
-          <LiveFleetTab
+        {FLEET_SECTIONS.includes(section) && (
+          <LiveFleetPage
+            showErrors={mainAdmin}
+            mode={urlSection === "location-timeline" ? "location-timeline" : section}
             vehicles={vehicles}
             routes={routes}
-            initialView={urlSection === "location-timeline" ? "history" : "live"}
+            kiosks={kiosks}
+            checkIns={data.checkIns || []}
+            faults={faultsOpen}
+            inspections={inspectionResults}
+            refreshTick={refreshTick}
             onVehicleUpdate={(updated) =>
               setData((prev) => ({
                 ...prev,
@@ -503,7 +540,7 @@ export default function Admin() {
             }
           />
         )}
-        {section === "vehicles" && (
+        {view === "vehicles" && (
           <VehiclesTab
             vehicles={vehicles}
             companies={companies}
@@ -514,11 +551,8 @@ export default function Admin() {
             inspectionResults={inspectionResults}
           />
         )}
-        {section === "fleet-workspace" && <FleetWorkspace vehicles={vehicles} kiosks={kiosks} checkIns={data.checkIns || []} faults={faultsOpen} inspections={inspectionResults} />}
-        {section === "health" && <FleetHealthTab vehicles={vehicles} />}
-        {section === "kiosks" && <KioskTablets vehicles={vehicles} companies={companies} onChange={refresh} />}
-        {section === "checkins" && <CheckInLog vehicles={vehicles} onChange={refresh} />}
-        {section === "billing" && (
+        {view === "kiosks" && <KioskTablets vehicles={vehicles} companies={companies} onChange={refresh} canManage={mainAdmin} />}
+        {view === "billing" && (
           <CompletedTripsTab
             trips={completedTrips}
             clients={clients}
@@ -530,10 +564,10 @@ export default function Admin() {
             onLoadMore={() => loadMore("completedTrips")}
           />
         )}
-        {section === "users" && (
+        {view === "users" && (
           <UsersTab users={users} companies={companies} currentUser={user} onChange={refresh} />
         )}
-        {section === "service" && (
+        {view === "service" && (
           <ServiceQueueTab
             inspections={serviceQueue}
             onChange={refresh}
@@ -542,39 +576,42 @@ export default function Admin() {
             onLoadMore={() => loadMore("serviceQueue")}
           />
         )}
-        {section === "faults" && <FaultsTab faults={faults} onChange={refresh} />}
-        {section === "parts" && <PartsTab parts={parts} companies={companies} onChange={refresh} />}
-        {section === "schedule" && <MaintenanceScheduleTab schedules={schedules} vehicles={vehicles} onChange={refresh} />}
-        {section === "calendar" && <MaintenanceCalendarTab schedules={schedules} vehicles={vehicles} />}
-        {section === "templates" && <InspectionTemplatesTab templates={templates} companies={companies} vehicles={vehicles} onChange={refresh} />}
-        {section === "inspection-history" && <InspectionHistoryTab results={inspectionResults} vehicles={vehicles} />}
-        {section === "drivers" && (
+        {view === "faults" && <FaultsTab faults={faults} onChange={refresh} />}
+        {view === "schedule" && <MaintenanceScheduleTab schedules={schedules} vehicles={vehicles} onChange={refresh} />}
+        {view === "calendar" && <MaintenanceCalendarTab schedules={schedules} vehicles={vehicles} />}
+        {view === "templates" && <InspectionTemplatesTab templates={templates} companies={companies} vehicles={vehicles} onChange={refresh} />}
+        {view === "inspection-history" && <InspectionHistoryTab results={inspectionResults} vehicles={vehicles} onChange={refresh} />}
+        {view === "drivers" && (
           <DriversTab drivers={drivers} vehicles={vehicles} companies={companies} routes={routes} onChange={refresh} />
         )}
-        {section === "shifts" && <ShiftsTab />}
-        {section === "cards" && <CardIssuingTab companies={companies} />}
-        {section === "card-designs" && <CardDesignerTab />}
-        {section === "audit" && <AuditLogTab />}
-        {section === "lost-items" && <LostItemsTab />}
-        {section === "companies" && <CompaniesTab companies={companies} onChange={refresh} />}
-        {section === "messaging" && <MessagingTab vehicles={vehicles} />}
-        {section === "ads" && <AdsTab />}
-        {section === "data" && <DataTab />}
-        {section === "notifications" && <NotificationsTab />}
-        {section === "app-errors" && <AppErrorsTab />}
-        {section === "travel-times" && <TravelTimesTab />}
-        {ADMIN_PAGES[section] && (
+        {view === "shifts" && <ShiftsTab vehicles={vehicles} />}
+        {PASSENGER_SECTIONS.includes(section) && (
+          <Suspense fallback={<BusLoader className="py-12" />}>
+            <PassengersPage mode={section} refreshTick={refreshTick} />
+          </Suspense>
+        )}
+        {view === "audit" && <AuditLogTab />}
+        {view === "lost-items" && <LostItemsTab />}
+        {view === "companies" && <CompaniesTab companies={companies} onChange={refresh} />}
+        {view === "messaging" && <MessagingTab vehicles={vehicles} />}
+        {view === "ads" && <AdsTab />}
+        {view === "data" && <DataTab />}
+        {view === "notifications" && <NotificationsTab />}
+        {view === "app-errors" && <AppErrorsTab />}
+        {view === "travel-times" && <TravelTimesTab />}
+        {ADMIN_PAGES[view] && (
           <EmbeddedLayout.Provider value={true}>
             <Suspense fallback={<BusLoader className="py-12" />}>
-              {React.createElement(ADMIN_PAGES[section])}
+              {React.createElement(ADMIN_PAGES[view])}
             </Suspense>
           </EmbeddedLayout.Provider>
         )}
-        {section === "profile" && (
+        {view === "profile" && (
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <div className="space-y-4">
               <ProfileInfo />
               <SupportNumberSetting />
+              <BusinessDetailsSetting />
             </div>
             <section className="rounded-2xl border border-border bg-card" aria-label="Settings">
               <h2 className="px-5 pb-2 pt-4 text-title-sm font-bold">Settings</h2>
@@ -582,13 +619,15 @@ export default function Admin() {
                 {[
                   { to: "/account", icon: Palette, title: "Account and appearance", detail: "Theme, colours, password and sign-in" },
                   { go: "companies", icon: Building2, title: "Companies", detail: "Operators, contact numbers and access codes" },
-                  { go: "kiosks", icon: Smartphone, title: "Kiosk tablets", detail: "Pair and update boarding and driver tablets" },
+                  { go: "kiosks", icon: Smartphone, title: "Kiosk tablets", detail: mainAdmin ? "Pair and update boarding and driver tablets" : "See each tablet's status" },
+                  { go: "office-displays", icon: Tv, title: "Office displays", detail: "Set up and manage office screens" },
                   { go: "templates", icon: ListChecks, title: "Inspection templates", detail: "Checklists drivers and mechanics complete" },
+                  { go: "operators", icon: Network, title: "Transport operators", detail: "Each transport business on TransitTrack, and which one you are looking at" },
                   { go: "notifications", icon: BellRing, title: "Notifications", detail: "Who gets each email and phone alert" },
                   { go: "app-errors", icon: Bug, title: "App errors", detail: "Crashes people hit, and what led to them" },
                   { go: "audit", icon: ScrollText, title: "Change history", detail: "Every create, edit and delete" },
                   { go: "data", icon: Database, title: "Data manager", detail: "Browse and export every collection" },
-                ].map((it) => {
+                ].filter((it) => mainAdmin || !MAIN_ADMIN_SECTIONS.has(it.go)).map((it) => {
                   const Icon = it.icon;
                   const inner = (
                     <>
@@ -624,7 +663,8 @@ export default function Admin() {
         )}
         </PullToRefresh>
       </AdminShell>
-      <FloatingMessages vehicles={vehicles} />
+      {/* Messaging is every chat full screen; the bubble would sit on its Send button. */}
+      {section !== "messaging" && <FloatingMessages vehicles={vehicles} />}
     </>
   );
 }
