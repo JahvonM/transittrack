@@ -205,7 +205,7 @@ These match `driver-app/ios/App/App/PrivacyInfo.xcprivacy`. If the app collects 
 - **Collected, linked to the driver, used for app functionality only:** name, email address, phone number, precise location (the bus's position during a shift), photos (inspections and reports), messages and voice notes.
 - **Location:** only while a shift is shared. The app asks for "While Using" and keeps going with the screen off through the iPhone location background mode. Location history is kept 90 days.
 - **Camera and microphone:** only for inspection photos and chat voice notes, each with a reason shown in the permission prompt.
-- **Deletion:** drivers ask the office, which removes the account. The driver phone screen has no delete button of its own (account deletion lives in the Account page for office and passenger users). Apple's rule on in-app deletion is aimed at apps where people create their own account; here the office creates it from a code. Say that in the review notes. Data is encrypted in transit.
+- **Deletion:** in the app: Me → Delete account (hold to confirm). It removes the account and signs the driver out. Data is encrypted in transit.
 - **Export compliance:** standard HTTPS only (`ITSAppUsesNonExemptEncryption` is false).
 - **Play, foreground location service:** needs the declaration video (a short screen recording of starting a shift and sharing the bus).
 - **Distribution:** request unlisted distribution (Apple) and a private or closed track (Google), since only drivers with an office code can use it.
