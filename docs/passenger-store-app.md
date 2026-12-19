@@ -58,3 +58,51 @@ GitHub → Actions → **Passenger app** → Run workflow (branch `main`), tick 
 ## Updating it later
 
 The screens are inside the app, so a change to the passenger screens reaches phones only with a new store build (run the workflow again; raise `versionCode`/`versionName` in `android/app/build.gradle` for Android, `MARKETING_VERSION` in the iPhone project for a new version number). A later change will let the app fetch newer screens itself.
+
+## Store listing draft (copy into App Store Connect and Play Console)
+
+Edit the wording to taste. Keep it true: both stores compare the listing with what the app does.
+
+**Name:** McSween Transport
+**Subtitle (iPhone, max 30):** Your hotel shuttle, live
+**Short description (Play, max 80):** Board your hotel shuttle with a QR code and follow the bus live.
+**Category:** Travel (iPhone) / Maps & Navigation or Travel (Android)
+**Age rating:** 4+ / Everyone. No user-generated public content, no web browsing, no purchases.
+**Price:** Free, no in-app purchases, no ads.
+
+**Description:**
+
+> McSween Transport is the app for hotel staff who ride the McSween shuttle.
+>
+> - Board with your phone: show your QR boarding pass, or board by Bluetooth or sound.
+> - Choose your pickup spot and see when the bus will arrive.
+> - Follow the bus live on the map. On iPhone the countdown also shows on the lock screen.
+> - See your rides, message dispatch and get help from inside the app.
+>
+> You need an account from your company. Sign in with email, Google or Apple. You can delete your account in the app at any time.
+
+**Keywords (iPhone, max 100 characters):** shuttle,hotel,bus,transport,boarding,pickup,QR,tracking,staff,ride
+
+**Support URL:** https://app.mcsweenstransport.com/privacy (or a support page you prefer)
+**Privacy policy URL:** https://app.mcsweenstransport.com/privacy
+**Contact email:** the one set in Admin → Settings → Business (must be a real inbox someone reads)
+
+### Privacy answers
+
+These match `PrivacyInfo.xcprivacy` in `passenger-app/ios/App/App` and `driver-app/ios/App/App`. If you change what the app collects, change both.
+
+- **Tracking:** No. No advertising, no data sold or shared with data brokers.
+- **Data collected, linked to the user, used for app functionality only:**
+  name, email address, phone number, precise location (pickup spot and following the bus), photos (profile and help photos), messages and other content you send to dispatch.
+- **Play Data safety:** the same list. Data is encrypted in transit. Users can request deletion (in the app: Account → Delete account). Location history is kept 90 days.
+- **Sign in with Apple:** offered, because Google sign-in is offered.
+- **Export compliance:** the app uses only standard HTTPS (`ITSAppUsesNonExemptEncryption` is false).
+
+### Notes for the reviewer (paste into "App Review Information" / "App access")
+
+> McSween Transport is for passengers of a hotel shuttle service. Accounts are issued by the transport company.
+> Test account: [email] / [password] (a test company with sample data; no real passengers).
+> To try it: sign in, open Rides, choose a pickup spot, then open "Follow the bus". Boarding by QR, Bluetooth and sound needs a bus nearby; the sample company shows a simulated bus.
+> Location is used only to show your pickup spot and the bus near you. You can delete the account from Account → Delete account.
+
+Fill in the test account from the Reviewer sandbox page. Never reuse a real passenger's account.
