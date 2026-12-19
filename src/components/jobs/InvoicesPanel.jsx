@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { confirmAction } from "@/components/ConfirmHost";
 import { AlertTriangle, Ban, CheckCheck, FileDown, Plus, Receipt, Send } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
@@ -133,7 +134,7 @@ export default function InvoicesPanel({ invoices = [], clients = [], companies =
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState("");
   const act = async (invoice, action, body, done) => {
-    if (action === "void_invoice" && !window.confirm(`Void invoice ${invoice.number}? Its jobs can then go on a new invoice.`)) return;
+    if (action === "void_invoice" && !(await confirmAction({ title: `Void invoice ${invoice.number}?`, description: "Its jobs can then go on a new invoice.", confirmLabel: "Void" }))) return;
     setBusyId(invoice.id);
     try {
       await billing(action, { invoice_id: invoice.id, ...body });

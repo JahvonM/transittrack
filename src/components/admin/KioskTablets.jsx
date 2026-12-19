@@ -205,7 +205,7 @@ export default function KioskTablets({ vehicles, companies, onChange, canManage 
   const regenerate = async (device) => {
     setBusyId(device.id);
     try {
-      if (device.paired && !window.confirm("Replacing this pairing disconnects the tablet. Export or sync its saved work first. Continue?")) return;
+      if (device.paired && !(await confirmAction({ title: "Replace this pairing?", description: "Replacing this pairing disconnects the tablet. Export or sync its saved work first.", confirmLabel: "Replace" }))) return;
       const res = await base44.functions.invoke("manageAccessCodes", { action: "issue_pairing", device_id: device.id, replace_existing: device.paired === true });
       toast({ title: "New pairing code generated", description: res.data.code });
       loadDevices();

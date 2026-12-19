@@ -1,4 +1,5 @@
 import PlusMenu from "@/components/PlusMenu";
+import { confirmAction } from "@/components/ConfirmHost";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
@@ -167,7 +168,7 @@ export default function JobsTab({ vehicles = [], routes = [], trips = [], comple
     : new Date(`${day}T12:00`).toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" });
 
   const remove = async (entity, row, what) => {
-    if (!window.confirm(`Remove ${row.name} from your ${what}?${entity === "Client" ? " Jobs already done for them keep the name, but you won't be able to invoice them here." : ""}`)) return;
+    if (!(await confirmAction({ title: `Remove ${row.name} from your ${what}?`, description: entity === "Client" ? "Jobs already done for them keep the name, but you won't be able to invoice them here." : undefined, confirmLabel: "Remove" }))) return;
     try {
       await base44.entities[entity].delete(row.id);
       onChange?.();
