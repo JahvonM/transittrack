@@ -2,7 +2,7 @@
 // anyone the owner adds to help. Only they open these Admin sections. Other
 // admins don't see them in the menu, the search or Settings, and a direct
 // link says who can open it. The server refuses them as well.
-export const MAIN_ADMIN_SECTIONS = new Set(["operators", "desktop-app", "ads", "notifications", "app-errors", "audit", "data"]);
+export const MAIN_ADMIN_SECTIONS = new Set(["platform", "operators", "desktop-app", "ads", "notifications", "app-errors", "audit", "data"]);
 
 export const isMainAdmin = (user) => user?.role === "admin" && user?.platform_owner === true && user?.disabled !== true;
 

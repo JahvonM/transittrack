@@ -128,6 +128,7 @@ export const ADMIN_SECTIONS = [
 
   { id: "users", label: "Users & roles", icon: Users },
   { id: "companies", label: "Companies", icon: Building2 },
+  { id: "platform", label: "Platform", icon: Activity },
   { id: "operators", label: "Transport operators", icon: Network },
   { id: "notifications", label: "Notifications", icon: BellRing },
   { id: "app-errors", label: "App errors", icon: Bug },

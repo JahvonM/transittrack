@@ -36,6 +36,7 @@ import InspectionHistoryTab from "@/components/admin/InspectionHistoryTab";
 import DataTab from "@/components/admin/DataTab";
 import NotificationsTab from "@/components/admin/NotificationsTab";
 import AppErrorsTab from "@/components/admin/AppErrorsTab";
+import PlatformTab from "@/components/admin/PlatformTab";
 import FloatingMessages from "@/components/admin/FloatingMessages";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { Button } from "@/components/ui/button";
@@ -597,6 +598,7 @@ export default function Admin() {
         {view === "ads" && <AdsTab />}
         {view === "data" && <DataTab />}
         {view === "notifications" && <NotificationsTab />}
+        {view === "platform" && <PlatformTab onOpen={go} />}
         {view === "app-errors" && <AppErrorsTab />}
         {view === "travel-times" && <TravelTimesTab />}
         {ADMIN_PAGES[view] && (

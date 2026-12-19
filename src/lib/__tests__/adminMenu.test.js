@@ -42,15 +42,16 @@ describe("admin menu", () => {
     expect(hubOf("health")).toBeNull();
   });
 
-  it("puts the hubs and everyday screens at the top, with Sign-up day on its own and the Workshop last, in 24 links", () => {
+  it("puts the hubs and everyday screens at the top, with Sign-up day on its own and the Workshop last, in 25 links", () => {
     const top = ADMIN_MENU.slice(0, ADMIN_MENU.findIndex((e) => e && e.group));
     expect(top).toEqual(["overview", "fleet", { hub: "jobs" }, { hub: "vehicles-drivers" }, { hub: "routes" }, "directory", { hub: "passenger-help" }, "signup-day", "users", "companies", "workshop"]);
     const links = ADMIN_MENU.reduce((n, e) => n + (e === "divider" ? 0 : e.ids ? e.ids.length : 1), 0);
     // 37 with the Maintenance group; 22 once it's one Workshop link, Support and
     // Lost items are Passenger help, and the four reports one Reports link;
     // 23 with Desktop app (download for Windows) in Operations; 24 with
+    // 25 with Platform (owner-only overview).
     // Transport operators (main admins) in All tools.
-    expect(links).toBe(24);
+    expect(links).toBe(25);
     expect(groupOf("desktop-app")).toBe("Operations");
     expect(groupOf("operators")).toBe("All tools");
   });

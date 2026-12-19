@@ -98,7 +98,7 @@ export const ADMIN_MENU = [
   "ads",
   { hub: "reports" },
   "profile",
-  { group: "All tools", ids: ["operators", "notifications", "app-errors", "audit", "data"] },
+  { group: "All tools", ids: ["platform", "operators", "notifications", "app-errors", "audit", "data"] },
 ];
 
 // The sidebar an admin sees: a main admin sees all of it; other admins see it
