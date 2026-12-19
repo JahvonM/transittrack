@@ -13,9 +13,12 @@ owner: login, the App Store listing and the website stay McSween's, and
   logs: ClientError, JobRun, VerificationAttempt, OfficeDisplayPairing.
 - A table added later gets it in its own migration, with the same backfill and
   trigger: the staff schedule's shifts, staff weeks and holiday changes in
-  `20261213145635_staff_schedule_operators.sql`. `tools/operator-check.mjs` fails
-  if any table with a `company_id` has no `operator_id`, so a new feature's
-  table can't be missed.
+  `20261213145635_staff_schedule_operators.sql`, and 3D bus scans in
+  `20261214154336_vehicle_3d_scan_operator.sql` (their photos, model and job
+  hang off the scan). `tools/operator-check.mjs` fails if any table with a
+  `company_id` has no `operator_id`, so a new feature's table can't be missed;
+  it runs the 3D scan tables too, on small stand-ins for Supabase's sign-in
+  users and storage buckets.
 - The migration `20261211135200_operator_backfill.sql` gives every record that
   existed before operators to McSween Transport, without touching anything else
   (`updated_date` and stock triggers are switched off while it fills the column).
@@ -116,11 +119,58 @@ Transport, their operator has no logo, or the logo doesn't load.
 
 McSween Transport only, on purpose: sign-in, the website, the app stores,
 public ride tracking and shared journeys, the legal pages and the loading
-screen. The logo is set in Admin → Transport operators → Change (an https link).
+screen. The logo is a picture uploaded from the device in Admin → Transport operators → Add or Change (PNG, JPG or WebP, under 5 MB), with a preview of how its people will see it.
+
+## Billing (step 6)
+
+Admin → Transport operators shows, for each operator other than McSween
+Transport:
+
+- its plan and monthly price, where its bills go and a note (**Billing**);
+- the last day it has paid for, with **Paid**, **Due soon** (within 7 days),
+  **Overdue** or **No payment yet** (`base44/shared/operatorBilling.ts`);
+- its usage: admins, companies, buses, drivers, passengers and trips this month.
+
+Payments are taken outside the app (bank transfer, card, cash). **Record a month
+paid** moves the paid-until day on a month (from today when they were behind)
+and writes it to the change history. Pause an operator that doesn't pay.
+
+Not built: taking card payments in the app, and sending bills. Both need a
+payment provider account in McSween Transport's name (for example Stripe or
+a local card processor) and the owner's decision on which.
+
+## Removing an operator (your removal code)
+
+Admin → Transport operators. Every step asks for **your removal code**:
+- **Set it** once in the Removal code panel. It's kept only as a slow one-way
+  scramble (PBKDF2, `base44/shared/ownerCode.ts`, table `owner_code`), never as
+  the code, and nothing shows or sends it. Changing it needs the current code,
+  so only whoever knows it can. 5 wrong codes in 15 minutes and it waits.
+- **Close** an operator: its accounts are switched off (signing in and every
+  request are refused), its tablets and office displays are switched off, and
+  anyone looking at it goes back to their own operator. **Its records are
+  kept.** Main admins are never switched off. It shows as Closed.
+- **Reopen** a closed one: exactly the accounts, tablets and displays that
+  closing switched off come back (`closed_account_ids`, `closed_device_ids`).
+- **Delete everything** of a closed one: type its name and the code. In one
+  transaction (`tt_delete_operator`) every record whose `operator_id` is that
+  operator goes, in every table that has one, then the operator; then its
+  people's sign-ins are removed so their emails can sign up again. Files they
+  uploaded stay in storage, no longer linked. This can't be undone.
+
+McSween Transport can never be closed or deleted, and an operator a main admin
+belongs to can't be deleted. Close, reopen and delete run in the database
+(`tt_close_operator`, `tt_reopen_operator`, `tt_delete_operator`), callable
+only by the server. `tools/operator-check.mjs` checks all three on a real
+Postgres; `src/lib/__tests__/operatorRemoval.test.js` checks the code and the
+function.
+
+If the code is forgotten, it can only be cleared directly in the database
+(delete the `owner_code` row), then set again.
 
 ## Still to do
 
-1. **Billing** per operator.
-2. Bus and sign-up tablets still show McSween Transport's logo (they have no
+1. Bus and sign-up tablets still show McSween Transport's logo (they have no
    signed-in person); they can show their operator's once the tablet pass
    carries it.
+2. Taking payments in the app (see Billing).

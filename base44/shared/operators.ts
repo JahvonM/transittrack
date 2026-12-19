@@ -8,7 +8,7 @@
 // file, so the rule is the same everywhere.
 
 // Tables without an operator: the app's own logs and the operator list itself.
-export const NO_OPERATOR = new Set(['ClientError', 'JobRun', 'VerificationAttempt', 'OfficeDisplayPairing', 'TransportOperator']);
+export const NO_OPERATOR = new Set(['ClientError', 'JobRun', 'VerificationAttempt', 'OfficeDisplayPairing', 'TransportOperator', 'OwnerCode']);
 // Tables with an operator that are still shared across operators: main admins'
 // areas (change history, front-desk sign-ins), ads (shown to everyone), each
 // person's own push tokens and the one maintenance-settings record.
@@ -191,7 +191,7 @@ export async function operatorPaused(db: any, user: any): Promise<boolean> {
   const known = pausedOperators.get(op);
   if (known && Date.now() - known.at < 60_000) return known.paused;
   const row = await db.TransportOperator.get(op).catch(() => null);
-  const paused = row?.status === 'suspended';
+  const paused = row?.status === 'suspended' || row?.status === 'closed';
   pausedOperators.set(op, { at: Date.now(), paused });
   return paused;
 }

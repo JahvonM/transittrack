@@ -182,3 +182,22 @@ test('Routes: the route picked in the planner opens in the explorer, Plan pickup
   await expect(page.getByRole('region', { name: 'Routes' }).getByRole('button', { name: /Coastal route/ })).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
 });
+
+// 13 Dec 2026: on a laptop the status tags squeezed bus names to "GRE…", "ST.G…".
+test('vehicle cards show the whole bus name and company on a laptop screen', async ({ page }) => {
+  const data = linkedData();
+  Object.assign(data.vehicles[0], { name: 'Grenville', company_name: 'Six Senses/Intercontinental', status: 'offline', last_location_update: new Date(Date.now() - 13 * 86400e3).toISOString() });
+  Object.assign(data.vehicles[1], { name: 'St.George', company_name: 'Six Senses/Intercontinental', status: 'offline', last_location_update: new Date(Date.now() - 5 * 86400e3).toISOString() });
+  const { errors } = await open(page, '/admin/vehicles', data);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const id of ['bus-a', 'bus-b']) {
+    const name = page.locator(`#vehicle-${id} h2`);
+    await expect(name).toBeVisible();
+    expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+  await expect(page.locator('#vehicle-bus-a h2')).toHaveText('Grenville');
+  const company = page.locator('#vehicle-bus-a dd').first();
+  expect(await company.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  if (process.env.TT_SHOT_DIR) await page.screenshot({ path: `${process.env.TT_SHOT_DIR}/vehicle-cards-laptop.png` });
+  expect(errors).toEqual([]);
+});

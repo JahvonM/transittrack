@@ -84,7 +84,7 @@ for (const path of ['/privacy', '/terms']) test(`${path} is readable signed out,
   }
   if (path === '/privacy') {
     await expect(page.locator('main')).toContainText('Bus location history: 90 days');
-    await expect(page.locator('main')).toContainText('live views are not recorded');
+    await expect(page.locator('main')).toContainText(/live views are not recorded/i);
   }
 });
 

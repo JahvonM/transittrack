@@ -235,14 +235,3 @@ and the website show nothing extra.
 
 When you archive for the App Store, Xcode signs the extension too: with
 automatic signing it creates the extra App ID itself.
-
-## Building the passenger iPhone app without a Mac
-
-GitHub Actions → **Passenger app** → Run workflow → tick **Send the iPhone
-build to TestFlight**. It builds the screens, signs the app (and its
-BusCountdown extension) in the cloud and uploads it; it shows in TestFlight
-10 to 30 minutes later. It needs the same four secrets as McSween Driver
-(`APPSTORE_KEY_ID`, `APPSTORE_ISSUER_ID`, `APPSTORE_KEY_P8`, `APPLE_TEAM_ID`; see
-docs/store-app.md, "One-time setup: iPhone") and an app record in App Store
-Connect with bundle ID `com.transittrack.app` (name *McSween Transport*). Every
-pull request that touches `passenger-app/` already builds it on a Mac (unsigned).

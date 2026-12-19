@@ -2,7 +2,7 @@ import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { forOperator, forOperatorId } from '../_shared/operators.ts';
 import { reserveAttempt } from '../_shared/atomicOps.ts';
 import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding } from '../_shared/tabletStreaming.ts';
-import { supportRequest } from '../_shared/tabletSupportPolicy.ts';
+import { supportRequest, SUPPORT_MAX_MS } from '../_shared/tabletSupportPolicy.ts';
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 import {
   FEED_MS, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
@@ -163,7 +163,7 @@ export default async function (req: Request) {
         const s = await db.TabletSupportSession.get(id).catch(() => null);
         if (!s || s.display_id !== d.id) return { ended: true, s: null };
         if (isEnded(s)) return { ended: true, s };
-        if (!(Date.parse(s.expires_at) > Date.now())) { await finish(s, 'expired', actor, '10 minutes'); return { ended: true, s: { ...s, state: 'expired', ended_at: iso(Date.now()) } }; }
+        if (!(Date.parse(s.expires_at) > Date.now())) { await finish(s, 'expired', actor, 'display stopped polling'); return { ended: true, s: { ...s, state: 'expired', ended_at: iso(Date.now()) } }; }
         const config = streamingConfig();
         const dev = await db.KioskDevice.get(s.device_id).catch(() => null);
         const requester = await db.User.get(s.requested_by).catch(() => null);
@@ -171,6 +171,13 @@ export default async function (req: Request) {
           || d.blanked || d.layout !== 'cameras' || !inScope(d, dev.company_id) || ((d.vehicle_ids || []).length && !(d.vehicle_ids || []).includes(dev.vehicle_id))) {
           await finish(s, 'ended', actor, 'authorization changed');
           return { ended: true, s: { ...s, state: 'ended', ended_at: iso(Date.now()) } };
+        }
+        // The lease follows the display: while this paired display keeps polling and everything above
+        // still checks out, the view continues. If the display goes away, the lease lapses in minutes.
+        if (['connecting', 'active'].includes(s.state) && Date.parse(s.expires_at) - Date.now() < SUPPORT_MAX_MS / 2) {
+          const expires_at = iso(Date.now() + SUPPORT_MAX_MS);
+          await db.TabletSupportSession.update(s.id, { expires_at });
+          s.expires_at = expires_at;
         }
         return { ended: false, s, config };
       };
@@ -312,7 +319,7 @@ export default async function (req: Request) {
         vehicles: vehicles.map((v: any) => ({ id: v.id, name: v.name || 'Bus', plate_number: v.plate_number || '', company_id: v.company_id })),
         cameras: kiosks.filter(cameraCapable).filter((k: any) => k.vehicle_id).map((k: any) => ({ id: k.id, vehicle_id: k.vehicle_id, vehicle_name: vehicleName.get(k.vehicle_id) || k.vehicle_name || 'Bus', label: k.label || 'Driver tablet', company_id: k.company_id })),
         streaming: !!streamingConfig(),
-        limits: { window_ttl_ms: WINDOW_TTL_MS, paired_ttl_ms: PAIRED_TTL_MS, camera_ms: 10 * 60_000, max_cameras: MAX_CAMERAS, max_displays: MAX_DISPLAYS },
+        limits: { window_ttl_ms: WINDOW_TTL_MS, paired_ttl_ms: PAIRED_TTL_MS, camera_ms: 0 /* no fixed limit: the lease follows the display */, max_cameras: MAX_CAMERAS, max_displays: MAX_DISPLAYS },
       });
     }
 

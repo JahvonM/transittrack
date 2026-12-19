@@ -67,7 +67,7 @@ function CameraControls({ d, options, busy, act, now }) {
       {!options.streaming && <p className="mt-2 text-caption text-muted-foreground">Direct camera viewing isn't turned on for this account yet.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" disabled={!canStart || busy} onClick={() => act("camera_start", d)}>
-          <Video className="mr-1.5 h-4 w-4" aria-hidden="true" />{live.length ? "Start again (10 min)" : "Start viewing (10 min)"}
+          <Video className="mr-1.5 h-4 w-4" aria-hidden="true" />{live.length ? "Start again" : "Start viewing"}
         </Button>
         {live.length > 0 && (
           <Button size="sm" variant="outline" disabled={busy} onClick={() => act("camera_stop", d)}>
@@ -75,7 +75,7 @@ function CameraControls({ d, options, busy, act, now }) {
           </Button>
         )}
       </div>
-      <p className="mt-2 text-caption text-muted-foreground">Each view stops after 10 minutes and never restarts by itself. Muted, and nothing is recorded. Every start and stop is in the audit log.</p>
+      <p className="mt-2 text-caption text-muted-foreground">Each view keeps running while the display is on and connected, stops when you stop it or the display goes away, and never restarts by itself. Muted, and nothing is recorded. Every start and stop is in the audit log.</p>
     </div>
   );
 }
