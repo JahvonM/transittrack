@@ -197,6 +197,19 @@ Driver app for McSween Transport: shifts, routes and live bus location.
 **Category:** Business (App Store), Business (Play). **Keywords (App Store):**
 driver,bus,shift,route,transport,dispatch,gps
 
+## Privacy answers (App Store "App Privacy", Play "Data safety")
+
+These match `driver-app/ios/App/App/PrivacyInfo.xcprivacy`. If the app collects something new, change both.
+
+- **Tracking:** No. No advertising, nothing sold or shared with data brokers.
+- **Collected, linked to the driver, used for app functionality only:** name, email address, phone number, precise location (the bus's position during a shift), photos (inspections and reports), messages and voice notes.
+- **Location:** only while a shift is shared. The app asks for "While Using" and keeps going with the screen off through the iPhone location background mode. Location history is kept 90 days.
+- **Camera and microphone:** only for inspection photos and chat voice notes, each with a reason shown in the permission prompt.
+- **Deletion:** drivers can ask the office, or delete the account in the app. Data is encrypted in transit.
+- **Export compliance:** standard HTTPS only (`ITSAppUsesNonExemptEncryption` is false).
+- **Play, foreground location service:** needs the declaration video (a short screen recording of starting a shift and sharing the bus).
+- **Distribution:** request unlisted distribution (Apple) and a private or closed track (Google), since only drivers with an office code can use it.
+
 ## Review notes (for both stores)
 
 Make a code just before you submit: Admin → Kiosk tablets → **Add a driver's
