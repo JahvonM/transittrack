@@ -1,3 +1,6 @@
+import { isBundledApp } from "@/lib/appOrigin";
+import { APP_ORIGIN } from "@/lib/bookingSite";
+
 // The how-to videos (public/help-videos), made from the app's own screens with
 // made-up people and buses (docs/help-videos.md). Captions only, no sound yet.
 //
@@ -27,9 +30,23 @@ export function videoFormat(key, { width, height } = {}) {
   return tall && formats.includes("portrait") ? "portrait" : formats.includes("landscape") ? "landscape" : formats[0];
 }
 
-export function videoFiles(key, size) {
+// `origin`: where the files are, when not on this page's own site. The
+// Android phone app leaves the videos out to stay small (aaptOptions in
+// android/app/build.gradle), so it plays the website's copies.
+export function videoFiles(key, size, origin = "") {
   const format = videoFormat(key, size);
   if (!format) return null;
-  const base = `/help-videos/${key}-${format}`;
+  const base = `${origin}/help-videos/${key}-${format}`;
   return { format, src: `${base}.mp4`, poster: `${base}.jpg` };
+}
+
+// The website, for the Android phone app (no videos inside it); "" (this
+// page's own site) everywhere else, the iPhone app included.
+/** @param {any} [win] */
+export function videoOrigin(win = typeof window !== "undefined" ? window : null) {
+  try {
+    return isBundledApp(win) && win.Capacitor?.getPlatform?.() === "android" ? APP_ORIGIN : "";
+  } catch {
+    return "";
+  }
 }

@@ -18,6 +18,7 @@ import { emailProblem, passwordProblem, PASSWORD_HINT } from "@/lib/passwordRule
 import { useSignInOptions } from "@/lib/signInOptions";
 import { hasPendingInvite, hasPendingJoinCode } from "@/lib/companyJoin";
 import HowToVideo from "@/components/HowToVideo";
+import HelpContact from "@/components/HelpContact";
 
 export default function Register() {
   const [email, setEmail] = useState("");
@@ -190,10 +191,11 @@ export default function Register() {
           Already have an account?{" "}
           <Link
             to={"/login" + (safeReturnTo() !== "/" ? "?returnTo=" + encodeURIComponent(safeReturnTo()) : "")}
-            className="text-primary font-medium hover:underline"
+            className="tt-tap-link text-primary font-medium hover:underline"
           >
             Log in
           </Link>
+          <HelpContact className="tt-auth-help mt-3" />
         </>
       }
     >
@@ -240,7 +242,7 @@ export default function Register() {
       </>)}
 
       {error && (
-        <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
+        <div role="alert" className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
           {error}
         </div>
       )}
@@ -250,7 +252,7 @@ export default function Register() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
           <div className="relative">
@@ -259,8 +261,11 @@ export default function Register() {
               id="email"
               type="email"
               autoComplete="email"
-              autoFocus
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder="you@example.com"
+              aria-label="Email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="pl-10 h-12"
@@ -276,7 +281,7 @@ export default function Register() {
               id="password"
               type="password"
               autoComplete="new-password"
-              placeholder="••••••••"
+              placeholder="Choose a password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="pl-10 h-12"
@@ -294,7 +299,7 @@ export default function Register() {
               id="confirm"
               type="password"
               autoComplete="new-password"
-              placeholder="••••••••"
+              placeholder="Type it again"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               className="pl-10 h-12"
@@ -303,17 +308,19 @@ export default function Register() {
           </div>
         </div>
         <div className="space-y-2">
-          <Label>I am a…</Label>
-          <div className="grid grid-cols-2 gap-2">
+          <Label id="role-label">How will you use the app?</Label>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="role-label" aria-describedby="role-hint">
             {[
-              { value: "driver", label: "Driver" },
-              { value: "staff", label: "Hotel staff" },
+              // "staff" is the rider role: hotel and resort workers on the staff bus.
+              { value: "staff", label: "I ride a staff bus" },
+              { value: "driver", label: "I drive a bus" },
             ].map((r) => (
               <button
                 key={r.value}
                 type="button"
+                aria-pressed={role === r.value}
                 onClick={() => setRole(r.value)}
-                className={`h-10 rounded-lg border text-sm transition-colors ${
+                className={`min-h-12 rounded-lg border px-2 py-1 text-sm leading-tight transition-colors ${
                   role === r.value ? "bg-primary text-primary-foreground border-primary" : "bg-card"
                 }`}
               >
@@ -321,6 +328,11 @@ export default function Register() {
               </button>
             ))}
           </div>
+          <p id="role-hint" className="text-xs text-muted-foreground">
+            {role === "driver"
+              ? "Most drivers don't need to sign up: they sign in with the username the office gives them."
+              : "For hotel and resort workers. Sign up here, then scan your company's QR code (ask your supervisor) to be put on its bus. Or ask the office to add you."}
+          </p>
         </div>
         <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
           {loading ? (

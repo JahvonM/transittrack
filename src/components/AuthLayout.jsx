@@ -6,7 +6,10 @@ import useFutureAppearance from "@/hooks/useFutureAppearance";
 
 const POINTS = [[Bus,"Live bus updates"],[MapPin,"Easy pickup planning"],[MessageCircle,"Messages on the go"]];
 export default function AuthLayout({ title, subtitle, footer, children }) {
- useFutureAppearance();
+ // "tt-passenger-app": follow the phone's Light/Dark setting and the chosen
+ // colour theme, like the passenger screens (testers found a dark sign-in
+ // jarring after a light welcome page).
+ useFutureAppearance(true, "tt-passenger-app");
  return <div className="tt-auth-layout min-h-[100dvh]">
   <aside className="tt-auth-brand-panel">
    <Link to="/" className="tt-auth-logo"><Logo className="w-10 h-10" /><span>McSween <span className="text-primary">Transport</span></span></Link>
