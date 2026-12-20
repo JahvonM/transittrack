@@ -1,93 +1,52 @@
-# AI phone testers (mobile-agent-testers): setup guide
+# AI phone testers (mobile-agent-testers)
 
-[mobile-agent-testers](https://github.com/pierridotite/mobile-agent-testers) runs AI testers on GitHub's cloud: one Claude agent per phone, each on its own Android emulator or iPhone simulator, each playing a persona (a small iPhone in Swedish at the largest text size, a Pixel at 200% text, Arabic right to left...). Each one uses the app like a new user and writes a bug report with screenshots.
+[mobile-agent-testers](https://github.com/pierridotite/mobile-agent-testers) runs AI testers on GitHub's cloud. Each one is a Claude agent on its own Android emulator, playing a rider (persona). It uses the passenger app like a new rider would and writes a bug report with screenshots.
 
-It does not replace our own tests. Its own README says the agents aren't deterministic and some findings are wrong, so read the reports as hints, never as a gate on merging.
+The testers don't replace our own tests. The agents aren't deterministic and some findings are wrong, so read the reports as hints: fix a finding once you've seen it yourself.
 
-Nothing here touches this repo's code. It lives in a **separate** repo that builds this one.
+## How it's set up
 
-## Before you start
+- **Repo:** [JahvonM/mcsween-app-testers](https://github.com/JahvonM/mcsween-app-testers), **private**. It holds no app code: each run builds the passenger app from this repo (public), with `scripts/build/mcsween-android.sh` (`assemblePassengerDebug`).
+- **Testers** (`personas.json`), all staff-bus riders in Grenada:
+  - Keisha: small phone, slightly larger text, patchy signal.
+  - Devon: largest text, not used to apps.
+  - Aaliyah: dark mode, taps fast.
 
-- **Use a test company, never real data.** The testers tap everything, send messages and create jobs. Use the reviewer sandbox (`/reviewer-sandbox`) company and a test passenger and driver account.
-- **Cost:** about $0.15–0.50 of Claude usage per phone per run (its measured figures). Four phones is roughly $1–2. On a Claude Pro/Max subscription it counts against your plan instead.
-- **GitHub minutes:** free for a public repo. In a private repo each macOS (iPhone) minute counts ten times. The testers repo holds no app code and the reports are encrypted, so public is fine.
-- **Keys never go in chat.** Everything secret below is typed into your own terminal or the GitHub website.
+  Two iPhone testers (Marcus, Simone) are set up but off: iPhone simulators cost 10× the minutes on a private repo.
+- **Rules** (`briefs/mcsween.md`): the app talks to the **live** server. The testers never create accounts, submit forms, book anything or use real names, numbers or e-mails. They explore what a new rider can reach without signing in, and the reviewer demo (the driver's screen with a made-up bus).
+- **Secrets** (set once by `setup`): `ARTIFACT_PASSPHRASE`, and `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, on a Claude Pro or Max plan) or `ANTHROPIC_API_KEY`. The reports are encrypted, and only the private key on the office PC (`%USERPROFILE%\.mobile-agent-testers\`) opens them. Don't delete that file.
+- **Cost:** a run of three testers is about 1½ hours of GitHub Actions minutes (private repo), plus Claude usage on the plan.
 
-## 1. Make the testers repo (2 minutes, in the browser)
+## Run the testers
 
-1. Open https://github.com/pierridotite/mobile-agent-testers
-2. Green button **Use this template → Create a new repository**. Name it `transittrack-testers`, **Public**.
+From the testers folder (`C:\Users\Gameo\mcsween-app-testers`) in PowerShell:
 
-## 2. One-time setup on your computer
-
-You need the GitHub CLI (`gh`), `openssl` and Claude Code. On Windows use the PowerShell script.
-
-```bash
-gh auth login
-gh repo clone <your-username>/transittrack-testers
-cd transittrack-testers
-./setup.sh
 ```
-
-On Windows: `.\setup.ps1`.
-
-`setup.sh` makes a key pair (the private half stays in `~/.mobile-agent-testers`, never share it), sets a secret that encrypts the reports, and asks for Claude access. Pick one:
-
-- **Subscription:** run `claude setup-token` in another terminal and paste the token it prints.
-- **API key:** paste an Anthropic API key (pay per token).
-
-It hides what you paste and stores it as a GitHub secret.
-
-## 3. Try the demo first (about 20 minutes)
-
-```bash
-gh workflow run agent-testers.yml
+gh workflow run agent-testers.yml                               # the app on main
+gh workflow run agent-testers.yml -f ref=claude/some-branch     # a branch before merging
 gh run watch
-bash scripts/collect.sh $(gh run list --workflow agent-testers.yml -L 1 --json databaseId -q '.[0].databaseId')
 ```
 
-This runs 2 Android and 2 iPhone testers on its own demo app and writes `runs/<id>/SUMMARY.md`. If this works, the setup is right.
+A run takes about 30–40 minutes. It may wait in a queue while this repo's own checks run.
 
-## 4. Point it at our app
-
-TransitTrack is a Capacitor app, which the tool supports (`cap sync`, then a Gradle debug build for Android and an Xcode build for iPhone).
-
-1. **Private repo access.** Our repo is private, so make a **read-only** token: GitHub → Settings → Developer settings → Fine-grained tokens, repository `jahvonm/transittrack`, permission *Contents: Read-only*. Add it to the testers repo: Settings → Secrets and variables → Actions → New secret `SOURCE_REPO_TOKEN`.
-2. **Passenger app, both phones:**
-
-```bash
-gh workflow run agent-testers.yml \
-  -f source_repo=jahvonm/transittrack -f app_dir=passenger-app \
-  -f app_id=com.transittrack.app \
-  -f android_personas=anna,malik -f ios_personas=clara,jonas
-```
-
-3. **Driver app:** the same with `app_dir=driver-app -f app_id=com.mcsweenstransport.driver`.
-4. **If the automatic Android build fails** (the Android store build uses the `passenger` flavor in `android/`), give it your own build instead with `android_build` and `apk_path` (see the tool's `docs/configuration.md`). The iPhone build uses `passenger-app/ios` and `driver-app/ios` and is the one our CI already builds.
-
-## 5. Give the testers a way in
-
-Both apps need a login or a code. Write a short brief with the test account (see the tool's `briefs/` folder for examples) and pass it as an input. For the driver app, make a fresh code first: Admin → Kiosk tablets → **Add a driver's own phone** (codes last 7 days, one use). Put test accounts in the brief only if the testers repo is private or the account is a throwaway.
-
-Also list your production host in the tool's `block_hosts` input so a tester can never write to real data.
-
-## 6. Read the results
-
-`collect.sh` decrypts the reports with your private key. For a map of every screen reached, run `python3 scripts/dashboard.py runs/<id>`. It runs on your machine and nothing leaves it.
-
-Triage by hand: keep the personas that found real problems, ignore the rest. A finding is only worth fixing once you've seen it yourself.
-
-## Optional: let Claude set it up
-
-In Claude Code on your own computer:
+## Read the reports
 
 ```
-/plugin marketplace add pierridotite/mobile-agent-testers
-/plugin install mobile-agent-testers@mobile-agent-testers
+& "C:\Program Files\Git\bin\bash.exe" scripts/collect.sh <run id>
 ```
 
-Then ask it to set up the testers for the passenger app.
+This decrypts into `runs\<run id>\`: `SUMMARY.md`, and one folder per tester with `report.md`, the screenshots and `actions.tsv` (every tap, swipe and anything typed).
+
+## Setting it up again (new PC)
+
+1. Install the GitHub CLI (`winget install --id GitHub.cli`), Git for Windows and Claude Code (`npm install -g @anthropic-ai/claude-code`).
+2. `gh auth login`, then `git clone https://github.com/JahvonM/mcsween-app-testers`.
+3. Set your name for commits: `git config --global user.name "…"` and `git config --global user.email "…"`.
+4. In the folder, run `& "C:\Program Files\Git\bin\bash.exe" setup.sh`. Use this, not `setup.ps1`: under Windows PowerShell, `setup.ps1` says "Run: gh auth login" even when signed in.
+5. Choose **1** and paste the token from `claude setup-token`. It's long and wraps onto two lines, and pasting two lines saves only the first. Paste it into Notepad first, join it into one line, then copy and paste it. To replace it later: `gh secret set CLAUDE_CODE_OAUTH_TOKEN`.
+
+A new key pair means reports from earlier runs can only be opened with the old key.
 
 ## To remove it
 
-Delete the `transittrack-testers` repo and the `SOURCE_REPO_TOKEN` token. Nothing was added to the app.
+Delete the `mcsween-app-testers` repo. Nothing was added to the app.
