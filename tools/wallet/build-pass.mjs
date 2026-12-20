@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 // Local developer-only Apple Wallet pass packager. Does not issue QR credentials.
 // The QR holds the passenger's own permanent boarding code, written the way the
@@ -61,7 +62,9 @@ export async function buildPass({config,output,cert,key,wwdr,icon,icon2x,openssl
   return {output,files:[...files.keys()]};
  }finally{await fs.rm(tmp,{recursive:true,force:true})}
 }
-if(process.argv[1]&&path.resolve(process.argv[1])===path.resolve(new URL(import.meta.url).pathname)){
+// fileURLToPath, not URL.pathname: on Windows the pathname is "/C:/..." and never matched,
+// so running the tool there did nothing.
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const [,,configFile,output,cert,key,wwdr,icon,icon2x]=process.argv;
  if(![configFile,output,cert,key,wwdr,icon,icon2x].every(Boolean)){console.error('Usage: node tools/wallet/build-pass.mjs config.json output.pkpass certificate.pem private-key.pem AppleWWDR.pem icon.png icon@2x.png');process.exitCode=2}
  else{try{console.log(await buildPass({config:JSON.parse(await fs.readFile(configFile,'utf8')),output,cert,key,wwdr,icon,icon2x}))}catch(error){console.error(error.message);process.exitCode=1}}
