@@ -17,7 +17,7 @@ export default function HowToVideo({ video, label, className = "" }) {
   return (
     <>
       <button type="button" onClick={open}
-        className={className || "inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"}>
+        className={className || "inline-flex min-h-12 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"}>
         <Play className="h-4 w-4" aria-hidden="true" /> {label || info.title}
       </button>
       <Dialog open={!!files} onOpenChange={(o) => { if (!o) setFiles(null); }}>

@@ -193,7 +193,7 @@ export default function Login() {
           </div>) : (
             // Work sign-ins, tucked away so riders aren't asked about tablets.
             <details className="tt-auth-staff rounded-xl border border-border text-sm">
-              <summary>Driver, or setting up a bus tablet? <ChevronDown className="tt-summary-chevron ml-2 h-4 w-4" aria-hidden="true" /></summary>
+              <summary>Are you a driver? <ChevronDown className="tt-summary-chevron ml-2 h-4 w-4" aria-hidden="true" /></summary>
               <div className="px-3 pb-3">
                 {BACKEND === "supabase" && <Link to="/login?driver=1" className="tt-tap-link text-primary font-medium hover:underline">Driver? Sign in with your username</Link>}
                 <p className="mt-2 text-muted-foreground">Bus tablets are set up by the office, then the driver unlocks them with their PIN.</p>

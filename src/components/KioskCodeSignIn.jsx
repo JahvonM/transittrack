@@ -22,7 +22,7 @@ export default function KioskCodeSignIn({ onSignedIn }) {
   }, []);
   if (!open) return (
     <Button type="button" variant="outline" className="w-full h-auto min-h-12 py-2 whitespace-normal text-center text-sm font-medium" onClick={() => setOpen(true)}>
-      <KeyRound className="w-4 h-4 mr-2" aria-hidden="true" /> I have a code from the sign-up iPad
+      <KeyRound className="w-4 h-4 mr-2" aria-hidden="true" /> I have a sign-up code
     </Button>
   );
   const submit = async (e) => {
@@ -33,7 +33,7 @@ export default function KioskCodeSignIn({ onSignedIn }) {
   };
   return (
     <form onSubmit={submit} className="space-y-2 rounded-xl border border-border p-3">
-      <Label htmlFor="kiosk-code">Code from the sign-up iPad</Label>
+      <Label htmlFor="kiosk-code">Sign-up code</Label>
       <Input id="kiosk-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="K7QM-4P2X"
         autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="one-time-code" className="h-12 font-mono tracking-widest" required />
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

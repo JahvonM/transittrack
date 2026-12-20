@@ -308,18 +308,19 @@ export default function Register() {
           </div>
         </div>
         <div className="space-y-2">
-          <Label id="role-label">I am a…</Label>
+          <Label id="role-label">How will you use the app?</Label>
           <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="role-label" aria-describedby="role-hint">
             {[
-              { value: "driver", label: "Driver" },
-              { value: "staff", label: "Hotel staff" },
+              // "staff" is the rider role: hotel and resort workers on the staff bus.
+              { value: "staff", label: "I ride a staff bus" },
+              { value: "driver", label: "I drive a bus" },
             ].map((r) => (
               <button
                 key={r.value}
                 type="button"
                 aria-pressed={role === r.value}
                 onClick={() => setRole(r.value)}
-                className={`h-12 rounded-lg border text-sm transition-colors ${
+                className={`min-h-12 rounded-lg border px-2 py-1 text-sm leading-tight transition-colors ${
                   role === r.value ? "bg-primary text-primary-foreground border-primary" : "bg-card"
                 }`}
               >
@@ -330,7 +331,7 @@ export default function Register() {
           <p id="role-hint" className="text-xs text-muted-foreground">
             {role === "driver"
               ? "Most drivers don't need to sign up: they sign in with the username the office gives them."
-              : "Riding a staff bus? You can sign up yourself. To be put on your company's bus, scan its QR code (ask your supervisor) or ask the office to add you."}
+              : "For hotel and resort workers. Sign up here, then scan your company's QR code (ask your supervisor) to be put on its bus. Or ask the office to add you."}
           </p>
         </div>
         <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>

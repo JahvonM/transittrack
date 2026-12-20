@@ -1,12 +1,11 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { Car, ChevronDown, ChevronRight, FlaskConical, Hotel, LayoutDashboard, Navigation, ShieldCheck, Usb, Wrench } from "lucide-react";
+import { Car, ChevronDown, ChevronRight, FlaskConical, LayoutDashboard, Navigation, ShieldCheck, Usb, Wrench } from "lucide-react";
 import HelpContact from "@/components/HelpContact";
 
 const ROLES = {
   driver: { to: "/driver-phone", title: "Driver", icon: Car, blurb: "Your shift, your trips and sharing where the bus is." },
   company: { to: "/company", title: "Company", icon: LayoutDashboard, blurb: "Manage vehicles, routes and trips." },
-  staff: { to: "/staff", title: "Hotel staff", icon: Hotel, blurb: "Pickup alerts and buses approaching your stop." },
   admin: { to: "/admin", title: "Admin", icon: ShieldCheck, blurb: "The office: buses, people and schedules." },
   mechanic: { to: "/mechanic", title: "Mechanic", icon: Wrench, blurb: "Vehicle issues and maintenance chat with drivers." },
   kiosk_bus: { direct: true, to: "/kiosk", title: "Boarding screen", icon: Usb, blurb: "The tablet at the bus door where riders tap their card." },
