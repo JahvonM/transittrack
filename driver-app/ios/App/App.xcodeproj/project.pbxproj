@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D41B7E2A0C5F4A1B9E01P002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D41B7E2A0C5F4A1B9E01P001 /* PrivacyInfo.xcprivacy */; };
 		D41B7E2A0C5F4A1B9E000002 /* DriverBackgroundPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41B7E2A0C5F4A1B9E000001 /* DriverBackgroundPlugin.swift */; };
 		D41B7E2A0C5F4A1B9E000004 /* DriverViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41B7E2A0C5F4A1B9E000003 /* DriverViewController.swift */; };
 		D41B7E2A0C5F4A1B9E000006 /* firebase in Resources */ = {isa = PBXBuildFile; fileRef = D41B7E2A0C5F4A1B9E000005 /* firebase */; };
@@ -21,6 +22,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		D41B7E2A0C5F4A1B9E01P001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		D41B7E2A0C5F4A1B9E000001 /* DriverBackgroundPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverBackgroundPlugin.swift; sourceTree = "<group>"; };
 		D41B7E2A0C5F4A1B9E000003 /* DriverViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverViewController.swift; sourceTree = "<group>"; };
 		D41B7E2A0C5F4A1B9E000005 /* firebase */ = {isa = PBXFileReference; lastKnownFileType = folder; path = firebase; sourceTree = "<group>"; };
@@ -86,6 +88,7 @@
 				D41B7E2A0C5F4A1B9E000001 /* DriverBackgroundPlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
+				D41B7E2A0C5F4A1B9E01P001 /* PrivacyInfo.xcprivacy */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
@@ -172,6 +175,7 @@
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				D41B7E2A0C5F4A1B9E000006 /* firebase in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
+				D41B7E2A0C5F4A1B9E01P002 /* PrivacyInfo.xcprivacy in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,

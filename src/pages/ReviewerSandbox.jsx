@@ -4,7 +4,8 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import { MAPBOX_TOKEN, mapStyleFor, mapAccentFor } from "@/lib/mapbox";
 import { useIsDark } from "@/lib/useTheme";
 import { Button } from "@/components/ui/button";
-import { Navigation, Bus, MapPin, Flag } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ChevronLeft, Loader2, Navigation, Bus, MapPin, Flag } from "lucide-react";
 import MapBusPin, { useBearing } from "@/components/MapBusPin";
 
 // Simulated test path the demo bus travels along.
@@ -15,7 +16,7 @@ const PATH = [
   { lng: -61.736, lat: 12.052 },
   { lng: -61.744, lat: 12.058 },
 ];
-const DEST = { lng: -61.750, lat: 12.062, name: "Reviewer Test Stop" };
+const DEST = { lng: -61.750, lat: 12.062, name: "Demo stop" };
 const STEP_MS = 2200;
 
 function lerp(a, b, t) {
@@ -26,6 +27,9 @@ export default function ReviewerSandbox() {
   const isDark = useIsDark();
   const accent = mapAccentFor(isDark);
   const [step, setStep] = useState(0);
+  // The map takes a few seconds on a weak signal: say so instead of a blank screen.
+  const [mapReady, setMapReady] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setMapReady(true), 15000); return () => clearTimeout(t); }, []);
   const [displayPos, setDisplayPos] = useState(PATH[0]);
   const raf = useRef(null);
 
@@ -63,13 +67,17 @@ export default function ReviewerSandbox() {
 
   return (
     <div className="h-screen bg-background flex flex-col">
-      <header className="h-14 border-b border-border flex items-center justify-between px-5 safe-area-top">
-        <div className="flex items-center gap-2 font-heading font-semibold">
-          <Bus className="w-5 h-5 text-primary" />
+      <header className="min-h-14 border-b border-border flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1 pl-1 pr-5 safe-area-top">
+        <div className="flex items-center font-heading font-semibold">
+          {/* A way out on screen, not only the phone's Back key. */}
+          <Link to="/" aria-label="Back" className="mr-1 grid h-12 w-12 place-items-center rounded-lg text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+          </Link>
+          <Bus className="mr-2 w-5 h-5 text-primary" aria-hidden="true" />
           Driver Dashboard
         </div>
-        <span className="text-xs px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30">
-          Reviewer Sandbox
+        <span className="text-xs px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/40">
+          Demo · made-up bus
         </span>
       </header>
 
@@ -84,7 +92,9 @@ export default function ReviewerSandbox() {
           }}
           style={{ width: "100%", height: "100%" }}
           attributionControl={false}
+          onError={() => setMapReady(true)}
           onLoad={(e) => {
+            setMapReady(true);
             const map = e.target;
             map.getStyle()?.layers?.forEach((layer) => {
               const id = layer.id || "";
@@ -121,12 +131,20 @@ export default function ReviewerSandbox() {
               <div className="w-8 h-8 rounded-full bg-emerald-500/20 border-2 border-emerald-500 grid place-items-center shadow">
                 <Flag className="w-4 h-4 text-emerald-400" />
               </div>
-              <div className="mt-1 px-2 py-0.5 rounded-full bg-card/95 border border-border text-[10px] font-medium whitespace-nowrap">
+              <div className="mt-1 px-2 py-0.5 rounded-full bg-card/95 border border-border text-xs font-medium whitespace-nowrap">
                 {DEST.name}
               </div>
             </div>
           </Marker>
         </Map>
+
+        {!mapReady && (
+          <div role="status" className="absolute inset-0 z-[5] grid place-items-center bg-background">
+            <div className="flex items-center gap-3 text-body-sm text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden="true" /> Loading the map…
+            </div>
+          </div>
+        )}
 
         <div className="absolute top-4 left-4 right-4 z-10">
           <div className="rounded-2xl border border-border bg-card/95 backdrop-blur-md shadow-xl px-5 py-4">

@@ -145,7 +145,7 @@ export default function DayTimeline({ lanes, jobs, day, clashOf, onOpen, onAdd }
                 return <span key={h} className={cn("absolute top-2 whitespace-nowrap text-caption font-semibold tabular-nums text-muted-foreground", i > 0 && "-translate-x-1/2")} style={{ left: i === 0 ? 6 : i * pxPerHour }}>{hourLabel(h)}</span>;
               })}
               {nowLeft !== null && (
-                <span className="absolute top-1.5 z-10 -translate-x-1/2 rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none text-destructive-foreground" style={{ left: nowLeft }}>Now</span>
+                <span className="absolute top-1.5 z-10 -translate-x-1/2 rounded bg-destructive px-1.5 py-0.5 text-xs font-bold uppercase leading-none text-destructive-foreground" style={{ left: nowLeft }}>Now</span>
               )}
             </div>
           </div>
@@ -174,7 +174,7 @@ export default function DayTimeline({ lanes, jobs, day, clashOf, onOpen, onAdd }
                 >
                   {hover && hover.lane === lane.id && (
                     <span className="pointer-events-none absolute inset-y-1 z-[6] w-0 border-l-2 border-dashed border-primary" style={{ left: leftOf(hover.ms) }} aria-hidden="true">
-                      <span className="absolute left-1 top-0 whitespace-nowrap rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">+ {timeOf(hover.ms)}</span>
+                      <span className="absolute left-1 top-0 whitespace-nowrap rounded bg-primary px-1.5 py-0.5 text-xs font-bold text-primary-foreground">+ {timeOf(hover.ms)}</span>
                     </span>
                   )}
                   {marks.slice(1).map((h, i) => (

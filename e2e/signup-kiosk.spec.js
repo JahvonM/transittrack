@@ -152,7 +152,7 @@ test("on the phone, the code from the iPad signs them in", async ({ page }) => {
   });
   // Scanned the QR on the iPad: the code is already typed in.
   await page.goto("/login#kiosk_code=K7QM-4P2X");
-  const box = page.getByLabel("Code from the sign-up iPad");
+  const box = page.getByLabel("Sign-up code");
   await expect(box).toHaveValue("K7QM-4P2X");
   expect(new URL(page.url()).hash).toBe("");
   await box.fill("k7qm-4p2x");

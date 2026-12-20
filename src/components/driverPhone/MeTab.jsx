@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { Bell, BellOff, CalendarOff, ChevronRight, Clock, FileText, Loader2, LogOut, Mail, Phone } from "lucide-react";
+import { Bell, BellOff, CalendarOff, ChevronRight, Clock, FileText, Loader2, LogOut, Mail, Phone, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { expiryState, hoursText, weekHours } from "@/lib/driverPhone";
 
 const KIND = { license: "Driving licence", insurance: "Insurance" };
 const TONE = { success: "text-success", warning: "text-warning", danger: "text-danger", neutral: "text-muted-foreground" };
 
-export default function MeTab({ me, documents, docsLoaded, onLoadDocs, shifts, onLoadHours, onOpenRequests, notifications, onEnableNotifications, onSignOut }) {
+export default function MeTab({ me, documents, docsLoaded, onLoadDocs, shifts, onLoadHours, onOpenRequests, notifications, onEnableNotifications, onSignOut, onDeleteAccount }) {
   const [opening, setOpening] = useState("");
   const [enabling, setEnabling] = useState(false);
   useEffect(() => { onLoadDocs(); onLoadHours?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -136,6 +136,11 @@ export default function MeTab({ me, documents, docsLoaded, onLoadDocs, shifts, o
       <button type="button" onClick={onSignOut} className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-border font-semibold hover:bg-accent">
         <LogOut className="h-4 w-4" aria-hidden="true" /> Sign out
       </button>
+      {onDeleteAccount && (
+        <button type="button" onClick={onDeleteAccount} className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl font-semibold text-destructive hover:bg-destructive/10">
+          <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete account
+        </button>
+      )}
     </div>
   );
 }

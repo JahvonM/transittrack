@@ -21,7 +21,7 @@ export default function WelcomeHero() {
           <Button asChild variant="outline" className="h-14 rounded-xl text-base"><Link to="/track"><MapPin className="w-5 h-5" /> Track a ride</Link></Button>
         </div>
         <p className="tt-welcome-signup">New here? <Link to="/register">Create an account</Link></p>
-        <p className="tt-welcome-note">Drivers and crew sign in with a code — no email account needed.</p>
+        <p className="tt-welcome-note">Riding a staff bus? Ask your supervisor for your company's QR code, then scan it when you sign in or create your account. Drivers sign in with the username the office gives them.</p>
       </div>
     </section>
   );

@@ -48,6 +48,15 @@ export function cancellationRule(details) {
   return `Cancelling is free ${until}.${after}`;
 }
 
+// A WhatsApp number (digits only) written the way people read it:
+// "14734066279" -> "+1 (473) 406-6279" for Grenada and the rest of +1;
+// other countries just get the "+".
+export function phoneText(digits) {
+  const d = String(digits || "").replace(/\D/g, "");
+  const m = /^1(\d{3})(\d{3})(\d{4})$/.exec(d);
+  return m ? `+1 (${m[1]}) ${m[2]}-${m[3]}` : d ? `+${d}` : "";
+}
+
 export function whatsappLink(number, where = "") {
   const text = `Hi, I have a problem with the McSween Transport app${where ? ` (${where})` : ""}: `;
   return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;

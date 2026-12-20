@@ -51,16 +51,15 @@ test('admin exports and reconciles before archiving; removal requires confirmati
  await expect(remove).toBeDisabled();
  await exportOriginal(page);
  await page.getByRole('checkbox').check();
- // Answer each confirmation before setting up the next one (the box can open a moment after the click).
- const answer=accept=>new Promise(resolve=>page.once('dialog',async dialog=>{await (accept?dialog.accept():dialog.dismiss());resolve();}));
- let answered=answer(false);
+ const box=page.getByRole('alertdialog');
  await remove.click();
- await answered;
+ await expect(box).toContainText('Permanently remove archived copies');
+ await box.getByRole('button',{name:'Cancel'}).click();
+ await expect(box).toBeHidden();
  saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('tt_offline_jobs')));
  expect(saved).toHaveLength(1);
- answered=answer(true);
  await remove.click();
- await answered;
+ await box.getByRole('button',{name:'Remove'}).click();
  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tt_offline_jobs')).length)).toBe(0);
 });
 
