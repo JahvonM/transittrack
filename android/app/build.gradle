@@ -17,8 +17,10 @@ android {
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-             // help-videos: the how-to videos (22 MB). The app loads its pages from the
-             // website, so packed copies are never used (they doubled build 15).
+             // help-videos: the how-to videos (22 MB, they doubled build 15). The
+             // tablets and McSween Driver load their pages from the website, and the
+             // passenger app plays the website's copies (videoOrigin in
+             // src/lib/howToVideos.js), so packed copies are never used.
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:<dir>help-videos'
         }
     }

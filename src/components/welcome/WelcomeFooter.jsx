@@ -1,51 +1,40 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { Link } from "react-router-dom";
-import { Car, ChevronRight, FlaskConical, Hotel, LayoutDashboard, Navigation, ShieldCheck, Usb, Wrench } from "lucide-react";
-import { loadBusinessDetails, loadSupportNumber } from "@/lib/appSupport";
+import { Car, ChevronDown, ChevronRight, FlaskConical, LayoutDashboard, Navigation, ShieldCheck, Usb, Wrench } from "lucide-react";
+import HelpContact from "@/components/HelpContact";
 
 const ROLES = {
-  driver: { to: "/driver-phone", title: "Driver", icon: Car, blurb: "Your shift, trips and one-tap GPS sharing." },
+  driver: { to: "/driver-phone", title: "Driver", icon: Car, blurb: "Your shift, your trips and sharing where the bus is." },
   company: { to: "/company", title: "Company", icon: LayoutDashboard, blurb: "Manage vehicles, routes and trips." },
-  staff: { to: "/staff", title: "Hotel staff", icon: Hotel, blurb: "Pickup alerts and buses approaching your stop." },
-  admin: { to: "/admin", title: "Admin", icon: ShieldCheck, blurb: "Fleet health, users, roles and scheduling." },
+  admin: { to: "/admin", title: "Admin", icon: ShieldCheck, blurb: "The office: buses, people and schedules." },
   mechanic: { to: "/mechanic", title: "Mechanic", icon: Wrench, blurb: "Vehicle issues and maintenance chat with drivers." },
-  kiosk_bus: { tablet: true, to: "/kiosk", title: "Bus entry kiosk", icon: Usb, blurb: "Badge tap-in board at the vehicle door." },
-  kiosk_driver: { tablet: true, to: "/driver", title: "Driver kiosk", icon: Navigation, blurb: "GPS sharing and turn-by-turn navigation." },
-  reviewer_sandbox: { to: "/reviewer-sandbox", title: "Reviewer sandbox", icon: FlaskConical, blurb: "Simulated live bus demo for app review." },
+  kiosk_bus: { direct: true, to: "/kiosk", title: "Boarding screen", icon: Usb, blurb: "The tablet at the bus door where riders tap their card." },
+  kiosk_driver: { direct: true, to: "/driver", title: "Driver tablet", icon: Navigation, blurb: "The tablet on the dashboard: location sharing and directions." },
+  // Public demo with made-up buses and people (no sign-in), for app store reviewers.
+  reviewer_sandbox: { direct: true, to: "/reviewer-sandbox", title: "Demo (app reviewers)", icon: FlaskConical, blurb: "Try the app with made-up buses. No real passengers." },
 };
 
-// Footer: the legal pages the app stores require, then a single quiet entry
-// to the staff and tablet workspaces.
+// Footer: how to reach the office, the legal pages the app stores require,
+// then a single quiet entry to the work screens (drivers, office, tablets).
 export default function WelcomeFooter() {
-  const [contact, setContact] = useState({ email: "", whatsapp: "" });
-
-  useEffect(() => {
-    let live = true;
-    Promise.all([loadBusinessDetails(), loadSupportNumber()]).then(([details, whatsapp]) => {
-      if (live) setContact({ email: details.contact_email || "", whatsapp: whatsapp || "" });
-    });
-    return () => { live = false; };
-  }, []);
-
   return (
     <footer className="tt-welcome-footer">
+      <HelpContact className="tt-welcome-help" />
       <div className="tt-welcome-footer-bar">
         <span>McSween Transport · Grenada</span>
         <nav aria-label="About this service">
-          <Link to="/privacy">Privacy</Link>
-          <Link to="/terms">Terms</Link>
-          {contact.email && <a href={`mailto:${contact.email}`}>Contact</a>}
-          {contact.whatsapp && <a href={`https://wa.me/${contact.whatsapp}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+          <Link to="/privacy">Privacy Policy</Link>
+          <Link to="/terms">Terms of Service</Link>
         </nav>
       </div>
       <details className="tt-welcome-access">
-        <summary>Staff &amp; tablet access</summary>
-        <p>Tablets are paired with an admin code. Drivers unlock with their PIN, so no email account is needed.</p>
+        <summary>For drivers, office staff and bus tablets <ChevronDown className="tt-summary-chevron ml-2 h-4 w-4" aria-hidden="true" /></summary>
+        <p>Riders don't need anything here. Drivers sign in with the username or PIN the office gives them, and the office sets up the bus tablets.</p>
         <div className="tt-welcome-workspaces">
           {Object.entries(ROLES).map(([key, r]) => {
             const Icon = r.icon;
             return (
-              <Link key={key} to={r.tablet ? r.to : `/login?returnTo=${encodeURIComponent(r.to)}`}>
+              <Link key={key} to={r.direct ? r.to : `/login?returnTo=${encodeURIComponent(r.to)}`}>
                 <Icon className="w-5 h-5 text-primary shrink-0" />
                 <span><strong>{r.title}</strong><small>{r.blurb}</small></span>
                 <ChevronRight className="w-4 h-4 shrink-0" />

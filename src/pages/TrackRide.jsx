@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Bus, CheckCircle2, Clock, Loader2, MapPin, Navigation, TriangleAlert } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Bus, CheckCircle2, ChevronLeft, Clock, LogIn, Loader2, MapPin, Navigation, TriangleAlert } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { httpStatus } from "@/lib/requestError";
 import Logo from "@/components/Logo";
 import MapboxMap from "@/components/MapboxMap";
 import { describeRide, nextCheckMs, readTrackToken, rideClosed } from "@/lib/visitorTrack";
 import { TRANSIT_TIME_ZONE } from "@/lib/localTime";
-import { isSiteHost } from "@/lib/bookingSite";
+import { APP_ORIGIN, isSiteHost } from "@/lib/bookingSite";
 import { etaText } from "@/lib/rideEta";
 import { useRideEta } from "@/lib/useRideEta";
 
@@ -26,10 +27,15 @@ const clock = (iso) => {
   return Number.isFinite(t) ? new Date(t).toLocaleTimeString(undefined, { timeZone: TRANSIT_TIME_ZONE, hour: "numeric", minute: "2-digit" }) : "";
 };
 
-function Shell({ children }) {
+function Shell({ children, back = false }) {
   return (
     <div className="min-h-[100dvh] bg-background text-foreground safe-area-top safe-area-bottom">
       <div className="mx-auto w-full max-w-md px-4 py-6">
+        {back && (
+          <Link to="/" className="-ml-2 mb-2 inline-flex min-h-12 items-center rounded-lg px-2 text-body-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <ChevronLeft className="mr-1 h-5 w-5" aria-hidden="true" /> Back
+          </Link>
+        )}
         <header className="mb-5 flex items-center gap-2 font-semibold">
           <Logo className="h-9 w-9" />
           <span>McSween <span className="text-primary">Transport</span></span>
@@ -86,13 +92,26 @@ export default function TrackRide() {
     return () => { clearTimeout(timer.current); document.removeEventListener("visibilitychange", onVisible); };
   }, [token, check]);
 
-  useEffect(() => { document.title = "Track your ride · McSween Transport"; }, []);
+  useEffect(() => {
+    const before = document.title;
+    document.title = "Track your ride · McSween Transport";
+    return () => { document.title = before; };
+  }, []);
 
   if (!token) {
     return (
-      <Shell>
-        <Notice icon={MapPin} title="Open your tracking link" text="Your tracking link is in the email that confirmed your ride. Tap Track my ride in that email to see your ride here. The link works until a day after the ride." />
-        <p className="mt-4 text-center text-body-sm"><a className="font-semibold text-primary underline-offset-2 hover:underline" href={isSiteHost(window.location.hostname) ? "/book" : "/site/book"}>Request a ride</a></p>
+      <Shell back>
+        <Notice icon={MapPin} title="Open your tracking link" text="Booked a taxi or transfer? Your tracking link is in the email that confirmed your ride. Tap Track my ride in that email to see your ride here. The link works until a day after the ride." />
+        <section className="mt-4 rounded-2xl border border-border bg-card p-5">
+          <Bus className="mb-3 h-7 w-7 text-muted-foreground" aria-hidden="true" />
+          <h2 className="text-title-sm font-bold">Riding a staff bus?</h2>
+          <p className="mt-2 text-body-sm text-muted-foreground">Sign in to see your bus live on the map and when it reaches your stop.</p>
+          {/* The website (mcsweenstransport.com) has no sign-in page: use the app's. */}
+          <a href={isSiteHost(window.location.hostname) ? `${APP_ORIGIN}/login` : "/login"} className="mt-4 flex min-h-12 w-full items-center justify-center rounded-xl bg-primary px-4 font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <LogIn className="mr-2 h-5 w-5" aria-hidden="true" /> Sign in
+          </a>
+        </section>
+        <p className="mt-2 text-center text-body-sm"><a className="tt-tap-link font-semibold text-primary underline-offset-2 hover:underline" href={isSiteHost(window.location.hostname) ? "/book" : "/site/book"}>Request a ride</a></p>
       </Shell>
     );
   }

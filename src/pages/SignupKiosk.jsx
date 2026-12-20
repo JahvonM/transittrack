@@ -376,7 +376,7 @@ export default function SignupKiosk() {
                   <div>
                     <small>Your sign-in code</small>
                     <Code value={result.sign_in_code} />
-                    <p>On your phone open the app, tap <b>I have a code from the sign-up iPad</b> and type it. It works once, for 7 days</p>
+                    <p>On your phone open the app, tap <b>I have a sign-up code</b> and type it. It works once, for 7 days</p>
                   </div>
                   <figure className="sk-scan">
                     <LinkQr link={signInLink(siteOrigin(), result.sign_in_code)} label="QR code to sign in on your phone" size={168} />
