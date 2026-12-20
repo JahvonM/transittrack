@@ -17,6 +17,10 @@
 #    (debug-signed .apk) installs on any Android phone for trying it.
 # Screenshots and what the app said: Actions → the run → Artifacts.
 #
+# After every merge to main that changes the app or its screens, the Android
+# app is built, signed and sent to Google Play's internal testing track
+# (docs/releases.md).
+#
 # Run it by hand (Actions → Passenger app → Run workflow) for the store files:
 #  - Android: a signed .aab for Play Console, when the STORE_KEYSTORE_* secrets
 #    are set (the same upload key as McSween Driver);
@@ -29,6 +33,9 @@ name: Passenger app
 on:
   pull_request:
     paths: ['passenger-app/**', 'android/**', 'package.json', 'package-lock.json', 'vite.config.js', 'src/lib/appOrigin.js', 'src/lib/phoneSignIn.js', 'src/lib/screenUpdates.js', 'src/components/PhoneScreensReady.jsx', 'tools/passenger-app/**', '.github/workflows/passenger-app.yml']
+  push:
+    branches: [main]
+    paths: ['src/**', 'public/**', 'index.html', 'android/**', 'package.json', 'package-lock.json', 'vite.config.js', 'tools/play/**', '.github/workflows/passenger-app.yml']
   workflow_dispatch:
     inputs:
       upload_ios:
@@ -39,6 +46,7 @@ permissions:
   contents: read
 jobs:
   ios:
+    if: github.event_name != 'push'
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -156,6 +164,9 @@ jobs:
           echo "Sent build ${{ github.run_number }} to App Store Connect. It shows in TestFlight after Apple processes it."
   android:
     runs-on: ubuntu-24.04
+    concurrency:
+      group: play-passenger-${{ github.event_name == 'pull_request' && github.run_id || 'main' }}
+      cancel-in-progress: false
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -192,7 +203,12 @@ jobs:
           STORE_KEYSTORE_PASSWORD: ${{ secrets.STORE_KEYSTORE_PASSWORD }}
           STORE_KEY_ALIAS: ${{ secrets.STORE_KEY_ALIAS }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            # Each store build gets a higher version number than the last, so Google Play accepts it.
+            echo "STORE_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+            echo "STORE_VERSION_NAME=1.0.$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$KEYSTORE_BASE64" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
             echo "STORE_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
             # Read the key's name from the key file itself, so a mistyped
@@ -259,3 +275,14 @@ jobs:
             out/
             android/app/build/outputs/bundle/passengerRelease/*.aab
           if-no-files-found: warn
+      - name: Send McSween Transport to Google Play (internal testing)
+        if: github.event_name != 'pull_request'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON isn't set: the .aab is in this run's artifacts to upload by hand (docs/releases.md)."
+            exit 0
+          fi
+          pip install --quiet google-auth requests
+          python3 tools/play/upload.py --package com.mcsweenstransport.app --aab "$(ls android/app/build/outputs/bundle/passengerRelease/*.aab | head -1)" --track internal
