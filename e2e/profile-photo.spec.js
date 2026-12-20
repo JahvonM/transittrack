@@ -113,7 +113,7 @@ test('/terms shows the business details and cancelling rule set in Admin', async
   const main = page.locator('main');
   await expect(main.getByRole('link', { name: 'bookings@example.com' })).toHaveAttribute('href', 'mailto:bookings@example.com');
   await expect(main.getByRole('link', { name: '+1 473 555 0199' })).toHaveAttribute('href', 'tel:+14735550199');
-  await expect(main.getByRole('link', { name: '+14735550100' })).toHaveAttribute('href', 'https://wa.me/14735550100');
+  await expect(main.getByRole('link', { name: '+1 (473) 555-0100' })).toHaveAttribute('href', 'https://wa.me/14735550100');
   await expect(main).toContainText('Address: Grand Anse, St. George, Grenada');
   await expect(main).toContainText('Cancelling is free until 24 hours before the pickup time. After that, the full price may be charged.');
 });
