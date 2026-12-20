@@ -162,6 +162,18 @@ test('Me shows documents with their expiry',async({page})=>{
  await shot(page,'06-me');
 });
 
+test('Me has a Delete account button that asks first and does nothing on Cancel',async({page})=>{
+ await phone(page);
+ let deletes=0;
+ await page.route('**/functions/v1/deleteAccount',r=>{deletes++;return r.fulfill({json:{ok:true}});});
+ await page.goto('/driver-phone/me');
+ await page.getByRole('button',{name:'Delete account'}).click();
+ const box=page.getByRole('alertdialog');
+ await expect(box).toContainText('Delete your account?');
+ await box.getByRole('button',{name:'Cancel'}).click();
+ await expect(box).toBeHidden();
+ expect(deletes).toBe(0);
+});
 test('an account that is not a driver is refused with a way out',async({page})=>{
  await phone(page,{refuse:true});
  await page.goto('/driver-phone');

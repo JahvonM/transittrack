@@ -8,7 +8,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <link rel="manifest" href="/manifest.webmanifest?v=mcsween1" />
     <meta name="theme-color" content="#0D1520" />
-    <style>html.dark, html:not(.light) { background: #0D1520; } html.light { background: #ffffff; }</style>
+    <style>html.dark, html:not(.light) { background: #0D1520; } html.light { background: #ffffff; }
+      /* Shown until the app draws its first screen (React replaces #root), so a
+         slow phone or weak signal never sees a blank page. The text fades in
+         only after a moment, so a fast start just shows the logo. */
+      .tt-boot { position: fixed; top: 0; right: 0; bottom: 0; left: 0; padding: 0 24px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 600 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #f2f6f8; }
+      html.light .tt-boot { color: #0b1f2e; }
+      .tt-boot img { width: 72px; height: 72px; border-radius: 18px; }
+      .tt-boot p { margin: 16px 0 0; opacity: 0; animation: tt-boot-in .3s ease-out .8s forwards; }
+      .tt-boot i { display: block; width: 28px; height: 28px; margin-top: 14px; border-radius: 50%; border: 3px solid currentColor; border-right-color: transparent; opacity: 0; animation: tt-boot-in .3s ease-out .8s forwards, tt-boot-spin .9s linear infinite; }
+      @keyframes tt-boot-in { to { opacity: .8; } }
+      @keyframes tt-boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .tt-boot i { animation: tt-boot-in .3s ease-out .8s forwards; } }
+    </style>
     <script>
       (function () {
         try {
@@ -53,7 +65,7 @@
     <title>McSween Transport</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="tt-boot" role="status"><img src="/brand/icon-192.png" alt="" /><p>Opening McSween Transport…</p><i aria-hidden="true"></i></div></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

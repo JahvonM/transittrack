@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from "react";
+import { confirmAction } from "@/components/ConfirmHost";
 import {useLocation} from "react-router-dom";
 import {CloudOff,CloudUpload} from "lucide-react";
 import {base44} from "@/api/base44Client";
@@ -50,7 +51,7 @@ export default function OfflineJobsBanner() {
  const remove=async()=>{
   try {
    if((await base44.auth.me()).role!=="admin")throw new Error("An online admin is required.");
-   if(!window.confirm("Permanently remove only archived copies from this tablet? Confirm you saved and reconciled the export."))return;
+   if(!(await confirmAction({title:"Permanently remove archived copies from this tablet?",description:"Only archived copies are removed. Confirm you saved and reconciled the export.",confirmLabel:"Remove"})))return;
    removeArchivedWork();setConfirmed(false);setExported(false);
   }catch(e){setError(e.message);}
  };

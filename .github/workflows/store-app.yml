@@ -3,6 +3,8 @@
 #
 # Every pull request that touches them: both apps are built (unsigned) and the
 # Android app is checked for kiosk parts.
+# After a merge to main that touches it, the Android app is built, signed and
+# sent to Google Play's internal testing track (docs/releases.md).
 # Run it by hand (Actions → Store app → Run workflow) to get the store files:
 #  - Android: a signed .aab to upload in Play Console, when the STORE_KEYSTORE_*
 #    secrets are set;
@@ -13,7 +15,10 @@
 name: Store app
 on:
   pull_request:
-    paths: ['android/**', 'driver-app/**', 'src/lib/driverBackground.js', '.github/workflows/store-app.yml']
+    paths: ['android/**', 'driver-app/**', 'src/lib/driverBackground.js', 'tools/play/**', '.github/workflows/store-app.yml']
+  push:
+    branches: [main]
+    paths: ['android/**', 'src/lib/driverBackground.js', 'tools/play/**', '.github/workflows/store-app.yml']
   workflow_dispatch:
     inputs:
       upload_ios:
@@ -25,6 +30,10 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-24.04
+    # One Play upload at a time; a later merge waits for the one before it.
+    concurrency:
+      group: play-driver-${{ github.event_name == 'pull_request' && github.run_id || 'main' }}
+      cancel-in-progress: false
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -36,6 +45,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Keep Gradle's downloads (build tools, libraries, Gradle itself) between
+          # runs. Fetching them all every time got builds refused by Maven Central
+          # ("429 Too Many Requests"). Only ~/.gradle/caches and ~/.gradle/wrapper
+          # are kept; signing keys sit in $RUNNER_TEMP and are never kept. A pull
+          # request's cache stays with that pull request: main never reads it.
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -47,15 +65,35 @@ jobs:
       - name: Use the Play upload key (only when the secrets are set)
         env:
           KEYSTORE_BASE64: ${{ secrets.STORE_KEYSTORE_BASE64 }}
+          STORE_KEYSTORE_PASSWORD: ${{ secrets.STORE_KEYSTORE_PASSWORD }}
+          STORE_KEY_ALIAS: ${{ secrets.STORE_KEY_ALIAS }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            # Each store build gets a higher version number than the last, so Google Play accepts it.
+            echo "STORE_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+            echo "STORE_VERSION_NAME=1.0.$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$KEYSTORE_BASE64" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
             echo "STORE_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            # Read the key's name from the key file itself, so a mistyped
+            # STORE_KEY_ALIAS secret can't stop the build when the file holds one key.
+            keytool=keytool; [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/keytool" ] && keytool="$JAVA_HOME/bin/keytool"
+            aliases=$("$keytool" -list -v -keystore "$RUNNER_TEMP/upload.jks" -storepass "$STORE_KEYSTORE_PASSWORD" | sed -n 's/^Alias name: //p') \
+              || { echo "::error::The key file didn't open with STORE_KEYSTORE_PASSWORD."; exit 1; }
+            if [ -n "$STORE_KEY_ALIAS" ] && printf '%s\n' "$aliases" | grep -Fxq -- "$STORE_KEY_ALIAS"; then
+              alias="$STORE_KEY_ALIAS"
+            elif [ "$(printf '%s\n' "$aliases" | grep -c .)" = 1 ]; then
+              alias="$aliases"
+              echo "::warning::STORE_KEY_ALIAS doesn't match the key file; using the file's only key, \"$alias\". Set STORE_KEY_ALIAS to that to silence this."
+            else
+              echo "::error::STORE_KEY_ALIAS doesn't match any key in the file. Keys in it: $(printf '%s ' $aliases)"; exit 1
+            fi
+            echo "STORE_KEY_ALIAS=$alias" >> "$GITHUB_ENV"
           fi
       - name: Build McSween Driver for Android
         env:
           STORE_KEYSTORE_PASSWORD: ${{ secrets.STORE_KEYSTORE_PASSWORD }}
-          STORE_KEY_ALIAS: ${{ secrets.STORE_KEY_ALIAS }}
           STORE_KEY_PASSWORD: ${{ secrets.STORE_KEY_PASSWORD }}
         run: bash android/gradlew -p android :app:assembleStoreRelease :app:bundleStoreRelease --no-daemon
       - name: Check the store app has no kiosk parts
@@ -73,12 +111,24 @@ jobs:
           grep -q 'DriverLocationService' "$RUNNER_TEMP/manifest.txt"
           echo "No kiosk parts in the store app."
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         with:
           name: mcsween-driver-android
           path: android/app/build/outputs/bundle/storeRelease/*.aab
           if-no-files-found: error
+      - name: Send McSween Driver to Google Play (internal testing)
+        if: github.event_name != 'pull_request'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON isn't set: the .aab is in this run's artifacts to upload by hand (docs/releases.md)."
+            exit 0
+          fi
+          pip install --quiet google-auth requests
+          python3 tools/play/upload.py --package com.mcsweenstransport.driver --aab "$(ls android/app/build/outputs/bundle/storeRelease/*.aab | head -1)" --track internal
   ios:
+    if: github.event_name != 'push'
     runs-on: macos-15
     timeout-minutes: 45
     steps:

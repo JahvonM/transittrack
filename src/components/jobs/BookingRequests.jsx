@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { confirmAction } from "@/components/ConfirmHost";
 import { Building2, Globe, Mail, MessageCircle, Phone, Plane, Users } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
@@ -101,7 +102,7 @@ export default function BookingRequests({ requests = [], loading = false, madeJo
     } finally { setBusy(false); }
   };
   const spam = async (r) => {
-    if (!window.confirm(`Close ${r.name}'s request as spam? Nobody is emailed.`)) return;
+    if (!(await confirmAction({ title: `Close ${r.name}'s request as spam?`, description: "Nobody is emailed.", confirmLabel: "Close request" }))) return;
     setBusy(true);
     try { await answerRequest("spam", { request_id: r.id }); onChanged?.(); }
     catch (e) { toast({ title: "Couldn't close the request", description: errorData(e).error || "Try again.", variant: "destructive" }); }
