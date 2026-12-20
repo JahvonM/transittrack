@@ -12,7 +12,7 @@
       /* Shown until the app draws its first screen (React replaces #root), so a
          slow phone or weak signal never sees a blank page. The text fades in
          only after a moment, so a fast start just shows the logo. */
-      .tt-boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 600 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #f2f6f8; }
+      .tt-boot { position: fixed; top: 0; right: 0; bottom: 0; left: 0; padding: 0 24px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 600 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #f2f6f8; }
       html.light .tt-boot { color: #0b1f2e; }
       .tt-boot img { width: 72px; height: 72px; border-radius: 18px; }
       .tt-boot p { margin: 16px 0 0; opacity: 0; animation: tt-boot-in .3s ease-out .8s forwards; }

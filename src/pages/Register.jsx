@@ -261,6 +261,9 @@ export default function Register() {
               id="email"
               type="email"
               autoComplete="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder="you@example.com"
               aria-label="Email"
               value={email}

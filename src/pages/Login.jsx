@@ -83,8 +83,10 @@ export default function Login() {
     setUnconfirmed("");
     // Our own messages, at the top of the form, instead of the browser's
     // bubble (it covered "Forgot password?").
-    if (!email.trim()) { setError(driverLogin ? "Enter your driver username." : usernames ? "Enter your email address or username." : "Enter your email address."); return; }
-    if (!password) { setError("Enter your password."); return; }
+    // The empty box gets the cursor, so the message and the box are on screen
+    // together even with large text.
+    if (!email.trim()) { setError(driverLogin ? "Enter your driver username." : usernames ? "Enter your email address or username." : "Enter your email address."); document.getElementById("email")?.focus(); return; }
+    if (!password) { setError("Enter your password."); document.getElementById("password")?.focus(); return; }
     setLoading(true);
     let target = null;
     try {
