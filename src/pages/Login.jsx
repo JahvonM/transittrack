@@ -6,7 +6,7 @@ import { signInTarget } from "@/lib/driverAccount";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LogIn, Mail, Lock, Loader2, QrCode, Eye, EyeOff, Shield, User } from "lucide-react";
+import { ChevronDown, LogIn, Mail, Lock, Loader2, QrCode, Eye, EyeOff, Shield, User } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import JourneyLoading from "@/components/JourneyLoading";
 import AccessRecovery from "@/components/system/AccessRecovery";
@@ -22,6 +22,7 @@ import { hasPendingInvite, hasPendingJoinCode, rememberJoinCode } from "@/lib/co
 import { ScanCompanyQrButton, ScanCompanyQrDialog } from "@/components/ScanCompanyQr";
 import { phoneSignInAvailable, openPhoneSignIn } from "@/lib/phoneSignIn";
 import ConfirmEmailCode from "@/components/ConfirmEmailCode";
+import HelpContact from "@/components/HelpContact";
 
 const PHONE_SIGNIN_PROBLEMS = {
   failed: "Sign-in didn't finish, so the app isn't signed in. Tap Continue with Google or Apple again, or use your email and password.",
@@ -80,6 +81,10 @@ export default function Login() {
     e.preventDefault();
     setError("");
     setUnconfirmed("");
+    // Our own messages, at the top of the form, instead of the browser's
+    // bubble (it covered "Forgot password?").
+    if (!email.trim()) { setError(driverLogin ? "Enter your driver username." : usernames ? "Enter your email address or username." : "Enter your email address."); return; }
+    if (!password) { setError("Enter your password."); return; }
     setLoading(true);
     let target = null;
     try {
@@ -172,31 +177,38 @@ export default function Login() {
       subtitle={driverLogin ? "Sign in to your driver phone account." : "Sign in to track your bus and plan your pickup."}
       footer={
         <div className="space-y-3 text-center">
-          <div className="rounded-xl border border-border p-3 text-sm">
-            <p className="mb-2 text-muted-foreground">Setting up a bus tablet? Use pairing, then your driver PIN.</p>
-            <div className="flex flex-wrap justify-center gap-4">
-              <Link to="/driver" className="text-primary font-medium hover:underline">Driver tablet</Link>
-              <Link to="/kiosk" className="text-primary font-medium hover:underline">Boarding kiosk</Link>
-            </div>
-          </div>
-          {BACKEND === "supabase" && <div>
-            <Link to={driverLogin ? "/login" : "/login?driver=1"} className="text-primary font-medium hover:underline">{driverLogin ? "Not a driver? Use email or Google" : "Driver? Sign in with your username"}</Link>
-          </div>}
           {!driverLogin && <div>
             New here?{" "}
             <Link
               to={"/register" + (returnTo !== "/" ? "?returnTo=" + encodeURIComponent(returnTo) : "")}
-              className="text-primary font-medium hover:underline"
+              className="tt-tap-link text-primary font-medium hover:underline"
             >
               Create an account
             </Link>
           </div>}
-          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-            <Link to="/privacy" className="inline-flex items-center gap-1 hover:text-foreground hover:underline">
-              <Shield className="h-3 w-3" aria-hidden="true" />
+          {driverLogin ? (BACKEND === "supabase" && <div>
+            <Link to="/login" className="tt-tap-link text-primary font-medium hover:underline">Not a driver? Use email or Google</Link>
+          </div>) : (
+            // Work sign-ins, tucked away so riders aren't asked about tablets.
+            <details className="tt-auth-staff rounded-xl border border-border text-sm">
+              <summary>Driver, or setting up a bus tablet? <ChevronDown className="tt-summary-chevron ml-2 h-4 w-4" aria-hidden="true" /></summary>
+              <div className="px-3 pb-3">
+                {BACKEND === "supabase" && <Link to="/login?driver=1" className="tt-tap-link text-primary font-medium hover:underline">Driver? Sign in with your username</Link>}
+                <p className="mt-2 text-muted-foreground">Bus tablets are set up by the office, then the driver unlocks them with their PIN.</p>
+                <div className="tt-auth-staff-links">
+                  <Link to="/driver" className="tt-tap-link text-primary font-medium hover:underline">Driver tablet</Link>
+                  <Link to="/kiosk" className="tt-tap-link text-primary font-medium hover:underline">Boarding screen</Link>
+                </div>
+              </div>
+            </details>
+          )}
+          <HelpContact className="tt-auth-help" />
+          <div className="tt-auth-legal text-xs text-muted-foreground">
+            <Link to="/privacy" className="tt-tap-link hover:text-foreground hover:underline">
+              <Shield className="mr-1 h-3 w-3" aria-hidden="true" />
               Privacy Policy
             </Link>
-            <Link to="/terms" className="hover:text-foreground hover:underline">
+            <Link to="/terms" className="tt-tap-link hover:text-foreground hover:underline">
               Terms of Service
             </Link>
           </div>
@@ -234,7 +246,7 @@ export default function Login() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="email">{driverLogin ? "Driver username" : usernames ? "Email address or username" : "Email address"}</Label>
           <div className="relative">
@@ -250,6 +262,7 @@ export default function Login() {
               spellCheck={false}
               autoComplete={usernames ? "username" : "email"}
               placeholder={driverLogin ? "driver001" : "you@example.com"}
+              aria-label={driverLogin ? "Driver username" : usernames ? "Email address or username" : "Email address"}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="pl-10 h-12"
@@ -260,7 +273,7 @@ export default function Login() {
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <Label htmlFor="password">Password</Label>
-            {!driverLogin && <Link to="/forgot-password" className="text-xs text-primary hover:underline">
+            {!driverLogin && <Link to="/forgot-password" className="tt-tap-link -my-3 -mr-2 px-2 text-xs text-primary hover:underline">
               Forgot password?
             </Link>}
           </div>
@@ -270,7 +283,8 @@ export default function Login() {
               id="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
-              placeholder="••••••••"
+              placeholder="Your password"
+              aria-label="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="pl-10 pr-12 h-12"

@@ -73,7 +73,11 @@ export default function ShareJourney() {
     return () => { clearTimeout(timer.current); document.removeEventListener("visibilitychange", onVisible); };
   }, [token, check]);
 
-  useEffect(() => { document.title = "Shared journey · McSween Transport"; }, []);
+  useEffect(() => {
+    const before = document.title;
+    document.title = "Shared journey · McSween Transport";
+    return () => { document.title = before; };
+  }, []);
 
   if (problem === "invalid") {
     return (

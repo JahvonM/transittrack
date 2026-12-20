@@ -736,7 +736,7 @@ html.tt-passenger-app:is(.light,[data-accent]) .tt-bus-filters [aria-pressed="tr
 .tt-welcome-actions > a { min-width:170px; }
 /* "New here? Create an account" under the buttons. */
 .tt-welcome-signup { margin:14px 0 0; font-size:15px; color:hsl(var(--muted-foreground)); }
-.tt-welcome-signup a { display:inline-flex; align-items:center; min-height:44px; font-weight:600; color:hsl(var(--primary)); text-underline-offset:4px; }
+.tt-welcome-signup a { display:inline-flex; align-items:center; min-height:48px; padding:0 4px; font-weight:600; color:hsl(var(--primary)); text-underline-offset:4px; }
 .tt-welcome-signup a:hover, .tt-welcome-signup a:focus-visible { text-decoration:underline; }
 .tt-welcome-note { margin:18px 0 0; max-width:430px; font-size:13px; line-height:1.5; color:hsl(var(--muted-foreground)); }
 .tt-welcome-steps { margin:34px 0 10px; }
@@ -748,10 +748,26 @@ html.tt-passenger-app:is(.light,[data-accent]) .tt-bus-filters [aria-pressed="tr
 .tt-welcome-step-list p { margin-top:6px; font-size:14px; line-height:1.5; color:hsl(var(--muted-foreground)); }
 .tt-welcome-footer { max-width:1224px; margin:6px auto 0; padding:20px 12px 32px; border-top:1px solid hsl(var(--border)); color:hsl(var(--muted-foreground)); font-size:13px; width:100%; }
 .tt-welcome-footer-bar { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
-.tt-welcome-footer nav { display:flex; flex-wrap:wrap; gap:20px; }
-.tt-welcome-footer nav a { display:inline-flex; align-items:center; min-height:44px; font-weight:600; }
+/* Spacing from padding, not gap: older Android web views ignore gap in a
+   flex row, which ran the links together ("PrivacyTerms"). */
+.tt-welcome-footer nav { display:flex; flex-wrap:wrap; margin:0 -12px; }
+.tt-welcome-footer nav a { display:inline-flex; align-items:center; min-height:48px; padding:0 12px; font-weight:600; }
 .tt-welcome-footer nav a:hover { color:hsl(var(--foreground)); }
-.tt-welcome-access summary { cursor:pointer; display:flex; align-items:center; min-height:44px; padding:10px 0; font-weight:600; }
+.tt-welcome-access summary { cursor:pointer; display:flex; align-items:center; min-height:48px; padding:10px 0; font-weight:600; }
+/* "Need help?" (src/components/HelpContact.jsx): one big button per way to
+   reach the office. Grid, so the spacing holds on older Android web views. */
+.tt-help-contact { text-align:left; }
+.tt-help-contact h2 { font-size:16px; font-weight:700; color:hsl(var(--foreground)); }
+.tt-help-contact > p { margin:4px 0 12px; font-size:14px; color:hsl(var(--muted-foreground)); }
+.tt-help-contact-ways { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+.tt-help-contact-ways a { display:flex; align-items:center; min-height:56px; padding:10px 14px; border:1px solid hsl(var(--border)); border-radius:14px; background:hsl(var(--card)); color:hsl(var(--foreground)); }
+.tt-help-contact-ways a > svg { color:hsl(var(--primary)); margin-right:12px; }
+.tt-help-contact-ways a:hover { border-color:hsl(var(--primary)/.55); }
+.tt-help-contact-ways a:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; }
+.tt-help-contact-ways strong,.tt-help-contact-ways small { display:block; }
+.tt-help-contact-ways strong { font-size:15px; }
+.tt-help-contact-ways small { font-size:13px; color:hsl(var(--muted-foreground)); overflow-wrap:anywhere; }
+.tt-welcome-help { padding:4px 0 20px; margin-bottom:8px; border-bottom:1px solid hsl(var(--border)); }
 .tt-welcome-access summary:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; border-radius:8px; }
 .tt-welcome-access > p { padding-bottom:8px; font-size:12px; }
 .tt-welcome-workspaces { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:6px 0 4px; }
@@ -771,6 +787,23 @@ html.tt-passenger-app:is(.light,[data-accent]) .tt-bus-filters [aria-pressed="tr
 .tt-auth-brand-copy li { display:flex; align-items:center; gap:12px; color:#bfd4e5; font-size:14px; }
 .tt-auth-form-area { display:flex; align-items:center; justify-content:center; padding:48px 32px; }
 .tt-auth-mobile-hero { display:none; }
+/* Small text links sized for a finger (48 px tall), without moving the text. */
+.tt-tap-link { display:inline-flex; align-items:center; min-height:48px; }
+.tt-auth-staff summary { cursor:pointer; display:flex; align-items:center; justify-content:center; min-height:48px; padding:0 12px; font-weight:600; color:hsl(var(--foreground)); }
+.tt-auth-staff summary:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; border-radius:12px; }
+/* A <details> heading's arrow (the browser's own marker is hidden by flex). */
+.tt-auth-staff summary, .tt-welcome-access summary { list-style:none; }
+:is(.tt-auth-staff,.tt-welcome-access) summary::-webkit-details-marker { display:none; }
+.tt-summary-chevron { flex-shrink:0; transition:transform .15s ease-out; }
+details[open] > summary .tt-summary-chevron { transform:rotate(180deg); }
+.tt-auth-staff-links { display:flex; flex-wrap:wrap; justify-content:center; margin-top:4px; }
+.tt-auth-staff-links > a, .tt-auth-legal > a { padding:0 10px; }
+.tt-auth-legal { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; }
+.tt-auth-help { padding-top:4px; }
+/* Sign-in pages follow Light/Dark like the passenger screens; the photo panel
+   on wide screens stays dark in both, like the bus photo cards. */
+html.tt-passenger-app.light .tt-auth-layout { background:hsl(var(--background)); color:hsl(var(--foreground)); }
+html.tt-passenger-app.light .tt-auth-brand-panel { background:#041321; color:#f3f8ff; --primary:202 72% 78%; }
 .tt-auth-form-card { box-shadow:0 12px 40px #0003; }
 .tt-pickup-method { border:1px solid hsl(var(--border)); border-radius:14px; min-height:84px; padding:12px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; font-size:14px; font-weight:600; text-align:center; }
 .tt-pickup-method[aria-pressed="true"] { border-color:hsl(var(--primary)); background:hsl(var(--primary)/.08); color:hsl(var(--primary)); }

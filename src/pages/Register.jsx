@@ -18,6 +18,7 @@ import { emailProblem, passwordProblem, PASSWORD_HINT } from "@/lib/passwordRule
 import { useSignInOptions } from "@/lib/signInOptions";
 import { hasPendingInvite, hasPendingJoinCode } from "@/lib/companyJoin";
 import HowToVideo from "@/components/HowToVideo";
+import HelpContact from "@/components/HelpContact";
 
 export default function Register() {
   const [email, setEmail] = useState("");
@@ -190,10 +191,11 @@ export default function Register() {
           Already have an account?{" "}
           <Link
             to={"/login" + (safeReturnTo() !== "/" ? "?returnTo=" + encodeURIComponent(safeReturnTo()) : "")}
-            className="text-primary font-medium hover:underline"
+            className="tt-tap-link text-primary font-medium hover:underline"
           >
             Log in
           </Link>
+          <HelpContact className="tt-auth-help mt-3" />
         </>
       }
     >
@@ -240,7 +242,7 @@ export default function Register() {
       </>)}
 
       {error && (
-        <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
+        <div role="alert" className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
           {error}
         </div>
       )}
@@ -250,7 +252,7 @@ export default function Register() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
           <div className="relative">
@@ -259,8 +261,8 @@ export default function Register() {
               id="email"
               type="email"
               autoComplete="email"
-              autoFocus
               placeholder="you@example.com"
+              aria-label="Email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="pl-10 h-12"
@@ -276,7 +278,7 @@ export default function Register() {
               id="password"
               type="password"
               autoComplete="new-password"
-              placeholder="••••••••"
+              placeholder="Choose a password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="pl-10 h-12"
@@ -294,7 +296,7 @@ export default function Register() {
               id="confirm"
               type="password"
               autoComplete="new-password"
-              placeholder="••••••••"
+              placeholder="Type it again"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               className="pl-10 h-12"
@@ -303,8 +305,8 @@ export default function Register() {
           </div>
         </div>
         <div className="space-y-2">
-          <Label>I am a…</Label>
-          <div className="grid grid-cols-2 gap-2">
+          <Label id="role-label">I am a…</Label>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="role-label" aria-describedby="role-hint">
             {[
               { value: "driver", label: "Driver" },
               { value: "staff", label: "Hotel staff" },
@@ -312,8 +314,9 @@ export default function Register() {
               <button
                 key={r.value}
                 type="button"
+                aria-pressed={role === r.value}
                 onClick={() => setRole(r.value)}
-                className={`h-10 rounded-lg border text-sm transition-colors ${
+                className={`h-12 rounded-lg border text-sm transition-colors ${
                   role === r.value ? "bg-primary text-primary-foreground border-primary" : "bg-card"
                 }`}
               >
@@ -321,6 +324,11 @@ export default function Register() {
               </button>
             ))}
           </div>
+          <p id="role-hint" className="text-xs text-muted-foreground">
+            {role === "driver"
+              ? "Most drivers don't need to sign up: they sign in with the username the office gives them."
+              : "Riding a staff bus? You can sign up yourself. To be put on your company's bus, scan its QR code (ask your supervisor) or ask the office to add you."}
+          </p>
         </div>
         <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
           {loading ? (
