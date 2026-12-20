@@ -22,6 +22,7 @@ import StartShift from "@/components/driverPhone/StartShift";
 import Walkaround from "@/components/driverPhone/Walkaround";
 import Requests from "@/components/driverPhone/Requests";
 import { confirmAction } from "@/components/ConfirmHost";
+import { base44 } from "@/api/base44Client";
 import { MARKS, markNote } from "@/lib/rideMarks";
 import { GPS_INTERVAL_MS } from "@/lib/mapbox";
 import { loadScreen, saveScreen } from "@/lib/savedScreen";
@@ -343,6 +344,17 @@ export default function DriverPhone() {
     }
   };
   const signOut = () => logout(true);
+  const deleteAccount = async () => {
+    const ok = await confirmAction({ title: "Delete your account?", description: "This permanently removes your account and can't be undone. You'll be signed out immediately.", confirmLabel: "Delete account", hold: true });
+    if (!ok) return;
+    try {
+      await base44.functions.invoke("deleteAccount", {});
+      toast({ title: "Account deleted" });
+      logout(true);
+    } catch (e) {
+      toast({ title: "Couldn't delete account", description: e?.message || "Try again, or ask the office.", variant: "destructive" });
+    }
+  };
   const go = (id) => navigate(id === "today" ? "/driver-phone" : `/driver-phone/${id}`);
 
   if (status === "loading") return <JourneyLoading label={me ? "Loading your bus and pickups…" : "Checking your driver account…"} context="Driver phone" company={me?.company} vehicle={today?.bus} onRetry={() => window.location.reload()} />;
@@ -394,7 +406,7 @@ export default function DriverPhone() {
         {tab === "report" && <ReportTab busName={today?.bus?.name} onSend={report} />}
         {tab === "me" && (
           <MeTab me={me} documents={documents} docsLoaded={docsLoaded} onLoadDocs={loadDocs} shifts={shifts} onLoadHours={loadHours} onOpenRequests={() => navigate("/driver-phone/requests")}
-            notifications={notifications} onEnableNotifications={enableNotifications} onSignOut={signOut} />
+            notifications={notifications} onEnableNotifications={enableNotifications} onSignOut={signOut} onDeleteAccount={deleteAccount} />
         )}
       </main>
 

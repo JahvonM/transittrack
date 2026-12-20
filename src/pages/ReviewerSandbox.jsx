@@ -121,7 +121,7 @@ export default function ReviewerSandbox() {
               <div className="w-8 h-8 rounded-full bg-emerald-500/20 border-2 border-emerald-500 grid place-items-center shadow">
                 <Flag className="w-4 h-4 text-emerald-400" />
               </div>
-              <div className="mt-1 px-2 py-0.5 rounded-full bg-card/95 border border-border text-[10px] font-medium whitespace-nowrap">
+              <div className="mt-1 px-2 py-0.5 rounded-full bg-card/95 border border-border text-xs font-medium whitespace-nowrap">
                 {DEST.name}
               </div>
             </div>
