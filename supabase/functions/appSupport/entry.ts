@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { BOOKING_EMAIL } from '../_shared/contactEmails.ts';
 
 // The app support WhatsApp number and the business details shown on the
 // Terms page and the website (contact email, phone, address and the
@@ -15,7 +16,7 @@ const clean = (v: unknown) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f
 export function businessDetails(row: any) {
   const hours = Number(row?.cancel_free_hours);
   return {
-    contact_email: EMAIL.test(clean(row?.contact_email)) ? clean(row.contact_email) : '',
+    contact_email: EMAIL.test(clean(row?.contact_email)) ? clean(row.contact_email) : BOOKING_EMAIL,
     contact_phone: PHONE.test(clean(row?.contact_phone)) ? clean(row.contact_phone) : '',
     business_address: clean(row?.business_address).slice(0, 200),
     cancel_free_hours: row?.cancel_free_hours !== null && row?.cancel_free_hours !== undefined && row?.cancel_free_hours !== '' && Number.isInteger(hours) && hours >= 0 && hours <= 168 ? hours : null,

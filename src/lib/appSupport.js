@@ -1,10 +1,11 @@
 import { base44 } from "@/api/base44Client";
+import { BOOKING_EMAIL } from "../../base44/shared/contactEmails.ts";
 
 // The app support WhatsApp number and the business details (Admin ->
 // Settings). One public read per page load, shared by both; "" / empty
 // details when none are set or they can't be loaded.
 let pending = null;
-export const NO_BUSINESS = Object.freeze({ contact_email: "", contact_phone: "", business_address: "", cancel_free_hours: null, cancel_late_charge: "" });
+export const NO_BUSINESS = Object.freeze({ contact_email: BOOKING_EMAIL, contact_phone: "", business_address: "", cancel_free_hours: null, cancel_late_charge: "" });
 
 function loadSettings({ fresh = false } = {}) {
   if (!pending || fresh) {
