@@ -4,7 +4,7 @@ import { busSummaries, fleetAlerts, locationState } from "./fleetWorkspace";
 // server decides it may see (base44/shared/officeDisplay.ts). Plain logic so
 // it can be tested without a browser.
 
-export const LAYOUT_NAMES = { fleet: "Fleet overview", cameras: "Cameras + map", dispatch: "Dispatch board", maintenance: "Maintenance board", calendar: "Today's calendar", bookings: "Booking requests", notes: "Notes", todo: "To-do list", staff: "Staff on shift" };
+export const LAYOUT_NAMES = { fleet: "Fleet overview", cameras: "Cameras + map", dispatch: "Dispatch board", maintenance: "Maintenance board", calendar: "Today's calendar", bookings: "Booking requests", notes: "Notes", todo: "To-do list", staff: "Staff on shift", drivers: "Who drives which bus", clock: "Clock and next pickups", report: "Day report" };
 export const TOKEN_KEY = "tt-office-display-v1";
 // A feed older than this is "delayed": the screen says so in plain words.
 export const DELAYED_MS = 45_000;
@@ -153,4 +153,36 @@ export function bannerItems(alerts) {
     items.push({ key: "bookings", tone: fresh ? "info" : "neutral", text: `${fresh ? "New: " : ""}${plural(alerts.bookings_waiting, "booking request", "booking requests")} waiting` });
   }
   return items;
+}
+
+// The timetable: from each time (the office's clock, Grenada), a layout. Before
+// the day's first row, the last row of yesterday still holds. "" when off.
+const GRENADA = "America/Grenada";
+export function minutesOfDay(now = Date.now()) {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: GRENADA, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  const get = (t) => Number(parts.find((p) => p.type === t)?.value || 0);
+  return get("hour") * 60 + get("minute");
+}
+export function timetableLayout(display, now = Date.now()) {
+  const rows = display?.auto_on === false ? [] : (display?.auto_schedule || []).filter((r) => /^\d{2}:\d{2}$/.test(r.from) && r.layout);
+  if (!rows.length) return "";
+  const sorted = [...rows].sort((a, b) => a.from.localeCompare(b.from));
+  const mins = minutesOfDay(now);
+  const at = (r) => Number(r.from.slice(0, 2)) * 60 + Number(r.from.slice(3, 5));
+  const started = sorted.filter((r) => at(r) <= mins);
+  return (started.length ? started[started.length - 1] : sorted[sorted.length - 1]).layout;
+}
+
+// The next pickups still ahead (or up to a minute behind), soonest first.
+export function nextPickups(jobs = [], now = Date.now(), limit = 3) {
+  const t = (j) => Date.parse(j.scheduled_time || "") || 0;
+  return jobs.filter((j) => j.status === "scheduled" && t(j) >= now - 60_000).sort((a, b) => t(a) - t(b)).slice(0, limit);
+}
+
+// "In 12 min" / "Now" / "1 h 5 min", for a pickup time.
+export function untilText(iso, now = Date.now()) {
+  const m = Math.round(((Date.parse(iso) || 0) - now) / 60_000);
+  if (m <= 0) return "Now";
+  if (m < 60) return `In ${m} min`;
+  return `In ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
 }

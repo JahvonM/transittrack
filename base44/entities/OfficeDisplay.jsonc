@@ -47,7 +47,10 @@
         "bookings",
         "notes",
         "todo",
-        "staff"
+        "staff",
+        "drivers",
+        "clock",
+        "report"
       ],
       "default": "fleet"
     },
@@ -108,6 +111,21 @@
     "show_alerts": {
       "type": "boolean",
       "description": "The banner across the top: late jobs, buses out of service, booking requests waiting. On unless turned off."
+    },
+    "auto_schedule": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": { "type": "string", "description": "HH:MM on the screen's clock." },
+          "layout": { "type": "string" }
+        }
+      },
+      "description": "Timetable: from each time, the screen shows that layout (up to 8). Used while auto_on is true."
+    },
+    "auto_on": {
+      "type": "boolean",
+      "description": "Follow the timetable. Turned off when someone picks a layout on the iPad remote; the Auto tile turns it back on."
     },
     "blanked": {
       "type": "boolean"

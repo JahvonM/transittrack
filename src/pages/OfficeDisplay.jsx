@@ -4,10 +4,10 @@ import { CloudOff, Link2, Loader2, MonitorOff, Pause, Play, Radio, TriangleAlert
 import { base44 } from "@/api/base44Client";
 import { formatAge } from "@/components/system/status";
 import {
-  LAYOUT_NAMES, baseFontPx, bannerItems, clock, connection, forgetToken, readStoredToken, retryDelay, rotation, storeToken,
+  LAYOUT_NAMES, baseFontPx, bannerItems, clock, timetableLayout, connection, forgetToken, readStoredToken, retryDelay, rotation, storeToken,
 } from "@/lib/officeDisplay";
 import { BigButton, Chip, ScreenMessage, useNow } from "@/components/display/DisplayParts";
-import { BookingsLayout, CalendarLayout, DispatchLayout, FleetLayout, MaintenanceLayout, NotesLayout, StaffLayout, TodoLayout } from "@/components/display/DisplayLayouts";
+import { BookingsLayout, CalendarLayout, ClockLayout, DispatchLayout, DriversLayout, FleetLayout, ReportLayout, MaintenanceLayout, NotesLayout, StaffLayout, TodoLayout } from "@/components/display/DisplayLayouts";
 import { CamerasLayout } from "@/components/display/DisplayCameras";
 import { cn } from "@/lib/utils";
 
@@ -165,7 +165,8 @@ function DisplayScreen() {
   const conn = connection({ lastOkAt, failures, now, online });
 
   // Rotation between approved layouts; Space pauses, arrows step.
-  const layouts = useMemo(() => rotation(display), [display?.layout, display?.rotate, (display?.rotate_layouts || []).join()]);
+  const scheduled = timetableLayout(display, now);
+  const layouts = useMemo(() => (scheduled ? [scheduled] : rotation(display)), [scheduled, display?.layout, display?.rotate, (display?.rotate_layouts || []).join()]);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   useEffect(() => { setIndex(0); }, [layouts.join()]);
@@ -276,6 +277,9 @@ function DisplayScreen() {
         {layout === "notes" && <NotesLayout feed={feed} />}
         {layout === "todo" && <TodoLayout feed={feed} />}
         {layout === "staff" && <StaffLayout feed={feed} />}
+        {layout === "drivers" && <DriversLayout feed={feed} now={now} />}
+        {layout === "clock" && <ClockLayout feed={feed} now={now} />}
+        {layout === "report" && <ReportLayout feed={feed} now={now} />}
         {layout === "maintenance" && <MaintenanceLayout feed={feed} />}
         {layout === "cameras" && <CamerasLayout feed={feed} token={token} dark={dark} now={now} />}
       </main>

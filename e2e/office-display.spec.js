@@ -18,7 +18,7 @@ function displayServer(overrides = {}) {
   const feed = () => {
     const now = Date.now(), at = (ms) => new Date(now + ms).toISOString(), MIN = 60_000;
     const display = { id: "d1", name: "Office TV", kind: "paired", layout: state.layout, rotate: state.rotate, rotate_layouts: state.rotate_layouts, rotate_seconds: 60,
-      theme: state.theme, text_size: state.text_size, density: state.density, blanked: state.blanked, show_driver_names: true, show_client_names: true, show_guest_names: false };
+      theme: state.theme, text_size: state.text_size, density: state.density, blanked: state.blanked, auto_schedule: state.auto_schedule || [], auto_on: state.auto_on !== false, show_driver_names: true, show_client_names: true, show_guest_names: false };
     const head = { display, access_until: at(30 * 86_400_000), generated_at: at(0), next_feed_ms: 15_000, blanked: state.blanked };
     if (state.blanked) return head;
     return {
@@ -236,6 +236,29 @@ test("staff on shift shows each shift with its times and bus, and names only whe
   await expect(main).toContainText("Bus 1");
   await expect(main).toContainText("Ann Guest · Bo Guest");
   await expect(main).not.toContainText("undefined");
+});
+
+test("drivers board, clock and day report show their facts", async ({ page }) => {
+  await open(page, displayServer({ layout: "drivers" }));
+  await expect(page.locator("main")).toContainText("Who drives which bus");
+  await expect(page.locator("main")).toContainText("Kevin Charles");
+  await page.goto("about:blank");
+  await open(page, displayServer({ layout: "clock" }));
+  await expect(page.locator("main")).toContainText("Next pickups");
+  await expect(page.locator("main")).toContainText(/In \d+ min/);
+  await page.goto("about:blank");
+  await open(page, displayServer({ layout: "report" }));
+  await expect(page.locator("main")).toContainText("Jobs done");
+  await expect(page.locator("main")).toContainText("Exceptions today");
+});
+
+test("the timetable picks the screen by the time of day, and the remote's choice overrides it", async ({ page }) => {
+  const server = displayServer({ layout: "fleet", auto_schedule: [{ from: "00:00", layout: "clock" }] });
+  await open(page, server);
+  await expect(page.locator("main")).toContainText("Next pickups");
+  server.state.auto_on = false;
+  await page.reload();
+  await expect(page.locator("main")).not.toContainText("Next pickups");
 });
 
 test("a blanked screen shows nothing from the fleet", async ({ page }) => {

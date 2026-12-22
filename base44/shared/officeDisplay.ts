@@ -6,9 +6,20 @@
 // names can be turned off. Nothing a display may not show is sent to it.
 
 import { onBoardCount } from './boardingEvents.ts';
-import { clockText, dayTypeOf, holidayOn, scheduleToday, shiftTimes, weekdayOf } from './staffSchedule.ts';
+import { clockText, dayTypeOf, holidayOn, scheduleToday, shiftTimes, validTime, weekdayOf } from './staffSchedule.ts';
 
-export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff'];
+export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report'];
+// Layouts the timetable can switch to (never the camera layout).
+export const SCHEDULABLE = LAYOUTS.filter((l) => l !== 'cameras');
+export const MAX_TIMETABLE = 8;
+// The timetable: from this time of day (screen's clock), show this layout.
+export function cleanTimetable(input: any) {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  const rows = input.filter((r) => r && validTime(r.from) && SCHEDULABLE.includes(r.layout) && !seen.has(r.from) && seen.add(r.from))
+    .map((r) => ({ from: r.from, layout: r.layout }));
+  return rows.sort((a, b) => a.from.localeCompare(b.from)).slice(0, MAX_TIMETABLE);
+}
 export const ROTATABLE = ['fleet', 'dispatch', 'maintenance'];
 export const THEMES = ['dark', 'light'];
 export const TEXT_SIZES = ['normal', 'large', 'xlarge'];
@@ -84,6 +95,8 @@ export function cleanSettings(input: any, { companies = [], vehicles = [], creat
     show_client_names: input?.show_client_names !== false,
     show_guest_names: input?.show_guest_names === true,
     show_alerts: input?.show_alerts !== false,
+    auto_schedule: cleanTimetable(input?.auto_schedule),
+    auto_on: input?.auto_on !== false,
     camera_device_ids: ids(input?.camera_device_ids).slice(0, MAX_CAMERAS),
   };
   if (creating) out.kind = oneOf(input?.kind, ['window', 'paired'], 'window');
@@ -98,6 +111,7 @@ export function publicDisplay(d: any, now = Date.now()) {
     rotate: !!d.rotate, rotate_layouts: d.rotate_layouts || [], rotate_seconds: d.rotate_seconds || 60,
     theme: d.theme || 'dark', text_size: d.text_size || 'large', density: d.density || 'comfortable',
     show_driver_names: d.show_driver_names !== false, show_client_names: d.show_client_names !== false, show_guest_names: d.show_guest_names === true, show_alerts: d.show_alerts !== false,
+    auto_schedule: cleanTimetable(d.auto_schedule), auto_on: d.auto_on !== false,
     blanked: !!d.blanked, camera_device_ids: d.camera_device_ids || [],
     connected: !!d.credential_hash && Date.parse(d.credential_expires_at) > now,
     access_until: d.credential_hash ? d.credential_expires_at || null : null,
@@ -111,13 +125,14 @@ export function displaySettings(d: any) {
   return {
     id: p.id, name: p.name, kind: p.kind, layout: p.layout, rotate: p.rotate, rotate_layouts: p.rotate_layouts, rotate_seconds: p.rotate_seconds,
     theme: p.theme, text_size: p.text_size, density: p.density, blanked: p.blanked,
-    show_driver_names: p.show_driver_names, show_client_names: p.show_client_names, show_guest_names: p.show_guest_names, show_alerts: p.show_alerts,
+    show_driver_names: p.show_driver_names, show_client_names: p.show_client_names, show_guest_names: p.show_guest_names, show_alerts: p.show_alerts, auto_schedule: p.auto_schedule, auto_on: p.auto_on,
   };
 }
 
 export function layoutsInUse(d: any) {
   const set = new Set([d.layout || 'fleet']);
   if (d.rotate) for (const l of d.rotate_layouts || []) if (ROTATABLE.includes(l)) set.add(l);
+  if (d.auto_on !== false) for (const r of cleanTimetable(d.auto_schedule)) set.add(r.layout);
   return set;
 }
 
