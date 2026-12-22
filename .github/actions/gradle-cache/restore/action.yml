@@ -1,0 +1,40 @@
+# Restores what Android builds download: Gradle itself, the build tools, the
+# libraries, and the Android system jars Robolectric fetches for the tablet
+# app's tests. Fetching all of it on every run got builds refused by Maven
+# Central ("429 Too Many Requests").
+#
+# The key is a hash of the Gradle files, so a change to android/**/*.gradle*
+# or to the Gradle version (gradle-wrapper.properties) starts a new cache.
+# Until main has saved one for the new files, the newest older cache is
+# restored instead of nothing, so only what changed is downloaded.
+#
+# Save it after the build with ../save (main only; see there for signing).
+name: Restore Gradle's downloads
+description: Restores the Gradle and Robolectric download cache that main saved.
+inputs:
+  name:
+    description: Which app's cache to prefer (kiosk, store or passenger). Another app's cache is used when that one has none.
+    required: true
+outputs:
+  key:
+    description: The cache key for these Gradle files. Give it to the save step.
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+  hit:
+    description: "'true' when a cache saved for exactly these Gradle files was restored."
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - id: restore
+      uses: actions/cache/restore@v6
+      with:
+        # Keep this list the same as in ../save/action.yml: a cache is only
+        # found with the same list of folders it was saved with.
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+          ~/.m2/repository/org/robolectric
+        key: gradle-${{ runner.os }}-${{ inputs.name }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+        restore-keys: |
+          gradle-${{ runner.os }}-${{ inputs.name }}-
+          gradle-${{ runner.os }}-

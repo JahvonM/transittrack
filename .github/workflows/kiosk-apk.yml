@@ -66,15 +66,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          # Keep Gradle's downloads (build tools, libraries, Gradle itself) between
-          # runs. Fetching them all every time got builds refused by Maven Central
-          # ("429 Too Many Requests"). Only ~/.gradle/caches and ~/.gradle/wrapper
-          # are kept; signing keys sit in $RUNNER_TEMP and are never kept. A pull
-          # request's cache stays with that pull request: main never reads it.
-          cache: gradle
-          cache-dependency-path: |
-            android/**/*.gradle*
-            android/gradle/wrapper/gradle-wrapper.properties
+      # Gradle's downloads are kept between runs, so builds don't fetch them all
+      # from Maven Central again ("429 Too Many Requests"). Pull requests only
+      # read main's cache. See .github/actions/gradle-cache.
+      - name: Restore Gradle's downloads
+        id: gradle-cache
+        if: steps.key.outputs.ready == 'true'
+        uses: ./.github/actions/gradle-cache/restore
+        with:
+          name: kiosk
       - name: Use the office PC's tablet signing key
         if: steps.key.outputs.ready == 'true'
         env:
@@ -117,6 +117,14 @@ jobs:
       - name: Run the tablet app's native tests and build the .apk
         if: steps.key.outputs.ready == 'true'
         run: bash android/gradlew -p android :app:testKioskDebugUnitTest :app:assembleKioskRelease --no-daemon
+      # Never saves a signing key: keys are in $RUNNER_TEMP, which isn't saved,
+      # and the step checks the folders again before saving.
+      - name: Save Gradle's downloads (main only)
+        if: steps.key.outputs.ready == 'true'
+        uses: ./.github/actions/gradle-cache/save
+        with:
+          key: ${{ steps.gradle-cache.outputs.key }}
+          hit: ${{ steps.gradle-cache.outputs.hit }}
       - name: Check the file is signed with the PC key and name it
         id: apk
         if: steps.key.outputs.ready == 'true'

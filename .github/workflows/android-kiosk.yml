@@ -19,15 +19,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          # Keep Gradle's downloads (build tools, libraries, Gradle itself) between
-          # runs. Fetching them all every time got builds refused by Maven Central
-          # ("429 Too Many Requests"). Only ~/.gradle/caches and ~/.gradle/wrapper
-          # are kept; signing keys sit in $RUNNER_TEMP and are never kept. A pull
-          # request's cache stays with that pull request: main never reads it.
-          cache: gradle
-          cache-dependency-path: |
-            android/**/*.gradle*
-            android/gradle/wrapper/gradle-wrapper.properties
+      # Gradle's downloads are kept between runs, so builds don't fetch them all
+      # from Maven Central again ("429 Too Many Requests"). Pull requests only
+      # read main's cache. See .github/actions/gradle-cache.
+      - name: Restore Gradle's downloads
+        id: gradle-cache
+        uses: ./.github/actions/gradle-cache/restore
+        with:
+          name: kiosk
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -49,6 +48,11 @@ jobs:
       # a kiosk change never breaks it. Its own checks are in store-app.yml.
       - name: Compile the store app
         run: bash android/gradlew -p android :app:assembleStoreDebug --no-daemon
+      - name: Save Gradle's downloads (main only)
+        uses: ./.github/actions/gradle-cache/save
+        with:
+          key: ${{ steps.gradle-cache.outputs.key }}
+          hit: ${{ steps.gradle-cache.outputs.hit }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
