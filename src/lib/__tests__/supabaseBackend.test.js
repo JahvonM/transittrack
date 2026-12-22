@@ -13,7 +13,7 @@ describe("the app talks to Supabase", () => {
     expect(Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).filter((name) => name.startsWith("@base44/"))).toEqual([]);
   });
 
-  it("the installed tablet app calls only its four Supabase functions, and opens the Supabase site", () => {
+  it("the installed apps call only their five Supabase functions (officeDisplay: the McSween TV app), and open the Supabase site", () => {
     const native = new Set();
     for (const dir of ["android/app/src/main/java/com/transittrack/app"]) {
       for (const file of fs.readdirSync(dir)) {
@@ -23,7 +23,7 @@ describe("the app talks to Supabase", () => {
         }
       }
     }
-    expect([...native].sort()).toEqual(["driverSession", "tabletControl", "tabletRecordings", "tabletSupport"]);
+    expect([...native].sort()).toEqual(["driverSession", "officeDisplay", "tabletControl", "tabletRecordings", "tabletSupport"]);
     const cap = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
     expect(cap.server.url).toBe("https://app.mcsweenstransport.com");
     expect(cap.server.allowNavigation).toEqual(["app.mcsweenstransport.com"]);

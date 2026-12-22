@@ -5,7 +5,8 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     // McSween Kiosk (the managed bus tablet), McSween Driver (the store app on
-    // a driver's own phone) or McSween Transport (the passenger store app).
+    // a driver's own phone), McSween Transport (the passenger store app) or
+    // McSween TV (the office screen on an Android TV).
     // The store apps have none of the kiosk parts: no lock, no hidden settings
     // corner, no hotspot, no card reader; the passenger app no driver GPS either.
     static final boolean KIOSK = BuildConfig.KIOSK;
@@ -30,12 +31,14 @@ public class MainActivity extends BridgeActivity {
             initialPlugins.add(TabletNetworkPlugin.class);
             initialPlugins.add(TabletControlPlugin.class);
         }
+        if (BuildConfig.TV) initialPlugins.add(TvBridgePlugin.class);
         initialPlugins.add(SafePushNotificationsPlugin.class);
         // The store apps on a phone stay upright, like the iPhone apps; tablets
         // turn freely (Android 16 ignores this on tablets anyway).
-        if (!KIOSK && getResources().getConfiguration().smallestScreenWidthDp < 600)
+        if (!KIOSK && !BuildConfig.TV && getResources().getConfiguration().smallestScreenWidthDp < 600)
             setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         super.onCreate(savedInstanceState);
+        if (BuildConfig.TV) { tvScreen(); TvRemoteService.start(this); return; }
         if (!KIOSK) return;
         KioskMode.reconcile(this);
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
@@ -80,6 +83,14 @@ public class MainActivity extends BridgeActivity {
     private void keepTabletAwake() {
         TabletDisplay.apply(this);
     }
+    // McSween TV: the screen on the wall stays on and fills the whole TV.
+    private void tvScreen() {
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        androidx.core.view.WindowInsetsControllerCompat c =
+            androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+        c.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
     @Override public void onResume() {
         super.onResume();
         if (KIOSK) {
@@ -90,10 +101,12 @@ public class MainActivity extends BridgeActivity {
             final android.content.Context app = getApplicationContext();
             new Thread(() -> BusHotspot.ensure(app), "bus-hotspot").start();
         }
+        if (BuildConfig.TV) { TvRemoteService.setVisible(true); tvScreen(); }
         DriverLocationService.setVisible(true);
         if (screenRecovery != null) screenRecovery.resumed();
     }
     @Override public void onPause() {
+        TvRemoteService.setVisible(false);
         DriverLocationService.setVisible(false);
         if (screenRecovery != null) screenRecovery.paused();
         super.onPause();

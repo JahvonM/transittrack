@@ -1,0 +1,41 @@
+{
+  "appId": "com.mcsweenstransport.tv",
+  "appName": "McSween TV",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "url": "https://app.mcsweenstransport.com/display",
+    "allowNavigation": [
+      "app.mcsweenstransport.com"
+    ]
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#0B0B0D",
+      "androidSplashResourceName": "splash",
+      "showSpinner": false
+    },
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  },
+  "android": {
+    "loggingBehavior": "none",
+    "includePlugins": [
+      "@capacitor-community/bluetooth-le",
+      "@capacitor-community/keep-awake",
+      "@capacitor/app",
+      "@capacitor/browser",
+      "@capacitor/geolocation",
+      "@capacitor/haptics",
+      "@capacitor/push-notifications",
+      "@capacitor/splash-screen",
+      "@capacitor/status-bar"
+    ]
+  }
+}

@@ -6,7 +6,7 @@ import { supportRequest, SUPPORT_MAX_MS } from '../_shared/tabletSupportPolicy.t
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 import { scheduleRows } from '../_shared/staffScheduleData.ts';
 import {
-  FEED_MS, LAYOUTS, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
+  FEED_MS, LAYOUTS, REMOTE_COMMANDS, remoteCommand, stepLayout, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
   NOTES_MAX_PER_KIND, NOTE_KINDS, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
   feedAlerts, feedBookings, feedStaff, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
   publicDisplay, randomToken, sha256Hex,
@@ -33,8 +33,8 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_DISPLAYS = 20;
 const ONLINE_MS = 2 * 60_000;
 const SEEN_WRITE_MS = 45_000;
-const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show', 'notes_list', 'notes_add', 'notes_update', 'notes_delete'];
-const DISPLAY_ACTIONS = ['feed', 'camera_status', 'camera_viewer', 'camera_answer', 'camera_end'];
+const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show', 'command', 'notes_list', 'notes_add', 'notes_update', 'notes_delete'];
+const DISPLAY_ACTIONS = ['feed', 'remote', 'camera_status', 'camera_viewer', 'camera_answer', 'camera_end'];
 const PUBLIC_ACTIONS = ['pair_start', 'pair_poll'];
 const ENDED = ['ended', 'denied', 'failed', 'expired'];
 const isEnded = (s: any) => !!s.ended_at || ENDED.includes(s.state);
@@ -252,6 +252,9 @@ export default async function (req: Request) {
         }
         return json(out);
       }
+      // The McSween TV app checks this small call in the background, so the
+      // iPad's "Show on TV" can bring it back to the front (src/tv in android/).
+      if (action === 'remote') return json({ command: remoteCommand(d, now), blanked: !!d.blanked, next_remote_ms: 15_000 });
       if (action === 'camera_status') {
         const views = [];
         for (const c of d.camera_sessions || []) { const r = await cameraCheck(c.session_id); views.push(cameraView(r.s, c.device_id)); }
@@ -438,6 +441,23 @@ export default async function (req: Request) {
       await adb.OfficeDisplay.update(d.id, { layout, rotate: false, auto_on: false });
       await audit(admin, `Office display showing ${layout} · ${d.name}`, d.id);
       return json({ display: await view({ ...d, layout, rotate: false, auto_on: false, ...(layout === 'cameras' ? {} : { camera_sessions: [] }) }) });
+    }
+    if (action === 'command') {
+      // The iPad remote's other buttons. Next and Back switch the screen like a
+      // tile does; Refresh and Show on TV are one-off commands the screen runs once.
+      const command = body.command;
+      if (command === 'next' || command === 'previous') {
+        const layout = stepLayout(d, command === 'previous' ? -1 : 1);
+        if (layout !== 'cameras') await stopCameras(d, admin, 'layout changed');
+        await adb.OfficeDisplay.update(d.id, { layout, rotate: false, auto_on: false });
+        await audit(admin, `Office display showing ${layout} · ${d.name}`, d.id);
+        return json({ display: await view({ ...d, layout, rotate: false, auto_on: false, ...(layout === 'cameras' ? {} : { camera_sessions: [] }) }) });
+      }
+      if (!REMOTE_COMMANDS.includes(command)) fail(400, 'Choose what the screen should do.');
+      const remote_command = { id: crypto.randomUUID(), name: command, at: iso(now) };
+      await adb.OfficeDisplay.update(d.id, { remote_command });
+      await audit(admin, `Office display ${command === 'front' ? 'brought to the front' : 'refreshed'} · ${d.name}`, d.id);
+      return json({ display: await view({ ...d, remote_command }) });
     }
     if (action === 'revoke') {
       await stopCameras(d, admin, 'access revoked');

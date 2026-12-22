@@ -200,3 +200,48 @@ describe("Cloudflare: release files from a private repository", () => {
     expect(calls).toBe(1);
   });
 });
+
+// mcsweenstransport.com/tv: the short address typed into Downloader on the
+// office TV hands over the newest McSween TV app (release tv-app).
+describe("Cloudflare: the McSween TV app download", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const github = (status = 200) => {
+    const calls = [];
+    vi.stubGlobal("fetch", async (url, init) => {
+      calls.push({ url, init });
+      return new Response(status === 200 ? "TV-APK" : "missing", { status, headers: { "Content-Length": "6" } });
+    });
+    return calls;
+  };
+
+  it("/tv downloads mcsween-tv.apk from the tv-app release", async () => {
+    for (const path of ["/tv", "/tv/"]) {
+      const calls = github();
+      const res = await worker.fetch(new Request("https://mcsweenstransport.com" + path), { ASSETS: asset("") });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("TV-APK");
+      expect(res.headers.get("content-type")).toBe("application/vnd.android.package-archive");
+      expect(res.headers.get("content-disposition")).toBe('attachment; filename="mcsween-tv.apk"');
+      expect(res.headers.get("cache-control")).toBe("public, max-age=300");
+      expect(calls.map((c) => c.url)).toEqual(["https://github.com/JahvonM/transittrack/releases/download/tv-app/mcsween-tv.apk"]);
+    }
+  });
+
+  it("says so plainly before the first build, and only /tv itself is the download", async () => {
+    github(404);
+    const res = await worker.fetch(new Request("https://mcsweenstransport.com/tv"), { ASSETS: asset("") });
+    expect(res.status).toBe(404);
+    expect(await res.text()).toMatch(/hasn't been built yet/);
+    const calls = github();
+    for (const path of ["/tvx", "/tv/app", "/display/tv"]) {
+      const other = await worker.fetch(new Request("https://mcsweenstransport.com" + path), { ASSETS: asset("<html>app</html>") });
+      expect(other.headers.get("x-from"), path).toBe("assets");
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("runs the worker for /tv even when it's opened as a page", () => {
+    const config = readFileSync(new URL("../../../cloudflare/wrangler.jsonc", import.meta.url), "utf8");
+    expect(config).toMatch(/"run_worker_first":\s*\["\/tv",\s*"\/tv\/"\]/);
+  });
+});

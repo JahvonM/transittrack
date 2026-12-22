@@ -9,6 +9,30 @@ import { onBoardCount } from './boardingEvents.ts';
 import { clockText, dayTypeOf, holidayOn, scheduleToday, shiftTimes, validTime, weekdayOf } from './staffSchedule.ts';
 
 export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report'];
+
+// The iPad remote's Next and Back step through the screens in this order
+// (cameras only when cameras are chosen for the screen).
+export const REMOTE_ORDER = ['fleet', 'calendar', 'bookings', 'staff', 'drivers', 'clock', 'report', 'dispatch', 'maintenance', 'notes', 'todo', 'cameras'];
+// One-off commands the screen carries out once: reload the page, or (in the
+// McSween TV app) come back to the front.
+export const REMOTE_COMMANDS = ['refresh', 'front'];
+export const REMOTE_COMMAND_TTL_MS = 2 * 60_000;
+
+export function stepLayout(d: any, dir: number) {
+  const order = REMOTE_ORDER.filter((l) => LAYOUTS.includes(l) && (l !== 'cameras' || (d.camera_device_ids || []).length > 0));
+  const at = order.indexOf(d.layout || 'fleet');
+  if (at < 0) return order[0];
+  return order[(at + (dir < 0 ? -1 : 1) + order.length) % order.length];
+}
+
+// The pending one-off command, if it is recent enough to still carry out.
+export function remoteCommand(d: any, now = Date.now()) {
+  const c = d?.remote_command;
+  if (!c || typeof c.id !== 'string' || !REMOTE_COMMANDS.includes(c.name)) return null;
+  const at = Date.parse(c.at);
+  if (!(at > now - REMOTE_COMMAND_TTL_MS) || at > now + 60_000) return null;
+  return { id: c.id, name: c.name, at: c.at };
+}
 // Layouts the timetable can switch to (never the camera layout).
 export const SCHEDULABLE = LAYOUTS.filter((l) => l !== 'cameras');
 export const MAX_TIMETABLE = 8;
@@ -126,6 +150,7 @@ export function displaySettings(d: any) {
     id: p.id, name: p.name, kind: p.kind, layout: p.layout, rotate: p.rotate, rotate_layouts: p.rotate_layouts, rotate_seconds: p.rotate_seconds,
     theme: p.theme, text_size: p.text_size, density: p.density, blanked: p.blanked,
     show_driver_names: p.show_driver_names, show_client_names: p.show_client_names, show_guest_names: p.show_guest_names, show_alerts: p.show_alerts, auto_schedule: p.auto_schedule, auto_on: p.auto_on,
+    remote_command: remoteCommand(d),
   };
 }
 
