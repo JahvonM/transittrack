@@ -89,6 +89,60 @@ shown".
 
 ![Light theme, extra-large text](office-displays/maintenance-light-xlarge.png)
 
+## The iPad remote
+
+Admin → Office displays on the iPad shows a remote for each screen: tap a
+layout tile to show it straight away, or use the buttons under the tiles.
+
+| Button | What the TV does |
+|---|---|
+| Back / Next | Steps through the screens (Fleet, Calendar, Bookings, Staff, Drivers, Clock, Report, Dispatch, Maintenance, Notes, To-do; Cameras only where the display has cameras). Picking a screen stops rotation and the timetable; the Auto tile turns the timetable back on. |
+| Refresh TV | Reloads the page on the TV once, within about 15 s. |
+| Show on TV | The McSween TV app comes back to the front, even if someone opened YouTube or another input app on the TV. Only for a TV running the McSween TV app (below). |
+| Screen off / Turn screen on | Blanks the TV (it receives nothing but its own name) and brings it back. |
+| Speak | Tap and say what you want: "show the cameras", "next screen", "go back", "refresh", "open the app", "turn the screen off", "turn it back on". Safari turns the speech into text; the words are matched on the iPad and nothing else is sent anywhere. |
+
+Refresh TV and Show on TV are one-off commands: the TV runs each one once, and
+ignores one that is more than 2 minutes old (for example if the TV was off).
+
+## McSween TV app (Android TV)
+
+An Android TV can run the office screen as its own app instead of a browser
+tab. It appears on the TV's home row as **McSween TV**, fills the screen, keeps
+the TV awake, opens by itself when the TV is turned on, and listens for the
+iPad's **Show on TV**. It has no camera, microphone, location or Bluetooth
+access; it only shows app.mcsweenstransport.com/display.
+
+**Install it (once, about 5 minutes, with the TV remote):**
+
+1. On the TV open the **Google Play Store**, search for **Downloader** (by
+   AFTVnews) and install it.
+2. Open Downloader. When it asks, allow it to access files.
+3. In the address box type **mcsweenstransport.com/tv** and press **Go**.
+4. Android asks whether Downloader may install apps: choose **Settings**, turn
+   on **Allow from this source**, press Back, then **Install**. (No Developer
+   options are needed.)
+5. Press **Open**. McSween TV shows a 6-character code: on the iPad add a
+   display, choose **Another computer or a TV browser**, save, and enter the code.
+6. The TV then shows **So this app opens by itself when the TV turns on** with an
+   **Open the setting** button: press it and allow **Display over other apps**
+   for McSween TV. Without it the app still works, but you open it yourself
+   after turning the TV on, and Show on TV can't bring it forward.
+7. Back in Downloader you can delete the downloaded file when it offers.
+
+**Updates**: every change to the app on `main` builds a new copy
+(`.github/workflows/tv-app.yml`) and replaces the file behind
+mcsweenstransport.com/tv. Most changes are to the website, which the app loads
+fresh, so the TV usually needs nothing. When the app itself changes, repeat
+steps 2–4; it installs over the old copy and keeps its pairing.
+
+**How Show on TV works**: while the app runs, a small background service asks
+the server every 15 s whether the iPad sent Show on TV (`officeDisplay`
+`remote`, with the screen's own credential, counted in the screen's 40-a-minute
+limit). Android lets a background app come to the front only with Display over
+other apps allowed. The TV shows a quiet "Listening for the iPad remote"
+notification while that service runs.
+
 ## What a display is sent
 
 Never: phone numbers, home or pickup addresses, signatures, notes, prices, card
@@ -146,6 +200,7 @@ Automated (simulated: no real monitors, TVs or tablets):
 | `src/lib/__tests__/officeDisplay.test.js` (11), `officeDisplayDesktop.test.js` (2) | Screen scaling, connection states, retry back-off, rotation rules, stored credential, fleet rows and alerts, dispatch columns; the desktop app renews display windows and closes only those whose access is gone |
 | `e2e/office-display.spec.js` (13) | Pairing in a browser, all four layouts at 1080p, 4K and 150% scaling with no cut-off rows, rotation and pause, stopping updates / hiding after 15 min / recovering, access ending, blanking, camera panels, the Windows bridge, light theme and extra-large text |
 | `e2e/office-displays-admin.spec.js` (4) | Every button on Admin → Office displays: add, validation, open on a chosen monitor, full screen, refresh, close, pair (wrong and right code), revoke, start and stop cameras, blank, change, delete, phone width |
+| `security-tests/office-display.test.js` → "the iPad remote and the McSween TV app", `src/lib/__tests__/tvVoice.test.js` (5), `TvRemotePolicyTest` (Android, 3), `cloudflareWorker.test.js` → "the McSween TV app download" (3) | Back/Next stepping and wrap-around, Refresh and Show on TV delivered once and ignored after 2 minutes, admin-only commands, what a TV can ask; spoken phrases to actions; when the TV app comes to the front; the /tv download |
 | `desktop/displays.test.cjs` (8) + `desktop/main.test.cjs` | Isolated display windows (own in-memory session, sandboxed, locked to /display, no permissions), credential only to its own window, no duplicates, closing ends camera views first, monitor unplugged and back, resolution change, only the main window can control displays |
 
 ### Manual checklist (real hardware)
@@ -174,6 +229,10 @@ office PC after the merge.
 | Pairing code expiry, wrong code, too many codes | Passed | Not yet checked |
 | A TV's own browser pairs and shows a layout | Not simulated | Not yet checked |
 | Leave a display running overnight: no growing memory, one request per 15 s | Not simulated | Not yet checked (Task Manager → memory) |
+| iPad remote: Back, Next, Refresh TV, Screen off/on, Speak | Passed (browser) | Not yet checked |
+| McSween TV: installs from mcsweenstransport.com/tv with Downloader, pairs, fills the screen | Build checks only | Not yet checked |
+| McSween TV: opens by itself after the TV is turned off at the wall and back on | Not simulated | Not yet checked |
+| McSween TV: Show on TV brings it forward from YouTube / another input | Not simulated | Not yet checked |
 | Main admin pages, NFC, kiosk flows still work | Route smoke test passed for every admin page | Not yet checked |
 
 ## Rollback
@@ -191,3 +250,6 @@ office PC after the merge.
   15 minutes.
 - **Desktop app**: reinstall 0.2.7 from GitHub Releases (Desktop Windows). Your
   sign-in and settings are kept.
+- **McSween TV app**: uninstall it on the TV (Settings → Apps → McSween TV →
+  Uninstall) or just stop opening it; the screen can go back to the TV's
+  browser at app.mcsweenstransport.com/display/pair.

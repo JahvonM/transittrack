@@ -3,7 +3,8 @@
 // any address that isn't a file gets index.html, so the app's own pages load.
 // worker.js runs only when no file matches a request that isn't a page being
 // opened: it answers "not found" for a missing build file (/assets/...) and
-// passes everything else to the assets as before.
+// passes everything else to the assets as before. /tv (the McSween TV app
+// download) always runs worker.js, even when opened as a page.
 // Kept out of the repository root so Base44's own build never picks it up.
 //
 // Worker -> Settings -> Build:
@@ -20,6 +21,7 @@
   "assets": {
     "directory": "../dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/tv", "/tv/"]
   }
 }

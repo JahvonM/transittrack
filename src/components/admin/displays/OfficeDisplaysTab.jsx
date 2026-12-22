@@ -284,6 +284,28 @@ export default function OfficeDisplaysTab() {
     } finally { setBusyId(""); }
   };
 
+  // The remote's other buttons: Next/Back switch the screen, Refresh and
+  // Show on TV are one-off commands the screen carries out once.
+  const command = async (d, name) => {
+    setBusyId(d.id);
+    try {
+      const r = await call("command", { display_id: d.id, command: name });
+      replace(r.display);
+      if (name === "refresh") toast({ title: `Refreshing ${d.name}`, description: "It reloads within a few seconds." });
+      if (name === "front") toast({ title: `Bringing McSween TV to the front`, description: "Works on a TV running the McSween TV app." });
+      await load();
+      if (r.display?.layout === "cameras" && (name === "next" || name === "previous")) await act("camera_start", r.display);
+    } catch (e) {
+      toast({ title: "Couldn't do that", description: errorText(e, "Try again."), variant: "destructive" });
+    } finally { setBusyId(""); }
+  };
+  const blank = async (d, blanked) => {
+    setBusyId(d.id);
+    try { replace((await call("blank", { display_id: d.id, blanked })).display); await load(); }
+    catch (e) { toast({ title: "Couldn't do that", description: errorText(e, "Try again."), variant: "destructive" }); }
+    finally { setBusyId(""); }
+  };
+
   const save = async (settings) => {
     setSaving(true);
     try {
@@ -313,7 +335,7 @@ export default function OfficeDisplaysTab() {
           <Button size="sm" variant="outline" onClick={load}>Try again</Button>
         </div>
       )}
-      {data && <TvRemote displays={data.displays} busyId={busyId} onShow={show} />}
+      {data && <TvRemote displays={data.displays} busyId={busyId} onShow={show} onCommand={command} onBlank={blank} />}
       {data && <NotesPanel />}
       {data && !data.displays.length ? (
         <EmptyState icon={MonitorX} title="No office displays yet" action={canManage ? <Button onClick={() => setEditing({})}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />Add display</Button> : null}>

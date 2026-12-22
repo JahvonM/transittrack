@@ -463,6 +463,48 @@ describe('cameras on a display', () => {
   });
 });
 
+describe('the iPad remote and the McSween TV app', () => {
+  it('Next and Back step through the screens, skipping cameras when none are chosen', async () => {
+    const d = await addDisplay({layout: 'fleet', rotate: true, rotate_layouts: ['fleet', 'dispatch']});
+    let r = await call({action: 'command', display_id: d.id, command: 'next'}, 'admin-2');
+    expect(r.status).toBe(200);
+    expect(row(d.id).layout).toBe('calendar');
+    expect(row(d.id).rotate).toBe(false);
+    r = await call({action: 'command', display_id: d.id, command: 'previous'}, 'admin-1');
+    r = await call({action: 'command', display_id: d.id, command: 'previous'}, 'admin-1');
+    expect(row(d.id).layout).toBe('todo'); // wraps round, no cameras chosen
+    expect(c.tables.AuditLog.some((a) => /showing todo/.test(a.summary))).toBe(true);
+  });
+
+  it('refresh and front reach the screen once, and only for a short while', async () => {
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    const r = await call({action: 'command', display_id: d.id, command: 'front'}, 'admin-1');
+    expect(r.status).toBe(200);
+    const sent = (await feed(token)).body.display.remote_command;
+    expect(sent).toMatchObject({name: 'front'});
+    expect(sent.id).toMatch(/^[0-9a-f-]{36}$/);
+    const small = await call({action: 'remote', display_token: token}, null);
+    expect(small.status).toBe(200);
+    expect(small.body.command.id).toBe(sent.id);
+    expect(Object.keys(small.body).sort()).toEqual(['blanked', 'command', 'next_remote_ms']);
+    vi.setSystemTime(NOW + 3 * MIN);
+    expect((await call({action: 'remote', display_token: token}, null)).body.command).toBeNull();
+    expect((await feed(token)).body.display.remote_command).toBeNull();
+  });
+
+  it('commands are for administrators; a screen can only read its own', async () => {
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    expect((await call({action: 'command', display_id: d.id, command: 'refresh'}, 'staff-1')).status).toBe(403);
+    expect((await call({action: 'command', display_id: d.id, command: 'refresh'}, null)).status).toBe(401);
+    expect((await call({action: 'command', display_token: token, display_id: d.id, command: 'refresh'}, null)).status).toBe(401);
+    expect((await call({action: 'command', display_id: d.id, command: 'reboot'}, 'admin-1')).status).toBe(400);
+    expect((await call({action: 'remote', display_token: 'f'.repeat(64)}, null)).status).toBe(401);
+    expect(row(d.id).remote_command).toBeUndefined();
+  });
+});
+
 describe('request hygiene', () => {
   it('rejects unknown actions, bad JSON and oversized bodies', async () => {
     expect((await call({action: 'drop_tables'}, 'admin-1')).status).toBe(400);

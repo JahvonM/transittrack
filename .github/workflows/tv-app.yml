@@ -1,0 +1,156 @@
+# McSween TV: the office screen (/display) as an Android TV app.
+#
+# Pull requests: builds it and checks what's inside (no key, nothing published).
+# main: builds it signed with the Play upload key (the STORE_KEYSTORE_* secrets,
+# the same key as McSween Driver, so every new copy installs over the last one)
+# and puts it on the GitHub release "tv-app" as mcsween-tv.apk, replacing the
+# previous copy. mcsweenstransport.com/tv hands that file out (cloudflare/worker.js),
+# which is the address typed into Downloader on the TV (docs/office-displays.md).
+# Publishing changes nothing on a TV by itself: someone installs it there.
+name: TV app
+on:
+  pull_request:
+    paths: ['android/**', 'src/lib/tvApp.js', '.github/workflows/tv-app.yml']
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/tv-app.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tv-app-${{ github.event_name == 'pull_request' && github.run_id || 'main' }}
+  cancel-in-progress: false
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      signed: ${{ steps.check.outputs.signed }}
+      name: ${{ steps.check.outputs.name }}
+      code: ${{ steps.check.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: npm ci
+      - run: npm run build:supabase
+      - run: npx cap sync android
+      - name: Use the Play upload key (main only)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.STORE_KEYSTORE_BASE64 }}
+          STORE_KEYSTORE_PASSWORD: ${{ secrets.STORE_KEYSTORE_PASSWORD }}
+          STORE_KEY_ALIAS: ${{ secrets.STORE_KEY_ALIAS }}
+        run: |
+          echo "STORE_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+          echo "STORE_VERSION_NAME=1.0.$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+          if [ -n "$KEYSTORE_BASE64" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "STORE_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            keytool=keytool; [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/keytool" ] && keytool="$JAVA_HOME/bin/keytool"
+            aliases=$("$keytool" -list -v -keystore "$RUNNER_TEMP/upload.jks" -storepass "$STORE_KEYSTORE_PASSWORD" | sed -n 's/^Alias name: //p') \
+              || { echo "::error::The key file didn't open with STORE_KEYSTORE_PASSWORD."; exit 1; }
+            if [ -n "$STORE_KEY_ALIAS" ] && printf '%s\n' "$aliases" | grep -Fxq -- "$STORE_KEY_ALIAS"; then
+              alias="$STORE_KEY_ALIAS"
+            elif [ "$(printf '%s\n' "$aliases" | grep -c .)" = 1 ]; then
+              alias="$aliases"
+            else
+              echo "::error::STORE_KEY_ALIAS doesn't match any key in the file."; exit 1
+            fi
+            echo "STORE_KEY_ALIAS=$alias" >> "$GITHUB_ENV"
+          fi
+      - name: Build McSween TV
+        env:
+          STORE_KEYSTORE_PASSWORD: ${{ secrets.STORE_KEYSTORE_PASSWORD }}
+          STORE_KEY_PASSWORD: ${{ secrets.STORE_KEY_PASSWORD }}
+        run: bash android/gradlew -p android :app:testTvDebugUnitTest --tests 'com.transittrack.app.TvRemotePolicyTest' :app:assembleTvRelease --no-daemon
+      - name: Check it's a TV app with only the office screen's parts
+        id: check
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=$(ls android/app/build/outputs/apk/tv/release/*.apk | head -1)
+          "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$RUNNER_TEMP/manifest.txt"
+          badging=$("$tools/aapt2" dump badging "$apk")
+          printf '%s\n' "$badging" | head -3
+          for part in com.mcsweenstransport.tv LEANBACK_LAUNCHER android.software.leanback TvRemoteService TvBootReceiver \
+                      SYSTEM_ALERT_WINDOW FOREGROUND_SERVICE_SPECIAL_USE RECEIVE_BOOT_COMPLETED banner; do
+            grep -q "$part" "$RUNNER_TEMP/manifest.txt" || { echo "::error::The TV app is missing $part"; exit 1; }
+          done
+          for part in BIND_DEVICE_ADMIN BIND_ACCESSIBILITY_SERVICE category.HOME REQUEST_INSTALL_PACKAGES WRITE_SECURE_SETTINGS \
+                      KioskBootReceiver KioskWatchdogService RearDashcam DriverLocationService DriverTrackingRecoveryReceiver \
+                      ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION android.permission.CAMERA RECORD_AUDIO BLUETOOTH_SCAN \
+                      FOREGROUND_SERVICE_LOCATION com.transittrack.kioskhelper; do
+            if grep -q "$part" "$RUNNER_TEMP/manifest.txt"; then echo "::error::The TV app must not contain $part"; exit 1; fi
+          done
+          # A TV has no touchscreen or camera: anything "required" would hide the app on a TV.
+          if printf '%s\n' "$badging" | grep -E "^uses-feature: name='android.hardware.(touchscreen|camera)" ; then
+            echo "::error::The TV app must not require a touchscreen or camera"; exit 1
+          fi
+          unzip -p "$apk" assets/capacitor.config.json > "$RUNNER_TEMP/config.json"
+          node -e "
+            const c = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));
+            if (c.appId !== 'com.mcsweenstransport.tv') { console.error('Wrong app config in the TV app: ' + c.appId); process.exit(1); }
+            if (!c.server || c.server.url !== 'https://app.mcsweenstransport.com/display') { console.error('The TV app must open the office screen'); process.exit(1); }
+          " "$RUNNER_TEMP/config.json"
+          code=$(printf '%s' "$badging" | head -1 | sed -n "s/.* versionCode='\([0-9]*\)'.*/\1/p")
+          name=$(printf '%s' "$badging" | head -1 | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")
+          signed=false
+          if "$tools/apksigner" verify "$apk" >/dev/null 2>&1 && [ -n "$STORE_KEYSTORE_PATH" ]; then signed=true; fi
+          { echo "signed=$signed"; echo "code=$code"; echo "name=$name"; } >> "$GITHUB_OUTPUT"
+          mkdir -p out && cp "$apk" out/mcsween-tv.apk
+          (cd out && sha256sum mcsween-tv.apk > mcsween-tv.apk.sha256.txt)
+          echo "McSween TV $name (build $code), signed with the Play upload key: $signed" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.signed == 'true'
+        with:
+          name: mcsween-tv
+          path: out/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Say why nothing is published
+        if: github.event_name != 'pull_request' && steps.check.outputs.signed != 'true'
+        run: echo "::warning::McSween TV wasn't signed (the STORE_KEYSTORE_BASE64 secret is missing), so it isn't published."
+
+  # Its own job, so only these few steps can write to the repository.
+  publish:
+    needs: apk
+    if: github.event_name != 'pull_request' && needs.apk.outputs.signed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcsween-tv
+          path: ${{ runner.temp }}/out
+      - name: Put it on the tv-app release (mcsweenstransport.com/tv)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ needs.apk.outputs.code }}
+          NAME: ${{ needs.apk.outputs.name }}
+        run: |
+          set -euo pipefail
+          [[ "$CODE" =~ ^[0-9]{1,9}$ ]] && [[ "$NAME" =~ ^[0-9A-Za-z.+_-]{1,32}$ ]] || { echo "::error::Unexpected version $NAME / $CODE"; exit 1; }
+          notes="McSween TV $NAME (build $CODE). Install on the office TV from mcsweenstransport.com/tv with the Downloader app (docs/office-displays.md). Each new build replaces this file."
+          if ! gh release view tv-app --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create tv-app --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "McSween TV" --notes "$notes"
+          else
+            gh release edit tv-app --repo "$GITHUB_REPOSITORY" --notes "$notes"
+          fi
+          gh release upload tv-app --repo "$GITHUB_REPOSITORY" --clobber "$RUNNER_TEMP/out/mcsween-tv.apk" "$RUNNER_TEMP/out/mcsween-tv.apk.sha256.txt"
+          echo "Published McSween TV $NAME (build $CODE) to the tv-app release: https://mcsweenstransport.com/tv" >> "$GITHUB_STEP_SUMMARY"

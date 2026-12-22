@@ -10,6 +10,7 @@ import { BigButton, Chip, ScreenMessage, useNow } from "@/components/display/Dis
 import { BookingsLayout, CalendarLayout, ClockLayout, DispatchLayout, DriversLayout, FleetLayout, ReportLayout, MaintenanceLayout, NotesLayout, StaffLayout, TodoLayout } from "@/components/display/DisplayLayouts";
 import { CamerasLayout } from "@/components/display/DisplayCameras";
 import { cn } from "@/lib/utils";
+import { commandToRun, inTvApp, tvOpenFrontSetting, tvSetToken, tvStatus } from "@/lib/tvApp";
 
 // /display and /display/pair: an office monitor or TV.
 //
@@ -205,6 +206,25 @@ function DisplayScreen() {
   // When access ends, a paired screen forgets its credential.
   useEffect(() => { if (ended && !desktop()) forgetToken(storage()); }, [ended]);
 
+  // The McSween TV app keeps the credential too, to hear "Show on TV" from
+  // the iPad while it is in the background (lib/tvApp.js).
+  useEffect(() => { tvSetToken(ended ? "" : token); }, [token, ended]);
+
+  // One-off commands from the iPad remote, each carried out once. The id is
+  // remembered across the reload, so a refresh doesn't repeat.
+  const remote = display?.remote_command;
+  useEffect(() => {
+    const store = (() => { try { return window.sessionStorage; } catch { return null; } })();
+    const last = store?.getItem("tt-display-command") || "";
+    const run = commandToRun(remote, last);
+    if (!run) return;
+    store?.setItem("tt-display-command", remote.id);
+    if (run === "refresh") window.location.reload();
+  }, [remote?.id]);
+
+  // The TV app goes straight to its pairing code: no button to reach with a remote.
+  useEffect(() => { if (token === null && inTvApp()) navigate("/display/pair", { replace: true }); }, [token]);
+
   if (token === undefined) return <ThemeRoot><ScreenMessage icon={Loader2} title="Starting the display…" /></ThemeRoot>;
   if (!token) {
     return (
@@ -287,6 +307,31 @@ function DisplayScreen() {
   );
 }
 
+// In the McSween TV app: the one TV setting that lets it open by itself when
+// the TV turns on and come back when the iPad asks ("Display over other apps").
+function TvFrontTip() {
+  const [st, setSt] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const check = () => tvStatus().then((s) => { if (alive) setSt(s); });
+    check();
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => { alive = false; window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
+  }, []);
+  if (!st || st.canComeToFront) return null;
+  return (
+    <div className="mx-auto mt-10 max-w-[48rem] rounded-2xl border border-border bg-card p-6 text-left">
+      <p className="text-[1.35rem] font-semibold">So this app opens by itself when the TV turns on</p>
+      <p className="mt-2 text-[1.15rem] leading-relaxed text-muted-foreground">
+        Allow <span className="font-semibold text-foreground">Display over other apps</span> for McSween TV. Then it also comes back to the front when you tap Show on TV on the iPad.
+      </p>
+      <div className="mt-4"><BigButton variant="secondary" onClick={async () => { if (!(await tvOpenFrontSetting())) setSt({ ...st, noSetting: true }); }}>Open the setting</BigButton></div>
+      {st.noSetting && <p role="status" className="mt-3 text-[1.1rem] text-warning">This TV doesn't show that setting. The app still works; open it from the TV's apps after turning the TV on.</p>}
+    </div>
+  );
+}
+
 // Another computer or a TV browser: show a short code, wait for approval.
 function PairScreen() {
   const navigate = useNavigate();
@@ -354,6 +399,7 @@ function PairScreen() {
             <p className="mt-8 text-[1.35rem] text-muted-foreground">Getting a code…</p>
           )}
           {already && <div className="mt-8"><BigButton variant="secondary" onClick={() => navigate("/display")}>This screen is already paired: open the display</BigButton></div>}
+          <TvFrontTip />
         </div>
       </div>
     </ThemeRoot>

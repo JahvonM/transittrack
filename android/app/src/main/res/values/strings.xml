@@ -6,4 +6,7 @@
     <string name="custom_url_scheme">com.transittrack.app</string>
     <string name="usb_auto_accept_label">McSween USB auto-accept</string>
     <string name="usb_auto_accept_description">Automatically confirms McSween Transport GPS or card-reader USB access prompts on this tablet. Only checks Android System UI while a McSween Transport USB permission request is pending. Does not record, store, or send screen content. Turn this service off here at any time.</string>
+    <!-- McSween TV only (TvRemoteService), kept here because that code is shared. -->
+    <string name="tv_remote_channel">Office screen</string>
+    <string name="tv_remote_running">Listening for the iPad remote</string>
 </resources>

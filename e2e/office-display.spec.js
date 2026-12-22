@@ -18,7 +18,7 @@ function displayServer(overrides = {}) {
   const feed = () => {
     const now = Date.now(), at = (ms) => new Date(now + ms).toISOString(), MIN = 60_000;
     const display = { id: "d1", name: "Office TV", kind: "paired", layout: state.layout, rotate: state.rotate, rotate_layouts: state.rotate_layouts, rotate_seconds: 60,
-      theme: state.theme, text_size: state.text_size, density: state.density, blanked: state.blanked, auto_schedule: state.auto_schedule || [], auto_on: state.auto_on !== false, show_driver_names: true, show_client_names: true, show_guest_names: false };
+      theme: state.theme, text_size: state.text_size, density: state.density, blanked: state.blanked, auto_schedule: state.auto_schedule || [], auto_on: state.auto_on !== false, show_driver_names: true, show_client_names: true, show_guest_names: false, remote_command: state.remote_command || null };
     const head = { display, access_until: at(30 * 86_400_000), generated_at: at(0), next_feed_ms: 15_000, blanked: state.blanked };
     if (state.blanked) return head;
     return {
@@ -208,6 +208,17 @@ test("clears the screen and forgets its credential when access ends", async ({ p
   await expect(page.locator("body")).not.toContainText("Bus 1");
   expect(await page.evaluate(() => localStorage.getItem("tt-office-display-v1"))).toBeNull();
   await expect(page.getByRole("button", { name: "Pair this screen again" })).toBeVisible();
+});
+
+test("Refresh from the iPad reloads the screen once", async ({ page }) => {
+  const server = displayServer({ layout: "fleet", remote_command: { id: "cmd-1", name: "refresh", at: new Date().toISOString() } });
+  let loads = 0;
+  page.on("load", () => { loads += 1; });
+  await open(page, server);
+  await expect.poll(() => loads, { timeout: 10_000 }).toBe(2);
+  await expect(page.locator("main")).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(loads).toBe(2);
 });
 
 test("the alerts banner says what needs attention and stays out of the way when nothing does", async ({ page }) => {
