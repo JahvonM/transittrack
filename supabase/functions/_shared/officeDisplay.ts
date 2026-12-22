@@ -15,7 +15,7 @@ export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar
 export const REMOTE_ORDER = ['fleet', 'calendar', 'bookings', 'staff', 'drivers', 'clock', 'report', 'dispatch', 'maintenance', 'notes', 'todo', 'cameras'];
 // One-off commands the screen carries out once: reload the page, or (in the
 // McSween TV app) come back to the front.
-export const REMOTE_COMMANDS = ['refresh', 'front'];
+export const REMOTE_COMMANDS = ['refresh', 'front', 'home'];
 export const REMOTE_COMMAND_TTL_MS = 2 * 60_000;
 
 export function stepLayout(d: any, dir: number) {
@@ -62,6 +62,16 @@ const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 export function fail(status: number, message: string): never {
   throw Object.assign(new Error(message), { status });
+}
+
+// The live channel a screen listens on for "check now" (Supabase Realtime,
+// public broadcast). It carries no data, only a nudge to fetch the feed at
+// once instead of waiting up to 15 s; the name comes from the screen's
+// credential (so it changes when the screen is paired again) and is sent only
+// to that screen.
+export async function pokeChannel(credentialHash: unknown) {
+  if (typeof credentialHash !== 'string' || !credentialHash) return null;
+  return 'office-tv-' + (await sha256Hex('office-tv-poke:' + credentialHash)).slice(0, 40);
 }
 
 export async function sha256Hex(value: string) {

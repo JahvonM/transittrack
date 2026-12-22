@@ -293,6 +293,7 @@ export default function OfficeDisplaysTab() {
       replace(r.display);
       if (name === "refresh") toast({ title: `Refreshing ${d.name}`, description: "It reloads within a few seconds." });
       if (name === "front") toast({ title: `Bringing McSween TV to the front`, description: "Works on a TV running the McSween TV app." });
+      if (name === "home") toast({ title: `Going to the TV's home screen`, description: "Works on a TV running the McSween TV app." });
       await load();
       if (r.display?.layout === "cameras" && (name === "next" || name === "previous")) await act("camera_start", r.display);
     } catch (e) {

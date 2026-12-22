@@ -160,7 +160,7 @@ test("the TV remote: one tap changes what a connected screen shows", async ({ pa
   expect(server.calls.filter((c) => c.action === "show").map((c) => c.layout)).toEqual(["calendar", "bookings"]);
 });
 
-test("the TV remote's buttons: back, next, refresh, show on TV, screen off and on", async ({ page }) => {
+test("the TV remote's buttons: back, next, refresh, show on TV, TV home, screen off and on", async ({ page }) => {
   const server = adminServer();
   await openPage(page, server);
   await addDisplay(page, { name: "Lobby TV", paired: true, layout: "Fleet overview" });
@@ -177,12 +177,14 @@ test("the TV remote's buttons: back, next, refresh, show on TV, screen off and o
   await expect(page.getByText("Refreshing Lobby TV")).toBeVisible();
   await remote.getByRole("button", { name: "Show on TV", exact: true }).click();
   await expect(page.getByText("Bringing McSween TV to the front")).toBeVisible();
+  await remote.getByRole("button", { name: "TV home", exact: true }).click();
+  await expect(page.getByText("Going to the TV's home screen")).toBeVisible();
   await remote.getByRole("button", { name: "Screen off", exact: true }).click();
   await expect(remote.getByText("Lobby TV is turned off: it shows nothing.")).toBeVisible();
   await expect(remote.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
   await remote.getByRole("button", { name: "Turn screen on" }).click();
   await expect(remote.getByText("Lobby TV is turned off: it shows nothing.")).toBeHidden();
-  expect(server.calls.filter((c) => c.action === "command").map((c) => c.command)).toEqual(["next", "previous", "refresh", "front"]);
+  expect(server.calls.filter((c) => c.action === "command").map((c) => c.command)).toEqual(["next", "previous", "refresh", "front", "home"]);
   expect(server.calls.filter((c) => c.action === "blank").map((c) => c.blanked)).toEqual([true, false]);
 });
 

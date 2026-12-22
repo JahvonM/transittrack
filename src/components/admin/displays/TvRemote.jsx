@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Bus, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, FileText, Inbox, IdCard, Mic, MicOff, MonitorUp, NotebookPen, Power, RotateCw, Users, Video, Wand2 } from "lucide-react";
+import { Bus, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, FileText, House, Inbox, IdCard, Mic, MicOff, MonitorUp, NotebookPen, Power, RotateCw, Users, Video, Wand2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
 import { useToast } from "@/components/ui/use-toast";
@@ -10,6 +10,7 @@ import { describeTvAction, parseTvCommand } from "@/lib/tvVoice";
 // shows. The TV itself only displays (see /display); the choice is saved on
 // the server and the screen follows within a few seconds. Below the tiles:
 // Back / Next, Refresh, Show on TV (brings the McSween TV app to the front),
+// TV home (the McSween TV app opens the TV's home screen),
 // Screen off/on, and a mic ("show the cameras", "next screen").
 
 const TILES = [
@@ -125,6 +126,7 @@ export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank 
         <button type="button" disabled={busy || d.blanked} onClick={() => { haptics.tap?.(); onCommand(d, "next"); }} className={BUTTON}>Next <ChevronRight className="h-5 w-5" aria-hidden="true" /></button>
         <button type="button" disabled={busy || d.blanked} onClick={() => { haptics.tap?.(); onCommand(d, "refresh"); }} className={BUTTON}><RotateCw className="h-5 w-5" aria-hidden="true" /> Refresh TV</button>
         <button type="button" disabled={busy} onClick={() => { haptics.tap?.(); onCommand(d, "front"); }} className={BUTTON} title="Brings the McSween TV app back to the front of the TV"><MonitorUp className="h-5 w-5" aria-hidden="true" /> Show on TV</button>
+        <button type="button" disabled={busy} onClick={() => { haptics.tap?.(); onCommand(d, "home"); }} className={BUTTON} title="Leaves the office screen for the TV's home screen (McSween TV app)"><House className="h-5 w-5" aria-hidden="true" /> TV home</button>
         {!d.blanked && <button type="button" disabled={busy} onClick={() => { haptics.tap?.(); onBlank(d, true); }} className={BUTTON}><Power className="h-5 w-5" aria-hidden="true" /> Screen off</button>}
         {speechSupported() && (
           <button type="button" onClick={listen} aria-pressed={listening} className={cn(BUTTON, listening && "border-primary bg-primary text-primary-foreground hover:bg-primary")}>

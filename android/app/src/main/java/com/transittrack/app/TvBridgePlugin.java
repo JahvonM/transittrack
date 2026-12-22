@@ -32,6 +32,21 @@ public class TvBridgePlugin extends Plugin {
         call.resolve(r);
     }
 
+    // The iPad's "TV home": the same as the Home button on the TV's remote.
+    @PluginMethod
+    public void goHome(PluginCall call) {
+        boolean done = false;
+        try {
+            getActivity().startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            done = true;
+        } catch (Exception e) {
+            done = getActivity().moveTaskToBack(true);
+        }
+        JSObject r = new JSObject();
+        r.put("done", done);
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void openFrontSetting(PluginCall call) {
         String pkg = getContext().getPackageName();

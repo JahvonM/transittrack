@@ -1,6 +1,6 @@
 // What someone said to the iPad TV remote's mic, turned into one remote action:
 //   { type: "layout", layout }      like tapping a tile ("show the cameras")
-//   { type: "command", command }    next, previous, refresh, front
+//   { type: "command", command }    next, previous, refresh, front, home
 //   { type: "blank", blanked }      screen off / on
 // or null when it isn't understood. Plain word matching, nothing sent anywhere
 // but the action itself (the browser does the speech-to-text).
@@ -27,6 +27,7 @@ export function parseTvCommand(raw, { hasCameras = true, hasTimetable = true } =
   if (/\b(turn (?:it |the tv |the screen |tv |screen )?off|screen off|blank|go dark|hide (?:it|everything))\b/.test(t)) return { type: "blank", blanked: true };
   if (/\b(turn (?:it |the tv |the screen |tv |screen )?(?:back )?on|screen on|wake up|unblank)\b/.test(t)) return { type: "blank", blanked: false };
   if (/\b(refresh|reload|restart the page)\b/.test(t)) return { type: "command", command: "refresh" };
+  if (/\b(go home|go to (?:the )?home(?: screen)?|home screen|tv home|leave the app|exit the app)\b/.test(t)) return { type: "command", command: "home" };
   if (/\b(bring (?:it |the app )?(?:back|up|to the front)|open (?:the )?(?:app|mcsween)|show on (?:the )?tv|come back)\b/.test(t)) return { type: "command", command: "front" };
   if (/\b(next|forward|skip)\b/.test(t)) return { type: "command", command: "next" };
   if (/\b(back|previous|go back|last one|before)\b/.test(t)) return { type: "command", command: "previous" };
@@ -44,5 +45,5 @@ export function describeTvAction(a, labels = {}) {
   if (!a) return "";
   if (a.type === "layout") return a.layout === "auto" ? "Following the timetable" : `Showing ${labels[a.layout] || a.layout}`;
   if (a.type === "blank") return a.blanked ? "Screen turned off" : "Screen turned back on";
-  return { next: "Next screen", previous: "Previous screen", refresh: "Refreshing the TV", front: "Bringing the app to the front" }[a.command] || "";
+  return { next: "Next screen", previous: "Previous screen", refresh: "Refreshing the TV", front: "Bringing the app to the front", home: "Going to the TV's home screen" }[a.command] || "";
 }

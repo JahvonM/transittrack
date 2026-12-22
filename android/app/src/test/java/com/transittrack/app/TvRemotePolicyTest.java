@@ -28,9 +28,10 @@ public class TvRemotePolicyTest {
         assertNull(TvRemotePolicy.commandId(answer(null, null)));
     }
 
-    @Test public void waitsBetweenFiveSecondsAndAMinute() throws Exception {
+    @Test public void waitsBetweenThreeSecondsAndAMinute() throws Exception {
         assertEquals(15000, TvRemotePolicy.nextWait(answer(null, null)));
-        assertEquals(5000, TvRemotePolicy.nextWait(new JSONObject().put("next_remote_ms", 10)));
+        assertEquals(4000, TvRemotePolicy.nextWait(new JSONObject().put("next_remote_ms", 4000)));
+        assertEquals(3000, TvRemotePolicy.nextWait(new JSONObject().put("next_remote_ms", 10)));
         assertEquals(60000, TvRemotePolicy.nextWait(new JSONObject().put("next_remote_ms", 999999)));
         assertEquals(TvRemotePolicy.DEFAULT_WAIT_MS, TvRemotePolicy.nextWait(null));
     }

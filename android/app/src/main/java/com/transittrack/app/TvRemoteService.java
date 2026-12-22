@@ -22,7 +22,7 @@ import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 
 // McSween TV only (declared in src/tv/AndroidManifest.xml): while the app is
-// in the background, asks the server every ~15 s whether the iPad remote
+// in the background, asks the server every ~4 s whether the iPad remote
 // pressed "Show on TV" (officeDisplay 'remote', a small call with the
 // screen's own credential) and, if so, brings the app back to the front.
 // Coming to the front from the background needs "Display over other apps".
@@ -83,10 +83,17 @@ public class TvRemoteService extends Service {
 
     private void loop() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        // After the screen was showing, the first check only notes the latest
+        // command: a Show on TV pressed while it was already showing mustn't
+        // pull it back once someone leaves.
+        boolean baseline = true;
         while (running) {
             long wait = TvRemotePolicy.DEFAULT_WAIT_MS;
             String token = prefs.getString(KEY_TOKEN, "");
-            if (TvRemotePolicy.validToken(token)) {
+            if (visible) {
+                baseline = true;
+                wait = TvRemotePolicy.VISIBLE_WAIT_MS;
+            } else if (TvRemotePolicy.validToken(token)) {
                 try {
                     JSONObject answer = ask(token);
                     wait = TvRemotePolicy.nextWait(answer);
@@ -94,7 +101,8 @@ public class TvRemoteService extends Service {
                     String front = TvRemotePolicy.frontCommand(answer, last);
                     String id = TvRemotePolicy.commandId(answer);
                     if (id != null && !id.equals(last)) prefs.edit().putString(KEY_LAST, id).apply();
-                    if (front != null && !visible) bringToFront();
+                    if (front != null && !visible && !baseline) bringToFront();
+                    baseline = false;
                 } catch (Unauthorized e) {
                     prefs.edit().remove(KEY_TOKEN).apply();
                 } catch (Exception e) {
