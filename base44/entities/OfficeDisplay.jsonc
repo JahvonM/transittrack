@@ -44,7 +44,9 @@
         "dispatch",
         "maintenance",
         "calendar",
-        "bookings"
+        "bookings",
+        "notes",
+        "todo"
       ],
       "default": "fleet"
     },

@@ -37,3 +37,24 @@ describe("office display: calendar and bookings layouts", () => {
     expect(feedBookings({ ...display, show_guest_names: true }, [row()], NOW)[0].name).toBe("Ann Guest");
   });
 });
+
+import { NOTE_MAX, feedNotes } from "../../../base44/shared/officeDisplay.ts";
+
+describe("office display: notes and to-do", () => {
+  it("allows the two list layouts", () => {
+    expect(LAYOUTS).toEqual(expect.arrayContaining(["notes", "todo"]));
+  });
+  it("sends only text and state, strips markup, trims length, and ticks only to-dos", () => {
+    const out = feedNotes([
+      { id: "1", kind: "todo", text: "Wash <b>bus</b> 3", done: true, operator_id: "secret-op" },
+      { id: "2", kind: "note", text: "x".repeat(NOTE_MAX + 50), done: true },
+      { id: "3", kind: "other", text: "dropped" },
+    ]);
+    expect(out.map((n) => n.id)).toEqual(["1", "2"]);
+    expect(out[0].text).not.toMatch(/[<>]/);
+    expect(out[0].done).toBe(true);
+    expect(out[1].done).toBe(false);
+    expect(out[1].text.length).toBe(NOTE_MAX);
+    expect(JSON.stringify(out)).not.toContain("secret-op");
+  });
+});

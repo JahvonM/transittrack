@@ -6,7 +6,7 @@ import { supportRequest, SUPPORT_MAX_MS } from '../_shared/tabletSupportPolicy.t
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 import {
   FEED_MS, LAYOUTS, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
-  cameraCapable, cleanSettings, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
+  NOTES_MAX_PER_KIND, NOTE_KINDS, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
   feedBookings, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
   publicDisplay, randomToken, sha256Hex,
 } from '../_shared/officeDisplay.ts';
@@ -32,7 +32,7 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_DISPLAYS = 20;
 const ONLINE_MS = 2 * 60_000;
 const SEEN_WRITE_MS = 45_000;
-const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show'];
+const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show', 'notes_list', 'notes_add', 'notes_update', 'notes_delete'];
 const DISPLAY_ACTIONS = ['feed', 'camera_status', 'camera_viewer', 'camera_answer', 'camera_end'];
 const PUBLIC_ACTIONS = ['pair_start', 'pair_poll'];
 const ENDED = ['ended', 'denied', 'failed', 'expired'];
@@ -207,7 +207,7 @@ export default async function (req: Request) {
         const from = localDayStart(now);
         // Only the display's own operator's records (shared/operators.ts).
         const fdb = forOperatorId(db, typeof d.operator_id === 'string' ? d.operator_id : '');
-        const [companies, vehicles, kiosks, checkIns, shifts, todays, underWay, exceptions, faults, schedules, inspections, requests] = await Promise.all([
+        const [companies, vehicles, kiosks, checkIns, shifts, todays, underWay, exceptions, faults, schedules, inspections, requests, noteRows] = await Promise.all([
           Promise.all(companyIds.map((id: string) => fdb.Company.get(id).catch(() => null))),
           source('vehicles', true, () => fdb.Vehicle.filter(inCompanies, 'name', 200)),
           source('tablets', needs('fleet', 'cameras'), () => fdb.KioskDevice.filter({ ...inCompanies, status: 'active' }, '-last_seen', 300)),
@@ -220,6 +220,7 @@ export default async function (req: Request) {
           source('maintenance', needs('maintenance'), () => fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)),
           source('inspections', needs('maintenance'), () => fdb.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)),
           source('bookings', needs('bookings'), () => fdb.BookingRequest.filter({ ...inCompanies, status: 'new' }, 'requested_time', 60)),
+          source('notes', needs('notes', 'todo'), () => fdb.OfficeNote.filter({ kind: d.layout === 'todo' ? 'todo' : 'note' }, '-created_date', NOTES_MAX_PER_KIND)),
         ]);
         const trips = [...new Map([...todays, ...underWay].map((t: any) => [t.id, t])).values()];
         const out: any = {
@@ -230,6 +231,7 @@ export default async function (req: Request) {
         if (needs('fleet', 'cameras')) out.tablets = feedTablets(d, kiosks);
         if (needs('fleet')) out.on_board = feedOnBoard(d, checkIns, now);
         if (needs('fleet', 'dispatch', 'calendar')) { out.shifts = feedShifts(d, shifts); out.jobs = feedJobs(d, trips, now); }
+        if (needs('notes', 'todo')) out.notes = feedNotes(noteRows);
         if (needs('bookings')) out.bookings = feedBookings(d, requests, now);
         if (needs('dispatch')) out.exceptions = feedExceptions(d, exceptions, now);
         if (needs('maintenance')) out.maintenance = feedMaintenance(d, { faults, schedules, inspections, vehicles }, now);
@@ -361,6 +363,40 @@ export default async function (req: Request) {
       for (const w of open) { await stopCameras(w, admin, 'signed out'); await clearCredential(w); }
       if (open.length) await audit(admin, `Office display windows closed on sign-out (${open.length})`, open[0].id);
       return json({ ok: true, closed: open.length });
+    }
+    // The iPad's notes and to-do list (no display needed): shown on any screen
+    // set to Notes or To-do.
+    if (action.startsWith('notes_')) {
+      const kindOf = (v: unknown) => (NOTE_KINDS.includes(v as string) ? (v as string) : null);
+      if (action === 'notes_list') {
+        const rows = await adb.OfficeNote.list('-created_date', NOTES_MAX_PER_KIND * 2 + 10);
+        return json({ notes: feedNotes(rows) });
+      }
+      if (action === 'notes_add') {
+        const kind = kindOf(body.kind);
+        const t = String(body.text ?? '').replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+        if (!kind) fail(400, 'Choose note or to-do.');
+        if (!t) fail(400, 'Type or say something first.');
+        const existing = await adb.OfficeNote.filter({ kind }, '-created_date', NOTES_MAX_PER_KIND + 1);
+        if (existing.length >= NOTES_MAX_PER_KIND) fail(409, `Up to ${NOTES_MAX_PER_KIND} ${kind === 'todo' ? 'to-do items' : 'notes'}. Delete some first.`);
+        const created = await adb.OfficeNote.create({ kind, text: t, done: false, created_by_name: String(admin.full_name || admin.display_name || '').slice(0, 60) });
+        return json({ note: feedNotes([created])[0] });
+      }
+      const noteId = idOf(body.note_id);
+      const note = noteId ? await adb.OfficeNote.get(noteId).catch(() => null) : null;
+      if (!note) fail(404, 'That item was not found.');
+      if (action === 'notes_update') {
+        const patch: any = {};
+        if (typeof body.done === 'boolean' && note.kind === 'todo') { patch.done = body.done; patch.done_at = body.done ? iso(now) : null; }
+        if (typeof body.text === 'string') {
+          const t = body.text.replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+          if (!t) fail(400, 'Type something first.');
+          patch.text = t;
+        }
+        const saved = await adb.OfficeNote.update(note.id, patch);
+        return json({ note: feedNotes([{ ...note, ...patch, ...(saved || {}) }])[0] });
+      }
+      if (action === 'notes_delete') { await adb.OfficeNote.delete(note.id); return json({ ok: true }); }
     }
     const d = await load(body.display_id);
     if (action === 'delete') {

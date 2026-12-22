@@ -13,6 +13,7 @@ import { LAYOUT_NAMES, clock } from "@/lib/officeDisplay";
 import { desktopDisplays } from "@/lib/officeDisplayDesktop";
 import OfficeDisplayEditor from "./OfficeDisplayEditor";
 import TvRemote from "./TvRemote";
+import NotesPanel from "./NotesPanel";
 import { useAuth } from "@/lib/AuthContext";
 import { isMainAdmin } from "@/lib/mainAdmin";
 
@@ -313,6 +314,7 @@ export default function OfficeDisplaysTab() {
         </div>
       )}
       {data && <TvRemote displays={data.displays} busyId={busyId} onShow={show} />}
+      {data && <NotesPanel />}
       {data && !data.displays.length ? (
         <EmptyState icon={MonitorX} title="No office displays yet" action={canManage ? <Button onClick={() => setEditing({})}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />Add display</Button> : null}>
           Add one for a TV on this computer or for a screen elsewhere in the office.

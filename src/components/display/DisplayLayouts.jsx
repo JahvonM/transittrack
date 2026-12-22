@@ -219,6 +219,39 @@ export function BookingsLayout({ feed }) {
   );
 }
 
+// Notes and the to-do list: big, plain, read from across the room.
+export function NotesLayout({ feed }) {
+  const rows = feed?.notes || [];
+  return (
+    <Panel title="Notes" count={rows.length}>
+      {down(feed, "notes") ? <Unavailable what="notes" /> : (
+        <FitList items={rows} render={(n) => <p className="rounded-xl border border-border bg-background/40 px-4 py-3 text-[1.5rem] font-semibold leading-snug">{n.text}</p>} empty="No notes." />
+      )}
+    </Panel>
+  );
+}
+
+export function TodoLayout({ feed }) {
+  const rows = [...(feed?.notes || [])].sort((a, b) => Number(a.done) - Number(b.done));
+  const open = rows.filter((n) => !n.done).length;
+  return (
+    <Panel title="To-do" count={open} tone={open ? "warning" : undefined}>
+      {down(feed, "notes") ? <Unavailable what="the list" /> : (
+        <FitList
+          items={rows}
+          render={(n) => (
+            <p className={cn("flex items-center gap-4 rounded-xl border border-border bg-background/40 px-4 py-3 text-[1.5rem] font-semibold leading-snug", n.done && "text-muted-foreground line-through")}>
+              <span aria-hidden="true" className={cn("grid h-[1.6rem] w-[1.6rem] shrink-0 place-items-center rounded-md border-2 border-current text-[1.1rem]", n.done && "bg-muted")}>{n.done ? "✓" : ""}</span>
+              <span className="min-w-0 break-words">{n.text}</span>
+            </p>
+          )}
+          empty="Nothing to do."
+        />
+      )}
+    </Panel>
+  );
+}
+
 const SEVERITY_TONE = { critical: "danger", high: "warning", medium: "info", low: "neutral" };
 const SEVERITY_LABEL = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 

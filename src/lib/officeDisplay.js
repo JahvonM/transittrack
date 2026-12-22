@@ -4,7 +4,7 @@ import { busSummaries, fleetAlerts, locationState } from "./fleetWorkspace";
 // server decides it may see (base44/shared/officeDisplay.ts). Plain logic so
 // it can be tested without a browser.
 
-export const LAYOUT_NAMES = { fleet: "Fleet overview", cameras: "Cameras + map", dispatch: "Dispatch board", maintenance: "Maintenance board", calendar: "Today's calendar", bookings: "Booking requests" };
+export const LAYOUT_NAMES = { fleet: "Fleet overview", cameras: "Cameras + map", dispatch: "Dispatch board", maintenance: "Maintenance board", calendar: "Today's calendar", bookings: "Booking requests", notes: "Notes", todo: "To-do list" };
 export const TOKEN_KEY = "tt-office-display-v1";
 // A feed older than this is "delayed": the screen says so in plain words.
 export const DELAYED_MS = 45_000;

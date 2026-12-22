@@ -7,7 +7,7 @@
 
 import { onBoardCount } from './boardingEvents.ts';
 
-export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings'];
+export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo'];
 export const ROTATABLE = ['fleet', 'dispatch', 'maintenance'];
 export const THEMES = ['dark', 'light'];
 export const TEXT_SIZES = ['normal', 'large', 'xlarge'];
@@ -203,6 +203,17 @@ export function feedJobs(d: any, trips: any[], now = Date.now()) {
       past_time_not_started: t.status === 'scheduled' && ms(t.scheduled_time) < now,
     }))
     .sort((a, b) => String(a.scheduled_time || '').localeCompare(String(b.scheduled_time || '')));
+}
+
+export const NOTE_MAX = 300;
+export const NOTES_MAX_PER_KIND = 100;
+export const NOTE_KINDS = ['note', 'todo'];
+// A note or to-do as the screen and the iPad see it.
+export function feedNotes(rows: any[]) {
+  return rows.filter((n) => NOTE_KINDS.includes(n.kind)).map((n) => ({
+    id: n.id, kind: n.kind, text: text(n.text, NOTE_MAX), done: n.kind === 'todo' && !!n.done,
+    created_by_name: text(n.created_by_name, 60), created_date: n.created_date || null,
+  }));
 }
 
 // Booking requests still waiting for an answer (Bookings layout). Contact

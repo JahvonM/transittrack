@@ -43,6 +43,7 @@ export const SUPABASE_TABLES: Record<string, string> = {
   NotificationSetting: "notification_setting",
   OfficeDisplay: "office_display",
   OfficeDisplayPairing: "office_display_pairing",
+  OfficeNote: "office_note",
   OwnerCode: "owner_code",
   Part: "part",
   PartDiagram: "part_diagram",

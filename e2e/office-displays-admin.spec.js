@@ -8,7 +8,7 @@ import { fleetData, mockFleet } from "./helpers/fleetFixture.js";
 const SHOTS = process.env.SHOTS || "";
 
 function adminServer() {
-  const s = { displays: [], calls: [], seq: 0, streaming: true };
+  const s = { displays: [], calls: [], seq: 0, streaming: true, notes: [] };
   const view = (d) => ({ ...d, connected: !!d.token, online: !!d.token && d.kind === "paired", last_seen_at: d.token ? new Date().toISOString() : null, cameras: d.cameras || [] });
   const find = (id) => s.displays.find((d) => d.id === id);
   s.handle = (body) => {
@@ -26,6 +26,10 @@ function adminServer() {
       case "window_open": d.token = "e".repeat(64); return { display_token: d.token, access_until: new Date(Date.now() + 7_200_000).toISOString() };
       case "window_close": if (d) d.token = null; return { ok: true };
       case "window_renew": return { ok: true };
+      case "notes_list": return { notes: s.notes };
+      case "notes_add": { const n = { id: `n${++s.seq}`, kind: body.kind, text: body.text, done: false, created_date: new Date().toISOString() }; s.notes.unshift(n); return { note: n }; }
+      case "notes_update": { const n = s.notes.find((x) => x.id === body.note_id); n.done = body.done; return { note: n }; }
+      case "notes_delete": s.notes = s.notes.filter((x) => x.id !== body.note_id); return { ok: true };
       case "show": d.layout = body.layout; d.rotate = false; return { display: view(d) };
       case "blank": d.blanked = body.blanked; return { display: view(d) };
       case "revoke": d.token = null; d.status = "revoked"; return { display: view(d) };
@@ -141,12 +145,32 @@ test("the TV remote: one tap changes what a connected screen shows", async ({ pa
   await expect(page.getByText("Screen paired", { exact: true })).toBeVisible();
   const remote = page.getByRole("region", { name: "TV remote" });
   await expect(remote.getByRole("button", { name: /^Fleet/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(remote.getByRole("button", { name: /^Notes/ })).toBeDisabled();
+  await expect(remote.getByRole("button", { name: /^Notes/ })).toBeEnabled();
+  await expect(remote.getByRole("button", { name: /^To-do/ })).toBeEnabled();
   await remote.getByRole("button", { name: /^Calendar/ }).click();
   await expect(remote.getByRole("button", { name: /^Calendar/ })).toHaveAttribute("aria-pressed", "true");
   await remote.getByRole("button", { name: /^Bookings/ }).click();
   await expect(remote.getByRole("button", { name: /^Bookings/ })).toHaveAttribute("aria-pressed", "true");
   expect(server.calls.filter((c) => c.action === "show").map((c) => c.layout)).toEqual(["calendar", "bookings"]);
+});
+
+test("notes and to-do from the iPad: add, tick off, delete, and the TV tiles are on", async ({ page }) => {
+  const server = adminServer();
+  await openPage(page, server);
+  const panel = page.getByRole("region", { name: "Notes and to-do" });
+  await panel.getByLabel("New to-do").fill("Wash bus 3");
+  await panel.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(panel.getByText("Wash bus 3")).toBeVisible();
+  await panel.getByRole("checkbox", { name: "Done: Wash bus 3" }).check();
+  await expect.poll(() => server.notes[0]?.done).toBe(true);
+  await panel.getByRole("button", { name: "Notes", exact: true }).click();
+  await panel.getByLabel("New note").fill("Depot closes at 5");
+  await panel.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(panel.getByText("Depot closes at 5")).toBeVisible();
+  await expect(panel.getByText("Wash bus 3")).toBeHidden();
+  await panel.getByRole("button", { name: "Delete: Depot closes at 5" }).click();
+  await expect(panel.getByText("Depot closes at 5")).toBeHidden();
+  expect(server.calls.map((c) => c.action)).toEqual(expect.arrayContaining(["notes_add", "notes_update", "notes_delete"]));
 });
 
 test("cameras start only from an explicit button and can be stopped", async ({ page }) => {

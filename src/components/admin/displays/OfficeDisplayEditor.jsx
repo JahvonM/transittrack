@@ -17,6 +17,8 @@ export const LAYOUT_HELP = {
   maintenance: "Open faults, service due, failed inspections and buses out of service.",
   calendar: "Every job today in time order, with the bus and driver.",
   bookings: "Booking requests that still need an answer.",
+  notes: "Your notes from the iPad, in large text.",
+  todo: "Your to-do list from the iPad, with ticked items crossed out.",
 };
 const BLANK = {
   name: "", kind: "window", layout: "fleet", company_ids: [], vehicle_ids: [], rotate: false, rotate_layouts: ["fleet", "dispatch"], rotate_seconds: 60,

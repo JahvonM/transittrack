@@ -12,14 +12,14 @@ const TILES = [
   { layout: "calendar", label: "Calendar", detail: "Today's jobs in time order", icon: CalendarDays },
   { layout: "bookings", label: "Bookings", detail: "Requests waiting for an answer", icon: Inbox },
   { layout: "cameras", label: "Bus cameras", detail: "Map and live camera views", icon: Video },
-  { layout: null, label: "Notes", detail: "Coming next", icon: NotebookPen },
-  { layout: null, label: "To-do", detail: "Coming next", icon: ClipboardList },
+  { layout: "notes", label: "Notes", detail: "Your notes, big on the TV", icon: NotebookPen },
+  { layout: "todo", label: "To-do", detail: "Your list, tick things off", icon: ClipboardList },
 ];
 
 export default function TvRemote({ displays, busyId, onShow }) {
   const usable = displays.filter((d) => d.connected && d.status !== "revoked" && !d.blanked);
   const [pick, setPick] = useState(usable[0]?.id || "");
-  useEffect(() => { if (!usable.some((d) => d.id === pick)) setPick(usable[0]?.id || ""); }, [usable.map((d) => d.id).join(), pick]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!usable.some((d) => d.id === pick)) setPick(usable[0]?.id || ""); }, [usable.map((d) => d.id).join(), pick]);
   const d = usable.find((x) => x.id === pick);
   if (!d) return null;
   const busy = busyId === d.id;

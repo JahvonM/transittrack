@@ -7,7 +7,7 @@ import {
   LAYOUT_NAMES, baseFontPx, clock, connection, forgetToken, readStoredToken, retryDelay, rotation, storeToken,
 } from "@/lib/officeDisplay";
 import { BigButton, Chip, ScreenMessage, useNow } from "@/components/display/DisplayParts";
-import { BookingsLayout, CalendarLayout, DispatchLayout, FleetLayout, MaintenanceLayout } from "@/components/display/DisplayLayouts";
+import { BookingsLayout, CalendarLayout, DispatchLayout, FleetLayout, MaintenanceLayout, NotesLayout, TodoLayout } from "@/components/display/DisplayLayouts";
 import { CamerasLayout } from "@/components/display/DisplayCameras";
 import { cn } from "@/lib/utils";
 
@@ -267,6 +267,8 @@ function DisplayScreen() {
         {layout === "dispatch" && <DispatchLayout feed={feed} now={now} />}
         {layout === "calendar" && <CalendarLayout feed={feed} now={now} />}
         {layout === "bookings" && <BookingsLayout feed={feed} />}
+        {layout === "notes" && <NotesLayout feed={feed} />}
+        {layout === "todo" && <TodoLayout feed={feed} />}
         {layout === "maintenance" && <MaintenanceLayout feed={feed} />}
         {layout === "cameras" && <CamerasLayout feed={feed} token={token} dark={dark} now={now} />}
       </main>
