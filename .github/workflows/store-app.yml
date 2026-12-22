@@ -15,7 +15,7 @@
 name: Store app
 on:
   pull_request:
-    paths: ['android/**', 'driver-app/**', 'src/lib/driverBackground.js', 'tools/play/**', '.github/workflows/store-app.yml']
+    paths: ['android/**', 'driver-app/**', 'src/lib/driverBackground.js', 'tools/play/**', '.github/actions/gradle-cache/**', '.github/workflows/store-app.yml']
   push:
     branches: [main]
     paths: ['android/**', 'src/lib/driverBackground.js', 'tools/play/**', '.github/workflows/store-app.yml']
@@ -45,15 +45,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          # Keep Gradle's downloads (build tools, libraries, Gradle itself) between
-          # runs. Fetching them all every time got builds refused by Maven Central
-          # ("429 Too Many Requests"). Only ~/.gradle/caches and ~/.gradle/wrapper
-          # are kept; signing keys sit in $RUNNER_TEMP and are never kept. A pull
-          # request's cache stays with that pull request: main never reads it.
-          cache: gradle
-          cache-dependency-path: |
-            android/**/*.gradle*
-            android/gradle/wrapper/gradle-wrapper.properties
+      # Gradle's downloads are kept between runs, so builds don't fetch them all
+      # from Maven Central again ("429 Too Many Requests"). A pull request's
+      # cache stays with that pull request: main never reads it. See
+      # .github/actions/gradle-cache.
+      - name: Restore Gradle's downloads
+        id: gradle-cache
+        uses: ./.github/actions/gradle-cache/restore
+        with:
+          name: store
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -96,6 +96,13 @@ jobs:
           STORE_KEYSTORE_PASSWORD: ${{ secrets.STORE_KEYSTORE_PASSWORD }}
           STORE_KEY_PASSWORD: ${{ secrets.STORE_KEY_PASSWORD }}
         run: bash android/gradlew -p android :app:assembleStoreRelease :app:bundleStoreRelease --no-daemon
+      # Never saves a signing key: keys are in $RUNNER_TEMP, which isn't saved,
+      # and the step checks the folders again before saving.
+      - name: Save Gradle's downloads
+        uses: ./.github/actions/gradle-cache/save
+        with:
+          key: ${{ steps.gradle-cache.outputs.key }}
+          hit: ${{ steps.gradle-cache.outputs.hit }}
       - name: Check the store app has no kiosk parts
         run: |
           apk=$(ls android/app/build/outputs/apk/store/release/*.apk | head -1)
