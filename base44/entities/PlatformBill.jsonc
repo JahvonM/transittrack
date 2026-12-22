@@ -1,0 +1,86 @@
+{
+  "name": "PlatformBill",
+  "type": "object",
+  "description": "A service the owner pays for (hosting, database, email, phone, store fees, domains) and when the next payment is due. Server-only: read and changed through the platformBills function by main admins. Never holds card numbers or logins.",
+  "required": [
+    "name",
+    "next_due"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The service, e.g. Supabase, Cloudflare, DigitalOcean, Twilio."
+    },
+    "category": {
+      "type": "string",
+      "description": "hosting, database, email, phone, store, domain, ai or other."
+    },
+    "amount": {
+      "type": "number",
+      "description": "What it costs each time, in the currency below. Blank when it varies."
+    },
+    "currency": {
+      "type": "string",
+      "description": "Three letters, e.g. USD."
+    },
+    "cycle": {
+      "type": "string",
+      "description": "monthly, yearly, one_off or usage."
+    },
+    "next_due": {
+      "type": "string",
+      "description": "Next payment date, YYYY-MM-DD."
+    },
+    "last_paid": {
+      "type": "string",
+      "description": "Date it was last marked paid, YYYY-MM-DD."
+    },
+    "auto_pay": {
+      "type": "boolean",
+      "default": false,
+      "description": "Charged automatically by the provider."
+    },
+    "remind_days": {
+      "type": "number",
+      "description": "Remind this many days before it is due. Default 7."
+    },
+    "paused": {
+      "type": "boolean",
+      "default": false,
+      "description": "Not being paid for now; no reminders."
+    },
+    "payment_url": {
+      "type": "string",
+      "description": "https link to the provider's billing page. A link only, never a login."
+    },
+    "notes": {
+      "type": "string"
+    },
+    "updated_by": {
+      "type": "string",
+      "description": "Email of the main admin who last changed it."
+    }
+  },
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    }
+  }
+}

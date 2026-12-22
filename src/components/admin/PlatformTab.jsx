@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, Bug, RefreshCw, Tablet, Wifi } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
-import { EmptyState, Kpi, KpiRow, PageIntro, Panel, StatusChip } from "@/components/admin/kit";
+import { EmptyState, Kpi, KpiRow, PageIntro, Panel, Segmented, StatusChip } from "@/components/admin/kit";
+import PlatformBills from "@/components/admin/PlatformBills";
+import PlatformAlerts from "@/components/admin/PlatformAlerts";
 import BusLoader from "@/components/BusLoader";
 import { IT_SUPPORT_EMAIL } from "../../../base44/shared/contactEmails.ts";
 import { errorSummary, healthLevel, tabletSummary } from "@/lib/platformOverview";
@@ -20,7 +22,7 @@ const ago = (at) => {
 
 // Main admins only (see MAIN_ADMIN_SECTIONS). One page that says whether anything needs the owner's attention,
 // from the tablets and error reports Admin already collects. Services, bills and calls are added here next.
-export default function PlatformTab({ onOpen = () => {} }) {
+function Overview({ onOpen }) {
   const [devices, setDevices] = useState(null), [errors, setErrors] = useState(null), [failed, setFailed] = useState(false), [loadedAt, setLoadedAt] = useState(0);
   const load = useCallback(async () => {
     setFailed(false);
@@ -86,6 +88,19 @@ export default function PlatformTab({ onOpen = () => {} }) {
           )}
         </Panel>
       </div>
+    </div>
+  );
+}
+
+const TABS = [{ value: "overview", label: "Overview" }, { value: "bills", label: "Bills & renewals" }, { value: "alerts", label: "Alerts" }];
+export default function PlatformTab({ onOpen = () => {} }) {
+  const [tab, setTab] = useState("overview");
+  return (
+    <div className="space-y-4">
+      <Segmented label="Platform sections" value={tab} onChange={setTab} options={TABS} />
+      {tab === "overview" && <Overview onOpen={onOpen} />}
+      {tab === "bills" && <PlatformBills />}
+      {tab === "alerts" && <PlatformAlerts />}
     </div>
   );
 }

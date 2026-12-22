@@ -108,6 +108,8 @@ Changing records through entityAccess:
 | [PassengerOneTimeCredential](#passengeronetimecredential) | `passenger_one_time_credential` | server only | — | — | — | — | through other functions |
 | [PhoneUnlock](#phoneunlock) | `phone_unlock` | server only | — | — | — | — | through other functions |
 | [Place](#place) | `place` | entityAccess | — | — | — | — | all |
+| [PlatformAlertSetting](#platformalertsetting) | `platform_alert_setting` | server only | — | — | — | — | through other functions |
+| [PlatformBill](#platformbill) | `platform_bill` | server only | — | — | — | — | through other functions |
 | [PushToken](#pushtoken) | `push_token` | entityAccess | — | own | own | own | all |
 | [RideException](#rideexception) | `ride_exception` | server only | — | — | — | — | through other functions |
 | [RoleAssignment](#roleassignment) | `role_assignment` | server only | — | — | — | — | through other functions |
@@ -1299,6 +1301,50 @@ Table `place` · read and changed through entityAccess.
 | `lng` | double precision |  |
 | `notes` | text |  |
 | `favorite` | boolean | Default `false`. |
+
+### PlatformAlertSetting
+
+Table `platform_alert_setting` · server functions only.
+
+How the owner wants to be told about problems: rules (what counts, how serious, which channels, quiet hours) and contacts (who to tell, with phone and email). Server-only: changed through the platformAlerts function by main admins. Phone numbers are personal data and are never logged or returned to anyone else.
+
+| Field | Type | Notes |
+|---|---|---|
+| `row_type` | text | rule or contact. Required. |
+| `name` | text | Rule or contact label. Required. |
+| `enabled` | boolean | Default `true`. |
+| `event_key` | text | Rule: tablets_quiet, errors_spike, service_down, bill_due, data_limit or custom. |
+| `severity` | text | Rule: low (dashboard only), medium (message) or high (phone call). |
+| `channels` | jsonb (list) | Rule: dashboard, email, sms and/or call. |
+| `threshold` | double precision | Rule: the number that trips it (minutes quiet, errors in an hour, days before due, percent of limit). |
+| `quiet_start` | text | Rule: HH:MM. No calls or texts between quiet_start and quiet_end unless high severity. |
+| `quiet_end` | text | Rule: HH:MM. |
+| `email` | text | Contact. |
+| `phone` | text | Contact: international format, e.g. +14735550100. |
+| `notify_for` | text | Contact: low, medium or high, the lowest severity this contact is told about. |
+| `updated_by` | text |  |
+
+### PlatformBill
+
+Table `platform_bill` · server functions only.
+
+A service the owner pays for (hosting, database, email, phone, store fees, domains) and when the next payment is due. Server-only: read and changed through the platformBills function by main admins. Never holds card numbers or logins.
+
+| Field | Type | Notes |
+|---|---|---|
+| `name` | text | The service, e.g. Supabase, Cloudflare, DigitalOcean, Twilio. Required. |
+| `category` | text | hosting, database, email, phone, store, domain, ai or other. |
+| `amount` | double precision | What it costs each time, in the currency below. Blank when it varies. |
+| `currency` | text | Three letters, e.g. USD. |
+| `cycle` | text | monthly, yearly, one_off or usage. |
+| `next_due` | text | Next payment date, YYYY-MM-DD. Required. |
+| `last_paid` | text | Date it was last marked paid, YYYY-MM-DD. |
+| `auto_pay` | boolean | Charged automatically by the provider. Default `false`. |
+| `remind_days` | double precision | Remind this many days before it is due. Default 7. |
+| `paused` | boolean | Not being paid for now; no reminders. Default `false`. |
+| `payment_url` | text | https link to the provider's billing page. A link only, never a login. |
+| `notes` | text |  |
+| `updated_by` | text | Email of the main admin who last changed it. |
 
 ### PushToken
 
