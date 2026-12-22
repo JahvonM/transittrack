@@ -201,8 +201,8 @@ describe("senders honour the settings", () => {
     const { sdk } = adminSetup();
     sdk.tables.ClientError = [];
     await load("reportClientError", sdk).default(request({ message: "Boom" }));
-    // Only main admins see App errors, so only the main admin (the caller) is emailed, not the other admin.
-    expect(sdk.emails.map((e) => e.to)).toEqual(["caller@test.invalid"]);
+    // Main admins see App errors, so the main admin (the caller) is emailed, not the other admin, and the IT support mailbox gets a copy.
+    expect(sdk.emails.map((e) => e.to).sort()).toEqual(["caller@test.invalid", "it.support@mcsweenstransport.com"]);
     expect(sdk.emails[0].body).toContain("Boom");
   });
 });

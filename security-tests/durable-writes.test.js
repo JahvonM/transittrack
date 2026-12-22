@@ -101,7 +101,8 @@ describe('durable conflict and notification semantics',()=>{
   const c=mock(null);c.tables.User=[{id:'admin',role:'admin',platform_owner:true,email:'admin@test.invalid'}];
   const responses=await Promise.all(Array.from({length:10},()=>load('reportClientError',c).default(request({message:'Same crash'}))));
   expect(responses.every(r=>r.status===200)).toBe(true);
-  expect(c.emails).toHaveLength(1);
+  // One alert: the main admin and the IT support mailbox each get it once, however many reports arrived together.
+  expect(c.emails.map(e=>e.to).sort()).toEqual(['admin@test.invalid','it.support@mcsweenstransport.com']);
  });
  it('keeps provider delivery failures charged rather than retrying uncertain emails',async()=>{
   const c=mock(null);c.tables.User=[{id:'admin',role:'admin',platform_owner:true,email:'admin@test.invalid'}];
