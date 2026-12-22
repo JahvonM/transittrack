@@ -26,6 +26,7 @@ function adminServer() {
       case "window_open": d.token = "e".repeat(64); return { display_token: d.token, access_until: new Date(Date.now() + 7_200_000).toISOString() };
       case "window_close": if (d) d.token = null; return { ok: true };
       case "window_renew": return { ok: true };
+      case "show": d.layout = body.layout; d.rotate = false; return { display: view(d) };
       case "blank": d.blanked = body.blanked; return { display: view(d) };
       case "revoke": d.token = null; d.status = "revoked"; return { display: view(d) };
       case "delete": s.displays = s.displays.filter((x) => x !== d); return { ok: true };
@@ -128,6 +129,24 @@ test("a paired screen: pair with a code, wrong code explained, revoke", async ({
   await page.getByRole("alertdialog").getByRole("button", { name: "Revoke access" }).click();
   await expect(page.getByText("Access revoked")).toBeVisible();
   expect(server.calls.map((c) => c.action)).toEqual(expect.arrayContaining(["pair_approve", "revoke"]));
+});
+
+test("the TV remote: one tap changes what a connected screen shows", async ({ page }) => {
+  const server = adminServer();
+  await openPage(page, server);
+  await addDisplay(page, { name: "Lobby TV", paired: true, layout: "Fleet overview" });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Code shown on the screen").fill("k7q4mz");
+  await dialog.getByRole("button", { name: "Pair screen" }).click();
+  await expect(page.getByText("Screen paired", { exact: true })).toBeVisible();
+  const remote = page.getByRole("region", { name: "TV remote" });
+  await expect(remote.getByRole("button", { name: /^Fleet/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(remote.getByRole("button", { name: /^Notes/ })).toBeDisabled();
+  await remote.getByRole("button", { name: /^Calendar/ }).click();
+  await expect(remote.getByRole("button", { name: /^Calendar/ })).toHaveAttribute("aria-pressed", "true");
+  await remote.getByRole("button", { name: /^Bookings/ }).click();
+  await expect(remote.getByRole("button", { name: /^Bookings/ })).toHaveAttribute("aria-pressed", "true");
+  expect(server.calls.filter((c) => c.action === "show").map((c) => c.layout)).toEqual(["calendar", "bookings"]);
 });
 
 test("cameras start only from an explicit button and can be stopped", async ({ page }) => {

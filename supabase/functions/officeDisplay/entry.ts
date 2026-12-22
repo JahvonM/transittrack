@@ -5,9 +5,9 @@ import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicS
 import { supportRequest, SUPPORT_MAX_MS } from '../_shared/tabletSupportPolicy.ts';
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 import {
-  FEED_MS, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
+  FEED_MS, LAYOUTS, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
   cameraCapable, cleanSettings, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
-  feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
+  feedBookings, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
   publicDisplay, randomToken, sha256Hex,
 } from '../_shared/officeDisplay.ts';
 
@@ -32,7 +32,7 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_DISPLAYS = 20;
 const ONLINE_MS = 2 * 60_000;
 const SEEN_WRITE_MS = 45_000;
-const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop'];
+const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show'];
 const DISPLAY_ACTIONS = ['feed', 'camera_status', 'camera_viewer', 'camera_answer', 'camera_end'];
 const PUBLIC_ACTIONS = ['pair_start', 'pair_poll'];
 const ENDED = ['ended', 'denied', 'failed', 'expired'];
@@ -207,18 +207,19 @@ export default async function (req: Request) {
         const from = localDayStart(now);
         // Only the display's own operator's records (shared/operators.ts).
         const fdb = forOperatorId(db, typeof d.operator_id === 'string' ? d.operator_id : '');
-        const [companies, vehicles, kiosks, checkIns, shifts, todays, underWay, exceptions, faults, schedules, inspections] = await Promise.all([
+        const [companies, vehicles, kiosks, checkIns, shifts, todays, underWay, exceptions, faults, schedules, inspections, requests] = await Promise.all([
           Promise.all(companyIds.map((id: string) => fdb.Company.get(id).catch(() => null))),
           source('vehicles', true, () => fdb.Vehicle.filter(inCompanies, 'name', 200)),
           source('tablets', needs('fleet', 'cameras'), () => fdb.KioskDevice.filter({ ...inCompanies, status: 'active' }, '-last_seen', 300)),
           source('boardings', needs('fleet'), () => fdb.StaffCheckIn.filter({ ...inCompanies, created_date: { $gte: iso(now - BOARDING_LOOKBACK_MS) } }, '-created_date', 5000)),
           source('shifts', needs('fleet', 'dispatch'), () => fdb.DriverShift.filter(inCompanies, '-started_at', 150)),
-          source('jobs', needs('fleet', 'dispatch'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
-          source('jobs', needs('fleet', 'dispatch'), () => fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
+          source('jobs', needs('fleet', 'dispatch', 'calendar'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
+          source('jobs', needs('fleet', 'dispatch', 'calendar'), () => fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
           source('exceptions', needs('dispatch'), () => fdb.RideException.filter({ ...inCompanies, at: { $gte: iso(from) } }, '-at', 100)),
           source('faults', needs('maintenance'), () => fdb.Fault.filter({ ...inCompanies, status: { $in: ['open', 'in_progress'] } }, '-created_date', 200)),
           source('maintenance', needs('maintenance'), () => fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)),
           source('inspections', needs('maintenance'), () => fdb.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)),
+          source('bookings', needs('bookings'), () => fdb.BookingRequest.filter({ ...inCompanies, status: 'new' }, 'requested_time', 60)),
         ]);
         const trips = [...new Map([...todays, ...underWay].map((t: any) => [t.id, t])).values()];
         const out: any = {
@@ -228,7 +229,8 @@ export default async function (req: Request) {
         };
         if (needs('fleet', 'cameras')) out.tablets = feedTablets(d, kiosks);
         if (needs('fleet')) out.on_board = feedOnBoard(d, checkIns, now);
-        if (needs('fleet', 'dispatch')) { out.shifts = feedShifts(d, shifts); out.jobs = feedJobs(d, trips, now); }
+        if (needs('fleet', 'dispatch', 'calendar')) { out.shifts = feedShifts(d, shifts); out.jobs = feedJobs(d, trips, now); }
+        if (needs('bookings')) out.bookings = feedBookings(d, requests, now);
         if (needs('dispatch')) out.exceptions = feedExceptions(d, exceptions, now);
         if (needs('maintenance')) out.maintenance = feedMaintenance(d, { faults, schedules, inspections, vehicles }, now);
         if (d.layout === 'cameras') {
@@ -373,6 +375,17 @@ export default async function (req: Request) {
       await adb.OfficeDisplay.update(d.id, { blanked });
       await audit(admin, `Office display ${blanked ? 'blanked' : 'shown again'} · ${d.name}`, d.id);
       return json({ display: await view({ ...d, blanked }) });
+    }
+    if (action === 'show') {
+      // The iPad's remote: switch what this screen shows right now. Rotation
+      // stops, so the chosen layout stays up. Cameras only with cameras chosen.
+      const layout = LAYOUTS.includes(body.layout) ? body.layout : null;
+      if (!layout) fail(400, 'Choose what to show.');
+      if (layout === 'cameras' && !(d.camera_device_ids || []).length) fail(400, 'No cameras are chosen for this screen yet (Admin → Office displays → Edit).');
+      if (layout !== 'cameras') await stopCameras(d, admin, 'layout changed');
+      await adb.OfficeDisplay.update(d.id, { layout, rotate: false });
+      await audit(admin, `Office display showing ${layout} · ${d.name}`, d.id);
+      return json({ display: await view({ ...d, layout, rotate: false, ...(layout === 'cameras' ? {} : { camera_sessions: [] }) }) });
     }
     if (action === 'revoke') {
       await stopCameras(d, admin, 'access revoked');

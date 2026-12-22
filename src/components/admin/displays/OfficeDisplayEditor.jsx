@@ -15,6 +15,8 @@ export const LAYOUT_HELP = {
   cameras: "Map beside up to four bus back cameras. Cameras run only when you start them, and stop when you stop them.",
   dispatch: "Today's jobs: past their time and not started, under way, next up, and exceptions.",
   maintenance: "Open faults, service due, failed inspections and buses out of service.",
+  calendar: "Every job today in time order, with the bus and driver.",
+  bookings: "Booking requests that still need an answer.",
 };
 const BLANK = {
   name: "", kind: "window", layout: "fleet", company_ids: [], vehicle_ids: [], rotate: false, rotate_layouts: ["fleet", "dispatch"], rotate_seconds: 60,

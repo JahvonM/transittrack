@@ -7,7 +7,7 @@ import {
   LAYOUT_NAMES, baseFontPx, clock, connection, forgetToken, readStoredToken, retryDelay, rotation, storeToken,
 } from "@/lib/officeDisplay";
 import { BigButton, Chip, ScreenMessage, useNow } from "@/components/display/DisplayParts";
-import { DispatchLayout, FleetLayout, MaintenanceLayout } from "@/components/display/DisplayLayouts";
+import { BookingsLayout, CalendarLayout, DispatchLayout, FleetLayout, MaintenanceLayout } from "@/components/display/DisplayLayouts";
 import { CamerasLayout } from "@/components/display/DisplayCameras";
 import { cn } from "@/lib/utils";
 
@@ -265,6 +265,8 @@ function DisplayScreen() {
       <main className={cn("min-h-0 flex-1 px-5 pb-5", display?.density === "compact" && "px-4 pb-4")}>
         {layout === "fleet" && <FleetLayout feed={feed} dark={dark} now={now} />}
         {layout === "dispatch" && <DispatchLayout feed={feed} now={now} />}
+        {layout === "calendar" && <CalendarLayout feed={feed} now={now} />}
+        {layout === "bookings" && <BookingsLayout feed={feed} />}
         {layout === "maintenance" && <MaintenanceLayout feed={feed} />}
         {layout === "cameras" && <CamerasLayout feed={feed} token={token} dark={dark} now={now} />}
       </main>

@@ -42,7 +42,9 @@
         "fleet",
         "cameras",
         "dispatch",
-        "maintenance"
+        "maintenance",
+        "calendar",
+        "bookings"
       ],
       "default": "fleet"
     },

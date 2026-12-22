@@ -7,7 +7,7 @@
 
 import { onBoardCount } from './boardingEvents.ts';
 
-export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance'];
+export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings'];
 export const ROTATABLE = ['fleet', 'dispatch', 'maintenance'];
 export const THEMES = ['dark', 'light'];
 export const TEXT_SIZES = ['normal', 'large', 'xlarge'];
@@ -203,6 +203,20 @@ export function feedJobs(d: any, trips: any[], now = Date.now()) {
       past_time_not_started: t.status === 'scheduled' && ms(t.scheduled_time) < now,
     }))
     .sort((a, b) => String(a.scheduled_time || '').localeCompare(String(b.scheduled_time || '')));
+}
+
+// Booking requests still waiting for an answer (Bookings layout). Contact
+// details never leave the server; a name only shows when guest names are on.
+export function feedBookings(d: any, rows: any[], now = Date.now()) {
+  return rows.filter((r) => inScope(d, r.company_id) && (r.status || 'new') === 'new')
+    .map((r) => ({
+      id: r.id, kind: JOB_LABEL[r.service] || 'Ride', requested_time: r.requested_time || null,
+      pickup_name: text(r.pickup, 80), dropoff_name: text(r.dropoff, 80), guests: num(r.guests), flight_number: text(r.flight_number, 20),
+      company_name: text(r.company_name, 60), name: d.show_guest_names === true ? text(r.name, 60) : '',
+      waiting_ms: Math.max(0, now - (ms(r.created_date) || now)),
+    }))
+    .sort((a, b) => String(a.requested_time || '9').localeCompare(String(b.requested_time || '9')))
+    .slice(0, 40);
 }
 
 const EXCEPTION_LABEL: Record<string, string> = { no_show: 'Not at pickup', got_on: 'Got on (recorded by driver)', got_off: 'Got off (recorded by driver)' };
