@@ -1,0 +1,87 @@
+{
+  "name": "PlatformAlertSetting",
+  "type": "object",
+  "description": "How the owner wants to be told about problems: rules (what counts, how serious, which channels, quiet hours) and contacts (who to tell, with phone and email). Server-only: changed through the platformAlerts function by main admins. Phone numbers are personal data and are never logged or returned to anyone else.",
+  "required": [
+    "row_type",
+    "name"
+  ],
+  "properties": {
+    "row_type": {
+      "type": "string",
+      "description": "rule or contact."
+    },
+    "name": {
+      "type": "string",
+      "description": "Rule or contact label."
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "event_key": {
+      "type": "string",
+      "description": "Rule: tablets_quiet, errors_spike, service_down, bill_due, data_limit or custom."
+    },
+    "severity": {
+      "type": "string",
+      "description": "Rule: low (dashboard only), medium (message) or high (phone call)."
+    },
+    "channels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Rule: dashboard, email, sms and/or call."
+    },
+    "threshold": {
+      "type": "number",
+      "description": "Rule: the number that trips it (minutes quiet, errors in an hour, days before due, percent of limit)."
+    },
+    "quiet_start": {
+      "type": "string",
+      "description": "Rule: HH:MM. No calls or texts between quiet_start and quiet_end unless high severity."
+    },
+    "quiet_end": {
+      "type": "string",
+      "description": "Rule: HH:MM."
+    },
+    "email": {
+      "type": "string",
+      "description": "Contact."
+    },
+    "phone": {
+      "type": "string",
+      "description": "Contact: international format, e.g. +14735550100."
+    },
+    "notify_for": {
+      "type": "string",
+      "description": "Contact: low, medium or high, the lowest severity this contact is told about."
+    },
+    "updated_by": {
+      "type": "string"
+    }
+  },
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    }
+  }
+}

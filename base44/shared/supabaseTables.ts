@@ -53,6 +53,8 @@ export const SUPABASE_TABLES: Record<string, string> = {
   PassengerOneTimeCredential: "passenger_one_time_credential",
   PhoneUnlock: "phone_unlock",
   Place: "place",
+  PlatformAlertSetting: "platform_alert_setting",
+  PlatformBill: "platform_bill",
   PushToken: "push_token",
   RideException: "ride_exception",
   RoleAssignment: "role_assignment",
