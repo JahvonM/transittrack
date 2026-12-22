@@ -10,7 +10,7 @@ import { noSideScroll, settle, tables } from './helpers/workshopScan.js';
 const now = Date.now();
 const iso = (ms) => new Date(ms).toISOString();
 
-async function open(page, path, { role = 'mechanic', width = 1024, height = 768, jobs = [], jobParts = [] } = {}) {
+async function open(page, path, { role = 'mechanic', width = 1024, height = 768, jobs = [], jobParts = [], cars = [] } = {}) {
   const data = fleetData();
   Object.assign(data.tables.Vehicle[0], { name: 'St.George', make: 'Toyota', model: 'Hiace', year: 2017, engine: '2KD-FTV 2.5 diesel turbo', current_odometer: 182450 });
   const errors = [];
@@ -20,6 +20,7 @@ async function open(page, path, { role = 'mechanic', width = 1024, height = 768,
     Fault: [{ id: 'f-sg', company_id: 'a', vehicle_id: 'bus-a', vehicle_name: 'St.George', title: 'Engine light on', description: 'Loses power uphill', severity: 'high', status: 'open', source: 'manual', created_date: iso(now - 86_400_000) }],
     WorkshopJob: jobs,
     WorkshopJobPart: jobParts,
+    ...(cars.length ? { WorkshopVehicle: cars } : {}),
   };
   t.GuideFact.push({ id: 'k1', guide_id: 'g1', section: 'problems', label: 'EGR valve sticks', value: 'Clean the EGR valve and its pipe', detail: 'Shows as P0401 and loss of power', status: 'checked', sort_order: 20 });
   Object.assign(data.tables, t);
@@ -198,6 +199,66 @@ test("the mechanic's Faults screen starts a job in the Workshop, and the Home sh
   await expect(page.getByRole('region', { name: 'Work' }).getByRole('link', { name: /Jobs.*1 open job/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /St\.George/ }).first()).toContainText('1 open job');
   await expect(page.getByRole('link', { name: /St\.George/ }).first()).toContainText('1 open fault');
+  expect(errors).toEqual([]);
+});
+
+test('a mechanic reports a fault on a bus, sees it with its open faults and starts a job on it', async ({ page }) => {
+  const { errors, server } = await open(page, '/workshop/bus/bus-a/jobs');
+  await page.getByRole('button', { name: 'Report a fault' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Report a fault' });
+  await expect(sheet.getByText("Say what's wrong.")).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Report', exact: true })).toBeDisabled();
+  await expect(sheet.getByLabel('How serious')).toHaveValue('medium');
+  await sheet.getByLabel("What's wrong").fill('Rear door sticks');
+  await sheet.getByLabel('Details').fill('Only when cold');
+  await sheet.getByLabel('How serious').selectOption('critical');
+  await sheet.getByRole('button', { name: 'Report', exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText('Fault reported', { exact: true })).toBeVisible();
+
+  // Saved as the server keeps it: the bus's name and who reported it are the server's.
+  expect(server.tables.Fault.find((f) => f.title === 'Rear door sticks')).toMatchObject({
+    vehicle_id: 'bus-a', vehicle_name: 'St.George', description: 'Only when cold', severity: 'critical', source: 'manual', status: 'open', reported_by: 'Mo Mechanic',
+  });
+  const open2 = page.getByRole('region', { name: '2 open faults' });
+  await expect(open2.getByText('Rear door sticks', { exact: true })).toBeVisible();
+  await expect(open2.getByText('Critical', { exact: true })).toBeVisible();
+
+  // Starting a job on it fills in its words, like any other fault.
+  await open2.getByRole('button', { name: 'Start a job on Rear door sticks' }).click();
+  const start = page.getByRole('dialog', { name: 'New job' });
+  await expect(start.getByLabel("What's being done")).toHaveValue('Rear door sticks');
+  await expect(start.getByLabel("What's wrong")).toHaveValue('Only when cold');
+  await start.getByRole('button', { name: 'Cancel' }).click();
+
+  // The Home's bus tile counts it.
+  await page.goto('/workshop');
+  await expect(page.getByRole('link', { name: /St\.George/ }).first()).toContainText('2 open faults');
+  expect(errors).toEqual([]);
+});
+
+test("a fault that can't be saved keeps the sheet open with the server's words", async ({ page }) => {
+  const { errors } = await open(page, '/workshop/bus/bus-a/jobs');
+  await page.route('**/api/functions/v1/entityAccess', async (route) => {
+    const body = route.request().postDataJSON();
+    if (body?.entity === 'Fault' && body.operation === 'create') return route.fulfill({ status: 400, json: { error: 'Bus not found' } });
+    return route.fallback();
+  });
+  await page.getByRole('button', { name: 'Report a fault' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Report a fault' });
+  await sheet.getByLabel("What's wrong").fill('Mirror cracked');
+  await sheet.getByRole('button', { name: 'Report', exact: true }).click();
+  await expect(page.getByText("Couldn't report the fault", { exact: true })).toBeVisible();
+  await expect(page.getByText('Bus not found', { exact: true })).toBeVisible();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByLabel("What's wrong")).toHaveValue('Mirror cracked');
+  expect(errors).toEqual([]);
+});
+
+test("the workshop's own cars have jobs, not faults", async ({ page }) => {
+  const { errors } = await open(page, '/workshop/car/car-1/jobs', { cars: [{ id: 'car-1', name: 'BMW X3', make: 'BMW', model: 'X3', year: 2013 }] });
+  await expect(page.getByRole('button', { name: 'New job' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Report a fault' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

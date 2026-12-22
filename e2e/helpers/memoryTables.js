@@ -8,8 +8,8 @@
 // when; a job's vehicle name; a done job's parts staying as they were; and
 // the database's stock rule, so a part from the shelf comes off the Part's
 // count (refused with the same words when the shelf is short) and goes back
-// when removed or its job is deleted. `vehicles` names the vehicles for jobs,
-// as { 'bus:bus-a': 'St.George' }.
+// when removed or its job is deleted. `vehicles` names the vehicles for jobs
+// and new faults, as { 'bus:bus-a': 'St.George' }.
 export async function memoryTables(page, tables, { who = 'Admin Person', vehicles = {} } = {}) {
   const writes = [];
   const reads = [];
@@ -39,6 +39,8 @@ export async function memoryTables(page, tables, { who = 'Admin Person', vehicle
     return '';
   };
   const jobRules = (entity, op, data = {}, before = null) => {
+    // A new fault: the server names its bus and who reported it.
+    if (entity === 'Fault' && !before) return { data: { ...data, vehicle_name: vehicles[`bus:${data.vehicle_id}`] || '', reported_by: who } };
     if (entity === 'WorkshopJob') {
       const out = { ...data };
       delete out.done_at; delete out.done_by;
@@ -82,7 +84,7 @@ export async function memoryTables(page, tables, { who = 'Admin Person', vehicle
       for (const line of (tables.WorkshopJobPart || []).filter((l) => l.job_id === body.id)) moveStock(line, null);
       if (tables.WorkshopJobPart) tables.WorkshopJobPart = tables.WorkshopJobPart.filter((l) => l.job_id !== body.id);
     }
-    if (op === 'create') { const row = { id: `${entity}-${++n}`, ...(entity.startsWith('WorkshopJob') ? { created_date: new Date().toISOString() } : {}), ...stamp(entity, body.data) }; rows.push(row); return route.fulfill({ json: { result: row } }); }
+    if (op === 'create') { const row = { id: `${entity}-${++n}`, ...(entity.startsWith('WorkshopJob') || entity === 'Fault' ? { created_date: new Date().toISOString() } : {}), ...stamp(entity, body.data) }; rows.push(row); return route.fulfill({ json: { result: row } }); }
     if (op === 'bulkCreate') { const made = body.data.map((d) => ({ id: `${entity}-${++n}`, ...stamp(entity, d) })); rows.push(...made); return route.fulfill({ json: { result: made } }); }
     if (op === 'update') { const row = rows.find((r) => r.id === body.id); Object.assign(row, stamp(entity, body.data, row)); return route.fulfill({ json: { result: row } }); }
     if (op === 'delete') { tables[entity] = rows.filter((r) => r.id !== body.id); return route.fulfill({ json: { result: { ok: true } } }); }
