@@ -58,3 +58,39 @@ describe("office display: notes and to-do", () => {
     expect(JSON.stringify(out)).not.toContain("secret-op");
   });
 });
+
+import { feedAlerts, feedStaff } from "../../../base44/shared/officeDisplay.ts";
+import { bannerItems } from "../officeDisplay";
+
+describe("office display: alerts banner", () => {
+  const vehicles = [{ id: "v1", name: "Bus 1", in_service: true }, { id: "v2", name: "Bus 2", in_service: false }];
+  it("counts late jobs, buses out and waiting bookings, and can be switched off", () => {
+    const a = feedAlerts({}, { vehicles, jobs: [{ past_time_not_started: true }, { past_time_not_started: false }], bookings: [{ waiting_ms: 600_000 }, { waiting_ms: 60_000 }] });
+    expect(a).toEqual({ late_jobs: 1, buses_out: ["Bus 2"], buses_out_count: 1, bookings_waiting: 2, newest_booking_ms: 60_000 });
+    expect(feedAlerts({ show_alerts: false }, { vehicles, jobs: [], bookings: [] })).toBeNull();
+  });
+  it("turns the counts into short sentences, and says nothing when all is well", () => {
+    const items = bannerItems({ late_jobs: 1, buses_out: ["Bus 2"], buses_out_count: 3, bookings_waiting: 1, newest_booking_ms: 30 * 60_000 });
+    expect(items.map((i) => i.text)).toEqual(["1 job is past its time and not started", "Bus 2 and 2 more out of service", "1 booking request waiting"]);
+    expect(bannerItems({ late_jobs: 0, buses_out: [], buses_out_count: 0, bookings_waiting: 0, newest_booking_ms: null })).toEqual([]);
+    expect(bannerItems(null)).toEqual([]);
+  });
+});
+
+describe("office display: staff on shift", () => {
+  const NOW = Date.parse("2026-12-22T15:00:00.000Z"); // a Tuesday in Grenada
+  const shift = { id: "s1", name: "Morning", active: true, times: { weekday: { pickup: "06:30", dropoff: "15:00" } }, runs: { to_work: { vehicle_id: "v1" } } };
+  const rows = [{ company_id: "a", company_name: "Coyaba", shifts: [shift, { ...shift, id: "s2", active: false }], changes: [],
+    assignments: [
+      { person_name: "Ann Guest", days: { 2: "s1" } },
+      { person_name: "Bo Guest", days: { 2: "s1" }, dates: { "2026-12-22": "off" } },
+      { person_name: "Cy Guest", days: { 3: "s1" }, dates: { "2026-12-22": "s1" } },
+    ] }];
+  it("counts who works today, honours one-day changes, and hides names unless allowed", () => {
+    const out = feedStaff({ company_ids: ["a"] }, rows, [{ id: "v1", name: "Bus 1" }], NOW);
+    expect(out.shifts).toHaveLength(1);
+    expect(out.shifts[0]).toMatchObject({ name: "Morning", pickup: "6:30 AM", dropoff: "3:00 PM", buses: ["Bus 1"], count: 2, people: [] });
+    const named = feedStaff({ company_ids: ["a"], show_guest_names: true }, rows, [{ id: "v1", name: "Bus 1" }], NOW);
+    expect(named.shifts[0].people).toEqual(["Ann Guest", "Cy Guest"]);
+  });
+});

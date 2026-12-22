@@ -59,6 +59,8 @@ function displayServer(overrides = {}) {
         failed_inspections: [{ id: "i1", vehicle_id: "v3", vehicle_name: "Bus 3", date: at(-86_400_000), needs_service: true }],
         unavailable: [{ id: "v4", name: "Bus 4" }],
       },
+      ...(state.alerts ? { alerts: state.alerts } : {}),
+      ...(state.staff ? { staff: state.staff } : {}),
       ...(state.layout === "cameras" ? { cameras: state.cameras, camera_choices: state.camera_choices } : {}),
     };
   };
@@ -206,6 +208,34 @@ test("clears the screen and forgets its credential when access ends", async ({ p
   await expect(page.locator("body")).not.toContainText("Bus 1");
   expect(await page.evaluate(() => localStorage.getItem("tt-office-display-v1"))).toBeNull();
   await expect(page.getByRole("button", { name: "Pair this screen again" })).toBeVisible();
+});
+
+test("the alerts banner says what needs attention and stays out of the way when nothing does", async ({ page }) => {
+  const server = displayServer({ layout: "fleet", alerts: { late_jobs: 2, buses_out: ["Bus 4"], buses_out_count: 1, bookings_waiting: 3, newest_booking_ms: 120_000 } });
+  await open(page, server);
+  const banner = page.getByRole("status", { name: "Alerts" });
+  await expect(banner).toContainText("2 jobs are past their time and not started");
+  await expect(banner).toContainText("Bus 4 out of service");
+  await expect(banner).toContainText("New: 3 booking requests waiting");
+  server.state.alerts = { late_jobs: 0, buses_out: [], buses_out_count: 0, bookings_waiting: 0, newest_booking_ms: null };
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 }).or(page.locator("main"))).toBeVisible();
+  await expect(page.getByRole("status", { name: "Alerts" })).toHaveCount(0);
+});
+
+test("staff on shift shows each shift with its times and bus, and names only when allowed", async ({ page }) => {
+  const staff = { date: "2026-12-22", holiday: "", shifts: [
+    { id: "s1", name: "Morning", company_name: "Coyaba", workplace_name: "Front desk", pickup: "6:30 AM", dropoff: "3:00 PM", buses: ["Bus 1"], count: 4, people: [] },
+    { id: "s2", name: "Evening", company_name: "Coyaba", workplace_name: "", pickup: "1:30 PM", dropoff: "10:00 PM", buses: ["Bus 2"], count: 2, people: ["Ann Guest", "Bo Guest"] },
+  ] };
+  await open(page, displayServer({ layout: "staff", staff }));
+  const main = page.locator("main");
+  await expect(main).toContainText("Staff on shift today");
+  await expect(main).toContainText("Morning · Front desk");
+  await expect(main).toContainText("Pickup 6:30 AM");
+  await expect(main).toContainText("Bus 1");
+  await expect(main).toContainText("Ann Guest · Bo Guest");
+  await expect(main).not.toContainText("undefined");
 });
 
 test("a blanked screen shows nothing from the fleet", async ({ page }) => {

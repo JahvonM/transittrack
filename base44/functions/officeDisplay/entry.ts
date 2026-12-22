@@ -4,10 +4,11 @@ import { reserveAttempt } from '../../shared/atomicOps.ts';
 import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding } from '../../shared/tabletStreaming.ts';
 import { supportRequest, SUPPORT_MAX_MS } from '../../shared/tabletSupportPolicy.ts';
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
+import { scheduleRows } from '../../shared/staffScheduleData.ts';
 import {
   FEED_MS, LAYOUTS, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
   NOTES_MAX_PER_KIND, NOTE_KINDS, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
-  feedBookings, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
+  feedAlerts, feedBookings, feedStaff, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
   publicDisplay, randomToken, sha256Hex,
 } from '../../shared/officeDisplay.ts';
 
@@ -196,6 +197,7 @@ export default async function (req: Request) {
         if (d.layout !== 'cameras' && (d.camera_sessions || []).length) await stopCameras(d, actor, 'layout changed');
         const use = layoutsInUse(d);
         const needs = (...l: string[]) => l.some((x) => use.has(x));
+        const alertsOn = d.show_alerts !== false;
         const companyIds = d.company_ids || [];
         const inCompanies = { company_id: { $in: companyIds } };
         const unavailable: string[] = [];
@@ -213,13 +215,13 @@ export default async function (req: Request) {
           source('tablets', needs('fleet', 'cameras'), () => fdb.KioskDevice.filter({ ...inCompanies, status: 'active' }, '-last_seen', 300)),
           source('boardings', needs('fleet'), () => fdb.StaffCheckIn.filter({ ...inCompanies, created_date: { $gte: iso(now - BOARDING_LOOKBACK_MS) } }, '-created_date', 5000)),
           source('shifts', needs('fleet', 'dispatch'), () => fdb.DriverShift.filter(inCompanies, '-started_at', 150)),
-          source('jobs', needs('fleet', 'dispatch', 'calendar'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
+          source('jobs', alertsOn || needs('fleet', 'dispatch', 'calendar'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
           source('jobs', needs('fleet', 'dispatch', 'calendar'), () => fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
           source('exceptions', needs('dispatch'), () => fdb.RideException.filter({ ...inCompanies, at: { $gte: iso(from) } }, '-at', 100)),
           source('faults', needs('maintenance'), () => fdb.Fault.filter({ ...inCompanies, status: { $in: ['open', 'in_progress'] } }, '-created_date', 200)),
           source('maintenance', needs('maintenance'), () => fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)),
           source('inspections', needs('maintenance'), () => fdb.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)),
-          source('bookings', needs('bookings'), () => fdb.BookingRequest.filter({ ...inCompanies, status: 'new' }, 'requested_time', 60)),
+          source('bookings', alertsOn || needs('bookings'), () => fdb.BookingRequest.filter({ ...inCompanies, status: 'new' }, 'requested_time', 60)),
           source('notes', needs('notes', 'todo'), () => fdb.OfficeNote.filter({ kind: d.layout === 'todo' ? 'todo' : 'note' }, '-created_date', NOTES_MAX_PER_KIND)),
         ]);
         const trips = [...new Map([...todays, ...underWay].map((t: any) => [t.id, t])).values()];
@@ -230,9 +232,16 @@ export default async function (req: Request) {
         };
         if (needs('fleet', 'cameras')) out.tablets = feedTablets(d, kiosks);
         if (needs('fleet')) out.on_board = feedOnBoard(d, checkIns, now);
-        if (needs('fleet', 'dispatch', 'calendar')) { out.shifts = feedShifts(d, shifts); out.jobs = feedJobs(d, trips, now); }
+        const jobList = feedJobs(d, trips, now);
+        const bookingList = feedBookings(d, requests, now);
+        if (needs('fleet', 'dispatch', 'calendar')) { out.shifts = feedShifts(d, shifts); out.jobs = jobList; }
+        out.alerts = feedAlerts(d, { vehicles: out.vehicles, jobs: jobList, bookings: bookingList });
+        if (needs('staff')) {
+          const rows = await Promise.all(companyIds.map(async (id: string) => ({ company_id: id, company_name: companies.find((c: any) => c?.id === id)?.name || '', ...(await scheduleRows(fdb, id)) })));
+          out.staff = feedStaff(d, rows, vehicles, now);
+        }
         if (needs('notes', 'todo')) out.notes = feedNotes(noteRows);
-        if (needs('bookings')) out.bookings = feedBookings(d, requests, now);
+        if (needs('bookings')) out.bookings = bookingList;
         if (needs('dispatch')) out.exceptions = feedExceptions(d, exceptions, now);
         if (needs('maintenance')) out.maintenance = feedMaintenance(d, { faults, schedules, inspections, vehicles }, now);
         if (d.layout === 'cameras') {

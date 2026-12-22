@@ -252,6 +252,35 @@ export function TodoLayout({ feed }) {
   );
 }
 
+// Who works today, shift by shift, from the staff schedule.
+export function StaffLayout({ feed }) {
+  const staff = feed?.staff;
+  const shifts = staff?.shifts || [];
+  const total = shifts.reduce((n, s) => n + s.count, 0);
+  return (
+    <Panel title={staff?.holiday ? `Staff on shift · ${staff.holiday}` : "Staff on shift today"} count={total}>
+      <FitList
+        items={shifts}
+        render={(s) => (
+          <div className="rounded-xl border border-border bg-background/40 px-4 py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="truncate text-[1.4rem] font-bold">{s.name}{s.workplace_name ? ` · ${s.workplace_name}` : ""}</p>
+              <p className="shrink-0 font-display text-[1.6rem] font-bold tabular-nums">{s.count}</p>
+            </div>
+            <p className="flex flex-wrap gap-x-4 text-[1.05rem] text-muted-foreground">
+              {s.pickup && <span>Pickup {s.pickup}</span>}
+              {s.dropoff && <span>Drop-off {s.dropoff}</span>}
+              {s.buses.length > 0 && <span>{s.buses.join(", ")}</span>}
+            </p>
+            {s.people.length > 0 && <p className="mt-1 line-clamp-2 text-[1.05rem]">{s.people.join(" · ")}</p>}
+          </div>
+        )}
+        empty="Nobody is scheduled today."
+      />
+    </Panel>
+  );
+}
+
 const SEVERITY_TONE = { critical: "danger", high: "warning", medium: "info", low: "neutral" };
 const SEVERITY_LABEL = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 
