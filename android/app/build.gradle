@@ -17,8 +17,10 @@ android {
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-             // help-videos: the how-to videos (22 MB). The app loads its pages from the
-             // website, so packed copies are never used (they doubled build 15).
+             // help-videos: the how-to videos (22 MB, they doubled build 15). The
+             // tablets and McSween Driver load their pages from the website, and the
+             // passenger app plays the website's copies (videoOrigin in
+             // src/lib/howToVideos.js), so packed copies are never used.
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:<dir>help-videos'
         }
     }
@@ -70,8 +72,10 @@ android {
         store {
             dimension "edition"
             applicationId "com.mcsweenstransport.driver"
-            versionCode 1
-            versionName "1.0"
+            // Store builds number themselves (STORE_VERSION_CODE, from the workflow run)
+            // so every Play upload is higher than the last.
+            versionCode((System.getenv("STORE_VERSION_CODE") ?: "1").toInteger())
+            versionName(System.getenv("STORE_VERSION_NAME") ?: "1.0")
             buildConfigField "boolean", "KIOSK", "false"
             buildConfigField "boolean", "DRIVER", "true"
             // Release builds only; debug builds keep the normal debug key.
@@ -80,8 +84,8 @@ android {
         passenger {
             dimension "edition"
             applicationId "com.mcsweenstransport.app"
-            versionCode 1
-            versionName "1.0"
+            versionCode((System.getenv("STORE_VERSION_CODE") ?: "1").toInteger())
+            versionName(System.getenv("STORE_VERSION_NAME") ?: "1.0")
             buildConfigField "boolean", "KIOSK", "false"
             buildConfigField "boolean", "DRIVER", "false"
             // The same Play upload key as McSween Driver (one key can sign

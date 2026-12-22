@@ -1,10 +1,11 @@
 import { base44 } from "@/api/base44Client";
+import { BOOKING_EMAIL } from "../../base44/shared/contactEmails.ts";
 
 // The app support WhatsApp number and the business details (Admin ->
 // Settings). One public read per page load, shared by both; "" / empty
 // details when none are set or they can't be loaded.
 let pending = null;
-export const NO_BUSINESS = Object.freeze({ contact_email: "", contact_phone: "", business_address: "", cancel_free_hours: null, cancel_late_charge: "" });
+export const NO_BUSINESS = Object.freeze({ contact_email: BOOKING_EMAIL, contact_phone: "", business_address: "", cancel_free_hours: null, cancel_late_charge: "" });
 
 function loadSettings({ fresh = false } = {}) {
   if (!pending || fresh) {
@@ -46,6 +47,15 @@ export function cancellationRule(details) {
   const until = hours === 0 ? "up to the pickup time" : `until ${hours} hour${hours === 1 ? "" : "s"} before the pickup time`;
   const after = details?.cancel_late_charge ? ` After that, ${details.cancel_late_charge} may be charged.` : "";
   return `Cancelling is free ${until}.${after}`;
+}
+
+// A WhatsApp number (digits only) written the way people read it:
+// "14734066279" -> "+1 (473) 406-6279" for Grenada and the rest of +1;
+// other countries just get the "+".
+export function phoneText(digits) {
+  const d = String(digits || "").replace(/\D/g, "");
+  const m = /^1(\d{3})(\d{3})(\d{4})$/.exec(d);
+  return m ? `+1 (${m[1]}) ${m[2]}-${m[3]}` : d ? `+${d}` : "";
 }
 
 export function whatsappLink(number, where = "") {

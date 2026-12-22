@@ -58,7 +58,7 @@ export default function BusinessDetailsSetting() {
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="tt-biz-email">Email</Label>
-            <Input id="tt-biz-email" type="email" autoComplete="off" placeholder="bookings@mcsweenstransport.com" value={form.contact_email} onChange={set("contact_email")} />
+            <Input id="tt-biz-email" type="email" autoComplete="off" placeholder="booking@mcsweenstransport.com" value={form.contact_email} onChange={set("contact_email")} />
           </div>
           <div className="space-y-1">
             <Label htmlFor="tt-biz-phone">Phone</Label>

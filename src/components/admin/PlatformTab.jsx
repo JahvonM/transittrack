@@ -4,6 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Kpi, KpiRow, PageIntro, Panel, StatusChip } from "@/components/admin/kit";
 import BusLoader from "@/components/BusLoader";
+import { IT_SUPPORT_EMAIL } from "../../../base44/shared/contactEmails.ts";
 import { errorSummary, healthLevel, tabletSummary } from "@/lib/platformOverview";
 
 const LEVEL = {
@@ -47,6 +48,7 @@ export default function PlatformTab({ onOpen = () => {} }) {
         <StatusChip tone={level.tone}>{level.text}</StatusChip>
         <span className="text-body-sm text-muted-foreground">Updated {new Date(loadedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
         <Button variant="outline" size="sm" onClick={load}><RefreshCw className="h-4 w-4" /> Refresh</Button>
+        <a className="text-body-sm font-semibold text-primary hover:underline" href={`mailto:${IT_SUPPORT_EMAIL}?subject=${encodeURIComponent("McSween platform issue")}`}>Email IT support · {IT_SUPPORT_EMAIL}</a>
       </div>
       <KpiRow>
         <Kpi icon={Wifi} label="Tablets online" value={`${tablets.online} of ${tablets.total - tablets.unpaired}`} tone={tablets.online === 0 && tablets.total ? "danger" : undefined} detail="Reported in the last 10 minutes" />

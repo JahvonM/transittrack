@@ -66,6 +66,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Keep Gradle's downloads (build tools, libraries, Gradle itself) between
+          # runs. Fetching them all every time got builds refused by Maven Central
+          # ("429 Too Many Requests"). Only ~/.gradle/caches and ~/.gradle/wrapper
+          # are kept; signing keys sit in $RUNNER_TEMP and are never kept. A pull
+          # request's cache stays with that pull request: main never reads it.
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
       - name: Use the office PC's tablet signing key
         if: steps.key.outputs.ready == 'true'
         env:

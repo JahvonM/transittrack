@@ -35,7 +35,8 @@ export function Toaster() {
           </Toast>
         );
       })}
-      <ToastViewport />
+      {/* Read out as "Notifications"; the default label adds "(F8)", the desktop shortcut. */}
+      <ToastViewport label="Notifications" />
     </ToastProvider>
   );
 } 

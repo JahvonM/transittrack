@@ -32,9 +32,9 @@ describe("business details", () => {
       whatsapp_number: "14735550100",
       business: { contact_email: "bookings@example.com", contact_phone: "+1 473 555 0199", business_address: "Grand Anse", cancel_free_hours: 24, cancel_late_charge: "the full price" },
     });
-    expect(businessDetails({ contact_email: "nope", contact_phone: "call me", cancel_free_hours: 2.5 })).toMatchObject({ contact_email: "", contact_phone: "", cancel_free_hours: null });
+    expect(businessDetails({ contact_email: "nope", contact_phone: "call me", cancel_free_hours: 2.5 })).toMatchObject({ contact_email: "booking@mcsweenstransport.com", contact_phone: "", cancel_free_hours: null }); // a bad stored email falls back to the office booking address
     setup();
-    expect((await call({ action: "get" })).body.business).toEqual({ contact_email: "", contact_phone: "", business_address: "", cancel_free_hours: null, cancel_late_charge: "" });
+    expect((await call({ action: "get" })).body.business).toEqual({ contact_email: "booking@mcsweenstransport.com", contact_phone: "", business_address: "", cancel_free_hours: null, cancel_late_charge: "" }); // nothing saved yet: the booking mailbox is the office email
   });
 
   it("only admins change them", async () => {
