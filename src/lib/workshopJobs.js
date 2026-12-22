@@ -129,6 +129,30 @@ export const openFaultsFor = (faults = [], vehicle) =>
     .sort((a, b) => String(b.created_date || "").localeCompare(String(a.created_date || "")));
 export const jobForFault = (jobs = [], fault) => jobs.find((j) => j.fault_id === fault?.id && isOpen(j)) || null;
 
+// A fault reported in the Workshop (Report a fault on a bus's Jobs): the same
+// Fault a driver's walk-around raises, so it shows in Faults and the admin
+// alerts too. The server fills in the bus's name, its company and who
+// reported it. Cars have jobs only.
+export const FAULT_TEXT_LIMITS = { title: 120, description: 2000 };
+export const FAULT_SEVERITIES = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["critical", "Critical"]];
+export const newFaultForm = () => ({ title: "", description: "", severity: "medium" });
+export function faultProblem(form) {
+  const t = (k) => String(form[k] ?? "").trim();
+  if (!t("title")) return "Say what's wrong.";
+  if (t("title").length > FAULT_TEXT_LIMITS.title) return `What's wrong is too long (up to ${FAULT_TEXT_LIMITS.title} characters).`;
+  if (t("description").length > FAULT_TEXT_LIMITS.description) return `Details are too long (up to ${FAULT_TEXT_LIMITS.description.toLocaleString("en")} characters).`;
+  if (!FAULT_SEVERITIES.some(([value]) => value === form.severity)) return "Choose how serious it is.";
+  return "";
+}
+export const newFaultRecord = (vehicle, form) => ({
+  vehicle_id: vehicle.id,
+  title: String(form.title ?? "").trim(),
+  description: String(form.description ?? "").trim(),
+  severity: form.severity,
+  source: "manual",
+  status: "open",
+});
+
 // ----- troubleshooting -----
 
 // Done jobs that say what was wrong or what fixed it, on any vehicle using

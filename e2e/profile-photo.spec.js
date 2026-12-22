@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { BOOKING_EMAIL } from '../base44/shared/contactEmails.ts';
 
 async function profile(page, failUpload = false) {
   const user = { id: 'test-person', role: 'driver', email: 'person@example.test', full_name: 'Test Person', photo_url: '/brand/icon-192.png' };
@@ -64,6 +65,8 @@ test('an avatar is uploaded like a photo, so the saved picture is a file link', 
   expect(saves[0].data.photo_url).toBe('/brand/icon-512.png');
 });
 
+// With nothing saved in Business details, the legal pages give the company's
+// booking mailbox and nothing else: no made-up phone, WhatsApp or address.
 for (const path of ['/privacy', '/terms']) test(`${path} is readable signed out, with no invented contact details`, async ({ page }) => {
   await page.route('**/api/**', r => r.fulfill({ json: { id: 'test-app', public_settings: { authentication_required: false } } }));
   await page.goto(path);
@@ -73,11 +76,14 @@ for (const path of ['/privacy', '/terms']) test(`${path} is readable signed out,
   await expect(page.locator('main')).not.toContainText('draft');
   await expect(page.locator('main')).toContainText('Last updated');
   await expect(page.locator('main')).toContainText('Mc Sween’s Transport and Reside Co.');
-  await expect(page.locator('main')).toContainText('Reply to any email we have sent you about your ride.');
+  await expect(page.locator('main').locator('a[href^="mailto:"]')).toHaveCount(1);
+  await expect(page.locator('main').locator('a[href^="mailto:"]')).toHaveAttribute('href', `mailto:${BOOKING_EMAIL}`);
+  await expect(page.locator('main').locator('a[href^="mailto:"]')).toHaveText(BOOKING_EMAIL);
+  await expect(page.locator('main').locator('a[href^="tel:"], a[href*="wa.me"]')).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText('Address:');
   await expect(page.locator('main')).not.toContainText('[COMPANY');
   await expect(page.locator('main')).not.toContainText('[CONTACT');
   await expect(page.locator('main')).not.toContainText('[RETENTION');
-  expect(await page.locator('a[href^="mailto:"]').count()).toBe(0);
   if (path === '/terms') {
     await expect(page.locator('main')).toContainText('tell us as early as possible');
     await expect(page.locator('main')).not.toContainText('Cancelling is free');
