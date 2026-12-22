@@ -1,7 +1,7 @@
 name: Android kiosk
 on:
   pull_request:
-    paths: ['android/**', '.github/workflows/android-kiosk.yml']
+    paths: ['android/**', '.github/actions/gradle-cache/**', '.github/workflows/android-kiosk.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,8 +20,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       # Gradle's downloads are kept between runs, so builds don't fetch them all
-      # from Maven Central again ("429 Too Many Requests"). Pull requests only
-      # read main's cache. See .github/actions/gradle-cache.
+      # from Maven Central again ("429 Too Many Requests"). A pull request's
+      # cache stays with that pull request: main never reads it. See
+      # .github/actions/gradle-cache.
       - name: Restore Gradle's downloads
         id: gradle-cache
         uses: ./.github/actions/gradle-cache/restore
@@ -48,7 +49,7 @@ jobs:
       # a kiosk change never breaks it. Its own checks are in store-app.yml.
       - name: Compile the store app
         run: bash android/gradlew -p android :app:assembleStoreDebug --no-daemon
-      - name: Save Gradle's downloads (main only)
+      - name: Save Gradle's downloads
         uses: ./.github/actions/gradle-cache/save
         with:
           key: ${{ steps.gradle-cache.outputs.key }}

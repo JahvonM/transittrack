@@ -5,10 +5,11 @@
 #
 # The key is a hash of the Gradle files, so a change to android/**/*.gradle*
 # or to the Gradle version (gradle-wrapper.properties) starts a new cache.
-# Until main has saved one for the new files, the newest older cache is
-# restored instead of nothing, so only what changed is downloaded.
+# When no cache matches the new files yet, the newest older one is restored
+# instead of nothing, so only what changed is downloaded.
 #
-# Save it after the build with ../save (main only; see there for signing).
+# Save it after the build with ../save (see there for signing keys and for
+# which runs can read a saved cache).
 name: Restore Gradle's downloads
 description: Restores the Gradle and Robolectric download cache that main saved.
 inputs:

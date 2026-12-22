@@ -1,19 +1,20 @@
-# Saves what the build downloaded, for later runs (see ../restore). Only runs
-# on main save. A pull request's run restores main's cache but never writes one.
+# Saves what the build downloaded, for later runs (see ../restore). Nothing is
+# saved when exactly this cache was restored.
 #
-# Signing keys are never saved. Pull requests, forks included, can restore
-# what main saves, so no key may be in these folders. The workflows write
-# signing keys to $RUNNER_TEMP (Kiosk APK's ANDROID_USER_HOME with
-# debug.keystore, the store apps' upload.jks), and $RUNNER_TEMP is never
-# saved. This action also checks before saving: if anything in these folders
-# looks like a key file, it saves nothing and warns.
+# Where a saved cache can be read. GitHub keeps a cache saved by a pull_request
+# run with that pull request (refs/pull/<n>/merge): that pull request's later
+# runs and re-runs use it, but main and other branches never see it. Runs on
+# main only read caches saved on main. So Kiosk APK and the Play uploads, which
+# sign, never restore anything pull request code wrote.
 #
-# Caches written by pull request code can't reach a signing build either.
-# GitHub keeps a cache saved by a pull_request run with that pull request
-# (refs/pull/<n>/merge), and runs on main only read caches saved on main. So
-# Kiosk APK and the Play uploads never restore anything a pull request wrote.
+# Signing keys are never saved. Pull requests, forks included, can restore what
+# main saves, so no key may be in these folders. The workflows write signing
+# keys to $RUNNER_TEMP (Kiosk APK's ANDROID_USER_HOME with debug.keystore, the
+# store apps' upload.jks), and $RUNNER_TEMP is never saved. This action also
+# checks before saving: if anything in these folders looks like a key file, it
+# saves nothing and warns.
 name: Save Gradle's downloads
-description: Saves the Gradle and Robolectric download cache, on main only, after checking it holds no signing key.
+description: Saves the Gradle and Robolectric download cache after checking it holds no signing key.
 inputs:
   key:
     description: The restore step's key output.
@@ -25,8 +26,7 @@ runs:
   using: composite
   steps:
     - id: check
-      # Nothing to save when exactly this cache was restored.
-      if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.hit != 'true'
+      if: inputs.hit != 'true'
       shell: bash
       run: |
         found=$(find ~/.gradle/caches ~/.gradle/wrapper ~/.m2/repository/org/robolectric -type f \
