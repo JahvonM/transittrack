@@ -19,10 +19,14 @@ export const LAYOUT_HELP = {
   bookings: "Booking requests that still need an answer.",
   notes: "Your notes from the iPad, in large text.",
   todo: "Your to-do list from the iPad, with ticked items crossed out.",
+  drivers: "Each bus with its driver and what they are doing.",
+  clock: "A big clock and the next three pickups.",
+  report: "The day so far: jobs done, late, drivers on shift, exceptions.",
+  staff: "Who works today, shift by shift, with times and buses. Names only if guest names are on.",
 };
 const BLANK = {
   name: "", kind: "window", layout: "fleet", company_ids: [], vehicle_ids: [], rotate: false, rotate_layouts: ["fleet", "dispatch"], rotate_seconds: 60,
-  theme: "dark", text_size: "large", density: "comfortable", show_driver_names: true, show_client_names: true, show_guest_names: false, camera_device_ids: [],
+  theme: "dark", text_size: "large", density: "comfortable", show_driver_names: true, show_client_names: true, show_guest_names: false, show_alerts: true, auto_schedule: [], auto_on: true, camera_device_ids: [],
 };
 const toggle = (list, id, max = Infinity) => (list.includes(id) ? list.filter((x) => x !== id) : list.length >= max ? list : [...list, id]);
 
@@ -125,6 +129,22 @@ export default function OfficeDisplayEditor({ open, display, options, onClose, o
               ))}
             </div>
           </Field>
+          <Field label="Timetable" hint="Optional. From each time, the screen switches by itself (the office's clock). Picking something on the iPad remote pauses it until you tap Auto.">
+            <div className="space-y-2">
+              {(form.auto_schedule || []).map((row, i) => (
+                <div key={i} className="flex flex-wrap items-center gap-2">
+                  <input type="time" aria-label={`Timetable row ${i + 1} time`} value={row.from} onChange={(e) => set({ auto_schedule: form.auto_schedule.map((r, j) => (j === i ? { ...r, from: e.target.value } : r)) })} className="min-h-[44px] rounded-lg border border-border bg-background px-3" />
+                  <select aria-label={`Timetable row ${i + 1} screen`} value={row.layout} onChange={(e) => set({ auto_schedule: form.auto_schedule.map((r, j) => (j === i ? { ...r, layout: e.target.value } : r)) })} className="min-h-[44px] rounded-lg border border-border bg-background px-3">
+                    {Object.keys(LAYOUT_NAMES).filter((l) => l !== "cameras").map((l) => <option key={l} value={l}>{LAYOUT_NAMES[l]}</option>)}
+                  </select>
+                  <button type="button" onClick={() => set({ auto_schedule: form.auto_schedule.filter((_, j) => j !== i) })} className="min-h-[44px] rounded-lg border border-border px-3 text-sm font-semibold hover:bg-accent">Remove</button>
+                </div>
+              ))}
+              {(form.auto_schedule || []).length < 8 && (
+                <button type="button" onClick={() => set({ auto_schedule: [...(form.auto_schedule || []), { from: "08:00", layout: "calendar" }] })} className="min-h-[44px] rounded-lg border border-dashed border-border px-4 text-sm font-semibold hover:bg-accent">Add a time</button>
+              )}
+            </div>
+          </Field>
           <Field label="Companies">
             {options.companies.length ? (
               <div className="grid gap-2 sm:grid-cols-2">
@@ -180,6 +200,7 @@ export default function OfficeDisplayEditor({ open, display, options, onClose, o
             <div className="space-y-2">
               <Toggle checked={form.show_driver_names} onChange={(v) => set({ show_driver_names: v })} title="Driver names" />
               <Toggle checked={form.show_client_names} onChange={(v) => set({ show_client_names: v })} title="Client names">Hotels and companies a job is for.</Toggle>
+              <Toggle checked={form.show_alerts} onChange={(v) => set({ show_alerts: v })} title="Alerts banner">Late jobs, buses out of service and booking requests waiting, across the top.</Toggle>
               <Toggle checked={form.show_guest_names} onChange={(v) => set({ show_guest_names: v })} title="Guest and passenger names">Off unless the screen is somewhere only staff can see it.</Toggle>
             </div>
           </Field>

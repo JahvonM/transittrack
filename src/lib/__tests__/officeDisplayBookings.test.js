@@ -58,3 +58,72 @@ describe("office display: notes and to-do", () => {
     expect(JSON.stringify(out)).not.toContain("secret-op");
   });
 });
+
+import { feedAlerts, feedStaff } from "../../../base44/shared/officeDisplay.ts";
+import { bannerItems } from "../officeDisplay";
+
+describe("office display: alerts banner", () => {
+  const vehicles = [{ id: "v1", name: "Bus 1", in_service: true }, { id: "v2", name: "Bus 2", in_service: false }];
+  it("counts late jobs, buses out and waiting bookings, and can be switched off", () => {
+    const a = feedAlerts({}, { vehicles, jobs: [{ past_time_not_started: true }, { past_time_not_started: false }], bookings: [{ waiting_ms: 600_000 }, { waiting_ms: 60_000 }] });
+    expect(a).toEqual({ late_jobs: 1, buses_out: ["Bus 2"], buses_out_count: 1, bookings_waiting: 2, newest_booking_ms: 60_000 });
+    expect(feedAlerts({ show_alerts: false }, { vehicles, jobs: [], bookings: [] })).toBeNull();
+  });
+  it("turns the counts into short sentences, and says nothing when all is well", () => {
+    const items = bannerItems({ late_jobs: 1, buses_out: ["Bus 2"], buses_out_count: 3, bookings_waiting: 1, newest_booking_ms: 30 * 60_000 });
+    expect(items.map((i) => i.text)).toEqual(["1 job is past its time and not started", "Bus 2 and 2 more out of service", "1 booking request waiting"]);
+    expect(bannerItems({ late_jobs: 0, buses_out: [], buses_out_count: 0, bookings_waiting: 0, newest_booking_ms: null })).toEqual([]);
+    expect(bannerItems(null)).toEqual([]);
+  });
+});
+
+describe("office display: staff on shift", () => {
+  const NOW = Date.parse("2026-12-22T15:00:00.000Z"); // a Tuesday in Grenada
+  const shift = { id: "s1", name: "Morning", active: true, times: { weekday: { pickup: "06:30", dropoff: "15:00" } }, runs: { to_work: { vehicle_id: "v1" } } };
+  const rows = [{ company_id: "a", company_name: "Coyaba", shifts: [shift, { ...shift, id: "s2", active: false }], changes: [],
+    assignments: [
+      { person_name: "Ann Guest", days: { 2: "s1" } },
+      { person_name: "Bo Guest", days: { 2: "s1" }, dates: { "2026-12-22": "off" } },
+      { person_name: "Cy Guest", days: { 3: "s1" }, dates: { "2026-12-22": "s1" } },
+    ] }];
+  it("counts who works today, honours one-day changes, and hides names unless allowed", () => {
+    const out = feedStaff({ company_ids: ["a"] }, rows, [{ id: "v1", name: "Bus 1" }], NOW);
+    expect(out.shifts).toHaveLength(1);
+    expect(out.shifts[0]).toMatchObject({ name: "Morning", pickup: "6:30 AM", dropoff: "3:00 PM", buses: ["Bus 1"], count: 2, people: [] });
+    const named = feedStaff({ company_ids: ["a"], show_guest_names: true }, rows, [{ id: "v1", name: "Bus 1" }], NOW);
+    expect(named.shifts[0].people).toEqual(["Ann Guest", "Cy Guest"]);
+  });
+});
+
+import { cleanTimetable } from "../../../base44/shared/officeDisplay.ts";
+import { timetableLayout, nextPickups, untilText } from "../officeDisplay";
+
+describe("office display: timetable", () => {
+  it("keeps valid rows in time order, drops cameras and repeats, and caps the list", () => {
+    expect(cleanTimetable([{ from: "13:00", layout: "fleet" }, { from: "07:30", layout: "calendar" }, { from: "07:30", layout: "notes" }, { from: "9:00", layout: "fleet" }, { from: "10:00", layout: "cameras" }, null]))
+      .toEqual([{ from: "07:30", layout: "calendar" }, { from: "13:00", layout: "fleet" }]);
+    expect(cleanTimetable(Array.from({ length: 20 }, (_, i) => ({ from: `${String(i).padStart(2, "0")}:00`, layout: "fleet" })))).toHaveLength(8);
+    expect(cleanTimetable("x")).toEqual([]);
+  });
+  it("the feed fetches what the timetable needs while it is on", () => {
+    const d = { layout: "fleet", auto_schedule: [{ from: "07:00", layout: "calendar" }] };
+    expect([...layoutsInUse(d)].sort()).toEqual(["calendar", "fleet"]);
+    expect([...layoutsInUse({ ...d, auto_on: false })]).toEqual(["fleet"]);
+  });
+  it("picks the layout in force at the office's time, wrapping past midnight", () => {
+    const display = { auto_schedule: [{ from: "07:00", layout: "calendar" }, { from: "12:00", layout: "fleet" }] };
+    const at = (h, m = 0) => Date.parse(`2026-12-22T${String(h + 4).padStart(2, "0")}:${String(m).padStart(2, "0")}:00Z`); // Grenada is UTC-4
+    expect(timetableLayout(display, at(8))).toBe("calendar");
+    expect(timetableLayout(display, at(12))).toBe("fleet");
+    expect(timetableLayout(display, at(3))).toBe("fleet");
+    expect(timetableLayout({ ...display, auto_on: false }, at(8))).toBe("");
+    expect(timetableLayout({}, at(8))).toBe("");
+  });
+  it("lists the next three pickups and says how long until each", () => {
+    const now = Date.parse("2026-12-22T14:00:00Z");
+    const at = (m) => new Date(now + m * 60_000).toISOString();
+    const jobs = [{ status: "scheduled", scheduled_time: at(50) }, { status: "scheduled", scheduled_time: at(10) }, { status: "completed", scheduled_time: at(5) }, { status: "scheduled", scheduled_time: at(-30) }, { status: "scheduled", scheduled_time: at(70) }, { status: "scheduled", scheduled_time: at(120) }];
+    expect(nextPickups(jobs, now).map((j) => j.scheduled_time)).toEqual([at(10), at(50), at(70)]);
+    expect([untilText(at(0), now), untilText(at(12), now), untilText(at(65), now)]).toEqual(["Now", "In 12 min", "In 1 h 5 min"]);
+  });
+});

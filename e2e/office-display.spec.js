@@ -18,7 +18,7 @@ function displayServer(overrides = {}) {
   const feed = () => {
     const now = Date.now(), at = (ms) => new Date(now + ms).toISOString(), MIN = 60_000;
     const display = { id: "d1", name: "Office TV", kind: "paired", layout: state.layout, rotate: state.rotate, rotate_layouts: state.rotate_layouts, rotate_seconds: 60,
-      theme: state.theme, text_size: state.text_size, density: state.density, blanked: state.blanked, show_driver_names: true, show_client_names: true, show_guest_names: false };
+      theme: state.theme, text_size: state.text_size, density: state.density, blanked: state.blanked, auto_schedule: state.auto_schedule || [], auto_on: state.auto_on !== false, show_driver_names: true, show_client_names: true, show_guest_names: false };
     const head = { display, access_until: at(30 * 86_400_000), generated_at: at(0), next_feed_ms: 15_000, blanked: state.blanked };
     if (state.blanked) return head;
     return {
@@ -59,6 +59,8 @@ function displayServer(overrides = {}) {
         failed_inspections: [{ id: "i1", vehicle_id: "v3", vehicle_name: "Bus 3", date: at(-86_400_000), needs_service: true }],
         unavailable: [{ id: "v4", name: "Bus 4" }],
       },
+      ...(state.alerts ? { alerts: state.alerts } : {}),
+      ...(state.staff ? { staff: state.staff } : {}),
       ...(state.layout === "cameras" ? { cameras: state.cameras, camera_choices: state.camera_choices } : {}),
     };
   };
@@ -206,6 +208,57 @@ test("clears the screen and forgets its credential when access ends", async ({ p
   await expect(page.locator("body")).not.toContainText("Bus 1");
   expect(await page.evaluate(() => localStorage.getItem("tt-office-display-v1"))).toBeNull();
   await expect(page.getByRole("button", { name: "Pair this screen again" })).toBeVisible();
+});
+
+test("the alerts banner says what needs attention and stays out of the way when nothing does", async ({ page }) => {
+  const server = displayServer({ layout: "fleet", alerts: { late_jobs: 2, buses_out: ["Bus 4"], buses_out_count: 1, bookings_waiting: 3, newest_booking_ms: 120_000 } });
+  await open(page, server);
+  const banner = page.getByRole("status", { name: "Alerts" });
+  await expect(banner).toContainText("2 jobs are past their time and not started");
+  await expect(banner).toContainText("Bus 4 out of service");
+  await expect(banner).toContainText("New: 3 booking requests waiting");
+  server.state.alerts = { late_jobs: 0, buses_out: [], buses_out_count: 0, bookings_waiting: 0, newest_booking_ms: null };
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 }).or(page.locator("main"))).toBeVisible();
+  await expect(page.getByRole("status", { name: "Alerts" })).toHaveCount(0);
+});
+
+test("staff on shift shows each shift with its times and bus, and names only when allowed", async ({ page }) => {
+  const staff = { date: "2026-12-22", holiday: "", shifts: [
+    { id: "s1", name: "Morning", company_name: "Coyaba", workplace_name: "Front desk", pickup: "6:30 AM", dropoff: "3:00 PM", buses: ["Bus 1"], count: 4, people: [] },
+    { id: "s2", name: "Evening", company_name: "Coyaba", workplace_name: "", pickup: "1:30 PM", dropoff: "10:00 PM", buses: ["Bus 2"], count: 2, people: ["Ann Guest", "Bo Guest"] },
+  ] };
+  await open(page, displayServer({ layout: "staff", staff }));
+  const main = page.locator("main");
+  await expect(main).toContainText("Staff on shift today");
+  await expect(main).toContainText("Morning · Front desk");
+  await expect(main).toContainText("Pickup 6:30 AM");
+  await expect(main).toContainText("Bus 1");
+  await expect(main).toContainText("Ann Guest · Bo Guest");
+  await expect(main).not.toContainText("undefined");
+});
+
+test("drivers board, clock and day report show their facts", async ({ page }) => {
+  await open(page, displayServer({ layout: "drivers" }));
+  await expect(page.locator("main")).toContainText("Who drives which bus");
+  await expect(page.locator("main")).toContainText("Kevin Charles");
+  await page.goto("about:blank");
+  await open(page, displayServer({ layout: "clock" }));
+  await expect(page.locator("main")).toContainText("Next pickups");
+  await expect(page.locator("main")).toContainText(/In \d+ min/);
+  await page.goto("about:blank");
+  await open(page, displayServer({ layout: "report" }));
+  await expect(page.locator("main")).toContainText("Jobs done");
+  await expect(page.locator("main")).toContainText("Exceptions today");
+});
+
+test("the timetable picks the screen by the time of day, and the remote's choice overrides it", async ({ page }) => {
+  const server = displayServer({ layout: "fleet", auto_schedule: [{ from: "00:00", layout: "clock" }] });
+  await open(page, server);
+  await expect(page.locator("main")).toContainText("Next pickups");
+  server.state.auto_on = false;
+  await page.reload();
+  await expect(page.locator("main")).not.toContainText("Next pickups");
 });
 
 test("a blanked screen shows nothing from the fleet", async ({ page }) => {

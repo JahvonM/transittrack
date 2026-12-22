@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useMemo } from "react";
 import { ArrowRight, BatteryLow, CircleSlash, ClipboardX, Clock, MapPinOff, Plane, Radio, TabletSmartphone, TriangleAlert, Users, Wrench } from "lucide-react";
 import { locationState } from "@/lib/fleetWorkspace";
 import { formatAge } from "@/components/system/status";
-import { JOB_STATUS, clock, dispatchColumns, displayAlerts, fleetCounts, fleetRows, progressText } from "@/lib/officeDisplay";
+import { JOB_STATUS, clock, dispatchColumns, displayAlerts, fleetCounts, fleetRows, nextPickups, progressText, untilText } from "@/lib/officeDisplay";
 import { Chip, FitList, Panel, Stat } from "./DisplayParts";
 import { cn } from "@/lib/utils";
 
@@ -248,6 +248,124 @@ export function TodoLayout({ feed }) {
           empty="Nothing to do."
         />
       )}
+    </Panel>
+  );
+}
+
+// Which driver has which bus, and what each is doing.
+export function DriversLayout({ feed, now }) {
+  const rows = useMemo(() => fleetRows(feed, now).filter((r) => r.inService), [feed, now]);
+  return (
+    <Panel title="Who drives which bus" count={rows.filter((r) => r.shiftOpen).length}>
+      <FitList
+        items={rows}
+        render={(r) => (
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-background/40 px-4 py-2.5">
+            <div className="min-w-0">
+              <p className="truncate text-[1.4rem] font-bold">{r.name}{r.plate ? <span className="ml-3 text-[1rem] font-medium text-muted-foreground">{r.plate}</span> : null}</p>
+              <p className="truncate text-[1.1rem] text-muted-foreground">{r.job ? `${r.job.kind || "Job"}${r.job.to ? ` to ${r.job.to}` : ""}` : r.shiftOpen ? "Free" : "Not started"}</p>
+            </div>
+            <p className={cn("shrink-0 text-[1.4rem] font-semibold", r.driverName ? "" : "text-muted-foreground")}>{r.driverName || (r.shiftOpen ? "Driver on shift" : "No driver")}</p>
+          </div>
+        )}
+        empty="No buses to show."
+      />
+    </Panel>
+  );
+}
+
+// A big clock and the next three pickups.
+export function ClockLayout({ feed, now }) {
+  const next = useMemo(() => nextPickups(feed?.jobs || [], now, 3), [feed?.jobs, now]);
+  const d = new Date(now);
+  return (
+    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-4">
+      <Panel title="Now">
+        <div className="flex h-full flex-col items-center justify-center text-center">
+          <p className="font-display text-[7rem] font-bold leading-none tabular-nums">{d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Grenada" })}</p>
+          <p className="mt-3 text-[1.6rem] text-muted-foreground">{d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Grenada" })}</p>
+        </div>
+      </Panel>
+      <Panel title="Next pickups" count={next.length}>
+        {down(feed, "jobs") ? <Unavailable what="jobs" /> : (
+          <FitList
+            items={next}
+            render={(j) => (
+              <div className="rounded-xl border border-border bg-background/40 px-4 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="font-display text-[2rem] font-bold tabular-nums">{clock(j.scheduled_time)}</p>
+                  <p className="text-[1.3rem] font-semibold text-primary">{untilText(j.scheduled_time, now)}</p>
+                </div>
+                <p className="truncate text-[1.3rem] font-semibold">{j.kind || "Pickup"}{j.pickup_name ? ` · ${j.pickup_name}` : ""}</p>
+                <p className="truncate text-[1.05rem] text-muted-foreground">{[j.vehicle_name, j.driver_name].filter(Boolean).join(" · ") || "No bus assigned yet"}</p>
+              </div>
+            )}
+            empty="No more pickups today."
+          />
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+// The day so far: what was done, what is late, what went wrong.
+export function ReportLayout({ feed, now }) {
+  const counts = useMemo(() => fleetCounts(feed, now), [feed, now]);
+  const cols = useMemo(() => dispatchColumns(feed?.jobs || [], now), [feed?.jobs, now]);
+  const exceptions = feed?.exceptions || [];
+  const drivers = (feed?.shifts || []).length;
+  return (
+    <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4">
+      <div className="grid grid-cols-5 gap-4">
+        <Stat label="Jobs done" value={cols.done} tone="success" />
+        <Stat label="Still to do" value={cols.next.length} />
+        <Stat label="Past time" value={counts.pastTime} tone={counts.pastTime ? "warning" : undefined} />
+        <Stat label="Drivers on shift" value={drivers} />
+        <Stat label="Buses out of service" value={counts.outOfService} tone={counts.outOfService ? "warning" : undefined} />
+      </div>
+      <Panel title="Exceptions today" count={exceptions.length} tone={exceptions.length ? "info" : undefined}>
+        <FitList
+          items={exceptions}
+          itemKey={(e) => `${e.kind}:${e.vehicle_id}:${e.at}`}
+          empty="None recorded today."
+          render={(e) => (
+            <p className="flex items-center gap-3 truncate text-[1.2rem]">
+              <span className="font-display text-[1.4rem] font-bold tabular-nums">{clock(e.at)}</span>
+              <span className="font-semibold">{e.label}</span>
+              <span className="text-muted-foreground">{[e.vehicle_name, e.person].filter(Boolean).join(" · ")}</span>
+            </p>
+          )}
+        />
+      </Panel>
+    </div>
+  );
+}
+
+// Who works today, shift by shift, from the staff schedule.
+export function StaffLayout({ feed }) {
+  const staff = feed?.staff;
+  const shifts = staff?.shifts || [];
+  const total = shifts.reduce((n, s) => n + s.count, 0);
+  return (
+    <Panel title={staff?.holiday ? `Staff on shift · ${staff.holiday}` : "Staff on shift today"} count={total}>
+      <FitList
+        items={shifts}
+        render={(s) => (
+          <div className="rounded-xl border border-border bg-background/40 px-4 py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="truncate text-[1.4rem] font-bold">{s.name}{s.workplace_name ? ` · ${s.workplace_name}` : ""}</p>
+              <p className="shrink-0 font-display text-[1.6rem] font-bold tabular-nums">{s.count}</p>
+            </div>
+            <p className="flex flex-wrap gap-x-4 text-[1.05rem] text-muted-foreground">
+              {s.pickup && <span>Pickup {s.pickup}</span>}
+              {s.dropoff && <span>Drop-off {s.dropoff}</span>}
+              {s.buses.length > 0 && <span>{s.buses.join(", ")}</span>}
+            </p>
+            {s.people.length > 0 && <p className="mt-1 line-clamp-2 text-[1.05rem]">{s.people.join(" · ")}</p>}
+          </div>
+        )}
+        empty="Nobody is scheduled today."
+      />
     </Panel>
   );
 }

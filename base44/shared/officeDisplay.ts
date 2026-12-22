@@ -6,8 +6,20 @@
 // names can be turned off. Nothing a display may not show is sent to it.
 
 import { onBoardCount } from './boardingEvents.ts';
+import { clockText, dayTypeOf, holidayOn, scheduleToday, shiftTimes, validTime, weekdayOf } from './staffSchedule.ts';
 
-export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo'];
+export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report'];
+// Layouts the timetable can switch to (never the camera layout).
+export const SCHEDULABLE = LAYOUTS.filter((l) => l !== 'cameras');
+export const MAX_TIMETABLE = 8;
+// The timetable: from this time of day (screen's clock), show this layout.
+export function cleanTimetable(input: any) {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  const rows = input.filter((r) => r && validTime(r.from) && SCHEDULABLE.includes(r.layout) && !seen.has(r.from) && seen.add(r.from))
+    .map((r) => ({ from: r.from, layout: r.layout }));
+  return rows.sort((a, b) => a.from.localeCompare(b.from)).slice(0, MAX_TIMETABLE);
+}
 export const ROTATABLE = ['fleet', 'dispatch', 'maintenance'];
 export const THEMES = ['dark', 'light'];
 export const TEXT_SIZES = ['normal', 'large', 'xlarge'];
@@ -82,6 +94,9 @@ export function cleanSettings(input: any, { companies = [], vehicles = [], creat
     show_driver_names: input?.show_driver_names !== false,
     show_client_names: input?.show_client_names !== false,
     show_guest_names: input?.show_guest_names === true,
+    show_alerts: input?.show_alerts !== false,
+    auto_schedule: cleanTimetable(input?.auto_schedule),
+    auto_on: input?.auto_on !== false,
     camera_device_ids: ids(input?.camera_device_ids).slice(0, MAX_CAMERAS),
   };
   if (creating) out.kind = oneOf(input?.kind, ['window', 'paired'], 'window');
@@ -95,7 +110,8 @@ export function publicDisplay(d: any, now = Date.now()) {
     company_ids: d.company_ids || [], vehicle_ids: d.vehicle_ids || [], layout: d.layout || 'fleet',
     rotate: !!d.rotate, rotate_layouts: d.rotate_layouts || [], rotate_seconds: d.rotate_seconds || 60,
     theme: d.theme || 'dark', text_size: d.text_size || 'large', density: d.density || 'comfortable',
-    show_driver_names: d.show_driver_names !== false, show_client_names: d.show_client_names !== false, show_guest_names: d.show_guest_names === true,
+    show_driver_names: d.show_driver_names !== false, show_client_names: d.show_client_names !== false, show_guest_names: d.show_guest_names === true, show_alerts: d.show_alerts !== false,
+    auto_schedule: cleanTimetable(d.auto_schedule), auto_on: d.auto_on !== false,
     blanked: !!d.blanked, camera_device_ids: d.camera_device_ids || [],
     connected: !!d.credential_hash && Date.parse(d.credential_expires_at) > now,
     access_until: d.credential_hash ? d.credential_expires_at || null : null,
@@ -109,13 +125,14 @@ export function displaySettings(d: any) {
   return {
     id: p.id, name: p.name, kind: p.kind, layout: p.layout, rotate: p.rotate, rotate_layouts: p.rotate_layouts, rotate_seconds: p.rotate_seconds,
     theme: p.theme, text_size: p.text_size, density: p.density, blanked: p.blanked,
-    show_driver_names: p.show_driver_names, show_client_names: p.show_client_names, show_guest_names: p.show_guest_names,
+    show_driver_names: p.show_driver_names, show_client_names: p.show_client_names, show_guest_names: p.show_guest_names, show_alerts: p.show_alerts, auto_schedule: p.auto_schedule, auto_on: p.auto_on,
   };
 }
 
 export function layoutsInUse(d: any) {
   const set = new Set([d.layout || 'fleet']);
   if (d.rotate) for (const l of d.rotate_layouts || []) if (ROTATABLE.includes(l)) set.add(l);
+  if (d.auto_on !== false) for (const r of cleanTimetable(d.auto_schedule)) set.add(r.layout);
   return set;
 }
 
@@ -214,6 +231,51 @@ export function feedNotes(rows: any[]) {
     id: n.id, kind: n.kind, text: text(n.text, NOTE_MAX), done: n.kind === 'todo' && !!n.done,
     created_by_name: text(n.created_by_name, 60), created_date: n.created_date || null,
   }));
+}
+
+// The banner across the top of every layout: late jobs, buses out of service
+// and booking requests waiting. Counts and bus names only.
+export function feedAlerts(d: any, { vehicles = [], jobs = [], bookings = [] }: any) {
+  if (d.show_alerts === false) return null;
+  const out = vehicles.filter((v: any) => v.in_service === false).map((v: any) => text(v.name, 30)).filter(Boolean);
+  return {
+    late_jobs: jobs.filter((j: any) => j.past_time_not_started).length,
+    buses_out: out.slice(0, 6), buses_out_count: out.length,
+    bookings_waiting: bookings.length,
+    newest_booking_ms: bookings.length ? Math.min(...bookings.map((b: any) => b.waiting_ms)) : null,
+  };
+}
+
+// Who works today, shift by shift, from the staff schedule (Admin → Staff
+// schedule). Counts always; names only when guest names are on.
+export function feedStaff(d: any, perCompany: any[], vehicles: any[], now = Date.now()) {
+  const today = scheduleToday(now), dow = String(weekdayOf(today));
+  const busName = new Map(vehicles.map((v: any) => [v.id, text(v.name, 30)]));
+  const shifts: any[] = [];
+  let holiday = '';
+  for (const c of perCompany) {
+    if (!inScope(d, c.company_id)) continue;
+    const dayType = dayTypeOf(today, c.changes || []);
+    holiday = holiday || holidayOn(today, c.changes || [])?.name || '';
+    for (const sh of c.shifts || []) {
+      if (sh.active === false) continue;
+      const t = shiftTimes(sh, dayType);
+      if (!t) continue;
+      const people = (c.assignments || []).filter((a: any) => {
+        const special = a.dates?.[today];
+        return (special === 'off' ? '' : special || a.days?.[dow] || '') === sh.id;
+      });
+      const buses = [...new Set([sh.runs?.to_work?.vehicle_id, sh.runs?.to_home?.vehicle_id].filter(Boolean).map((id: string) => busName.get(id)).filter(Boolean))];
+      shifts.push({
+        id: sh.id, name: text(sh.name, 60), company_name: text(c.company_name, 60), workplace_name: text(sh.workplace_name, 60),
+        pickup: t.pickup == null ? '' : clockText(t.pickup), dropoff: t.dropoff == null ? '' : clockText(t.dropoff),
+        sort: t.pickup ?? t.dropoff ?? 0, buses, count: people.length,
+        people: d.show_guest_names === true ? people.map((a: any) => text(a.person_name, 60)).filter(Boolean).slice(0, 40) : [],
+      });
+    }
+  }
+  shifts.sort((a, b) => a.sort - b.sort);
+  return { date: today, holiday: text(holiday, 60), shifts: shifts.slice(0, 30).map(({ sort, ...rest }) => rest) };
 }
 
 // Booking requests still waiting for an answer (Bookings layout). Contact

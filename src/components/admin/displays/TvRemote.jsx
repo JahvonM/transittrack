@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Bus, CalendarDays, ClipboardList, Inbox, NotebookPen, Video } from "lucide-react";
+import { Bus, CalendarDays, ClipboardList, Clock, FileText, Inbox, IdCard, NotebookPen, Users, Video, Wand2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
 
@@ -11,9 +11,14 @@ const TILES = [
   { layout: "fleet", label: "Fleet", detail: "Live map of the buses", icon: Bus },
   { layout: "calendar", label: "Calendar", detail: "Today's jobs in time order", icon: CalendarDays },
   { layout: "bookings", label: "Bookings", detail: "Requests waiting for an answer", icon: Inbox },
+  { layout: "staff", label: "Staff", detail: "Who works today", icon: Users },
+  { layout: "drivers", label: "Drivers", detail: "Who drives which bus", icon: IdCard },
+  { layout: "clock", label: "Clock", detail: "Next three pickups", icon: Clock },
+  { layout: "report", label: "Day report", detail: "The day so far", icon: FileText },
   { layout: "cameras", label: "Bus cameras", detail: "Map and live camera views", icon: Video },
   { layout: "notes", label: "Notes", detail: "Your notes, big on the TV", icon: NotebookPen },
   { layout: "todo", label: "To-do", detail: "Your list, tick things off", icon: ClipboardList },
+  { layout: "auto", label: "Auto", detail: "Follow the timetable", icon: Wand2, needsTimetable: true },
 ];
 
 export default function TvRemote({ displays, busyId, onShow }) {
@@ -40,8 +45,9 @@ export default function TvRemote({ displays, busyId, onShow }) {
         )}
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        {TILES.map((t) => {
-          const on = t.layout && d.layout === t.layout;
+        {TILES.filter((t) => !t.needsTimetable || (d.auto_schedule || []).length > 0).map((t) => {
+          const timed = (d.auto_schedule || []).length > 0 && d.auto_on !== false;
+          const on = t.layout === "auto" ? timed : !timed && d.layout === t.layout;
           const Icon = t.icon;
           return (
             <button key={t.label} type="button" disabled={!t.layout || busy} aria-pressed={on || undefined}

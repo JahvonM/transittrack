@@ -4,10 +4,11 @@ import { reserveAttempt } from '../_shared/atomicOps.ts';
 import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding } from '../_shared/tabletStreaming.ts';
 import { supportRequest, SUPPORT_MAX_MS } from '../_shared/tabletSupportPolicy.ts';
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
+import { scheduleRows } from '../_shared/staffScheduleData.ts';
 import {
   FEED_MS, LAYOUTS, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
   NOTES_MAX_PER_KIND, NOTE_KINDS, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
-  feedBookings, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
+  feedAlerts, feedBookings, feedStaff, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
   publicDisplay, randomToken, sha256Hex,
 } from '../_shared/officeDisplay.ts';
 
@@ -196,6 +197,7 @@ export default async function (req: Request) {
         if (d.layout !== 'cameras' && (d.camera_sessions || []).length) await stopCameras(d, actor, 'layout changed');
         const use = layoutsInUse(d);
         const needs = (...l: string[]) => l.some((x) => use.has(x));
+        const alertsOn = d.show_alerts !== false;
         const companyIds = d.company_ids || [];
         const inCompanies = { company_id: { $in: companyIds } };
         const unavailable: string[] = [];
@@ -210,16 +212,16 @@ export default async function (req: Request) {
         const [companies, vehicles, kiosks, checkIns, shifts, todays, underWay, exceptions, faults, schedules, inspections, requests, noteRows] = await Promise.all([
           Promise.all(companyIds.map((id: string) => fdb.Company.get(id).catch(() => null))),
           source('vehicles', true, () => fdb.Vehicle.filter(inCompanies, 'name', 200)),
-          source('tablets', needs('fleet', 'cameras'), () => fdb.KioskDevice.filter({ ...inCompanies, status: 'active' }, '-last_seen', 300)),
-          source('boardings', needs('fleet'), () => fdb.StaffCheckIn.filter({ ...inCompanies, created_date: { $gte: iso(now - BOARDING_LOOKBACK_MS) } }, '-created_date', 5000)),
-          source('shifts', needs('fleet', 'dispatch'), () => fdb.DriverShift.filter(inCompanies, '-started_at', 150)),
-          source('jobs', needs('fleet', 'dispatch', 'calendar'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
-          source('jobs', needs('fleet', 'dispatch', 'calendar'), () => fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
-          source('exceptions', needs('dispatch'), () => fdb.RideException.filter({ ...inCompanies, at: { $gte: iso(from) } }, '-at', 100)),
+          source('tablets', needs('fleet', 'cameras', 'drivers'), () => fdb.KioskDevice.filter({ ...inCompanies, status: 'active' }, '-last_seen', 300)),
+          source('boardings', needs('fleet', 'drivers'), () => fdb.StaffCheckIn.filter({ ...inCompanies, created_date: { $gte: iso(now - BOARDING_LOOKBACK_MS) } }, '-created_date', 5000)),
+          source('shifts', needs('fleet', 'dispatch', 'drivers', 'report'), () => fdb.DriverShift.filter(inCompanies, '-started_at', 150)),
+          source('jobs', alertsOn || needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
+          source('jobs', needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report'), () => fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
+          source('exceptions', needs('dispatch', 'report'), () => fdb.RideException.filter({ ...inCompanies, at: { $gte: iso(from) } }, '-at', 100)),
           source('faults', needs('maintenance'), () => fdb.Fault.filter({ ...inCompanies, status: { $in: ['open', 'in_progress'] } }, '-created_date', 200)),
           source('maintenance', needs('maintenance'), () => fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)),
           source('inspections', needs('maintenance'), () => fdb.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)),
-          source('bookings', needs('bookings'), () => fdb.BookingRequest.filter({ ...inCompanies, status: 'new' }, 'requested_time', 60)),
+          source('bookings', alertsOn || needs('bookings'), () => fdb.BookingRequest.filter({ ...inCompanies, status: 'new' }, 'requested_time', 60)),
           source('notes', needs('notes', 'todo'), () => fdb.OfficeNote.filter({ kind: d.layout === 'todo' ? 'todo' : 'note' }, '-created_date', NOTES_MAX_PER_KIND)),
         ]);
         const trips = [...new Map([...todays, ...underWay].map((t: any) => [t.id, t])).values()];
@@ -228,12 +230,19 @@ export default async function (req: Request) {
           companies: companies.filter(Boolean).map((c: any) => ({ id: c.id, name: c.name || '', logo_url: /^https:\/\//.test(c.logo_url || '') ? c.logo_url : '' })),
           vehicles: feedVehicles(d, vehicles),
         };
-        if (needs('fleet', 'cameras')) out.tablets = feedTablets(d, kiosks);
-        if (needs('fleet')) out.on_board = feedOnBoard(d, checkIns, now);
-        if (needs('fleet', 'dispatch', 'calendar')) { out.shifts = feedShifts(d, shifts); out.jobs = feedJobs(d, trips, now); }
+        if (needs('fleet', 'cameras', 'drivers')) out.tablets = feedTablets(d, kiosks);
+        if (needs('fleet', 'drivers')) out.on_board = feedOnBoard(d, checkIns, now);
+        const jobList = feedJobs(d, trips, now);
+        const bookingList = feedBookings(d, requests, now);
+        if (needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report')) { out.shifts = feedShifts(d, shifts); out.jobs = jobList; }
+        out.alerts = feedAlerts(d, { vehicles: out.vehicles, jobs: jobList, bookings: bookingList });
+        if (needs('staff')) {
+          const rows = await Promise.all(companyIds.map(async (id: string) => ({ company_id: id, company_name: companies.find((c: any) => c?.id === id)?.name || '', ...(await scheduleRows(fdb, id)) })));
+          out.staff = feedStaff(d, rows, vehicles, now);
+        }
         if (needs('notes', 'todo')) out.notes = feedNotes(noteRows);
-        if (needs('bookings')) out.bookings = feedBookings(d, requests, now);
-        if (needs('dispatch')) out.exceptions = feedExceptions(d, exceptions, now);
+        if (needs('bookings')) out.bookings = bookingList;
+        if (needs('dispatch', 'report')) out.exceptions = feedExceptions(d, exceptions, now);
         if (needs('maintenance')) out.maintenance = feedMaintenance(d, { faults, schedules, inspections, vehicles }, now);
         if (d.layout === 'cameras') {
           const views = [];
@@ -413,15 +422,22 @@ export default async function (req: Request) {
       return json({ display: await view({ ...d, blanked }) });
     }
     if (action === 'show') {
-      // The iPad's remote: switch what this screen shows right now. Rotation
-      // stops, so the chosen layout stays up. Cameras only with cameras chosen.
+      // The iPad's remote: switch what this screen shows right now. A tap on a
+      // layout turns the timetable off and stops rotation, so it stays up;
+      // 'auto' turns the timetable back on. Cameras only with cameras chosen.
+      if (body.layout === 'auto') {
+        if (!(d.auto_schedule || []).length) fail(400, 'No timetable is set for this screen yet (Admin → Office displays → Edit).');
+        await adb.OfficeDisplay.update(d.id, { auto_on: true, rotate: false });
+        await audit(admin, `Office display timetable on · ${d.name}`, d.id);
+        return json({ display: await view({ ...d, auto_on: true, rotate: false }) });
+      }
       const layout = LAYOUTS.includes(body.layout) ? body.layout : null;
       if (!layout) fail(400, 'Choose what to show.');
       if (layout === 'cameras' && !(d.camera_device_ids || []).length) fail(400, 'No cameras are chosen for this screen yet (Admin → Office displays → Edit).');
       if (layout !== 'cameras') await stopCameras(d, admin, 'layout changed');
-      await adb.OfficeDisplay.update(d.id, { layout, rotate: false });
+      await adb.OfficeDisplay.update(d.id, { layout, rotate: false, auto_on: false });
       await audit(admin, `Office display showing ${layout} · ${d.name}`, d.id);
-      return json({ display: await view({ ...d, layout, rotate: false, ...(layout === 'cameras' ? {} : { camera_sessions: [] }) }) });
+      return json({ display: await view({ ...d, layout, rotate: false, auto_on: false, ...(layout === 'cameras' ? {} : { camera_sessions: [] }) }) });
     }
     if (action === 'revoke') {
       await stopCameras(d, admin, 'access revoked');

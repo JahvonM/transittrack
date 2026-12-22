@@ -30,7 +30,7 @@ function adminServer() {
       case "notes_add": { const n = { id: `n${++s.seq}`, kind: body.kind, text: body.text, done: false, created_date: new Date().toISOString() }; s.notes.unshift(n); return { note: n }; }
       case "notes_update": { const n = s.notes.find((x) => x.id === body.note_id); n.done = body.done; return { note: n }; }
       case "notes_delete": s.notes = s.notes.filter((x) => x.id !== body.note_id); return { ok: true };
-      case "show": d.layout = body.layout; d.rotate = false; return { display: view(d) };
+      case "show": if (body.layout === "auto") { d.auto_on = true; } else { d.layout = body.layout; d.auto_on = false; } d.rotate = false; return { display: view(d) };
       case "blank": d.blanked = body.blanked; return { display: view(d) };
       case "revoke": d.token = null; d.status = "revoked"; return { display: view(d) };
       case "delete": s.displays = s.displays.filter((x) => x !== d); return { ok: true };
