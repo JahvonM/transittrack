@@ -228,4 +228,20 @@ describe("an operator's own look and dashboard", () => {
     expect(theirs.body.operator.accent_color).toBe("#2563eb");
     expect(theirs.body.my_dashboard).toBeUndefined();
   });
+
+  it("keeps a person's own picture to themselves", async () => {
+    const sdk = setup("admin", "op-b");
+    await call("operators", sdk, { action: "save_look", banner_url: "https://files.test/office.webp" });
+    const saved = await call("operators", sdk, { action: "save_my_picture", banner_url: "https://files.test/mine.webp" });
+    expect(saved.status).toBe(200);
+    expect(sdk.tables.TransportOperator.find((o) => o.id === "op-b").banner_url).toBe("https://files.test/office.webp");
+    const current = await call("operators", sdk, { action: "current" });
+    expect(current.body).toMatchObject({ my_banner: "https://files.test/mine.webp", operator: { banner_url: "https://files.test/office.webp" } });
+    expect((await call("operators", sdk, { action: "save_my_picture", banner_url: "javascript:alert(1)" })).status).toBe(400);
+    // Someone else in the office sees the office's picture, not this one.
+    asUser(sdk, "rider");
+    sdk.tables.User[0].operator_id = "op-b";
+    const theirs = await call("operators", sdk, { action: "current" });
+    expect(theirs.body).toMatchObject({ my_banner: "", operator: { banner_url: "https://files.test/office.webp" } });
+  });
 });
