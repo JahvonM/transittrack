@@ -1812,6 +1812,7 @@ Table `app_user` · read and changed through entityAccess.
 | `stop_alerts` | boolean | Send a push when a bus leaves the stop before favorite_stop. Default `false`. |
 | `notification_opt_out` | jsonb (list) | Notifications this person turned off for themselves (Account → Notifications), by key from base44/shared/notificationPolicy.ts. Not sent to the browser. |
 | `dashboard_layout` | jsonb | This admin's own dashboard layout (shared/dashboardLayout.ts); empty = their operator's. Not sent to the browser. |
+| `my_banner_url` | text | This person's own dashboard picture, seen only by them; empty = their operator's (TransportOperator.banner_url). Not sent to the browser. |
 | `theme_accent` | text | Chosen colour theme (see src/lib/accents.js), e.g. lime, ocean, sunset. |
 | `employee_id` | text | Staff/employee number printed on their NFC card record. Not sent to the browser. |
 | `pickup_lat` | double precision | Passenger-confirmed roadside pickup suggestion; separate from their home location. |

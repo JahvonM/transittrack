@@ -122,6 +122,10 @@
       "type": "object",
       "description": "This admin's own dashboard layout (shared/dashboardLayout.ts); empty = their operator's."
     },
+    "my_banner_url": {
+      "type": "string",
+      "description": "This person's own dashboard picture, seen only by them; empty = their operator's (TransportOperator.banner_url)."
+    },
     "theme_accent": {
       "type": "string",
       "description": "Chosen colour theme (see src/lib/accents.js), e.g. lime, ocean, sunset."

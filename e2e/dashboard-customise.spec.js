@@ -13,6 +13,8 @@ async function admin(page, { operator = {}, mine = null } = {}) {
   const state = {
     operator: { id: 'op-b', name: 'Island Shuttles', logo_url: '', status: 'active', is_default: false, accent_color: '', banner_url: '', dashboard: null, ...operator },
     my_dashboard: mine,
+    my_banner: '',
+    upload: 'https://files.test/beach.webp',
   };
   await page.addInitScript(() => { localStorage.setItem('sb-localhost-auth-token', JSON.stringify({ access_token: 'mock-authenticated-session', refresh_token: 'test-refresh-token', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user: { id: 'test-user' } })); });
   await page.route('https://api.mapbox.com/**', (r) => r.fulfill({ status: 404, body: '' }));
@@ -20,10 +22,13 @@ async function admin(page, { operator = {}, mine = null } = {}) {
   await page.route('https://files.test/**', (r) => r.fulfill({ status: 200, body: PICTURE, headers: { 'content-type': 'image/webp' } }));
   await page.route('**/api/**', withAdminBatch(async (route) => {
     const url = route.request().url();
-    const body = route.request().postDataJSON() || {};
+    if (url.includes('/functions/v1/integrations')) return route.fulfill({ json: { file_url: state.upload } });
+    let body = {};
+    try { body = route.request().postDataJSON() || {}; } catch { /* a picture upload */ }
     if (url.includes('/functions/v1/operators')) {
       calls.push(body);
-      if (body.action === 'current') return route.fulfill({ json: { operator: state.operator, main_admin: false, my_dashboard: state.my_dashboard, can_edit_look: true } });
+      if (body.action === 'current') return route.fulfill({ json: { operator: state.operator, main_admin: false, my_dashboard: state.my_dashboard, my_banner: state.my_banner, can_edit_look: true } });
+      if (body.action === 'save_my_picture') { state.my_banner = body.banner_url; return route.fulfill({ json: { my_banner: body.banner_url } }); }
       if (body.action === 'save_my_dashboard') { state.my_dashboard = body.dashboard; return route.fulfill({ json: { my_dashboard: body.dashboard } }); }
       if (body.action === 'save_look') {
         for (const k of ['accent_color', 'banner_url', 'dashboard']) if (body[k] !== undefined) state.operator[k] = body[k];
@@ -83,7 +88,7 @@ test("the office's colour and picture show on the dashboard", async ({ page }) =
   await page.route('**/storage/**', (r) => r.fulfill({ json: { file_url: 'https://files.test/beach.webp' } }));
   state.operator.banner_url = '';
   await shot(page, 'dashboard-look');
-  await dialog.getByRole('button', { name: 'Save look' }).click();
+  await dialog.getByRole('button', { name: 'Save colour' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'save_look')).toMatchObject({ accent_color: '#2563eb' });
   // The page now uses the office's colour.
   await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-accent'))).toBe('operator');
@@ -105,4 +110,27 @@ test("an office's picture, layout and colour, and an admin going back to the off
   await expect(page.getByRole('region', { name: 'Quick links' }).getByRole('button')).toHaveText(['Staff schedule', 'Jobs', 'Messaging']);
   await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-accent'))).toBe('operator');
   await shot(page, 'dashboard-office', true);
+});
+
+test('a picture saved for me changes only my dashboard', async ({ page }) => {
+  const { calls, state } = await admin(page, { operator: { banner_url: 'https://files.test/office.webp' } });
+  state.upload = 'https://files.test/mine.webp';
+  await page.goto('/admin');
+  await page.getByRole('button', { name: 'Customise' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Customise dashboard' });
+  await dialog.getByRole('radio', { name: 'Colour & picture' }).or(dialog.getByRole('button', { name: 'Colour & picture' })).first().click();
+  await expect(dialog.getByTestId('picture-who')).toHaveText('Everyone in Island Shuttles sees the current picture.');
+  await dialog.getByLabel('Upload a dashboard picture').setInputFiles({ name: 'mine.webp', mimeType: 'image/webp', buffer: PICTURE });
+  await expect(dialog.getByRole('img', { name: 'Your dashboard picture' })).toHaveAttribute('src', 'https://files.test/mine.webp');
+  await dialog.getByRole('button', { name: 'Save picture for me' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'save_my_picture')).toEqual({ action: 'save_my_picture', banner_url: 'https://files.test/mine.webp' });
+  expect(calls.some((c) => c.action === 'save_look')).toBe(false);
+  expect(state.operator.banner_url).toBe('https://files.test/office.webp');
+  await expect(page.locator('.tt-admin-hero-photo')).toHaveAttribute('src', 'https://files.test/mine.webp');
+  // Back to the office picture.
+  await page.getByRole('button', { name: 'Customise' }).click();
+  await dialog.getByRole('radio', { name: 'Colour & picture' }).or(dialog.getByRole('button', { name: 'Colour & picture' })).first().click();
+  await expect(dialog.getByTestId('picture-who')).toHaveText('Only you see your current picture.');
+  await dialog.getByRole('button', { name: 'Use the office picture' }).click();
+  await expect(page.locator('.tt-admin-hero-photo')).toHaveAttribute('src', 'https://files.test/office.webp');
 });

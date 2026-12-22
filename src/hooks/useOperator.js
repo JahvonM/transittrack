@@ -22,6 +22,10 @@ async function load(force = false) {
   return value;
 }
 
+// The dashboard picture this person sees: their own if they saved one (only
+// they see it), else their operator's, else '' (the app's own).
+export const bannerOf = (state) => state?.my_banner || state?.operator?.banner_url || "";
+
 export function resetOperatorCache() {
   cached = null;
 }
@@ -37,7 +41,7 @@ export function useOperator({ enabled = true } = {}) {
     return () => { live = false; listeners.delete(update); };
   }, [enabled]);
   const refresh = useCallback(() => load(true), []);
-  return { ...state, refresh };
+  return { ...state, banner: bannerOf(state), refresh };
 }
 
 // A main admin looks at another operator. The whole console reloads, so every

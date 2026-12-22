@@ -54,7 +54,7 @@ function ContactRow({ label, phone }) {
 export default function TodayTab({ today, driverName, onPickBus, onStartShift, onEndShift, onWalkaround, backupSentAt, onMessages, onDocuments, onDirectionChange, onMark, onSos, onCancelSos, onJobStep, driving = false, markingRef = "" }) {
   const view = useMemo(() => directionView(today), [today]);
   // The office's own picture (Admin → Overview → Customise), above Today.
-  const banner = useOperator().operator?.banner_url || "";
+  const banner = useOperator().banner;
   const home = view?.trip_direction === "to_home";
   const { buses = [], bus, route, pickups = [], shift, last_shift: lastShift, notices = [], contacts, workplace, walkaround } = view || {};
   const [panel, setPanel] = useState(null);

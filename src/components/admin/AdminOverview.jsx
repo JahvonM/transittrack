@@ -241,7 +241,7 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
   {/* Today: the van from above on the coast road, the day's headline and
       the main numbers. */}
   <section aria-label="Today" className="tt-admin-hero">
-   <img className="tt-admin-hero-photo" src={operator?.banner_url||"/images/van-top.webp"} alt="" width="1672" height="941" decoding="async" data-own={operator?.banner_url?"":undefined} />
+   <img className="tt-admin-hero-photo" src={operatorInfo.banner||"/images/van-top.webp"} alt="" width="1672" height="941" decoding="async" data-own={operatorInfo.banner?"":undefined} />
    <div>
     <p className="tt-admin-hero-date">{today(now)}{scope==="all"?"":", "+companyOf({company_id:scope})}</p>
     <h2 className="tt-admin-hero-title">Fleet<br />today</h2>
@@ -260,7 +260,7 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
   <div className="tt-admin-home tt-admin-board">
    {layout.sections.filter(sec=>!sec.hidden).map(sec=>{const body=section(sec.id);return body?<div key={sec.id} className={cn("tt-admin-board-item",sec.wide&&"tt-admin-board-wide")} data-section={sec.id}>{body}</div>:null;})}
   </div>
-  {customising&&<Suspense fallback={null}><CustomiseDashboard layout={layout} mine={!!mine} operator={operator} canEditLook={!!canEditLook} onClose={()=>setCustomising(false)} onSaved={operatorInfo.refresh} /></Suspense>}
+  {customising&&<Suspense fallback={null}><CustomiseDashboard layout={layout} mine={!!mine} myBanner={operatorInfo.my_banner||""} operator={operator} canEditLook={!!canEditLook} onClose={()=>setCustomising(false)} onSaved={operatorInfo.refresh} /></Suspense>}
   {tools}
  </div>;
 }

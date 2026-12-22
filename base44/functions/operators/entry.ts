@@ -22,6 +22,9 @@ import { ownerCodeIsSet, requireOwnerCode, setOwnerCode } from '../../shared/own
 //   save_my_dashboard { dashboard | null }
 //                              any admin: their own dashboard layout (null =
 //                              back to the office's)
+//   save_my_picture { banner_url }
+//                              anyone signed in: their own dashboard picture,
+//                              seen only by them ('' = back to the office's)
 //   make_admin { operator_id, email }
 //                              main admins: an existing account becomes an
 //                              admin of that operator
@@ -113,7 +116,7 @@ export default async function (req: Request) {
       const id = operatorOf(user) || (typeof user.operator_id === 'string' ? user.operator_id : '');
       let mine = id ? await db.TransportOperator.get(id).catch(() => null) : null;
       if (!mine) mine = (await all()).find((o: any) => o.is_default === true) || null;
-      const result: any = { operator: brandOf(mine), main_admin: isMainAdmin(user) };
+      const result: any = { operator: brandOf(mine), main_admin: isMainAdmin(user), my_banner: user.my_banner_url || '' };
       if (user.role === 'admin') {
         result.my_dashboard = cleanDashboard(user.dashboard_layout);
         result.can_edit_look = !!mine && (operatorOf(user) === mine.id || (isMainAdmin(user) && !operatorOf(user)));
@@ -132,6 +135,12 @@ export default async function (req: Request) {
       if (body.dashboard != null && !dashboard) fail(400, 'Send the dashboard sections');
       await db.User.update(user.id, { dashboard_layout: dashboard });
       return json({ my_dashboard: dashboard });
+    }
+
+    if (action === 'save_my_picture') {
+      const banner = cleanPicture(body.banner_url);
+      await db.User.update(user.id, { my_banner_url: banner });
+      return json({ my_banner: banner });
     }
 
     if (action === 'save_look') {

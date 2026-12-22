@@ -12,8 +12,9 @@ import { LINK_LABELS } from "@/components/admin/OverviewExtras";
 
 // Admin → Overview → Customise. Layout: put the sections in order, show or
 // hide them, half or full width; save for yourself, or for everyone in the
-// office. Look (the office's): its colour and dashboard picture, also used in
-// the staff app and on the driver phone.
+// office. Picture: across the top of the Overview, the staff app and the
+// driver phone; saved just for yourself (only you see it) or, by an admin of
+// the office, for everyone. Colour: the office's, for everyone.
 
 const LABEL = Object.fromEntries(DASHBOARD_SECTIONS.map((s) => [s.id, s.label]));
 const EXTRA = new Set(DASHBOARD_SECTIONS.filter((s) => s.extra).map((s) => s.id));
@@ -21,13 +22,14 @@ const SWATCHES = ["#1f8a70", "#0e7490", "#2563eb", "#7c3aed", "#db2777", "#dc262
 const errorText = (e, fallback) => e?.response?.data?.error || e?.message || fallback;
 const call = async (body) => { const { data } = await base44.functions.invoke("operators", body); if (data?.error) throw new Error(data.error); return data; };
 
-export default function CustomiseDashboard({ layout, mine, operator, canEditLook, onClose, onSaved }) {
+export default function CustomiseDashboard({ layout, mine, myBanner = "", operator, canEditLook, onClose, onSaved }) {
   const { toast } = useToast();
   const [tab, setTab] = useState("layout");
   const [sections, setSections] = useState(() => layout.sections.map((s) => ({ ...s })));
   const [links, setLinks] = useState(() => [...(layout.links || DEFAULT_LINKS)]);
   const [accent, setAccent] = useState(operator?.accent_color || "");
-  const [banner, setBanner] = useState(operator?.banner_url || "");
+  const [banner, setBanner] = useState(myBanner || operator?.banner_url || "");
+  const office = operator?.name || "your office";
   const [busy, setBusy] = useState("");
   const [dragging, setDragging] = useState(-1);
   const fileInput = useRef(null);
@@ -65,7 +67,7 @@ export default function CustomiseDashboard({ layout, mine, operator, canEditLook
           <DialogTitle>Customise dashboard</DialogTitle>
           <DialogDescription>Arrange the Overview your way. Save it for yourself, or for everyone in {operator?.name || "your office"}.</DialogDescription>
         </DialogHeader>
-        {canEditLook && <Segmented label="Customise" value={tab} onChange={setTab} options={[{ value: "layout", label: "Layout" }, { value: "look", label: "Colour & picture" }]} />}
+        <Segmented label="Customise" value={tab} onChange={setTab} options={[{ value: "layout", label: "Layout" }, { value: "look", label: canEditLook ? "Colour & picture" : "Picture" }]} />
 
         {tab === "layout" && <div className="space-y-4">
           <ol className="space-y-2" aria-label="Dashboard sections">
@@ -103,10 +105,11 @@ export default function CustomiseDashboard({ layout, mine, operator, canEditLook
           </div>
         </div>}
 
-        {tab === "look" && canEditLook && <div className="space-y-5">
+        {tab === "look" && <div className="space-y-5">
           <section className="space-y-2" aria-label="Dashboard picture">
             <h3 className="font-semibold">Dashboard picture</h3>
             <p className="text-body-sm text-muted-foreground">Across the top of the Overview, on the staff app's home card and on the driver phone. A wide photo works best.</p>
+            <p className="text-body-sm font-semibold" data-testid="picture-who">{myBanner ? "Only you see your current picture." : operator?.banner_url ? `Everyone in ${office} sees the current picture.` : "Everyone sees the app's own picture."}</p>
             <div className="relative overflow-hidden rounded-xl border bg-secondary" style={{ aspectRatio: "16 / 6" }}>
               <img src={banner || "/images/van-top.webp"} alt={banner ? "Your dashboard picture" : "The app's own picture"} className="h-full w-full object-cover" />
               {!banner && <span className="absolute bottom-2 left-2 rounded-full bg-background/80 px-2 py-0.5 text-caption">The app's own picture</span>}
@@ -116,10 +119,16 @@ export default function CustomiseDashboard({ layout, mine, operator, canEditLook
               <Button variant="outline" disabled={!!busy} onClick={() => fileInput.current?.click()}><ImagePlus className="mr-2 h-4 w-4" />{busy === "upload" ? "Uploading…" : banner ? "Change picture" : "Upload picture"}</Button>
               {banner && <Button variant="ghost" onClick={() => setBanner("")}><Trash2 className="mr-2 h-4 w-4" />Use the app's own</Button>}
             </div>
+            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+              {myBanner && <Button variant="ghost" disabled={!!busy} onClick={() => run("pic-reset", { action: "save_my_picture", banner_url: "" }, "Back to the office picture")}>Use the office picture</Button>}
+              <span className="flex-1" />
+              {canEditLook && <Button variant="outline" disabled={!!busy} onClick={() => run("pic-office", { action: "save_look", banner_url: banner }, `Picture saved for everyone in ${office}`)}>{busy === "pic-office" ? "Saving…" : "Save picture for everyone"}</Button>}
+              <Button disabled={!!busy || (!banner && !myBanner)} onClick={() => run("pic-mine", { action: "save_my_picture", banner_url: banner }, banner ? "Picture saved, only you see it" : "Back to the office picture")}>{busy === "pic-mine" ? "Saving…" : "Save picture for me"}</Button>
+            </div>
           </section>
-          <section className="space-y-2" aria-label="Colour">
+          {canEditLook && <section className="space-y-2" aria-label="Colour">
             <h3 className="font-semibold">Colour</h3>
-            <p className="text-body-sm text-muted-foreground">Buttons and highlights for everyone in {operator?.name || "your office"}. Light and dark mode each get a readable shade. People can still pick their own in Account → Appearance.</p>
+            <p className="text-body-sm text-muted-foreground">Buttons and highlights for everyone in {office}. Light and dark mode each get a readable shade. People can still pick their own in Account → Appearance.</p>
             <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Office colour">
               <button type="button" role="radio" aria-checked={!accent} onClick={() => setAccent("")} className={cn("min-h-[40px] rounded-full border px-3 text-body-sm", !accent && "border-primary bg-primary/10")}>App's own</button>
               {SWATCHES.map((c) => <button key={c} type="button" role="radio" aria-checked={accent === c} aria-label={`Colour ${c}`} onClick={() => setAccent(c)}
@@ -131,11 +140,11 @@ export default function CustomiseDashboard({ layout, mine, operator, canEditLook
               <span className="rounded-xl px-4 py-2 font-semibold" style={{ background: `hsl(${shade.dark})`, color: "hsl(205 55% 5%)" }}>Dark mode button</span>
               <span className="rounded-xl px-4 py-2 font-semibold" style={{ background: `hsl(${shade.light})`, color: "#fff" }}>Light mode button</span>
             </div>}
-          </section>
-          <div className="flex justify-end gap-2 border-t pt-3">
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button disabled={!!busy} onClick={() => run("look", { action: "save_look", accent_color: accent, banner_url: banner }, "Look saved")}>{busy === "look" ? "Saving…" : "Save look"}</Button>
-          </div>
+            <div className="flex justify-end gap-2 border-t pt-3">
+              <Button variant="ghost" onClick={onClose}>Cancel</Button>
+              <Button disabled={!!busy} onClick={() => run("look", { action: "save_look", accent_color: accent }, `Colour saved for everyone in ${office}`)}>{busy === "look" ? "Saving…" : "Save colour"}</Button>
+            </div>
+          </section>}
         </div>}
       </DialogContent>
     </Dialog>

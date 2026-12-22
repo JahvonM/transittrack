@@ -96,7 +96,7 @@ function systemAlert(title,body,tag) {
 
 export default function PassengerExperience({view,user,company,workplace,myVehicle,returning,tripState,pickupStop,stopsAway,timelineRoute,stopEtas,now,homeName,sharedStop,pickupPrompt,notice,chatUnread,stopAlerts,pushPermission,toggleStopAlerts,enableNotifications,setSheet,mapOpen,setMapOpen,renderMap,bookedTrips,cancelledTrips=[],pickupName,logout,lastSynced,offline,eta=null}) {
  // The office's own picture (Admin → Overview → Customise) behind the next-bus card.
- const banner=useOperator().operator?.banner_url||"";
+ const banner=useOperator().banner;
  const {toast}=useToast();
  const support=useSupportWhatsApp();
  const account=usePassengerAccount(user,company.id,view==="card");
