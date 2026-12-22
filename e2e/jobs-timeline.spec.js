@@ -73,6 +73,16 @@ test('the day board is a timeline: a row per bus, overlapping jobs stacked, a jo
   expect(errors).toEqual([]);
 });
 
+test('a job under the red now line still opens', async ({ page }) => {
+  // A tap lands in the middle of a block. Pin the clock to the middle of the
+  // 10:30 to 12:00 airport drop-off, so the now line crosses that very spot.
+  const now = new Date(); now.setHours(11, 15, 0, 0);
+  await page.clock.setFixedTime(now);
+  await open(page);
+  await page.getByRole('region', { name: 'Bus 12' }).getByRole('button', { name: /Airport drop-off/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
 test('the list is one tap away and the choice is remembered; phones start on the list', async ({ page }) => {
   await open(page);
   await page.getByRole('group', { name: 'Board layout' }).getByRole('button', { name: 'List' }).click();
