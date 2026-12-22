@@ -174,6 +174,84 @@ export function DispatchLayout({ feed, now }) {
   );
 }
 
+// Today's calendar: every job today in time order, the next one first in line.
+export function CalendarLayout({ feed, now }) {
+  const jobs = useMemo(() => [...(feed?.jobs || [])].sort((a, b) => String(a.scheduled_time || "").localeCompare(String(b.scheduled_time || ""))), [feed?.jobs]);
+  return (
+    <Panel title="Today" count={jobs.length}>
+      {down(feed, "jobs") ? <Unavailable what="jobs" /> : (
+        <FitList items={jobs} render={(j) => <JobRow job={j} now={now} late={j.past_time_not_started} />} empty="Nothing booked for today." />
+      )}
+    </Panel>
+  );
+}
+
+// Booking requests waiting for an answer, soonest pickup first.
+export function BookingsLayout({ feed }) {
+  const rows = feed?.bookings || [];
+  return (
+    <Panel title="Waiting for an answer" count={rows.length} tone={rows.length ? "warning" : undefined}>
+      {down(feed, "bookings") ? <Unavailable what="bookings" /> : (
+        <FitList
+          items={rows}
+          render={(b) => (
+            <div className="grid grid-cols-[6.4rem_minmax(0,1fr)] items-start gap-3 rounded-xl border border-border bg-background/40 px-3 py-2">
+              <BoardTime iso={b.requested_time} />
+              <div className="min-w-0">
+                <p className="truncate text-[1.1rem] font-semibold">{b.kind}{b.name ? ` · ${b.name}` : ""}</p>
+                <p className="line-clamp-2 text-[1rem] leading-snug">
+                  {b.pickup_name || "Pickup not set"}
+                  <ArrowRight className="mx-1 inline h-[1em] w-[1em] text-muted-foreground" aria-label="to" />
+                  {b.dropoff_name || "Drop-off not set"}
+                </p>
+                <p className="flex flex-wrap gap-x-3 truncate text-[0.95rem] text-muted-foreground">
+                  {b.company_name && <span>{b.company_name}</span>}
+                  {b.guests != null && <span>{b.guests} guest{b.guests === 1 ? "" : "s"}</span>}
+                  {b.flight_number && <span className="flex items-center gap-1"><Plane className="h-[1em] w-[1em]" aria-hidden="true" />{b.flight_number}</span>}
+                </p>
+              </div>
+            </div>
+          )}
+          empty="No requests waiting."
+        />
+      )}
+    </Panel>
+  );
+}
+
+// Notes and the to-do list: big, plain, read from across the room.
+export function NotesLayout({ feed }) {
+  const rows = feed?.notes || [];
+  return (
+    <Panel title="Notes" count={rows.length}>
+      {down(feed, "notes") ? <Unavailable what="notes" /> : (
+        <FitList items={rows} render={(n) => <p className="rounded-xl border border-border bg-background/40 px-4 py-3 text-[1.5rem] font-semibold leading-snug">{n.text}</p>} empty="No notes." />
+      )}
+    </Panel>
+  );
+}
+
+export function TodoLayout({ feed }) {
+  const rows = [...(feed?.notes || [])].sort((a, b) => Number(a.done) - Number(b.done));
+  const open = rows.filter((n) => !n.done).length;
+  return (
+    <Panel title="To-do" count={open} tone={open ? "warning" : undefined}>
+      {down(feed, "notes") ? <Unavailable what="the list" /> : (
+        <FitList
+          items={rows}
+          render={(n) => (
+            <p className={cn("flex items-center gap-4 rounded-xl border border-border bg-background/40 px-4 py-3 text-[1.5rem] font-semibold leading-snug", n.done && "text-muted-foreground line-through")}>
+              <span aria-hidden="true" className={cn("grid h-[1.6rem] w-[1.6rem] shrink-0 place-items-center rounded-md border-2 border-current text-[1.1rem]", n.done && "bg-muted")}>{n.done ? "✓" : ""}</span>
+              <span className="min-w-0 break-words">{n.text}</span>
+            </p>
+          )}
+          empty="Nothing to do."
+        />
+      )}
+    </Panel>
+  );
+}
+
 const SEVERITY_TONE = { critical: "danger", high: "warning", medium: "info", low: "neutral" };
 const SEVERITY_LABEL = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 

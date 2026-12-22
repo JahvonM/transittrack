@@ -1,0 +1,60 @@
+{
+  "name": "OfficeNote",
+  "type": "object",
+  "description": "A note or to-do item shown on the office TV and edited from the iPad (Admin \u2192 Office displays). Server-only: read and written through officeDisplay.",
+  "required": [
+    "kind",
+    "text"
+  ],
+  "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "note",
+        "todo"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "description": "Up to 300 characters."
+    },
+    "done": {
+      "type": "boolean",
+      "default": false,
+      "description": "To-do items only: ticked off."
+    },
+    "done_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "created_by_name": {
+      "type": "string"
+    }
+  },
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

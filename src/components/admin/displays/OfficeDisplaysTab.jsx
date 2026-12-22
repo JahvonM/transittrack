@@ -12,6 +12,8 @@ import { formatAge } from "@/components/system/status";
 import { LAYOUT_NAMES, clock } from "@/lib/officeDisplay";
 import { desktopDisplays } from "@/lib/officeDisplayDesktop";
 import OfficeDisplayEditor from "./OfficeDisplayEditor";
+import TvRemote from "./TvRemote";
+import NotesPanel from "./NotesPanel";
 import { useAuth } from "@/lib/AuthContext";
 import { isMainAdmin } from "@/lib/mainAdmin";
 
@@ -269,6 +271,19 @@ export default function OfficeDisplaysTab() {
     } finally { setBusyId(""); }
   };
 
+  // The iPad remote: change what a screen shows now (cameras start with it).
+  const show = async (d, layout) => {
+    setBusyId(d.id);
+    try {
+      const r = await call("show", { display_id: d.id, layout });
+      replace(r.display);
+      await load();
+      if (layout === "cameras") await act("camera_start", r.display);
+    } catch (e) {
+      toast({ title: "Couldn't change the screen", description: errorText(e, "Try again."), variant: "destructive" });
+    } finally { setBusyId(""); }
+  };
+
   const save = async (settings) => {
     setSaving(true);
     try {
@@ -298,6 +313,8 @@ export default function OfficeDisplaysTab() {
           <Button size="sm" variant="outline" onClick={load}>Try again</Button>
         </div>
       )}
+      {data && <TvRemote displays={data.displays} busyId={busyId} onShow={show} />}
+      {data && <NotesPanel />}
       {data && !data.displays.length ? (
         <EmptyState icon={MonitorX} title="No office displays yet" action={canManage ? <Button onClick={() => setEditing({})}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />Add display</Button> : null}>
           Add one for a TV on this computer or for a screen elsewhere in the office.

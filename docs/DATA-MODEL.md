@@ -98,6 +98,7 @@ Changing records through entityAccess:
 | [NotificationSetting](#notificationsetting) | `notification_setting` | server only | — | — | — | — | through other functions |
 | [OfficeDisplay](#officedisplay) | `office_display` | server only | — | — | — | — | through other functions |
 | [OfficeDisplayPairing](#officedisplaypairing) | `office_display_pairing` | server only | — | — | — | — | through other functions |
+| [OfficeNote](#officenote) | `office_note` | server only | — | — | — | — | through other functions |
 | [OwnerCode](#ownercode) | `owner_code` | server only | — | — | — | — | through other functions |
 | [Part](#part) | `part` | entityAccess | — | — | own company | all companies | all |
 | [PartDiagram](#partdiagram) | `part_diagram` | entityAccess | — | — | — | all companies | all |
@@ -1051,7 +1052,7 @@ An office monitor or TV showing a read-only operations view (Admin → Office di
 | `kind` | text | window: a monitor connected to the Windows computer running McSween Transport Desktop. paired: another computer or a TV browser paired with a code. One of: `window`, `paired`. Required. |
 | `company_ids` | jsonb (list) | Companies whose operations it may show. At least one. |
 | `vehicle_ids` | jsonb (list) | Only these buses (of those companies); empty means all of their buses. |
-| `layout` | text | One of: `fleet`, `cameras`, `dispatch`, `maintenance`. Default `"fleet"`. |
+| `layout` | text | One of: `fleet`, `cameras`, `dispatch`, `maintenance`, `calendar`, `bookings`, `notes`, `todo`. Default `"fleet"`. |
 | `rotate` | boolean | Switch between rotate_layouts (never the camera layout). |
 | `rotate_layouts` | jsonb (list) |  |
 | `rotate_seconds` | bigint |  |
@@ -1086,6 +1087,21 @@ A screen asking to be paired as an office display: a short-lived, single-use cod
 | `approved_by` | text |  |
 | `approved_at` | timestamptz |  |
 | `used_at` | timestamptz |  |
+
+### OfficeNote
+
+Table `office_note` · server functions only.
+
+A note or to-do item shown on the office TV and edited from the iPad (Admin → Office displays). Server-only: read and written through officeDisplay.
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
+| `kind` | text | One of: `note`, `todo`. Required. |
+| `text` | text | Up to 300 characters. Required. |
+| `done` | boolean | To-do items only: ticked off. Default `false`. |
+| `done_at` | timestamptz |  |
+| `created_by_name` | text |  |
 
 ### OwnerCode
 
