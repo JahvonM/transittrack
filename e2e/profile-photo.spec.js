@@ -73,11 +73,12 @@ for (const path of ['/privacy', '/terms']) test(`${path} is readable signed out,
   await expect(page.locator('main')).not.toContainText('draft');
   await expect(page.locator('main')).toContainText('Last updated');
   await expect(page.locator('main')).toContainText('Mc Sween’s Transport and Reside Co.');
-  await expect(page.locator('main')).toContainText('Reply to any email we have sent you about your ride.');
+  // The office email (shared/contactEmails.ts) until an admin saves another.
+  await expect(page.locator('main')).toContainText('Email: booking@mcsweenstransport.com');
   await expect(page.locator('main')).not.toContainText('[COMPANY');
   await expect(page.locator('main')).not.toContainText('[CONTACT');
   await expect(page.locator('main')).not.toContainText('[RETENTION');
-  expect(await page.locator('a[href^="mailto:"]').count()).toBe(0);
+  await expect(page.locator('a[href^="mailto:"]')).toHaveAttribute('href', 'mailto:booking@mcsweenstransport.com');
   if (path === '/terms') {
     await expect(page.locator('main')).toContainText('tell us as early as possible');
     await expect(page.locator('main')).not.toContainText('Cancelling is free');
