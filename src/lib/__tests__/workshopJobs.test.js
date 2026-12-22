@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  copySteps, jobData, jobForm, jobProblem, jobsUsingPart, jobWhen, knownProblems, newJobRecord, openFaultsFor, openJobsFor,
+  copySteps, faultProblem, jobData, jobForm, jobProblem, newFaultForm, newFaultRecord, jobsUsingPart, jobWhen, knownProblems, newJobRecord, openFaultsFor, openJobsFor,
   partLineProblem, partsSummary, pastFixes, qtyProblem, shelfChange, shelfProblem, sortJobs, startForm, stepProblem, stockAfter, visibleJobs,
 } from "../workshopJobs.js";
 import { workshopSearch } from "../workshopSearch.js";
@@ -56,6 +56,32 @@ describe("the job form", () => {
     expect(stepProblem("x".repeat(301), [])).toMatch(/300/);
     expect(stepProblem("One more", Array.from({ length: 60 }, () => ({ text: "s" })))).toMatch(/60 steps/);
     expect(copySteps([{ text: " Bleed ", done: true }, { text: "" }])).toEqual([{ text: "Bleed", done: false }]);
+  });
+});
+
+describe("reporting a fault in the Workshop", () => {
+  const bus = { kind: "bus", id: "bus-a", name: "St.George" };
+
+  it("needs words, keeps them in bounds and takes one of the four severities", () => {
+    expect(newFaultForm()).toEqual({ title: "", description: "", severity: "medium" });
+    expect(faultProblem(newFaultForm())).toBe("Say what's wrong.");
+    expect(faultProblem({ ...newFaultForm(), title: "   " })).toBe("Say what's wrong.");
+    expect(faultProblem({ ...newFaultForm(), title: "Rear door sticks" })).toBe("");
+    expect(faultProblem({ ...newFaultForm(), title: "x".repeat(121) })).toMatch(/too long \(up to 120/);
+    expect(faultProblem({ ...newFaultForm(), title: "Door", description: "x".repeat(2001) })).toMatch(/too long \(up to 2,000/);
+    for (const severity of ["low", "medium", "high", "critical"]) expect(faultProblem({ title: "Door", description: "", severity })).toBe("");
+    expect(faultProblem({ title: "Door", description: "", severity: "urgent" })).toBe("Choose how serious it is.");
+  });
+
+  it("saves an open fault on the bus, its words trimmed, and leaves the names to the server", () => {
+    expect(newFaultRecord(bus, { title: "  Rear door sticks ", description: " When cold ", severity: "high" })).toEqual({
+      vehicle_id: "bus-a", title: "Rear door sticks", description: "When cold", severity: "high", source: "manual", status: "open",
+    });
+  });
+
+  it("joins the bus's open faults once saved", () => {
+    const saved = { id: "f-new", vehicle_id: "bus-a", ...newFaultRecord(bus, { title: "Brake light out", description: "", severity: "medium" }) };
+    expect(openFaultsFor([saved], bus).map((f) => f.id)).toEqual(["f-new"]);
   });
 });
 

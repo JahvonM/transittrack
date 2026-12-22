@@ -359,6 +359,22 @@ async function cleanPartFields(db,ctx,data) {
  guideAmount(data,'min_stock',100_000);
  text(data,'bin_location',60);
 }
+// A fault reported in the app (the Workshop's Report a fault): it needs a bus
+// and words; the server copies the bus's name and its company's name and
+// says who reported it. (Walk-around faults are written by driverPhone.)
+const FAULT_SEVERITIES=new Set(['low','medium','high','critical']);
+async function cleanNewFault(db,ctx,data) {
+ if(typeof data.vehicle_id!=='string'||!data.vehicle_id) fail(400,'Choose the bus');
+ const bus=await db.Vehicle.get(data.vehicle_id).catch(()=>null);
+ if(!bus) fail(400,'Bus not found');
+ if(typeof data.title!=='string'||!data.title.trim()) fail(400,'Say what the fault is');
+ for(const [field,max] of [['title',120],['description',2000]]) text(data,field,max);
+ if(Object.hasOwn(data,'severity')&&!FAULT_SEVERITIES.has(data.severity)) fail(400,'Invalid severity');
+ const company=bus.company_id?await db.Company.get(bus.company_id).catch(()=>null):null;
+ data.vehicle_name=String(bus.name||'').slice(0,120);
+ data.company_name=String(company?.name||bus.company_name||'').slice(0,120);
+ data.reported_by=String(ctx.user.full_name||ctx.user.email||'').slice(0,120);
+}
 // A job stays on the vehicle it was started on, and the server copies that
 // vehicle's name. Who marked it done, and when, is the server's to say.
 const JOB_KINDS=new Set(['bus','car']);
@@ -835,6 +851,7 @@ async function prepare(db,ctx,name,input,existing=null) {
  }
  if(GUIDE_ENTITIES.has(name)) await cleanGuideRecord(db,ctx,name,data,existing);
  if(name==='Part') await cleanPartFields(db,ctx,data);
+ if(name==='Fault'&&!existing) await cleanNewFault(db,ctx,data);
  if(name==='WorkshopJob') await cleanWorkshopJob(db,ctx,data,existing);
  if(name==='WorkshopJobPart') await cleanJobPart(db,ctx,data,existing);
  if(name==='LostItemReport' && user.role!=='admin' && user.role!=='company') {

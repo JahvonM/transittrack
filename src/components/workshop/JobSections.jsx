@@ -7,8 +7,8 @@ import {
   dateText, jobForFault, jobsFor, knownProblems, openFaultsFor, partsOnJob, partsSummary, pastFixes, sortJobs,
 } from "@/lib/workshopJobs";
 import { Notice, pluralize, useWorkshop } from "@/components/workshop/kit";
-import { JobRow, NewJobSheet } from "@/components/workshop/JobSheets";
-import { Plus, RefreshCw, Search } from "lucide-react";
+import { JobRow, NewJobSheet, ReportFaultSheet } from "@/components/workshop/JobSheets";
+import { AlertTriangle, Plus, RefreshCw, Search } from "lucide-react";
 
 // A vehicle's Jobs (its open faults to start on, and its jobs) and its
 // Troubleshooting (the model's known problems, and the fixes done jobs on
@@ -29,6 +29,7 @@ function useStartFromAddress(jobs, faults) {
 export function JobsSection({ vehicle }) {
   const { jobs, jobParts, faults, missing, reload } = useWorkshop();
   const [starting, setStarting] = useState(null);
+  const [reporting, setReporting] = useState(false);
   const asked = useStartFromAddress(jobs, faults);
   const mine = useMemo(() => sortJobs(jobsFor(jobs, vehicle)), [jobs, vehicle]);
   const open = openFaultsFor(faults, vehicle);
@@ -39,6 +40,9 @@ export function JobsSection({ vehicle }) {
     <section aria-labelledby="jobs-title">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h3 id="jobs-title" className="flex-1 text-title-sm font-semibold">Jobs</h3>
+        {vehicle.kind === "bus" && (
+          <Button variant="outline" className="h-12 rounded-lg bg-card text-body" onClick={() => setReporting(true)}><AlertTriangle className="mr-1.5 h-5 w-5" aria-hidden="true" />Report a fault</Button>
+        )}
         <Button className="h-12 rounded-lg text-body" onClick={() => setStarting({})}><Plus className="mr-1.5 h-5 w-5" aria-hidden="true" />New job</Button>
       </div>
       {(missing.jobs || missing.faults) && (
@@ -78,6 +82,7 @@ export function JobsSection({ vehicle }) {
         </ul>
       )}
       {sheet && <NewJobSheet vehicle={vehicle} fault={sheet.fault || null} from={sheet.from || null} onClose={close} />}
+      {reporting && <ReportFaultSheet vehicle={vehicle} onClose={() => setReporting(false)} />}
     </section>
   );
 }
