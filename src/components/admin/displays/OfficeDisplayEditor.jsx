@@ -22,11 +22,12 @@ export const LAYOUT_HELP = {
   drivers: "Each bus with its driver and what they are doing.",
   clock: "A big clock and the next three pickups.",
   report: "The day so far: jobs done, late, drivers on shift, exceptions.",
+  flights: "Airport jobs with a flight number today, by landing or departure time.",
   staff: "Who works today, shift by shift, with times and buses. Names only if guest names are on.",
 };
 const BLANK = {
   name: "", kind: "window", layout: "fleet", company_ids: [], vehicle_ids: [], rotate: false, rotate_layouts: ["fleet", "dispatch"], rotate_seconds: 60,
-  theme: "dark", text_size: "large", density: "comfortable", show_driver_names: true, show_client_names: true, show_guest_names: false, show_alerts: true, auto_schedule: [], auto_on: true, camera_device_ids: [],
+  theme: "dark", text_size: "large", density: "comfortable", show_driver_names: true, show_client_names: true, show_guest_names: false, show_alerts: true, show_weather: true, auto_schedule: [], auto_on: true, camera_device_ids: [],
 };
 const toggle = (list, id, max = Infinity) => (list.includes(id) ? list.filter((x) => x !== id) : list.length >= max ? list : [...list, id]);
 
@@ -201,6 +202,7 @@ export default function OfficeDisplayEditor({ open, display, options, onClose, o
               <Toggle checked={form.show_driver_names} onChange={(v) => set({ show_driver_names: v })} title="Driver names" />
               <Toggle checked={form.show_client_names} onChange={(v) => set({ show_client_names: v })} title="Client names">Hotels and companies a job is for.</Toggle>
               <Toggle checked={form.show_alerts} onChange={(v) => set({ show_alerts: v })} title="Alerts banner">Late jobs, buses out of service and booking requests waiting, across the top.</Toggle>
+              <Toggle checked={form.show_weather} onChange={(v) => set({ show_weather: v })} title="Weather strip">Temperature, chance of rain and wind for St. George's, across the top.</Toggle>
               <Toggle checked={form.show_guest_names} onChange={(v) => set({ show_guest_names: v })} title="Guest and passenger names">Off unless the screen is somewhere only staff can see it.</Toggle>
             </div>
           </Field>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Bus, CalendarDays, ClipboardList, Clock, FileText, Inbox, IdCard, NotebookPen, Users, Video, Wand2 } from "lucide-react";
+import { Bus, CalendarDays, ClipboardList, Clock, FileText, Inbox, IdCard, NotebookPen, Plane, Users, Video, Wand2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
 
@@ -15,6 +15,7 @@ const TILES = [
   { layout: "drivers", label: "Drivers", detail: "Who drives which bus", icon: IdCard },
   { layout: "clock", label: "Clock", detail: "Next three pickups", icon: Clock },
   { layout: "report", label: "Day report", detail: "The day so far", icon: FileText },
+  { layout: "flights", label: "Flights", detail: "Landings and departures today", icon: Plane },
   { layout: "cameras", label: "Bus cameras", detail: "Map and live camera views", icon: Video },
   { layout: "notes", label: "Notes", detail: "Your notes, big on the TV", icon: NotebookPen },
   { layout: "todo", label: "To-do", detail: "Your list, tick things off", icon: ClipboardList },

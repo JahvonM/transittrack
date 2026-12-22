@@ -8,7 +8,7 @@
 import { onBoardCount } from './boardingEvents.ts';
 import { clockText, dayTypeOf, holidayOn, scheduleToday, shiftTimes, validTime, weekdayOf } from './staffSchedule.ts';
 
-export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report'];
+export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report', 'flights'];
 // Layouts the timetable can switch to (never the camera layout).
 export const SCHEDULABLE = LAYOUTS.filter((l) => l !== 'cameras');
 export const MAX_TIMETABLE = 8;
@@ -95,6 +95,7 @@ export function cleanSettings(input: any, { companies = [], vehicles = [], creat
     show_client_names: input?.show_client_names !== false,
     show_guest_names: input?.show_guest_names === true,
     show_alerts: input?.show_alerts !== false,
+    show_weather: input?.show_weather !== false,
     auto_schedule: cleanTimetable(input?.auto_schedule),
     auto_on: input?.auto_on !== false,
     camera_device_ids: ids(input?.camera_device_ids).slice(0, MAX_CAMERAS),
@@ -110,7 +111,7 @@ export function publicDisplay(d: any, now = Date.now()) {
     company_ids: d.company_ids || [], vehicle_ids: d.vehicle_ids || [], layout: d.layout || 'fleet',
     rotate: !!d.rotate, rotate_layouts: d.rotate_layouts || [], rotate_seconds: d.rotate_seconds || 60,
     theme: d.theme || 'dark', text_size: d.text_size || 'large', density: d.density || 'comfortable',
-    show_driver_names: d.show_driver_names !== false, show_client_names: d.show_client_names !== false, show_guest_names: d.show_guest_names === true, show_alerts: d.show_alerts !== false,
+    show_driver_names: d.show_driver_names !== false, show_client_names: d.show_client_names !== false, show_guest_names: d.show_guest_names === true, show_alerts: d.show_alerts !== false, show_weather: d.show_weather !== false,
     auto_schedule: cleanTimetable(d.auto_schedule), auto_on: d.auto_on !== false,
     blanked: !!d.blanked, camera_device_ids: d.camera_device_ids || [],
     connected: !!d.credential_hash && Date.parse(d.credential_expires_at) > now,
@@ -125,7 +126,7 @@ export function displaySettings(d: any) {
   return {
     id: p.id, name: p.name, kind: p.kind, layout: p.layout, rotate: p.rotate, rotate_layouts: p.rotate_layouts, rotate_seconds: p.rotate_seconds,
     theme: p.theme, text_size: p.text_size, density: p.density, blanked: p.blanked,
-    show_driver_names: p.show_driver_names, show_client_names: p.show_client_names, show_guest_names: p.show_guest_names, show_alerts: p.show_alerts, auto_schedule: p.auto_schedule, auto_on: p.auto_on,
+    show_driver_names: p.show_driver_names, show_client_names: p.show_client_names, show_guest_names: p.show_guest_names, show_alerts: p.show_alerts, show_weather: p.show_weather, auto_schedule: p.auto_schedule, auto_on: p.auto_on,
   };
 }
 
@@ -212,7 +213,7 @@ export function feedJobs(d: any, trips: any[], now = Date.now()) {
       id: t.id, kind: JOB_LABEL[t.job_type] || (t.route_name ? 'Route' : 'Trip'), route_name: t.job_type ? '' : text(t.route_name, 60), status: t.status || 'scheduled', scheduled_time: t.scheduled_time || null,
       started_at: t.started_at || null, arrived_at: t.arrived_at || null, completed_at: t.completed_at || null,
       vehicle_id: t.vehicle_id || '', vehicle_name: t.vehicle_name || '', driver_name: d.show_driver_names !== false ? t.driver_name || '' : '',
-      pickup_name: t.pickup_name || '', dropoff_name: t.dropoff_name || '', guests: num(t.guests), flight_number: t.flight_number || '',
+      pickup_name: t.pickup_name || '', dropoff_name: t.dropoff_name || '', guests: num(t.guests), flight_number: text(t.flight_number, 20), flight_time: t.flight_time || null,
       pickup_confirmed: !!t.pickup_signed_at, dropoff_confirmed: !!t.dropoff_signed_at,
       client_name: d.show_client_names !== false ? t.client_name || '' : '',
       guest_name: d.show_guest_names === true ? t.passenger_name || '' : '',

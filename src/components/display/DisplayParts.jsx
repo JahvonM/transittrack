@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toneOf } from "@/components/system/status";
+import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Sun, Wind } from "lucide-react";
+import { WEATHER_MS, readWeather, weatherUrl } from "@/lib/weather";
 import { cn } from "@/lib/utils";
 
 // Building blocks for office displays (/display). Sized in rem: the page sets
@@ -121,5 +123,40 @@ export function BigButton({ children, onClick, variant = "primary" }) {
     >
       {children}
     </button>
+  );
+}
+
+// The weather strip. Fetched by the screen itself from Open-Meteo every 15
+// minutes; if it can't be reached, the strip simply isn't shown.
+export function useWeather(enabled) {
+  const [weather, setWeather] = useState(null);
+  useEffect(() => {
+    if (!enabled) { setWeather(null); return undefined; }
+    let alive = true, last = 0;
+    const load = async () => {
+      try {
+        const res = await fetch(weatherUrl());
+        const w = res.ok ? readWeather(await res.json()) : null;
+        if (alive && w) { setWeather(w); last = Date.now(); }
+      } catch { /* keep the last reading */ }
+      if (alive && last && Date.now() - last > 3_600_000) setWeather(null);
+    };
+    load();
+    const t = setInterval(load, WEATHER_MS);
+    return () => { alive = false; clearInterval(t); };
+  }, [enabled]);
+  return weather;
+}
+
+const WEATHER_ICON = { sun: Sun, "cloud-sun": CloudSun, cloud: Cloud, fog: CloudFog, drizzle: CloudDrizzle, rain: CloudRain, storm: CloudLightning };
+export function WeatherStrip({ weather, className }) {
+  if (!weather) return null;
+  const Icon = WEATHER_ICON[weather.icon] || Cloud;
+  return (
+    <p role="status" aria-label="Weather" className={cn("flex items-center gap-x-5 text-[1.15rem] font-semibold", className)}>
+      <span className="flex items-center gap-2"><Icon className="h-[1.3em] w-[1.3em]" aria-hidden="true" />{weather.temp}°C · {weather.label}</span>
+      {weather.rainChance != null && <span className="flex items-center gap-2 text-muted-foreground"><Droplets className="h-[1.1em] w-[1.1em]" aria-hidden="true" />{weather.rainChance}% rain, next 6 h</span>}
+      {weather.wind != null && <span className="flex items-center gap-2 text-muted-foreground"><Wind className="h-[1.1em] w-[1.1em]" aria-hidden="true" />{weather.wind} km/h</span>}
+    </p>
   );
 }

@@ -215,8 +215,8 @@ export default async function (req: Request) {
           source('tablets', needs('fleet', 'cameras', 'drivers'), () => fdb.KioskDevice.filter({ ...inCompanies, status: 'active' }, '-last_seen', 300)),
           source('boardings', needs('fleet', 'drivers'), () => fdb.StaffCheckIn.filter({ ...inCompanies, created_date: { $gte: iso(now - BOARDING_LOOKBACK_MS) } }, '-created_date', 5000)),
           source('shifts', needs('fleet', 'dispatch', 'drivers', 'report'), () => fdb.DriverShift.filter(inCompanies, '-started_at', 150)),
-          source('jobs', alertsOn || needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
-          source('jobs', needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report'), () => fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
+          source('jobs', alertsOn || needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'flights'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
+          source('jobs', needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'flights'), () => fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
           source('exceptions', needs('dispatch', 'report'), () => fdb.RideException.filter({ ...inCompanies, at: { $gte: iso(from) } }, '-at', 100)),
           source('faults', needs('maintenance'), () => fdb.Fault.filter({ ...inCompanies, status: { $in: ['open', 'in_progress'] } }, '-created_date', 200)),
           source('maintenance', needs('maintenance'), () => fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)),
@@ -234,7 +234,7 @@ export default async function (req: Request) {
         if (needs('fleet', 'drivers')) out.on_board = feedOnBoard(d, checkIns, now);
         const jobList = feedJobs(d, trips, now);
         const bookingList = feedBookings(d, requests, now);
-        if (needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report')) { out.shifts = feedShifts(d, shifts); out.jobs = jobList; }
+        if (needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'flights')) { out.shifts = feedShifts(d, shifts); out.jobs = jobList; }
         out.alerts = feedAlerts(d, { vehicles: out.vehicles, jobs: jobList, bookings: bookingList });
         if (needs('staff')) {
           const rows = await Promise.all(companyIds.map(async (id: string) => ({ company_id: id, company_name: companies.find((c: any) => c?.id === id)?.name || '', ...(await scheduleRows(fdb, id)) })));

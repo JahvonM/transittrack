@@ -50,7 +50,8 @@
         "staff",
         "drivers",
         "clock",
-        "report"
+        "report",
+        "flights"
       ],
       "default": "fleet"
     },
@@ -111,6 +112,10 @@
     "show_alerts": {
       "type": "boolean",
       "description": "The banner across the top: late jobs, buses out of service, booking requests waiting. On unless turned off."
+    },
+    "show_weather": {
+      "type": "boolean",
+      "description": "Weather strip across the top (temperature, rain, wind). On unless turned off."
     },
     "auto_schedule": {
       "type": "array",
