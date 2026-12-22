@@ -1,0 +1,48 @@
+// What someone said to the iPad TV remote's mic, turned into one remote action:
+//   { type: "layout", layout }      like tapping a tile ("show the cameras")
+//   { type: "command", command }    next, previous, refresh, front
+//   { type: "blank", blanked }      screen off / on
+// or null when it isn't understood. Plain word matching, nothing sent anywhere
+// but the action itself (the browser does the speech-to-text).
+
+const LAYOUT_WORDS = [
+  ["cameras", /\b(camera|cameras|cams?|back cam(?:era)?s?|video)\b/],
+  ["todo", /\b(to[- ]?do|todos|tasks?|checklist|list)\b/],
+  ["notes", /\b(notes?|messages? board)\b/],
+  ["calendar", /\b(calendar|jobs|today'?s jobs|schedule|agenda)\b/],
+  ["bookings", /\b(bookings?|requests?|reservations?)\b/],
+  ["staff", /\b(staff|workers?|team|who works|on shift)\b/],
+  ["drivers", /\b(drivers?|driver board)\b/],
+  ["clock", /\b(clock|time|pickups?|next pick ?ups?)\b/],
+  ["report", /\b(report|day report|summary|today so far)\b/],
+  ["dispatch", /\b(dispatch)\b/],
+  ["maintenance", /\b(maintenance|repairs?|faults?|service|mechanics?)\b/],
+  ["fleet", /\b(fleet|map|buses|bus map|live map|where are the buses)\b/],
+  ["auto", /\b(auto|automatic|timetable|follow the timetable)\b/],
+];
+
+export function parseTvCommand(raw, { hasCameras = true, hasTimetable = true } = {}) {
+  const t = String(raw || "").toLowerCase().replace(/[.!?,]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  if (/\b(turn (?:it |the tv |the screen |tv |screen )?off|screen off|blank|go dark|hide (?:it|everything))\b/.test(t)) return { type: "blank", blanked: true };
+  if (/\b(turn (?:it |the tv |the screen |tv |screen )?(?:back )?on|screen on|wake up|unblank)\b/.test(t)) return { type: "blank", blanked: false };
+  if (/\b(refresh|reload|restart the page)\b/.test(t)) return { type: "command", command: "refresh" };
+  if (/\b(bring (?:it |the app )?(?:back|up|to the front)|open (?:the )?(?:app|mcsween)|show on (?:the )?tv|come back)\b/.test(t)) return { type: "command", command: "front" };
+  if (/\b(next|forward|skip)\b/.test(t)) return { type: "command", command: "next" };
+  if (/\b(back|previous|go back|last one|before)\b/.test(t)) return { type: "command", command: "previous" };
+  for (const [layout, re] of LAYOUT_WORDS) {
+    if (!re.test(t)) continue;
+    if (layout === "cameras" && !hasCameras) return null;
+    if (layout === "auto" && !hasTimetable) return null;
+    return { type: "layout", layout };
+  }
+  return null;
+}
+
+// What the remote says back, in plain words.
+export function describeTvAction(a, labels = {}) {
+  if (!a) return "";
+  if (a.type === "layout") return a.layout === "auto" ? "Following the timetable" : `Showing ${labels[a.layout] || a.layout}`;
+  if (a.type === "blank") return a.blanked ? "Screen turned off" : "Screen turned back on";
+  return { next: "Next screen", previous: "Previous screen", refresh: "Refreshing the TV", front: "Bringing the app to the front" }[a.command] || "";
+}
