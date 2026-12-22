@@ -182,3 +182,49 @@ describe('parts used on a job', () => {
     }
   });
 });
+
+describe('faults reported in the Workshop', () => {
+  const FAULT = { vehicle_id: 'bus-a', title: '  Rear door sticks ', description: 'When cold', severity: 'high', source: 'manual', status: 'open' };
+  const fault = (sdk, id) => sdk.tables.Fault.find((f) => f.id === id);
+
+  it('a mechanic reports one; the server names the bus, its company and who reported it', async () => {
+    const sdk = workshop('mechanic');
+    const made = await json(await call(sdk, { entity: 'Fault', operation: 'create', data: { ...FAULT, vehicle_name: 'Fake bus', company_name: 'Fake company', reported_by: 'Someone else' } }));
+    expect(made.status).toBe(200);
+    expect(fault(sdk, made.body.result.id)).toMatchObject({
+      vehicle_id: 'bus-a', vehicle_name: 'Bus A', company_id: 'a', company_name: 'A', reported_by: 'Caller',
+      title: 'Rear door sticks', description: 'When cold', severity: 'high', source: 'manual', status: 'open',
+    });
+  });
+
+  it('an administrator reports one too', async () => {
+    const sdk = workshop('admin');
+    const made = await json(await call(sdk, { entity: 'Fault', operation: 'create', data: FAULT }));
+    expect(made.status).toBe(200);
+    expect(fault(sdk, made.body.result.id)).toMatchObject({ vehicle_name: 'Bus A', company_id: 'a', reported_by: 'Caller' });
+  });
+
+  it('it needs a real bus, words and one of the four severities', async () => {
+    for (const data of [
+      { ...FAULT, vehicle_id: '' }, { ...FAULT, vehicle_id: 'no-such-bus' }, { ...FAULT, title: '   ' }, { ...FAULT, title: undefined },
+      { ...FAULT, title: 'x'.repeat(121) }, { ...FAULT, description: 'x'.repeat(2001) }, { ...FAULT, severity: 'urgent' },
+    ]) {
+      const sdk = workshop('mechanic');
+      expect((await call(sdk, { entity: 'Fault', operation: 'create', data })).status).toBe(400);
+      expect(sdk.writes).toEqual([]);
+    }
+  });
+
+  it.each(['staff', 'passenger', 'driver'])('%s cannot report one', async (role) => {
+    const sdk = workshop(role);
+    expect((await call(sdk, { entity: 'Fault', operation: 'create', data: FAULT })).status).toBe(403);
+    expect(sdk.writes).toEqual([]);
+  });
+
+  it('changing a fault later keeps working as before (who reported it stays)', async () => {
+    const sdk = workshop('mechanic');
+    sdk.tables.Fault[0].reported_by = 'Driver One';
+    expect((await call(sdk, { entity: 'Fault', operation: 'update', id: 'f1', data: { status: 'in_progress' } })).status).toBe(200);
+    expect(fault(sdk, 'f1')).toMatchObject({ status: 'in_progress', reported_by: 'Driver One', title: 'Brakes squeal' });
+  });
+});

@@ -12,7 +12,7 @@ import { findVehicle, visibleParts } from "@/lib/workshop";
 import { STATE_LABEL, odometerOf, odometerValue, reminderDaysFrom, servicesFor, ticksForJob, todayIso } from "@/lib/serviceDue";
 import { markServiceDone, raiseOdometer } from "@/components/workshop/serviceSaves";
 import {
-  JOB_TEXT_LIMITS, PART_TEXT_LIMITS, faultOpen, fromShelf, isOpen, jobData, jobForm, jobProblem, jobWhen, newJobRecord,
+  FAULT_SEVERITIES, FAULT_TEXT_LIMITS, JOB_TEXT_LIMITS, PART_TEXT_LIMITS, faultOpen, faultProblem, newFaultForm, newFaultRecord, fromShelf, isOpen, jobData, jobForm, jobProblem, jobWhen, newJobRecord,
   partLineProblem, partsOnJob, qtyText, shelfChange, shelfProblem, startForm, stepProgress, stockAfter,
 } from "@/lib/workshopJobs";
 import { EditSheet, FIELD, Field, pluralize, useWorkshop } from "@/components/workshop/kit";
@@ -141,6 +141,44 @@ export function NewJobSheet({ onClose, vehicle = null, fault = null, from = null
       )}
       {steps.length > 0 && <p className="rounded-xl bg-secondary px-3 py-2 text-body-sm">Starts with the {pluralize(steps.length, "step")} from “{from.title}”.</p>}
       <JobFields form={form} set={set} />
+    </EditSheet>
+  );
+}
+
+// Report a fault on a bus from the Workshop. It joins the bus's open faults
+// (Start a job) and the Faults lists, like one from a walk-around check.
+export function ReportFaultSheet({ vehicle, onClose }) {
+  const { toast } = useToast();
+  const { put } = useWorkshop();
+  const [form, setForm] = useState(newFaultForm);
+  const [saving, setSaving] = useState(false);
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const save = async () => {
+    setSaving(true);
+    try {
+      const saved = await base44.entities.Fault.create(newFaultRecord(vehicle, form));
+      put("faults", saved);
+      toast({ title: "Fault reported", description: `${form.title.trim()} · ${vehicle.name}` });
+      onClose();
+    } catch (e) {
+      toast({ title: "Couldn't report the fault", description: e?.message, variant: "destructive" });
+      setSaving(false);
+    }
+  };
+
+  return (
+    <EditSheet open onClose={onClose} title="Report a fault" description={vehicle.name} saveLabel="Report" saving={saving} problem={faultProblem(form)} onSave={save}>
+      <Field id="fault-title" label="What's wrong" hint="For example: Rear door sticks, or Brake light out">
+        <Input id="fault-title" className="h-12 text-body md:text-body" value={form.title} onChange={set("title")} maxLength={FAULT_TEXT_LIMITS.title} />
+      </Field>
+      <Field id="fault-description" label="Details" hint="Optional: when it happens, what you found">
+        <Textarea id="fault-description" rows={3} className="text-body md:text-body" value={form.description} onChange={set("description")} maxLength={FAULT_TEXT_LIMITS.description} />
+      </Field>
+      <Field id="fault-severity" label="How serious">
+        <select id="fault-severity" className={FIELD} value={form.severity} onChange={set("severity")}>
+          {FAULT_SEVERITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </Field>
     </EditSheet>
   );
 }
