@@ -18,6 +18,9 @@ describe("parseTvCommand", () => {
   it("understands the remote's buttons", () => {
     expect(parseTvCommand("next screen")).toEqual({ type: "command", command: "next" });
     expect(parseTvCommand("go back")).toEqual({ type: "command", command: "previous" });
+    expect(parseTvCommand("go home")).toEqual({ type: "command", command: "home" });
+    expect(parseTvCommand("take me to the home screen")).toEqual({ type: "command", command: "home" });
+    expect(describeTvAction({ type: "command", command: "home" })).toBe("Going to the TV's home screen");
     expect(parseTvCommand("refresh the TV")).toEqual({ type: "command", command: "refresh" });
     expect(parseTvCommand("bring the app back")).toEqual({ type: "command", command: "front" });
     expect(parseTvCommand("show on TV")).toEqual({ type: "command", command: "front" });
@@ -45,6 +48,7 @@ describe("commandToRun", () => {
   it("runs a recent command once", () => {
     expect(commandToRun(cmd("refresh", 5_000), "", now)).toBe("refresh");
     expect(commandToRun(cmd("refresh", 5_000), "abc", now)).toBeNull();
+    expect(commandToRun(cmd("home", 5_000), "", now)).toBe("home");
     expect(commandToRun(cmd("refresh", 3 * 60_000), "", now)).toBeNull();
     expect(commandToRun(cmd("reboot", 1_000), "", now)).toBeNull();
     expect(commandToRun(null, "", now)).toBeNull();

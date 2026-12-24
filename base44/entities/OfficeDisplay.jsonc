@@ -134,10 +134,10 @@
       "type": "object",
       "properties": {
         "id": { "type": "string" },
-        "name": { "type": "string", "enum": ["refresh", "front"] },
+        "name": { "type": "string", "enum": ["refresh", "front", "home"] },
         "at": { "type": "string", "format": "date-time" }
       },
-      "description": "The iPad remote's last one-off command for this screen: refresh (reload the page) or front (the McSween TV app comes back to the front). The screen runs each id once; ignored after 2 minutes."
+      "description": "The iPad remote's last one-off command for this screen: refresh (reload the page), front (the McSween TV app comes back to the front) or home (the McSween TV app opens the TV's home screen). The screen runs each id once; ignored after 2 minutes."
     },
     "status": {
       "type": "string",

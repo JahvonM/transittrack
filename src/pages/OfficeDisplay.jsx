@@ -10,7 +10,8 @@ import { BigButton, Chip, ScreenMessage, useNow } from "@/components/display/Dis
 import { BookingsLayout, CalendarLayout, ClockLayout, DispatchLayout, DriversLayout, FleetLayout, ReportLayout, MaintenanceLayout, NotesLayout, StaffLayout, TodoLayout } from "@/components/display/DisplayLayouts";
 import { CamerasLayout } from "@/components/display/DisplayCameras";
 import { cn } from "@/lib/utils";
-import { commandToRun, inTvApp, tvOpenFrontSetting, tvSetToken, tvStatus } from "@/lib/tvApp";
+import { commandToRun, inTvApp, tvGoHome, tvOpenFrontSetting, tvSetToken, tvStatus } from "@/lib/tvApp";
+import { listenForPokes } from "@/lib/displayPoke";
 
 // /display and /display/pair: an office monitor or TV.
 //
@@ -55,10 +56,12 @@ function useDisplayFeed(token) {
   useEffect(() => {
     setS({ feed: null, lastOkAt: 0, failures: 0, ended: "" });
     if (!token) return undefined;
-    let alive = true, timer = null, busy = false, failures = 0;
+    let alive = true, timer = null, busy = false, again = false, failures = 0;
     const schedule = (ms) => { clearTimeout(timer); timer = setTimeout(run, ms); };
     async function run() {
-      if (!alive || busy) return;
+      if (!alive) return;
+      // A nudge while a check is under way: check again straight after it.
+      if (busy) { again = true; return; }
       busy = true;
       try {
         const data = await fnCall("feed", { display_token: token });
@@ -75,7 +78,10 @@ function useDisplayFeed(token) {
         failures += 1;
         setS((p) => ({ ...p, failures }));
         schedule(statusOf(e) === 429 ? 30_000 : retryDelay(failures));
-      } finally { busy = false; }
+      } finally {
+        busy = false;
+        if (again && alive) { again = false; schedule(0); }
+      }
     }
     const wake = () => { if (document.visibilityState !== "hidden") schedule(0); };
     kick.current = () => schedule(0);
@@ -210,6 +216,11 @@ function DisplayScreen() {
   // the iPad while it is in the background (lib/tvApp.js).
   useEffect(() => { tvSetToken(ended ? "" : token); }, [token, ended]);
 
+  // The iPad remote's taps arrive at once over the screen's live channel
+  // (lib/displayPoke.js); without it the screen still checks every 15 s.
+  const pokeChannel = feed?.poke_channel;
+  useEffect(() => (pokeChannel && !ended ? listenForPokes(pokeChannel, refresh) : undefined), [pokeChannel, ended, refresh]);
+
   // One-off commands from the iPad remote, each carried out once. The id is
   // remembered across the reload, so a refresh doesn't repeat.
   const remote = display?.remote_command;
@@ -220,6 +231,7 @@ function DisplayScreen() {
     if (!run) return;
     store?.setItem("tt-display-command", remote.id);
     if (run === "refresh") window.location.reload();
+    if (run === "home") tvGoHome();
   }, [remote?.id]);
 
   // The TV app goes straight to its pairing code: no button to reach with a remote.

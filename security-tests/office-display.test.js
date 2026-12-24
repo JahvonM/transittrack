@@ -2,7 +2,7 @@
 // a display credential can and cannot do, what a screen is sent, pairing, and
 // the camera safeguards. Simulated server tests; no real screens or tablets.
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
-import {load, request, digest} from './helpers.js';
+import {load, request, digest, budgetFetchFixture} from './helpers.js';
 
 const NOW = Date.parse('2026-11-01T16:00:00.000Z'); // 12:00 in Grenada
 const at = (ms) => new Date(NOW + ms).toISOString();
@@ -502,6 +502,80 @@ describe('the iPad remote and the McSween TV app', () => {
     expect((await call({action: 'command', display_id: d.id, command: 'reboot'}, 'admin-1')).status).toBe(400);
     expect((await call({action: 'remote', display_token: 'f'.repeat(64)}, null)).status).toBe(401);
     expect(row(d.id).remote_command).toBeUndefined();
+  });
+});
+
+describe('nudging a screen to check now (live channel)', () => {
+  const listen = () => {
+    const pokes = [];
+    const base = budgetFetchFixture(c);
+    c.atomicFetch = async (url, init) => {
+      if (String(url).includes('/realtime/')) { pokes.push({url: String(url), init, body: JSON.parse(init.body)}); return new Response('', {status: 202}); }
+      return base(url, init);
+    };
+    fn = load('officeDisplay', c).default;
+    return pokes;
+  };
+  const expectedChannel = (d) => 'office-tv-' + digest('office-tv-poke:' + row(d.id).credential_hash).slice(0, 40);
+
+  it('a screen learns its own channel from its feed, and it changes when the screen is set up again', async () => {
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    const first = (await feed(token)).body.poke_channel;
+    expect(first).toBe(expectedChannel(d));
+    expect(first).toMatch(/^office-tv-[a-f0-9]{40}$/);
+    expect(first).not.toContain(row(d.id).credential_hash.slice(0, 12));
+    const again = await openWindow(d.id);
+    expect((await feed(again)).body.poke_channel).not.toBe(first);
+    // Admins' lists never carry it.
+    expect(JSON.stringify((await call({action: 'list'}, 'admin-1')).body)).not.toContain('office-tv-');
+  });
+
+  it('every change from the iPad nudges that screen once, with nothing in the nudge', async () => {
+    const pokes = listen();
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    pokes.length = 0;
+    const channel = expectedChannel(d);
+    for (const body of [{action: 'show', layout: 'dispatch'}, {action: 'command', command: 'next'}, {action: 'command', command: 'home'}, {action: 'blank', blanked: true}]) {
+      expect((await call({...body, display_id: d.id}, 'admin-1')).status).toBe(200);
+    }
+    expect(pokes).toHaveLength(4);
+    for (const p of pokes) {
+      expect(p.url).toBe('https://example.supabase.co/realtime/v1/api/broadcast');
+      expect(p.init.headers.apikey).toBe('sb_secret_synthetic-test-key-never-real');
+      expect(p.body).toEqual({messages: [{topic: channel, event: 'check', payload: {}, private: false}]});
+    }
+    expect(row(d.id).remote_command).toMatchObject({name: 'home'});
+    expect(c.tables.AuditLog.some((a) => /home screen/.test(a.summary))).toBe(true);
+    // Notes reach every screen; reading the list nudges nobody.
+    pokes.length = 0;
+    await call({action: 'notes_add', kind: 'note', text: 'Bus 4 in for service'}, 'admin-1');
+    expect(pokes).toHaveLength(1);
+    await call({action: 'list'}, 'admin-1');
+    await call({action: 'notes_list'}, 'admin-1');
+    expect(pokes).toHaveLength(1);
+    // Revoking nudges the old screen so it learns straight away.
+    await call({action: 'revoke', display_id: d.id}, 'admin-1');
+    expect(pokes.at(-1).body.messages[0].topic).toBe(channel);
+    expect((await feed(token)).status).toBe(401);
+  });
+
+  it('a nudge that fails changes nothing, and a screen that was never set up is not nudged', async () => {
+    const base = budgetFetchFixture(c);
+    c.atomicFetch = async (url, init) => (String(url).includes('/realtime/') ? Promise.reject(new Error('offline')) : base(url, init));
+    fn = load('officeDisplay', c).default;
+    const d = await addDisplay();
+    expect((await call({action: 'show', display_id: d.id, layout: 'clock'}, 'admin-1')).status).toBe(200);
+    await openWindow(d.id);
+    expect((await call({action: 'command', display_id: d.id, command: 'refresh'}, 'admin-1')).status).toBe(200);
+    expect(row(d.id).remote_command).toMatchObject({name: 'refresh'});
+  });
+
+  it('the TV app asks every 4 s while in the background', async () => {
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    expect((await call({action: 'remote', display_token: token}, null)).body.next_remote_ms).toBe(4000);
   });
 });
 

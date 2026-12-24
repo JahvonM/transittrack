@@ -99,11 +99,26 @@ layout tile to show it straight away, or use the buttons under the tiles.
 | Back / Next | Steps through the screens (Fleet, Calendar, Bookings, Staff, Drivers, Clock, Report, Dispatch, Maintenance, Notes, To-do; Cameras only where the display has cameras). Picking a screen stops rotation and the timetable; the Auto tile turns the timetable back on. |
 | Refresh TV | Reloads the page on the TV once, within about 15 s. |
 | Show on TV | The McSween TV app comes back to the front, even if someone opened YouTube or another input app on the TV. Only for a TV running the McSween TV app (below). |
+| TV home | The McSween TV app leaves the office screen for the TV's home screen, like the Home button on the TV's own remote. |
 | Screen off / Turn screen on | Blanks the TV (it receives nothing but its own name) and brings it back. |
-| Speak | Tap and say what you want: "show the cameras", "next screen", "go back", "refresh", "open the app", "turn the screen off", "turn it back on". Safari turns the speech into text; the words are matched on the iPad and nothing else is sent anywhere. |
+| Speak | Tap and say what you want: "show the cameras", "next screen", "go back", "refresh", "open the app", "go home", "turn the screen off", "turn it back on". Safari turns the speech into text; the words are matched on the iPad and nothing else is sent anywhere. |
 
-Refresh TV and Show on TV are one-off commands: the TV runs each one once, and
-ignores one that is more than 2 minutes old (for example if the TV was off).
+Refresh TV, Show on TV and TV home are one-off commands: the TV runs each one
+once, and ignores one that is more than 2 minutes old (for example if the TV
+was off).
+
+**How fast**: a tap on the iPad reaches the screen in about 1–2 seconds. After
+each change the server nudges the screen's own live channel (Supabase Realtime,
+a public broadcast topic named from the screen's credential and sent only to
+that screen); the nudge carries nothing, and the screen then fetches its feed as
+usual. At most one nudge-triggered check every 1.5 s. If the live channel can't
+be reached, the screen still checks every 15 s. Show on TV while the McSween TV
+app is in the background takes up to about 4 s.
+
+**A full remote on the iPad** (Home, Back, arrows, volume and typing in any TV
+app): an iPad can't act as a Bluetooth remote, but the free Google TV app (its
+Remote button) or another Android TV remote app works over Wi-Fi when the iPad
+and TV are on the same network.
 
 ## McSween TV app (Android TV)
 
@@ -136,10 +151,11 @@ mcsweenstransport.com/tv. Most changes are to the website, which the app loads
 fresh, so the TV usually needs nothing. When the app itself changes, repeat
 steps 2–4; it installs over the old copy and keeps its pairing.
 
-**How Show on TV works**: while the app runs, a small background service asks
-the server every 15 s whether the iPad sent Show on TV (`officeDisplay`
+**How Show on TV works**: while the app is in the background, a small service
+asks the server every 4 s whether the iPad sent Show on TV (`officeDisplay`
 `remote`, with the screen's own credential, counted in the screen's 40-a-minute
-limit). Android lets a background app come to the front only with Display over
+limit). While the office screen is showing it makes no calls: the page hears
+the iPad itself. Android lets a background app come to the front only with Display over
 other apps allowed. The TV shows a quiet "Listening for the iPad remote"
 notification while that service runs.
 
@@ -229,7 +245,8 @@ office PC after the merge.
 | Pairing code expiry, wrong code, too many codes | Passed | Not yet checked |
 | A TV's own browser pairs and shows a layout | Not simulated | Not yet checked |
 | Leave a display running overnight: no growing memory, one request per 15 s | Not simulated | Not yet checked (Task Manager → memory) |
-| iPad remote: Back, Next, Refresh TV, Screen off/on, Speak | Passed (browser) | Not yet checked |
+| iPad remote: Back, Next, Refresh TV, TV home, Screen off/on, Speak | Passed (browser) | Not yet checked |
+| A tap on the iPad shows on the TV within about 2 s | Live channel checked against the real project (0.3 s) | Not yet checked |
 | McSween TV: installs from mcsweenstransport.com/tv with Downloader, pairs, fills the screen | Build checks only | Not yet checked |
 | McSween TV: opens by itself after the TV is turned off at the wall and back on | Not simulated | Not yet checked |
 | McSween TV: Show on TV brings it forward from YouTube / another input | Not simulated | Not yet checked |

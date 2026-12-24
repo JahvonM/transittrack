@@ -26,11 +26,17 @@ export async function tvOpenFrontSetting() {
   try { return (await TvBridge.openFrontSetting())?.opened === true; } catch { return false; }
 }
 
+// The iPad's "TV home": leave the office screen for the TV's home screen.
+export async function tvGoHome() {
+  if (!inTvApp()) return false;
+  try { return (await TvBridge.goHome())?.done === true; } catch { return false; }
+}
+
 // A one-off command from the iPad remote that this page should carry out now:
 // recent, not already done (the page remembers the last id it ran).
 export function commandToRun(command, lastRunId, now = Date.now()) {
   if (!command || typeof command.id !== "string" || command.id === lastRunId) return null;
   const at = Date.parse(command.at);
   if (!(at > now - 2 * 60_000)) return null;
-  return command.name === "refresh" || command.name === "front" ? command.name : null;
+  return ["refresh", "front", "home"].includes(command.name) ? command.name : null;
 }

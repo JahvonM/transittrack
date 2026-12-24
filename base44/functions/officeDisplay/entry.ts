@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.57';
+import { secrets } from 'base44:runtime';
 import { forOperator, forOperatorId } from '../../shared/operators.ts';
 import { reserveAttempt } from '../../shared/atomicOps.ts';
 import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding } from '../../shared/tabletStreaming.ts';
@@ -7,7 +8,7 @@ import { isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/mainAdmin.ts';
 import { scheduleRows } from '../../shared/staffScheduleData.ts';
 import {
   FEED_MS, LAYOUTS, REMOTE_COMMANDS, remoteCommand, stepLayout, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
-  NOTES_MAX_PER_KIND, NOTE_KINDS, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
+  NOTES_MAX_PER_KIND, NOTE_KINDS, pokeChannel, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
   feedAlerts, feedBookings, feedStaff, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
   publicDisplay, randomToken, sha256Hex,
 } from '../../shared/officeDisplay.ts';
@@ -54,7 +55,25 @@ const idOf = (v: unknown) => (typeof v === 'string' && ID.test(v) ? v : null);
 const idList = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map(idOf).filter(Boolean) as string[])] : []);
 const same = (a: string[] = [], b: string[] = []) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 
+// Nudges the screens' live channels (pokeChannel) so they fetch their feed
+// now. Best effort: a screen that misses it still checks every 15 s.
+async function poke(displays: any[]) {
+  const url = secrets.get('TT_ATOMIC_STORE_URL')?.trim().replace(/\/+$/, ''), key = secrets.get('TT_ATOMIC_SERVICE_ROLE_KEY')?.trim();
+  if (!url?.startsWith('https://') || !key) return;
+  const topics = [...new Set((await Promise.all(displays.map((d) => pokeChannel(d?.credential_hash)))).filter(Boolean))];
+  if (!topics.length) return;
+  await fetch(`${url}/realtime/v1/api/broadcast`, {
+    method: 'POST',
+    headers: { apikey: key, ...(key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${key}` }), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages: topics.map((topic) => ({ topic, event: 'check', payload: {}, private: false })) }),
+    signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(2500) : undefined,
+  }).catch(() => {});
+}
+const NO_POKE = ['list', 'window_renew', 'notes_list'];
+
 export default async function (req: Request) {
+  // Screens an administrator's request changed: poked once it's done.
+  const touched: any[] = [];
   try {
     if (req.method !== 'POST') return json({ error: 'POST required' }, 405);
     if (Number(req.headers.get('Content-Length') || 0) > 80_000) return json({ error: 'Request too large' }, 413);
@@ -189,7 +208,7 @@ export default async function (req: Request) {
 
       if (action === 'feed') {
         if (now - (Date.parse(d.last_seen_at) || 0) > SEEN_WRITE_MS) await db.OfficeDisplay.update(d.id, { last_seen_at: iso(now) }).catch(() => {});
-        const head = { display: displaySettings(d), access_until: d.credential_expires_at, generated_at: iso(now), next_feed_ms: FEED_MS };
+        const head = { display: displaySettings(d), access_until: d.credential_expires_at, generated_at: iso(now), next_feed_ms: FEED_MS, poke_channel: await pokeChannel(d.credential_hash) };
         if (d.blanked) {
           if ((d.camera_sessions || []).length) await stopCameras(d, actor, 'screen blanked');
           return json({ ...head, blanked: true });
@@ -254,7 +273,7 @@ export default async function (req: Request) {
       }
       // The McSween TV app checks this small call in the background, so the
       // iPad's "Show on TV" can bring it back to the front (src/tv in android/).
-      if (action === 'remote') return json({ command: remoteCommand(d, now), blanked: !!d.blanked, next_remote_ms: 15_000 });
+      if (action === 'remote') return json({ command: remoteCommand(d, now), blanked: !!d.blanked, next_remote_ms: 4_000 });
       if (action === 'camera_status') {
         const views = [];
         for (const c of d.camera_sessions || []) { const r = await cameraCheck(c.session_id); views.push(cameraView(r.s, c.device_id)); }
@@ -308,6 +327,7 @@ export default async function (req: Request) {
       const key = idOf(id);
       const d = key ? await adb.OfficeDisplay.get(key).catch(() => null) : null;
       if (!d) fail(404, 'That display was not found');
+      if (!NO_POKE.includes(action)) touched.push(d);
       return d;
     };
     const view = async (d: any) => {
@@ -385,6 +405,7 @@ export default async function (req: Request) {
         return json({ notes: feedNotes(rows) });
       }
       if (action === 'notes_add') {
+        touched.push(...(await adb.OfficeDisplay.list('name', MAX_DISPLAYS + 5)));
         const kind = kindOf(body.kind);
         const t = String(body.text ?? '').replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
         if (!kind) fail(400, 'Choose note or to-do.');
@@ -394,6 +415,8 @@ export default async function (req: Request) {
         const created = await adb.OfficeNote.create({ kind, text: t, done: false, created_by_name: String(admin.full_name || admin.display_name || '').slice(0, 60) });
         return json({ note: feedNotes([created])[0] });
       }
+      // Any screen may be showing Notes or To-do.
+      touched.push(...(await adb.OfficeDisplay.list('name', MAX_DISPLAYS + 5)));
       const noteId = idOf(body.note_id);
       const note = noteId ? await adb.OfficeNote.get(noteId).catch(() => null) : null;
       if (!note) fail(404, 'That item was not found.');
@@ -456,7 +479,7 @@ export default async function (req: Request) {
       if (!REMOTE_COMMANDS.includes(command)) fail(400, 'Choose what the screen should do.');
       const remote_command = { id: crypto.randomUUID(), name: command, at: iso(now) };
       await adb.OfficeDisplay.update(d.id, { remote_command });
-      await audit(admin, `Office display ${command === 'front' ? 'brought to the front' : 'refreshed'} · ${d.name}`, d.id);
+      await audit(admin, `Office display ${command === 'front' ? 'brought to the front' : command === 'home' ? "sent to the TV's home screen" : 'refreshed'} · ${d.name}`, d.id);
       return json({ display: await view({ ...d, remote_command }) });
     }
     if (action === 'revoke') {
@@ -546,5 +569,7 @@ export default async function (req: Request) {
   } catch (e: any) {
     const status = e?.status && e.status < 500 ? e.status : 503;
     return json({ error: status < 500 ? e.message : 'Office displays are unavailable right now. Try again shortly.', ...(e?.code ? { code: e.code } : {}) }, status);
+  } finally {
+    if (touched.length) await poke(touched).catch(() => {});
   }
 }

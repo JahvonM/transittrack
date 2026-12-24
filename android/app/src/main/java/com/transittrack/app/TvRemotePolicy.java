@@ -7,7 +7,9 @@ import org.json.JSONObject;
 final class TvRemotePolicy {
     private TvRemotePolicy() {}
 
-    static final long DEFAULT_WAIT_MS = 15_000;
+    static final long DEFAULT_WAIT_MS = 5_000;
+    /** While the office screen is showing, the page itself hears the iPad: no calls. */
+    static final long VISIBLE_WAIT_MS = 2_000;
     static final long ERROR_WAIT_MS = 30_000;
 
     /** A valid display credential: 64 hex characters, as the page stores it. */
@@ -32,9 +34,9 @@ final class TvRemotePolicy {
         return id.isEmpty() || id.length() > 64 ? null : id;
     }
 
-    /** How long to wait before asking again: the server's hint, kept between 5 s and 60 s. */
+    /** How long to wait before asking again: the server's hint, kept between 3 s and 60 s. */
     static long nextWait(JSONObject answer) {
         long ms = answer == null ? DEFAULT_WAIT_MS : answer.optLong("next_remote_ms", DEFAULT_WAIT_MS);
-        return Math.max(5_000, Math.min(60_000, ms));
+        return Math.max(3_000, Math.min(60_000, ms));
     }
 }

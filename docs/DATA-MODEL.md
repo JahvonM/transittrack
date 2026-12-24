@@ -1068,7 +1068,7 @@ An office monitor or TV showing a read-only operations view (Admin → Office di
 | `auto_schedule` | jsonb (list) | Timetable: from each time, the screen shows that layout (up to 8). Used while auto_on is true. |
 | `auto_on` | boolean | Follow the timetable. Turned off when someone picks a layout on the iPad remote; the Auto tile turns it back on. |
 | `blanked` | boolean |  |
-| `remote_command` | jsonb | The iPad remote's last one-off command for this screen: refresh (reload the page) or front (the McSween TV app comes back to the front). The screen runs each id once; ignored after 2 minutes. |
+| `remote_command` | jsonb | The iPad remote's last one-off command for this screen: refresh (reload the page), front (the McSween TV app comes back to the front) or home (the McSween TV app opens the TV's home screen). The screen runs each id once; ignored after 2 minutes. |
 | `status` | text | One of: `active`, `revoked`. Default `"active"`. |
 | `credential_hash` | text |  |
 | `credential_expires_at` | timestamptz |  |
