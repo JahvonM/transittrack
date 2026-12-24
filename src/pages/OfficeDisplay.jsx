@@ -6,8 +6,8 @@ import { formatAge } from "@/components/system/status";
 import {
   LAYOUT_NAMES, baseFontPx, bannerItems, clock, timetableLayout, connection, forgetToken, readStoredToken, retryDelay, rotation, storeToken,
 } from "@/lib/officeDisplay";
-import { BigButton, Chip, ScreenMessage, useNow } from "@/components/display/DisplayParts";
-import { BookingsLayout, BriefingLayout, CalendarLayout, CheckinsLayout, ClockLayout, DispatchLayout, DriversLayout, ExpiryLayout, FleetLayout, FuelLayout, ReportLayout, MaintenanceLayout, NotesLayout, NoticesLayout, PickupsLayout, ScoreboardLayout, StaffLayout, TodoLayout, WeekLayout } from "@/components/display/DisplayLayouts";
+import { BigButton, Chip, ScreenMessage, WeatherStrip, useNow, useWeather } from "@/components/display/DisplayParts";
+import { BookingsLayout, BriefingLayout, CalendarLayout, CheckinsLayout, ClockLayout, DispatchLayout, DriversLayout, ExpiryLayout, FleetLayout, FlightsLayout, FuelLayout, ReportLayout, MaintenanceLayout, NotesLayout, NoticesLayout, PickupsLayout, ScoreboardLayout, StaffLayout, TodoLayout, WeekLayout } from "@/components/display/DisplayLayouts";
 import { CamerasLayout } from "@/components/display/DisplayCameras";
 import { cn } from "@/lib/utils";
 import { commandToRun, inTvApp, tvGoHome, tvOpenFrontSetting, tvSetToken, tvSpeak, tvStatus } from "@/lib/tvApp";
@@ -169,6 +169,7 @@ function DisplayScreen() {
   const online = useOnline();
   const now = useNow(5_000);
   const display = feed?.display;
+  const weather = useWeather(!!display && !display.blanked && display.show_weather !== false);
   useScreenScale(display?.text_size || "large");
   const conn = connection({ lastOkAt, failures, now, online });
 
@@ -315,6 +316,7 @@ function DisplayScreen() {
           Not updating. Showing the last update from {clock(new Date(lastOkAt).toISOString())}; reconnecting.
         </p>
       )}
+      <WeatherStrip weather={weather} className="mx-5 mb-2 shrink-0" />
       {banner.length > 0 && (
         <div role="status" aria-live="polite" aria-label="Alerts" className="mx-5 mb-3 flex shrink-0 flex-wrap gap-2">
           {banner.map((a) => <Chip key={a.key} tone={a.tone} icon={TriangleAlert} className="text-[1.15rem]">{a.text}</Chip>)}
@@ -356,6 +358,7 @@ function DisplayScreen() {
         {layout === "notes" && <NotesLayout feed={feed} />}
         {layout === "todo" && <TodoLayout feed={feed} />}
         {layout === "staff" && <StaffLayout feed={feed} />}
+        {layout === "flights" && <FlightsLayout feed={feed} now={now} />}
         {layout === "drivers" && <DriversLayout feed={feed} now={now} />}
         {layout === "clock" && <ClockLayout feed={feed} now={now} />}
         {layout === "report" && <ReportLayout feed={feed} now={now} />}

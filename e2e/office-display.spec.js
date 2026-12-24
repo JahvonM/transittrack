@@ -18,7 +18,7 @@ function displayServer(overrides = {}) {
   const feed = () => {
     const now = Date.now(), at = (ms) => new Date(now + ms).toISOString(), MIN = 60_000;
     const display = { id: "d1", name: "Office TV", kind: "paired", layout: state.layout, rotate: state.rotate, rotate_layouts: state.rotate_layouts, rotate_seconds: 60,
-      theme: state.theme, text_size: state.text_size, density: state.density, blanked: state.blanked, auto_schedule: state.auto_schedule || [], auto_on: state.auto_on !== false, show_driver_names: true, show_client_names: true, show_guest_names: false, remote_command: state.remote_command || null, message: state.message || null };
+      theme: state.theme, text_size: state.text_size, density: state.density, blanked: state.blanked, auto_schedule: state.auto_schedule || [], auto_on: state.auto_on !== false, show_weather: state.weather !== false, show_driver_names: true, show_client_names: true, show_guest_names: false, remote_command: state.remote_command || null, message: state.message || null };
     const head = { display, access_until: at(30 * 86_400_000), generated_at: at(0), next_feed_ms: 15_000, blanked: state.blanked || !!state.asleep, ...(state.asleep ? { asleep: state.asleep } : {}) };
     if (state.blanked || state.asleep) return head;
     return {
@@ -88,6 +88,7 @@ function displayServer(overrides = {}) {
 
 async function open(page, server, { path = "/display", stored = true, bridge = false } = {}) {
   await mockFleet(page, { signedIn: false });
+  await page.route("https://api.open-meteo.com/**", (route) => route.fulfill({ json: { current: { temperature_2m: 29.4, weather_code: 2, wind_speed_10m: 17 }, hourly: { precipitation_probability: [10, 40, 25, 5, 0, 0] } } }));
   await page.route("**/functions/v1/officeDisplay", async (route) => {
     const { status, json } = server.handle(route.request().postDataJSON());
     await route.fulfill({ status, json });
@@ -276,6 +277,28 @@ test("the timetable picks the screen by the time of day, and the remote's choice
   server.state.auto_on = false;
   await page.reload();
   await expect(page.locator("main")).not.toContainText("Next pickups");
+});
+
+test("the weather strip shows the temperature, rain chance and wind, and can be switched off", async ({ page }) => {
+  await open(page, displayServer({ layout: "fleet" }));
+  const strip = page.getByRole("status", { name: "Weather" });
+  await expect(strip).toContainText("29°C · Partly cloudy");
+  await expect(strip).toContainText("40% rain");
+  await expect(strip).toContainText("17 km/h");
+  await page.goto("about:blank");
+  await open(page, displayServer({ layout: "fleet", weather: false }));
+  await expect(page.locator("main")).toBeVisible();
+  await expect(page.getByRole("status", { name: "Weather" })).toHaveCount(0);
+});
+
+test("the flights board lists flights with their time, guests, bus and state", async ({ page }) => {
+  await open(page, displayServer({ layout: "flights" }));
+  const main = page.locator("main");
+  await expect(main).toContainText("Flights today");
+  await expect(main).toContainText("BW 425");
+  await expect(main).toContainText("Lands");
+  await expect(main).toContainText("Departs");
+  await expect(main).not.toContainText("undefined");
 });
 
 test("a blanked screen shows nothing from the fleet", async ({ page }) => {

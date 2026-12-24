@@ -43,7 +43,7 @@ alter table public.office_display add column if not exists briefing_minutes bigi
 alter table public.office_display add column if not exists speak boolean;
 alter table public.office_display drop constraint if exists office_display_layout_allowed;
 do $$ begin
-  alter table public.office_display add constraint office_display_layout_allowed check (layout is null or layout in ('fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report', 'pickups', 'briefing', 'checkins', 'week', 'scoreboard', 'notices', 'expiry', 'fuel')) not valid;
+  alter table public.office_display add constraint office_display_layout_allowed check (layout is null or layout in ('fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report', 'pickups', 'briefing', 'checkins', 'week', 'scoreboard', 'notices', 'expiry', 'fuel', 'flights')) not valid;
 exception when duplicate_object then null; end $$;
 
 alter table public.office_note add column if not exists date text;

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Bus, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, FileText, House, Inbox, IdCard, ListOrdered, Megaphone, Mic, MicOff,
-  Moon, MonitorUp, NotebookPen, Power, Repeat, RotateCw, Users, Video, Wand2, Wrench, Radio,
+  Moon, MonitorUp, NotebookPen, Plane, Power, Repeat, RotateCw, Users, Video, Wand2, Wrench, Radio,
   Sunrise, UserCheck, CalendarRange, Trophy, Cake, FileWarning, Fuel, PartyPopper,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -34,6 +34,7 @@ export const TILES = [
   { layout: "week", label: "Week ahead", detail: "The next 7 days", icon: CalendarRange },
   { layout: "report", label: "Day report", detail: "The day so far", icon: FileText },
   { layout: "scoreboard", label: "Scoreboard", detail: "This month so far", icon: Trophy },
+  { layout: "flights", label: "Flights", detail: "Landings and departures today", icon: Plane },
   { layout: "dispatch", label: "Dispatch", detail: "Jobs under way and late", icon: Radio },
   { layout: "maintenance", label: "Maintenance", detail: "Faults and services due", icon: Wrench },
   { layout: "expiry", label: "Due soon", detail: "Licences and services", icon: FileWarning },

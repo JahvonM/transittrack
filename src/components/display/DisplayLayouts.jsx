@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useMemo } from "react";
 import { ArrowRight, BatteryLow, Cake, CalendarHeart, CircleSlash, ClipboardX, Clock, Fuel, MapPinOff, Plane, Radio, TabletSmartphone, Trophy, TriangleAlert, Users, Wrench } from "lucide-react";
 import { locationState } from "@/lib/fleetWorkspace";
 import { formatAge } from "@/components/system/status";
-import { JOB_STATUS, clock, dispatchColumns, displayAlerts, fleetCounts, fleetRows, nextPickups, progressText, untilText } from "@/lib/officeDisplay";
+import { JOB_STATUS, clock, dispatchColumns, displayAlerts, fleetCounts, fleetRows, flightRows, nextPickups, progressText, untilText } from "@/lib/officeDisplay";
 import { Chip, FitList, Panel, Stat } from "./DisplayParts";
 import { cn } from "@/lib/utils";
 
@@ -246,6 +246,38 @@ export function TodoLayout({ feed }) {
             </p>
           )}
           empty="Nothing to do."
+        />
+      )}
+    </Panel>
+  );
+}
+
+// Flights we are meeting or taking to the airport today, from the jobs
+// dispatch entered (flight number and the landing or departure time).
+export function FlightsLayout({ feed, now }) {
+  const rows = useMemo(() => flightRows(feed?.jobs || []), [feed?.jobs]);
+  return (
+    <Panel title="Flights today" count={rows.length}>
+      {down(feed, "jobs") ? <Unavailable what="jobs" /> : (
+        <FitList
+          items={rows}
+          render={(j) => {
+            const st = JOB_STATUS[j.status] || JOB_STATUS.scheduled;
+            return (
+              <div className="grid grid-cols-[7rem_minmax(0,1fr)_auto] items-center gap-4 rounded-xl border border-border bg-background/40 px-4 py-2.5">
+                <div>
+                  <p className="font-display text-[1.8rem] font-bold leading-none tabular-nums">{clock(j.at)}</p>
+                  <p className="text-[0.95rem] text-muted-foreground">{j.arriving ? "Lands" : "Departs"}</p>
+                </div>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 truncate text-[1.4rem] font-bold"><Plane className="h-[1em] w-[1em]" aria-hidden="true" />{j.flight_number}{j.guests != null ? <span className="text-[1.05rem] font-medium text-muted-foreground">{j.guests} guest{j.guests === 1 ? "" : "s"}</span> : null}</p>
+                  <p className="truncate text-[1.05rem] text-muted-foreground">{[j.kind, j.vehicle_name, j.driver_name].filter(Boolean).join(" · ") || "No bus assigned yet"}</p>
+                </div>
+                <Chip tone={j.past_time_not_started ? "warning" : st.tone}>{j.past_time_not_started ? "Past time" : st.label}</Chip>
+              </div>
+            );
+          }}
+          empty="No flights today."
         />
       )}
     </Panel>
