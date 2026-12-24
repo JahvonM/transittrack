@@ -137,3 +137,31 @@ describe("office display: timetable", () => {
     expect([untilText(at(0), now), untilText(at(12), now), untilText(at(65), now)]).toEqual(["Now", "In 12 min", "In 1 h 5 min"]);
   });
 });
+
+import { flightRows } from "../officeDisplay";
+import { readWeather, conditionFor, weatherUrl } from "../weather";
+
+describe("office display: weather and flights", () => {
+  it("reads Open-Meteo's answer into a few plain facts, and ignores a bad one", () => {
+    expect(readWeather({ current: { temperature_2m: 29.6, weather_code: 61, wind_speed_10m: 18.4 }, hourly: { precipitation_probability: [5, 70, 20] } }))
+      .toEqual({ temp: 30, wind: 18, rainChance: 70, label: "Rain", icon: "rain" });
+    expect(readWeather({ current: { temperature_2m: 28, weather_code: 0 } })).toMatchObject({ wind: null, rainChance: null, label: "Clear" });
+    expect(readWeather(null)).toBeNull();
+    expect(readWeather({ current: {} })).toBeNull();
+    expect(conditionFor(96).label).toBe("Thunderstorm");
+  });
+  it("sends only the office's coordinates", () => {
+    const url = weatherUrl();
+    expect(url).toMatch(/^https:\/\/api\.open-meteo\.com\//);
+    expect(url).toMatch(/latitude=12\.0561&longitude=-61\.7488/);
+    expect(url).not.toMatch(/token|email|name/i);
+  });
+  it("lists only jobs with a flight, by flight time, and says landing or departure", () => {
+    const rows = flightRows([
+      { id: "a", kind: "Airport drop-off", flight_number: "VS 113", flight_time: "2026-12-22T18:00:00Z", scheduled_time: "2026-12-22T15:00:00Z" },
+      { id: "b", kind: "Airport pickup", flight_number: "BA 2157", flight_time: "2026-12-22T16:00:00Z", scheduled_time: "2026-12-22T16:30:00Z" },
+      { id: "c", kind: "Transfer", flight_number: "" },
+    ]);
+    expect(rows.map((r) => [r.id, r.arriving])).toEqual([["b", true], ["a", false]]);
+  });
+});

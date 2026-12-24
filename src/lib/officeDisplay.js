@@ -4,7 +4,7 @@ import { busSummaries, fleetAlerts, locationState } from "./fleetWorkspace";
 // server decides it may see (base44/shared/officeDisplay.ts). Plain logic so
 // it can be tested without a browser.
 
-export const LAYOUT_NAMES = { fleet: "Fleet overview", cameras: "Cameras + map", dispatch: "Dispatch board", maintenance: "Maintenance board", calendar: "Today's calendar", bookings: "Booking requests", notes: "Notes", todo: "To-do list", staff: "Staff on shift", drivers: "Who drives which bus", clock: "Clock and next pickups", report: "Day report", pickups: "Today's pickups" };
+export const LAYOUT_NAMES = { fleet: "Fleet overview", cameras: "Cameras + map", dispatch: "Dispatch board", maintenance: "Maintenance board", calendar: "Today's calendar", bookings: "Booking requests", notes: "Notes", todo: "To-do list", staff: "Staff on shift", drivers: "Who drives which bus", clock: "Clock and next pickups", report: "Day report", pickups: "Today's pickups", flights: "Flights today" };
 export const TOKEN_KEY = "tt-office-display-v1";
 // A feed older than this is "delayed": the screen says so in plain words.
 export const DELAYED_MS = 45_000;
@@ -191,4 +191,10 @@ export function untilText(iso, now = Date.now()) {
   if (m <= 0) return "Now";
   if (m < 60) return `In ${m} min`;
   return `In ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+
+// Airport jobs today with a flight number, by landing/departure time.
+export function flightRows(jobs = []) {
+  const t = (j) => Date.parse(j.flight_time || j.scheduled_time || "") || 0;
+  return jobs.filter((j) => j.flight_number).sort((a, b) => t(a) - t(b)).map((j) => ({ ...j, at: j.flight_time || j.scheduled_time, arriving: /pickup/i.test(j.kind || "") }));
 }

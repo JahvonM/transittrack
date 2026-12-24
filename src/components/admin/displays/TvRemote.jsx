@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Bus, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, FileText, House, Inbox, IdCard, ListOrdered, Megaphone, Mic, MicOff,
-  Moon, MonitorUp, NotebookPen, Power, Repeat, RotateCw, Users, Video, Wand2, Wrench, Radio,
+  Moon, MonitorUp, NotebookPen, Plane, Power, Repeat, RotateCw, Users, Video, Wand2, Wrench, Radio,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
@@ -29,6 +29,7 @@ export const TILES = [
   { layout: "drivers", label: "Drivers", detail: "Who drives which bus", icon: IdCard },
   { layout: "clock", label: "Clock", detail: "Next three pickups", icon: Clock },
   { layout: "report", label: "Day report", detail: "The day so far", icon: FileText },
+  { layout: "flights", label: "Flights", detail: "Landings and departures today", icon: Plane },
   { layout: "dispatch", label: "Dispatch", detail: "Jobs under way and late", icon: Radio },
   { layout: "maintenance", label: "Maintenance", detail: "Faults and services due", icon: Wrench },
   { layout: "cameras", label: "Bus cameras", detail: "Map and live camera views", icon: Video },

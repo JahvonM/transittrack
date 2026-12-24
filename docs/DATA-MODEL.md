@@ -1054,7 +1054,7 @@ An office monitor or TV showing a read-only operations view (Admin → Office di
 | `kind` | text | window: a monitor connected to the Windows computer running McSween Transport Desktop. paired: another computer or a TV browser paired with a code. One of: `window`, `paired`. Required. |
 | `company_ids` | jsonb (list) | Companies whose operations it may show. At least one. |
 | `vehicle_ids` | jsonb (list) | Only these buses (of those companies); empty means all of their buses. |
-| `layout` | text | One of: `fleet`, `cameras`, `dispatch`, `maintenance`, `calendar`, `bookings`, `notes`, `todo`, `staff`, `drivers`, `clock`, `report`. Default `"fleet"`. |
+| `layout` | text | One of: `fleet`, `cameras`, `dispatch`, `maintenance`, `calendar`, `bookings`, `notes`, `todo`, `staff`, `drivers`, `clock`, `report`, `pickups`, `flights`. Default `"fleet"`. |
 | `rotate` | boolean | Switch between rotate_layouts (never the camera layout). |
 | `rotate_layouts` | jsonb (list) |  |
 | `rotate_seconds` | bigint |  |
@@ -1065,6 +1065,7 @@ An office monitor or TV showing a read-only operations view (Admin → Office di
 | `show_client_names` | boolean | Hotel or client company on a job. |
 | `show_guest_names` | boolean | Passenger and guest names. Off unless an administrator turns it on. |
 | `show_alerts` | boolean | The banner across the top: late jobs, buses out of service, booking requests waiting. On unless turned off. |
+| `show_weather` | boolean | Weather strip across the top (temperature, rain, wind). On unless turned off. |
 | `auto_schedule` | jsonb (list) | Timetable: from each time, the screen shows that layout (up to 8). Used while auto_on is true. |
 | `auto_on` | boolean | Follow the timetable. Turned off when someone picks a layout on the iPad remote; the Auto tile turns it back on. |
 | `blanked` | boolean |  |
