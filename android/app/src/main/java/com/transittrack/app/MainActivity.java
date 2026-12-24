@@ -90,7 +90,27 @@ public class MainActivity extends BridgeActivity {
             androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());
         c.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        // YouTube on the office screen starts by itself, with sound.
+        try { if (getBridge() != null) getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false); } catch (Exception ignored) { }
     }
+    // McSween TV: Home on the TV's remote (when this is the home screen) or
+    // "TV home" from the iPad shows the McSween home screen.
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        if (BuildConfig.TV && wantsHome(intent)) showTvHome();
+    }
+    private static boolean wantsHome(android.content.Intent i) {
+        return i != null && (i.getBooleanExtra(TvApps.EXTRA_HOME, false)
+            || (android.content.Intent.ACTION_MAIN.equals(i.getAction()) && i.hasCategory(android.content.Intent.CATEGORY_HOME)));
+    }
+    private void showTvHome() {
+        try {
+            if (getBridge() != null && getBridge().getPlugin("TvBridge") != null) {
+                ((TvBridgePlugin) getBridge().getPlugin("TvBridge").getInstance()).homePressed();
+            }
+        } catch (Exception ignored) { }
+    }
+
     @Override public void onResume() {
         super.onResume();
         if (KIOSK) {

@@ -50,11 +50,32 @@ export async function tvSpeak(text) {
   } catch { return false; }
 }
 
+// The McSween home screen: the TV's apps, opening one, the TV's settings,
+// and the Home button (when this app is the TV's home screen).
+export async function tvApps({ pictures = true } = {}) {
+  if (!inTvApp()) return [];
+  try { return (await TvBridge.apps({ pictures }))?.apps || []; } catch { return []; }
+}
+export async function tvOpenApp(pkg) {
+  if (!inTvApp() || !/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(pkg || "")) return false;
+  try { return (await TvBridge.openApp({ package: pkg }))?.opened === true; } catch { return false; }
+}
+export async function tvOpenSettings() {
+  if (!inTvApp()) return false;
+  try { return (await TvBridge.openSettings())?.opened === true; } catch { return false; }
+}
+export function onTvHome(fn) {
+  if (!inTvApp()) return () => {};
+  let handle = null, stopped = false;
+  Promise.resolve(TvBridge.addListener("home", fn)).then((h) => { if (stopped) h?.remove?.(); else handle = h; }).catch(() => {});
+  return () => { stopped = true; handle?.remove?.(); };
+}
+
 // A one-off command from the iPad remote that this page should carry out now:
 // recent, not already done (the page remembers the last id it ran).
 export function commandToRun(command, lastRunId, now = Date.now()) {
   if (!command || typeof command.id !== "string" || command.id === lastRunId) return null;
   const at = Date.parse(command.at);
   if (!(at > now - 2 * 60_000)) return null;
-  return ["refresh", "front", "home"].includes(command.name) ? command.name : null;
+  return ["refresh", "front", "home", "open_app"].includes(command.name) ? command.name : null;
 }

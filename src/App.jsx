@@ -49,6 +49,7 @@ const TrackRide = lazy(() => import('@/pages/TrackRide'));
 // Office monitors and TVs (Admin → Office displays): no sign-in, their own credential.
 const OfficeDisplay = lazy(() => import('@/pages/OfficeDisplay'));
 const WallRemote = lazy(() => import('@/pages/WallRemote'));
+const TvHome = lazy(() => import('@/pages/TvHome'));
 const ShareJourney = lazy(() => import('@/pages/ShareJourney'));
 // The public website (mcsweenstransport.com, and /site inside the app).
 const SiteApp = lazy(() => import('@/site/SiteApp'));
@@ -156,7 +157,7 @@ const AuthenticatedApp = () => {
   // signed-out visitors instead of bouncing to the login screen.
   // /desktop-signin and /phone-signin handle their own sign-in (the desktop
   // and phone apps' browser hand-off).
-  const publicPage = authPage || ['/privacy', '/terms', '/reviewer-sandbox', '/desktop-signin', '/phone-signin', '/track', '/display', '/display/pair', '/tv-remote', '/share'].includes(location.pathname)
+  const publicPage = authPage || ['/privacy', '/terms', '/reviewer-sandbox', '/desktop-signin', '/phone-signin', '/track', '/display', '/display/pair', '/tv-remote', '/tv-home', '/share'].includes(location.pathname)
     || location.pathname === '/site' || location.pathname.startsWith('/site/');
   // Pages remount (and animate) when this key changes. The driver app's tabs
   // are all one page, so they share a key — switching tabs must not restart
@@ -210,6 +211,8 @@ const AuthenticatedApp = () => {
       <Route path="/display/pair" element={<OfficeDisplay />} />
       {/* The wall iPad by the office TV: only its remote (its own pairing). */}
       <Route path="/tv-remote" element={<WallRemote />} />
+      {/* The McSween TV app's own home screen (the TV's apps). */}
+      <Route path="/tv-home" element={<TvHome />} />
       <Route path="/share" element={<ShareJourney />} />
       <Route path="/site/*" element={<SiteApp base="/site" />} />
       <Route path="/join" element={<JoinCompany />} />

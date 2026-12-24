@@ -98,10 +98,10 @@ public class TvRemoteService extends Service {
                     JSONObject answer = ask(token);
                     wait = TvRemotePolicy.nextWait(answer);
                     String last = prefs.getString(KEY_LAST, "");
-                    String front = TvRemotePolicy.frontCommand(answer, last);
+                    JSONObject cmd = TvRemotePolicy.backgroundCommand(answer, last);
                     String id = TvRemotePolicy.commandId(answer);
                     if (id != null && !id.equals(last)) prefs.edit().putString(KEY_LAST, id).apply();
-                    if (front != null && !visible && !baseline) bringToFront();
+                    if (cmd != null && !visible && !baseline) carryOut(cmd);
                     baseline = false;
                 } catch (Unauthorized e) {
                     prefs.edit().remove(KEY_TOKEN).apply();
@@ -113,12 +113,24 @@ public class TvRemoteService extends Service {
         }
     }
 
-    private void bringToFront() {
+    // From the iPad while another app is showing: come back, show our home
+    // screen, or open the app asked for (YouTube, Prime Video, music).
+    private void carryOut(JSONObject cmd) {
+        String name = cmd.optString("name");
+        if ("open_app".equals(name)) { TvApps.open(this, cmd.optString("app")); return; }
+        if ("home".equals(name)) { bringToFront(true); return; }
+        bringToFront(false);
+    }
+
+    private void bringToFront() { bringToFront(false); }
+
+    private void bringToFront(boolean home) {
         // Without "Display over other apps", Android doesn't let a background
         // app open itself; the start is simply ignored.
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) return;
         Intent i = new Intent(this, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (home) i.putExtra(TvApps.EXTRA_HOME, true);
         try { startActivity(i); } catch (Exception ignored) { }
     }
 

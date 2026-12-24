@@ -10,7 +10,7 @@ import { BigButton, Chip, ScreenMessage, WeatherStrip, useNow, useWeather } from
 import { BookingsLayout, BriefingLayout, CalendarLayout, CheckinsLayout, ClockLayout, DispatchLayout, DriversLayout, ExpiryLayout, FleetLayout, FlightsLayout, FuelLayout, ReportLayout, MaintenanceLayout, NotesLayout, NoticesLayout, PickupsLayout, ScoreboardLayout, StaffLayout, TodoLayout, WeekLayout } from "@/components/display/DisplayLayouts";
 import { CamerasLayout } from "@/components/display/DisplayCameras";
 import { cn } from "@/lib/utils";
-import { commandToRun, inTvApp, tvGoHome, tvOpenFrontSetting, tvSetToken, tvSpeak, tvStatus } from "@/lib/tvApp";
+import { commandToRun, inTvApp, onTvHome, tvApps, tvGoHome, tvOpenApp, tvOpenFrontSetting, tvSetToken, tvSpeak, tvStatus } from "@/lib/tvApp";
 import { announcementFor, lateFlashText, newAnnouncements } from "@/lib/officeAnnounce";
 import { listenForPokes } from "@/lib/displayPoke";
 
@@ -249,8 +249,20 @@ function DisplayScreen() {
     if (!run) return;
     store?.setItem("tt-display-command", remote.id);
     if (run === "refresh") window.location.reload();
-    if (run === "home") tvGoHome();
+    // In the McSween TV app, "TV home" is its own home screen (the TV's apps).
+    if (run === "home") { if (inTvApp()) navigate("/tv-home"); else tvGoHome(); }
+    if (run === "open_app") tvOpenApp(remote.app);
   }, [remote?.id]);
+
+  // McSween TV: Home on the TV remote (when it's the TV's home screen) opens
+  // the McSween home screen; and the iPad learns which apps the TV has.
+  useEffect(() => onTvHome(() => navigate("/tv-home")), []);
+  useEffect(() => {
+    if (!token || !inTvApp()) return;
+    tvApps({ pictures: false }).then((apps) => {
+      if (apps.length) fnCall("tv_apps", { display_token: token, apps: apps.map((a) => ({ package: a.package, label: a.label })) }).catch(() => {});
+    });
+  }, [token]);
 
   // The TV app goes straight to its pairing code: no button to reach with a remote.
   useEffect(() => { if (token === null && inTvApp()) navigate("/display/pair", { replace: true }); }, [token]);
@@ -329,6 +341,7 @@ function DisplayScreen() {
             <p className="font-display text-[2.8rem] font-bold leading-tight">{lateFlashText(flash)}</p>
           </div>
         )}
+        {display?.video && <VideoLayer video={display.video} />}
         {display?.message?.kind === "welcome" ? (
           <div role="alert" aria-live="assertive" className="absolute inset-x-5 inset-y-0 z-20 mb-5 flex flex-col items-center justify-center rounded-3xl bg-background p-10 text-center">
             {feed.companies?.[0]?.logo_url && <img src={feed.companies[0].logo_url} alt="" className="mb-8 max-h-[9rem] max-w-[40%] object-contain" />}
@@ -471,4 +484,23 @@ function PairScreen() {
 export default function OfficeDisplay() {
   const { pathname } = useLocation();
   return pathname.startsWith("/display/pair") ? <PairScreen /> : <DisplayScreen />;
+}
+
+// A YouTube video or playlist from the iPad, over the office screen until it
+// ends its time or is stopped. With sound in the McSween TV app; a browser
+// only allows it muted until someone clicks.
+function VideoLayer({ video }) {
+  const sound = video.sound && inTvApp();
+  const params = new URLSearchParams({ autoplay: "1", mute: sound ? "0" : "1", controls: "0", rel: "0", modestbranding: "1", playsinline: "1", loop: "1" });
+  let src;
+  if (video.list && !video.video_id) { params.set("list", video.list); src = `https://www.youtube-nocookie.com/embed/videoseries?${params}`; }
+  else {
+    if (video.list) params.set("list", video.list); else params.set("playlist", video.video_id);
+    src = `https://www.youtube-nocookie.com/embed/${video.video_id}?${params}`;
+  }
+  return (
+    <div className="absolute inset-x-5 inset-y-0 z-10 mb-5 overflow-hidden rounded-3xl bg-black">
+      <iframe key={video.id} title="YouTube on the office screen" src={src} className="h-full w-full border-0" allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" />
+    </div>
+  );
 }

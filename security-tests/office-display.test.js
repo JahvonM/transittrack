@@ -865,6 +865,43 @@ describe('the new office screens', () => {
   });
 });
 
+describe('the McSween TV home screen: apps and YouTube', () => {
+  it('the TV reports its apps; the iPad opens only those, and picking a screen brings the app back', async () => {
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    const apps = [{package: 'com.google.android.youtube.tv', label: 'YouTube'}, {package: 'com.spotify.tv.android', label: 'Spotify <b>'}, {package: 'bad pkg', label: 'x'}, {package: 'com.google.android.youtube.tv', label: 'dup'}];
+    expect((await call({action: 'tv_apps', display_token: token, apps}, null)).body).toEqual({ok: true, apps: 2});
+    expect(row(d.id).tv_apps).toEqual([{package: 'com.spotify.tv.android', label: 'Spotify b'}, {package: 'com.google.android.youtube.tv', label: 'YouTube'}]);
+    expect((await call({action: 'tv_apps', apps}, null)).status).toBe(401);
+    expect((await call({action: 'command', display_id: d.id, command: 'open_app', app: 'com.netflix.ninja'}, 'admin-1')).status).toBe(400);
+    expect((await call({action: 'command', display_id: d.id, command: 'open_app', app: 'com.spotify.tv.android'}, 'admin-1')).status).toBe(200);
+    let r = (await call({action: 'remote', display_token: token}, null)).body;
+    expect(r.command).toMatchObject({name: 'open_app', app: 'com.spotify.tv.android'});
+    expect(c.tables.AuditLog.some((a) => /opened Spotify b/.test(a.summary))).toBe(true);
+    await call({action: 'show', display_id: d.id, layout: 'calendar'}, 'admin-1');
+    r = (await call({action: 'remote', display_token: token}, null)).body;
+    expect(r.command).toMatchObject({name: 'front'});
+    expect((await call({action: 'list'}, 'admin-1')).body.displays[0].tv_apps).toHaveLength(2);
+  });
+
+  it('plays a YouTube video or playlist from a link, and nothing that isn\'t YouTube', async () => {
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    for (const url of ['https://evil.example/watch?v=dQw4w9WgXcQ', 'javascript:alert(1)', 'https://youtube.com/watch?v=short', '']) {
+      expect((await call({action: 'video', display_id: d.id, url}, 'admin-1')).status, url).toBe(400);
+    }
+    expect((await call({action: 'video', display_id: d.id, url: 'https://youtu.be/dQw4w9WgXcQ?si=abc', hours: 1}, 'admin-1')).status).toBe(200);
+    let v = (await feed(token)).body.display.video;
+    expect(v).toMatchObject({video_id: 'dQw4w9WgXcQ', list: null, sound: true});
+    expect(Date.parse(v.until)).toBe(NOW + 60 * MIN);
+    await call({action: 'video', display_id: d.id, url: 'https://music.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG'}, 'admin-1');
+    v = (await feed(token)).body.display.video;
+    expect(v).toMatchObject({video_id: null, list: 'PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG'});
+    expect((await call({action: 'video', display_id: d.id, clear: true}, 'admin-1')).status).toBe(200);
+    expect((await feed(token)).body.display.video).toBeNull();
+  });
+});
+
 describe('request hygiene', () => {
   it('rejects unknown actions, bad JSON and oversized bodies', async () => {
     expect((await call({action: 'drop_tables'}, 'admin-1')).status).toBe(400);

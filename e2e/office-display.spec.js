@@ -18,7 +18,7 @@ function displayServer(overrides = {}) {
   const feed = () => {
     const now = Date.now(), at = (ms) => new Date(now + ms).toISOString(), MIN = 60_000;
     const display = { id: "d1", name: "Office TV", kind: "paired", layout: state.layout, rotate: state.rotate, rotate_layouts: state.rotate_layouts, rotate_seconds: 60,
-      theme: state.theme, text_size: state.text_size, density: state.density, blanked: state.blanked, auto_schedule: state.auto_schedule || [], auto_on: state.auto_on !== false, show_weather: state.weather !== false, show_driver_names: true, show_client_names: true, show_guest_names: false, remote_command: state.remote_command || null, message: state.message || null };
+      theme: state.theme, text_size: state.text_size, density: state.density, blanked: state.blanked, auto_schedule: state.auto_schedule || [], auto_on: state.auto_on !== false, show_weather: state.weather !== false, show_driver_names: true, show_client_names: true, show_guest_names: false, remote_command: state.remote_command || null, message: state.message || null, video: state.video || null };
     const head = { display, access_until: at(30 * 86_400_000), generated_at: at(0), next_feed_ms: 15_000, blanked: state.blanked || !!state.asleep, ...(state.asleep ? { asleep: state.asleep } : {}) };
     if (state.blanked || state.asleep) return head;
     return {
@@ -420,5 +420,19 @@ test("a late bus flashes across the screen, and a visitor welcome fills it", asy
   await expect(page.getByText("Welcome", { exact: true })).toBeVisible();
   await expect(page.getByText("The Coyaba Resort team")).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/display-welcome.png` });
+  expect(errors).toEqual([]);
+});
+
+test("a YouTube video from the iPad plays over the office screen (muted in a browser)", async ({ page }) => {
+  const server = displayServer({ layout: "clock" });
+  await page.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html><body style='background:#000'></body></html>" }));
+  const errors = await open(page, server);
+  server.state.video = { id: "v1", video_id: "dQw4w9WgXcQ", list: null, sound: true, until: new Date(Date.now() + 3_600_000).toISOString() };
+  await page.evaluate(() => window.__ttDisplayRefresh?.());
+  const frame = page.locator('iframe[title="YouTube on the office screen"]');
+  await expect(frame).toHaveAttribute("src", /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?.*autoplay=1.*mute=1/);
+  server.state.video = null;
+  await page.evaluate(() => window.__ttDisplayRefresh?.());
+  await expect(frame).toHaveCount(0);
   expect(errors).toEqual([]);
 });

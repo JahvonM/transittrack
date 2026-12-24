@@ -254,6 +254,40 @@ the iPad itself. Android lets a background app come to the front only with Displ
 other apps allowed. The TV shows a quiet "Listening for the iPad remote"
 notification while that service runs.
 
+## McSween home screen, apps and YouTube (McSween TV app)
+
+**Home screen** (`/tv-home`): a big **Office screen** tile, **TV settings**, **Get
+apps** (Play Store), then the TV's apps on shelves: **Watch** (YouTube, Prime
+Video, Netflix, Apple TV…), **Music** (YouTube Music, Spotify, Amazon Music…),
+**Play from your phone** (AirPlay receivers) and **All apps**. Arrow keys on the
+TV remote move between tiles; OK opens one. An empty shelf says which app to get.
+
+- The McSween TV app can be the TV's home screen: press Home on the TV remote;
+  if the TV asks which app to use, choose **McSween TV** and **Always**. Some TVs
+  don't let you choose; then the app still opens when the TV turns on, and the
+  iPad's **TV home** shows this screen.
+- At power-on the office screen shows; Home shows this home screen.
+
+**From the iPad remote**:
+- **Open on the TV**: one button per app the TV has (it reports names and
+  package ids only, `officeDisplay` `tv_apps`). Works even while another app is
+  showing (needs Display over other apps). Voice: "open YouTube", "play Spotify".
+- **YouTube**: paste a YouTube or YouTube Music link (a song, playlist or video);
+  it plays over the office screen for 1–8 hours, with sound in the McSween TV
+  app (a browser starts it muted). **Stop the video** ends it. Only the video or
+  playlist id is kept.
+- Choosing a screen, a message, a video or Take turns also brings the McSween TV
+  app back if someone left it for YouTube or another app.
+
+**Music from a phone**: iPhone (Apple Music, anything): install an AirPlay
+receiver on the TV from the Play Store (AirPlay Server, AirScreen or AirBack);
+it shows under Play from your phone. On the iPhone open Control Centre → AirPlay
+(or the AirPlay button in Apple Music) and pick the TV. Android phone: the cast
+button in YouTube Music or Spotify (if the TV has Chromecast built in), or
+Spotify Connect from the Spotify app on the TV. Apple Music has no Android TV
+app; AirPlay from the iPhone is the way. Films from Netflix, Apple TV+ or
+Disney+ can't be AirPlayed (they block it); use their TV apps.
+
 ## What a display is sent
 
 Never: phone numbers, home or pickup addresses, signatures, notes, prices, card
@@ -343,6 +377,8 @@ office PC after the merge.
 | Leave a display running overnight: no growing memory, one request per 15 s | Not simulated | Not yet checked (Task Manager → memory) |
 | iPad remote: Back, Next, Refresh TV, TV home, Screen off/on, Speak | Passed (browser) | Not yet checked |
 | Office tools screens on the real TV (briefing, check-ins, week, scoreboard, notices, due soon, fuel) | Passed (browser, made-up data) | Not yet checked |
+| McSween home screen as the TV's Home; apps open from it and from the iPad | Not simulated (needs the TV) | Not yet checked |
+| YouTube link from the iPad plays with sound in the TV app | Browser (muted) | Not yet checked |
 | Late bus flashes and is spoken in the McSween TV app | Flash passed (browser); speech not simulated | Not yet checked |
 | Wall iPad: assign, done, message drivers reach the tablet, fuel | Passed (browser + server tests) | Not yet checked |
 | Wall iPad: pair with a code, Guided Access, controls the TV, notes | Passed (browser) | Not yet checked |

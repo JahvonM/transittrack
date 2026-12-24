@@ -16,7 +16,7 @@ export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar
 export const REMOTE_ORDER = ['briefing', 'fleet', 'calendar', 'pickups', 'flights', 'checkins', 'bookings', 'staff', 'drivers', 'clock', 'week', 'report', 'scoreboard', 'dispatch', 'maintenance', 'expiry', 'fuel', 'notices', 'notes', 'todo', 'cameras'];
 // One-off commands the screen carries out once: reload the page, or (in the
 // McSween TV app) come back to the front.
-export const REMOTE_COMMANDS = ['refresh', 'front', 'home'];
+export const REMOTE_COMMANDS = ['refresh', 'front', 'home', 'open_app'];
 export const REMOTE_COMMAND_TTL_MS = 2 * 60_000;
 
 export function stepLayout(d: any, dir: number) {
@@ -32,7 +32,55 @@ export function remoteCommand(d: any, now = Date.now()) {
   if (!c || typeof c.id !== 'string' || !REMOTE_COMMANDS.includes(c.name)) return null;
   const at = Date.parse(c.at);
   if (!(at > now - REMOTE_COMMAND_TTL_MS) || at > now + 60_000) return null;
-  return { id: c.id, name: c.name, at: c.at };
+  if (c.name === 'open_app' && !APP_ID.test(c.app || '')) return null;
+  return { id: c.id, name: c.name, at: c.at, ...(c.name === 'open_app' ? { app: c.app } : {}) };
+}
+
+// The apps installed on a TV running the McSween TV app, as it reports them
+// (package and name only), so the iPad can open them on the TV.
+export const APP_ID = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/;
+export const MAX_TV_APPS = 80;
+export function cleanTvApps(input: any) {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set();
+  const out: any[] = [];
+  for (const a of input) {
+    const pkg = typeof a?.package === 'string' ? a.package.slice(0, 120) : '';
+    if (!APP_ID.test(pkg) || seen.has(pkg)) continue;
+    seen.add(pkg);
+    out.push({ package: pkg, label: String(a?.label ?? '').replace(/[\u0000-\u001F\u007F<>]/g, '').trim().slice(0, 40) || pkg });
+    if (out.length >= MAX_TV_APPS) break;
+  }
+  return out.sort((x, y) => x.label.localeCompare(y.label));
+}
+
+// A YouTube video or playlist on the office screen: the link pasted or said
+// on the iPad becomes a video id (or playlist id), nothing else is kept.
+const YT_ID = /^[A-Za-z0-9_-]{11}$/, YT_LIST = /^[A-Za-z0-9_-]{10,64}$/;
+export function youtubeFrom(raw: unknown) {
+  const s = String(raw ?? '').trim();
+  if (YT_ID.test(s)) return { id: s, list: null };
+  let u: URL;
+  try { u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); } catch { return null; }
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  if (!['youtube.com', 'youtu.be', 'youtube-nocookie.com'].includes(host)) return null;
+  let id = host === 'youtu.be' ? u.pathname.slice(1) : u.searchParams.get('v') || '';
+  if (!id) { const m = u.pathname.match(/^\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/); if (m) id = m[1]; }
+  const list = u.searchParams.get('list') || '';
+  if (!YT_ID.test(id) && !YT_LIST.test(list)) return null;
+  return { id: YT_ID.test(id) ? id : null, list: YT_LIST.test(list) ? list : null };
+}
+export const VIDEO_HOURS = [1, 2, 4, 8];
+export function cleanVideo(input: any, now = Date.now()) {
+  const v = youtubeFrom(input?.url);
+  if (!v) fail(400, 'Paste a YouTube link (a video or a playlist).');
+  const hours = VIDEO_HOURS.includes(Number(input?.hours)) ? Number(input.hours) : 2;
+  return { id: crypto.randomUUID(), video_id: v.id, list: v.list, sound: input?.sound !== false, until: new Date(now + hours * 3600_000).toISOString() };
+}
+export function activeVideo(d: any, now = Date.now()) {
+  const v = d?.video;
+  if (!v || !(Date.parse(v.until) > now) || (!YT_ID.test(v.video_id || '') && !YT_LIST.test(v.list || ''))) return null;
+  return { id: String(v.id || ''), video_id: YT_ID.test(v.video_id || '') ? v.video_id : null, list: YT_LIST.test(v.list || '') ? v.list : null, sound: v.sound !== false, until: v.until };
 }
 // Layouts the timetable can switch to (never the camera layout).
 export const SCHEDULABLE = LAYOUTS.filter((l) => l !== 'cameras');
@@ -234,7 +282,7 @@ export function publicDisplay(d: any, now = Date.now()) {
     paired_at: d.paired_at || null, last_seen_at: d.last_seen_at || null,
     office_hours: cleanOfficeHours(d.office_hours), asleep: asleep(d, now),
     briefing_minutes: BRIEFING_MINUTES.includes(d.briefing_minutes) ? d.briefing_minutes : 0, speak: d.speak === true,
-    message: activeMessage(d, now),
+    message: activeMessage(d, now), video: activeVideo(d, now), tv_apps: cleanTvApps(d.tv_apps),
     wall_remote: d.remote_credential_hash && Date.parse(d.remote_credential_expires_at) > now
       ? { paired_at: d.remote_paired_at || null, last_seen_at: d.remote_last_seen_at || null } : null,
   };
@@ -250,7 +298,7 @@ export function displaySettings(d: any, now = Date.now()) {
     theme: p.theme, text_size: p.text_size, density: p.density, blanked: p.blanked,
     show_driver_names: p.show_driver_names, show_client_names: p.show_client_names, show_guest_names: p.show_guest_names, show_alerts: p.show_alerts, show_weather: p.show_weather, auto_schedule: p.auto_schedule, auto_on: brief ? false : p.auto_on,
     remote_command: remoteCommand(d),
-    message: p.message, speak: p.speak, briefing: brief,
+    message: p.message, video: p.video, speak: p.speak, briefing: brief,
   };
 }
 

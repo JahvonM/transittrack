@@ -12,6 +12,7 @@ import {
   feedAlerts, feedBookings, feedStaff, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
   publicDisplay, randomToken, sha256Hex, asleep, cleanMessage, ROTATABLE, feedPickups,
   feedCheckins, upcomingDates, feedExpiry, feedWeek, feedScoreboard, feedFuel, feedBriefing, cleanFuel, lateJobs,
+  cleanTvApps, cleanVideo, APP_ID,
 } from '../../shared/officeDisplay.ts';
 
 // Admin → Office displays, and the screens themselves (/display, /display/pair).
@@ -38,14 +39,14 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_DISPLAYS = 20;
 const ONLINE_MS = 2 * 60_000;
 const SEEN_WRITE_MS = 45_000;
-const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show', 'command', 'rotation', 'message', 'notes_list', 'notes_add', 'notes_update', 'notes_delete', 'remote_pair_approve', 'remote_revoke',
+const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show', 'command', 'rotation', 'message', 'video', 'notes_list', 'notes_add', 'notes_update', 'notes_delete', 'remote_pair_approve', 'remote_revoke',
   'drivers_message', 'job_assign', 'job_done', 'fuel_add'];
 // What the wall iPad remote may do, for its own screen only. No cameras, no settings.
-const WALL_ACTIONS = ['wall_state', 'show', 'command', 'blank', 'rotation', 'message', 'notes_add', 'notes_update', 'notes_delete',
+const WALL_ACTIONS = ['wall_state', 'show', 'command', 'blank', 'rotation', 'message', 'video', 'notes_add', 'notes_update', 'notes_delete',
   'drivers_message', 'job_assign', 'job_done', 'fuel_add'];
 // A wall remote stays paired 90 days from its last use.
 const WALL_TTL_MS = 90 * 24 * 60 * 60_000;
-const DISPLAY_ACTIONS = ['feed', 'remote', 'camera_status', 'camera_viewer', 'camera_answer', 'camera_end'];
+const DISPLAY_ACTIONS = ['feed', 'remote', 'tv_apps', 'camera_status', 'camera_viewer', 'camera_answer', 'camera_end'];
 const PUBLIC_ACTIONS = ['pair_start', 'pair_poll', 'remote_pair_start', 'remote_pair_poll'];
 const ENDED = ['ended', 'denied', 'failed', 'expired'];
 const isEnded = (s: any) => !!s.ended_at || ENDED.includes(s.state);
@@ -81,6 +82,9 @@ async function poke(displays: any[]) {
   }).catch(() => {});
 }
 const NO_POKE = ['list', 'window_renew', 'notes_list', 'wall_state'];
+// Picking something for the screen from the iPad also brings the McSween TV
+// app back if someone left it for YouTube or another app.
+const comeBack = (now: number) => ({ remote_command: { id: crypto.randomUUID(), name: 'front', at: new Date(now).toISOString() } });
 
 export default async function (req: Request) {
   // Screens an administrator's request changed: poked once it's done.
@@ -343,6 +347,16 @@ export default async function (req: Request) {
       // The McSween TV app checks this small call in the background, so the
       // iPad's "Show on TV" can bring it back to the front (src/tv in android/).
       if (action === 'remote') return json({ command: remoteCommand(d, now), blanked: !!d.blanked, next_remote_ms: 4_000 });
+      // The McSween TV app says which apps the TV has (package and name), so
+      // the iPad can offer "Open YouTube". Written only when the list changes.
+      if (action === 'tv_apps') {
+        const apps = cleanTvApps(body.apps);
+        if (JSON.stringify(apps) !== JSON.stringify(cleanTvApps(d.tv_apps))) {
+          await db.OfficeDisplay.update(d.id, { tv_apps: apps });
+          touched.push({ ...d, credential_hash: null });
+        }
+        return json({ ok: true, apps: apps.length });
+      }
       if (action === 'camera_status') {
         const views = [];
         for (const c of d.camera_sessions || []) { const r = await cameraCheck(c.session_id); views.push(cameraView(r.s, c.device_id)); }
@@ -573,7 +587,7 @@ export default async function (req: Request) {
       return json({
         display: {
           id: v.id, name: v.name, layout: v.layout, rotate: v.rotate, rotate_layouts: v.rotate_layouts, rotate_seconds: v.rotate_seconds,
-          blanked: v.blanked, asleep: v.asleep, office_hours: v.office_hours, message: v.message, auto_schedule: v.auto_schedule, auto_on: v.auto_on,
+          blanked: v.blanked, asleep: v.asleep, office_hours: v.office_hours, message: v.message, video: v.video, tv_apps: v.tv_apps, auto_schedule: v.auto_schedule, auto_on: v.auto_on,
           connected: v.connected, online: v.online, remote_command: displaySettings(d).remote_command, speak: v.speak, briefing_minutes: v.briefing_minutes,
         },
         alerts,
@@ -680,9 +694,21 @@ export default async function (req: Request) {
       const rotate_seconds = Number.isFinite(secs) ? Math.min(600, Math.max(20, secs)) : d.rotate_seconds || 60;
       const patch = { rotate: true, rotate_layouts: layouts, rotate_seconds, auto_on: false, layout: layouts.includes(d.layout) ? d.layout : layouts[0] };
       if ((d.camera_sessions || []).length) await stopCameras(d, admin, 'layout changed');
-      await adb.OfficeDisplay.update(d.id, patch);
+      await adb.OfficeDisplay.update(d.id, { ...patch, ...comeBack(now) });
       await audit(admin, `Office display rotating ${layouts.join(', ')} · ${d.name}`, d.id);
       return json({ display: await view({ ...d, ...patch, camera_sessions: [] }) });
+    }
+    if (action === 'video') {
+      // A YouTube video or playlist on the office screen (music, a clip).
+      if (body.clear === true) {
+        await adb.OfficeDisplay.update(d.id, { video: null });
+        await audit(admin, `Office display video stopped · ${d.name}`, d.id);
+        return json({ display: await view({ ...d, video: null }) });
+      }
+      const video = cleanVideo(body, now);
+      await adb.OfficeDisplay.update(d.id, { video, ...comeBack(now) });
+      await audit(admin, `Office display playing YouTube ${video.video_id || 'playlist ' + video.list} · ${d.name}`, d.id);
+      return json({ display: await view({ ...d, video }) });
     }
     if (action === 'message') {
       if (body.clear === true) {
@@ -691,7 +717,7 @@ export default async function (req: Request) {
         return json({ display: await view({ ...d, message: null }) });
       }
       const message = cleanMessage(body, now);
-      await adb.OfficeDisplay.update(d.id, { message });
+      await adb.OfficeDisplay.update(d.id, { message, ...comeBack(now) });
       await audit(admin, `Office display message · ${d.name}: ${message.text.slice(0, 80)}`, d.id);
       return json({ display: await view({ ...d, message }) });
     }
@@ -736,7 +762,7 @@ export default async function (req: Request) {
       // 'auto' turns the timetable back on. Cameras only with cameras chosen.
       if (body.layout === 'auto') {
         if (!(d.auto_schedule || []).length) fail(400, 'No timetable is set for this screen yet (Admin → Office displays → Edit).');
-        await adb.OfficeDisplay.update(d.id, { auto_on: true, rotate: false });
+        await adb.OfficeDisplay.update(d.id, { auto_on: true, rotate: false, ...comeBack(now) });
         await audit(admin, `Office display timetable on · ${d.name}`, d.id);
         return json({ display: await view({ ...d, auto_on: true, rotate: false }) });
       }
@@ -745,7 +771,7 @@ export default async function (req: Request) {
       if (layout === 'cameras' && wall) fail(403, 'Start the bus cameras from Office displays on an administrator\'s iPad.');
       if (layout === 'cameras' && !(d.camera_device_ids || []).length) fail(400, 'No cameras are chosen for this screen yet (Admin → Office displays → Edit).');
       if (layout !== 'cameras') await stopCameras(d, admin, 'layout changed');
-      await adb.OfficeDisplay.update(d.id, { layout, rotate: false, auto_on: false });
+      await adb.OfficeDisplay.update(d.id, { layout, rotate: false, auto_on: false, ...comeBack(now) });
       await audit(admin, `Office display showing ${layout} · ${d.name}`, d.id);
       return json({ display: await view({ ...d, layout, rotate: false, auto_on: false, ...(layout === 'cameras' ? {} : { camera_sessions: [] }) }) });
     }
@@ -758,14 +784,18 @@ export default async function (req: Request) {
         let layout = stepLayout(d, command === 'previous' ? -1 : 1);
         if (wall && layout === 'cameras') layout = stepLayout({ ...d, layout }, command === 'previous' ? -1 : 1);
         if (layout !== 'cameras') await stopCameras(d, admin, 'layout changed');
-        await adb.OfficeDisplay.update(d.id, { layout, rotate: false, auto_on: false });
+        await adb.OfficeDisplay.update(d.id, { layout, rotate: false, auto_on: false, ...comeBack(now) });
         await audit(admin, `Office display showing ${layout} · ${d.name}`, d.id);
         return json({ display: await view({ ...d, layout, rotate: false, auto_on: false, ...(layout === 'cameras' ? {} : { camera_sessions: [] }) }) });
       }
       if (!REMOTE_COMMANDS.includes(command)) fail(400, 'Choose what the screen should do.');
-      const remote_command = { id: crypto.randomUUID(), name: command, at: iso(now) };
+      // Open an app: only one the TV said it has.
+      const app = command === 'open_app' ? String(body.app || '') : '';
+      if (command === 'open_app' && !(APP_ID.test(app) && cleanTvApps(d.tv_apps).some((a: any) => a.package === app))) fail(400, "That app isn't on this TV.");
+      const remote_command = { id: crypto.randomUUID(), name: command, at: iso(now), ...(app ? { app } : {}) };
       await adb.OfficeDisplay.update(d.id, { remote_command });
-      await audit(admin, `Office display ${command === 'front' ? 'brought to the front' : command === 'home' ? "sent to the TV's home screen" : 'refreshed'} · ${d.name}`, d.id);
+      const appName = app ? cleanTvApps(d.tv_apps).find((a: any) => a.package === app)?.label : '';
+      await audit(admin, `Office display ${command === 'front' ? 'brought to the front' : command === 'home' ? "sent to the TV's home screen" : command === 'open_app' ? `opened ${appName}` : 'refreshed'} · ${d.name}`, d.id);
       return json({ display: await view({ ...d, remote_command }) });
     }
     if (action === 'revoke') {
