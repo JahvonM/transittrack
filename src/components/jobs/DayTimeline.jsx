@@ -180,7 +180,7 @@ export default function DayTimeline({ lanes, jobs, day, clashOf, onOpen, onAdd }
                   {marks.slice(1).map((h, i) => (
                     <span key={h} className="absolute inset-y-0 w-px bg-border/60" style={{ left: (i + 1) * pxPerHour }} aria-hidden="true" />
                   ))}
-                  {nowLeft !== null && <span className="absolute inset-y-0 z-[5] w-0.5 -translate-x-1/2 bg-destructive" style={{ left: nowLeft }} aria-hidden="true" />}
+                  {nowLeft !== null && <span className="pointer-events-none absolute inset-y-0 z-[5] w-0.5 -translate-x-1/2 bg-destructive" style={{ left: nowLeft }} aria-hidden="true" />}
                   {placed.map((item) => {
                     const { left, width: w } = span(item.start, item.end, day, hours, pxPerHour);
                     return <Block key={item.job.id} item={item} left={left} width={w} clash={clashOf(item.job)} onOpen={onOpen} />;

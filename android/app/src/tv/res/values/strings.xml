@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">McSween TV</string>
+    <string name="title_activity_main">McSween TV</string>
+    <string name="package_name">com.mcsweenstransport.tv</string>
+    <string name="custom_url_scheme">com.mcsweenstransport.tv</string>
+</resources>

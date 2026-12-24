@@ -23,6 +23,10 @@
 //       and their installer, each with its size and SHA-256, linked here.
 //   /native-releases/desktop-vX.Y.Z/TransitTrack-Desktop-Setup-X.Y.Z.exe
 //       A desktop installer. The app checks its size and SHA-256 itself.
+//   /tv
+//       The newest McSween TV app (tv-app.yml, release tv-app), the short
+//       address typed into Downloader on the office TV. It runs the worker
+//       even when opened as a page (run_worker_first in wrangler.jsonc).
 // With the GITHUB_RELEASES_TOKEN secret (read-only access to this
 // repository's contents) they are read through GitHub's API, which works when
 // the repository is private; without it, from the public download address.
@@ -36,6 +40,8 @@ const VERSION = "(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})
 const DESKTOP_FILE = new RegExp(`^/native-releases/(desktop-v${VERSION})/(TransitTrack-Desktop-Setup-\\2\\.\\3\\.\\4\\.exe)$`);
 const DESKTOP_TAG = new RegExp(`^desktop-v${VERSION}$`);
 const DESKTOP_LIST = "/native-releases/desktop-releases.json";
+const TV_PATHS = new Set(["/tv", "/tv/"]);
+export const TV_RELEASE = { tag: "tv-app", name: "mcsween-tv.apk" };
 const LIST_SECONDS = 300;
 
 const plain = (body, status) => new Response(body, {
@@ -76,12 +82,12 @@ async function releaseFile(env, method, tag, name) {
   return first;
 }
 
-async function passFile(request, env, tag, name, type) {
+async function passFile(request, env, tag, name, type, saveAs) {
   if (request.method !== "GET" && request.method !== "HEAD") return plain("Method not allowed", 405);
   const upstream = await releaseFile(env, request.method, tag, name);
   if (!upstream?.ok) return plain("Not found", 404);
   const headers = { "Content-Type": type, "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff" };
-  if (type === "application/octet-stream") headers["Content-Disposition"] = `attachment; filename="${name}"`;
+  if (type === "application/octet-stream" || saveAs) headers["Content-Disposition"] = `attachment; filename="${name}"`;
   const length = upstream.headers.get("content-length");
   if (length && /^[0-9]+$/.test(length)) headers["Content-Length"] = length;
   return new Response(request.method === "HEAD" ? null : upstream.body, { status: 200, headers });
@@ -133,6 +139,12 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (path.startsWith("/assets/")) return plain("Not found", 404);
+    if (TV_PATHS.has(path)) {
+      const res = await passFile(request, env, TV_RELEASE.tag, TV_RELEASE.name, "application/vnd.android.package-archive", true);
+      if (res.status === 404) return plain("The McSween TV app hasn't been built yet. Try again later.", 404);
+      res.headers.set("Cache-Control", "public, max-age=300");
+      return res;
+    }
     if (path.startsWith("/native-releases/")) {
       if (path === DESKTOP_LIST) return desktopList(request, env);
       const tablet = TABLET_FILE.exec(path);

@@ -28,6 +28,15 @@ const SUPABASE_URL = ((url) => (url.startsWith('/') && typeof window !== 'undefi
 const PUBLISHABLE_KEY = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_XeQJGv6I-Yicnl3WAu659g_Q7AqBc2C');
 const REF = (() => { try { return new URL(SUPABASE_URL).hostname.split('.')[0]; } catch { return 'app'; } })();
 export const AUTH_STORAGE_KEY = `sb-${REF}-auth-token`;
+// Supabase Realtime's address for public "check now" channels (the office
+// screens, lib/displayPoke.js), or null where there is none (the browser tests).
+export function realtimeAddress() {
+  try {
+    const u = new URL(SUPABASE_URL);
+    if (u.protocol !== 'https:') return null;
+    return `wss://${u.host}/realtime/v1/websocket?apikey=${encodeURIComponent(PUBLISHABLE_KEY)}&vsn=1.0.0`;
+  } catch { return null; }
+}
 // A sign-in handed over by the desktop or phone app: "<access JWT>~<refresh token>".
 const HANDOFF = /^([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)~([A-Za-z0-9_-]{8,512})$/;
 // Marks our own return from Google/Apple, so another ?code= is never taken for one.

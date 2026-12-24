@@ -1054,7 +1054,7 @@ An office monitor or TV showing a read-only operations view (Admin → Office di
 | `kind` | text | window: a monitor connected to the Windows computer running McSween Transport Desktop. paired: another computer or a TV browser paired with a code. One of: `window`, `paired`. Required. |
 | `company_ids` | jsonb (list) | Companies whose operations it may show. At least one. |
 | `vehicle_ids` | jsonb (list) | Only these buses (of those companies); empty means all of their buses. |
-| `layout` | text | One of: `fleet`, `cameras`, `dispatch`, `maintenance`, `calendar`, `bookings`, `notes`, `todo`, `staff`, `drivers`, `clock`, `report`, `flights`. Default `"fleet"`. |
+| `layout` | text | One of: `fleet`, `cameras`, `dispatch`, `maintenance`, `calendar`, `bookings`, `notes`, `todo`, `staff`, `drivers`, `clock`, `report`, `pickups`, `flights`. Default `"fleet"`. |
 | `rotate` | boolean | Switch between rotate_layouts (never the camera layout). |
 | `rotate_layouts` | jsonb (list) |  |
 | `rotate_seconds` | bigint |  |
@@ -1069,6 +1069,15 @@ An office monitor or TV showing a read-only operations view (Admin → Office di
 | `auto_schedule` | jsonb (list) | Timetable: from each time, the screen shows that layout (up to 8). Used while auto_on is true. |
 | `auto_on` | boolean | Follow the timetable. Turned off when someone picks a layout on the iPad remote; the Auto tile turns it back on. |
 | `blanked` | boolean |  |
+| `remote_command` | jsonb | The iPad remote's last one-off command for this screen: refresh (reload the page), front (the McSween TV app comes back to the front) or home (the McSween TV app opens the TV's home screen). The screen runs each id once; ignored after 2 minutes. |
+| `office_hours` | jsonb | Outside these hours (office clock; days 0 = Sunday) the screen shows nothing and comes back by itself. |
+| `hours_skip_until` | timestamptz | Turned on by hand outside office hours: stays on until then (when the hours would turn it on anyway). |
+| `message` | jsonb | A message from the iPad shown big across the screen until 'until'. |
+| `remote_credential_hash` | text | SHA-256 of the wall iPad remote's credential (paired with a code). That iPad can control only this screen and the office notes. |
+| `remote_credential_expires_at` | timestamptz |  |
+| `remote_issued_by` | text | The administrator who paired the wall remote; it stops working if they are no longer an administrator. |
+| `remote_paired_at` | timestamptz |  |
+| `remote_last_seen_at` | timestamptz |  |
 | `status` | text | One of: `active`, `revoked`. Default `"active"`. |
 | `credential_hash` | text |  |
 | `credential_expires_at` | timestamptz |  |

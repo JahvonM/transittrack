@@ -32,6 +32,12 @@ function adminServer() {
       case "notes_delete": s.notes = s.notes.filter((x) => x.id !== body.note_id); return { ok: true };
       case "show": if (body.layout === "auto") { d.auto_on = true; } else { d.layout = body.layout; d.auto_on = false; } d.rotate = false; return { display: view(d) };
       case "blank": d.blanked = body.blanked; return { display: view(d) };
+      case "command": {
+        const order = ["fleet", "calendar", "bookings", "staff", "drivers", "clock", "report", "dispatch", "maintenance", "notes", "todo"];
+        if (body.command === "next" || body.command === "previous") { d.layout = order[(order.indexOf(d.layout || "fleet") + (body.command === "next" ? 1 : order.length - 1)) % order.length]; d.rotate = false; d.auto_on = false; }
+        else d.remote_command = { id: `c${++s.seq}`, name: body.command, at: new Date().toISOString() };
+        return { display: view(d) };
+      }
       case "revoke": d.token = null; d.status = "revoked"; return { display: view(d) };
       case "delete": s.displays = s.displays.filter((x) => x !== d); return { ok: true };
       case "pair_approve": if (body.code !== "K7Q4MZ") return { status: 404, json: { error: "That code isn't valid or has expired." } }; d.token = "p".repeat(64); d.status = "active"; return { ok: true, display: view(d) };
@@ -152,6 +158,34 @@ test("the TV remote: one tap changes what a connected screen shows", async ({ pa
   await remote.getByRole("button", { name: /^Bookings/ }).click();
   await expect(remote.getByRole("button", { name: /^Bookings/ })).toHaveAttribute("aria-pressed", "true");
   expect(server.calls.filter((c) => c.action === "show").map((c) => c.layout)).toEqual(["calendar", "bookings"]);
+});
+
+test("the TV remote's buttons: back, next, refresh, show on TV, TV home, screen off and on", async ({ page }) => {
+  const server = adminServer();
+  await openPage(page, server);
+  await addDisplay(page, { name: "Lobby TV", paired: true, layout: "Fleet overview" });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Code shown on the screen").fill("k7q4mz");
+  await dialog.getByRole("button", { name: "Pair screen" }).click();
+  await expect(page.getByText("Screen paired", { exact: true })).toBeVisible();
+  const remote = page.getByRole("region", { name: "TV remote" });
+  await remote.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(remote.getByRole("button", { name: /^Calendar/ })).toHaveAttribute("aria-pressed", "true");
+  await remote.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(remote.getByRole("button", { name: /^Fleet/ })).toHaveAttribute("aria-pressed", "true");
+  await remote.getByRole("button", { name: "Refresh TV", exact: true }).click();
+  await expect(page.getByText("Refreshing Lobby TV", { exact: true })).toBeVisible();
+  await remote.getByRole("button", { name: "Show on TV", exact: true }).click();
+  await expect(page.getByText("Bringing McSween TV to the front", { exact: true })).toBeVisible();
+  await remote.getByRole("button", { name: "TV home", exact: true }).click();
+  await expect(page.getByText("Going to the TV's home screen", { exact: true })).toBeVisible();
+  await remote.getByRole("button", { name: "Screen off", exact: true }).click();
+  await expect(remote.getByText("Lobby TV is turned off: it shows nothing.")).toBeVisible();
+  await expect(remote.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+  await remote.getByRole("button", { name: "Turn screen on" }).click();
+  await expect(remote.getByText("Lobby TV is turned off: it shows nothing.")).toBeHidden();
+  expect(server.calls.filter((c) => c.action === "command").map((c) => c.command)).toEqual(["next", "previous", "refresh", "front", "home"]);
+  expect(server.calls.filter((c) => c.action === "blank").map((c) => c.blanked)).toEqual([true, false]);
 });
 
 test("notes and to-do from the iPad: add, tick off, delete, and the TV tiles are on", async ({ page }) => {

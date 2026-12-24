@@ -24,10 +24,13 @@ export const LAYOUT_HELP = {
   report: "The day so far: jobs done, late, drivers on shift, exceptions.",
   flights: "Airport jobs with a flight number today, by landing or departure time.",
   staff: "Who works today, shift by shift, with times and buses. Names only if guest names are on.",
+  pickups: "Today's pickups, next first, with a countdown: jobs and staff shift pickups, bus and driver.",
 };
+const DAYS = [["1", "Mon"], ["2", "Tue"], ["3", "Wed"], ["4", "Thu"], ["5", "Fri"], ["6", "Sat"], ["0", "Sun"]];
 const BLANK = {
   name: "", kind: "window", layout: "fleet", company_ids: [], vehicle_ids: [], rotate: false, rotate_layouts: ["fleet", "dispatch"], rotate_seconds: 60,
   theme: "dark", text_size: "large", density: "comfortable", show_driver_names: true, show_client_names: true, show_guest_names: false, show_alerts: true, show_weather: true, auto_schedule: [], auto_on: true, camera_device_ids: [],
+  office_hours: { on: false, days: [1, 2, 3, 4, 5, 6], start: "06:00", end: "19:00" },
 };
 const toggle = (list, id, max = Infinity) => (list.includes(id) ? list.filter((x) => x !== id) : list.length >= max ? list : [...list, id]);
 
@@ -94,6 +97,9 @@ export default function OfficeDisplayEditor({ open, display, options, onClose, o
     if (!form.company_ids.length) return setError("Choose at least one company to show.");
     if (someBuses && !form.vehicle_ids.length) return setError("Choose the buses to show, or show all buses.");
     if (form.rotate && form.layout !== "cameras" && form.rotate_layouts.length < 2) return setError("Choose at least two layouts to rotate between.");
+    const hours = form.office_hours || BLANK.office_hours;
+    if (hours.on && !hours.days.length) return setError("Choose the days the office is open, or turn office hours off.");
+    if (hours.on && hours.start === hours.end) return setError("Office hours need different start and end times.");
     const payload = {
       ...form,
       vehicle_ids: someBuses ? form.vehicle_ids.filter((id) => buses.some((b) => b.id === id)) : [],
@@ -146,6 +152,26 @@ export default function OfficeDisplayEditor({ open, display, options, onClose, o
               )}
             </div>
           </Field>
+          <Field label="Office hours" hint="Optional. Outside these hours the screen shows nothing and comes back by itself (the office's clock). Turn screen on from the iPad keeps it on until the hours next start.">
+            <Toggle checked={!!form.office_hours?.on} onChange={(v) => set({ office_hours: { ...(form.office_hours || BLANK.office_hours), on: v } })} title="Turn off outside office hours">The TV rests at night and on days the office is closed.</Toggle>
+            {form.office_hours?.on && (
+              <div className="space-y-3">
+                <div role="group" aria-label="Open days" className="flex flex-wrap gap-2">
+                  {DAYS.map(([n, label]) => {
+                    const day = Number(n), on = form.office_hours.days.includes(day);
+                    return (
+                      <button key={n} type="button" aria-pressed={on} onClick={() => set({ office_hours: { ...form.office_hours, days: on ? form.office_hours.days.filter((x) => x !== day) : [...form.office_hours.days, day] } })}
+                        className={cn("min-h-[44px] min-w-[3.5rem] rounded-full border px-3 text-sm font-semibold", on ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-accent")}>{label}</button>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-body-sm">
+                  <label className="flex items-center gap-2">On at <input type="time" aria-label="Office hours start" value={form.office_hours.start} onChange={(e) => set({ office_hours: { ...form.office_hours, start: e.target.value } })} className="min-h-[44px] rounded-lg border border-border bg-background px-3" /></label>
+                  <label className="flex items-center gap-2">off at <input type="time" aria-label="Office hours end" value={form.office_hours.end} onChange={(e) => set({ office_hours: { ...form.office_hours, end: e.target.value } })} className="min-h-[44px] rounded-lg border border-border bg-background px-3" /></label>
+                </div>
+              </div>
+            )}
+          </Field>
           <Field label="Companies">
             {options.companies.length ? (
               <div className="grid gap-2 sm:grid-cols-2">
@@ -182,7 +208,7 @@ export default function OfficeDisplayEditor({ open, display, options, onClose, o
               {form.rotate && (
                 <>
                   <div className="grid gap-2 sm:grid-cols-3">
-                    {["fleet", "dispatch", "maintenance"].map((l) => <Check key={l} checked={form.rotate_layouts.includes(l)} onChange={() => set({ rotate_layouts: toggle(form.rotate_layouts, l) })}>{LAYOUT_NAMES[l]}</Check>)}
+                    {Object.keys(LAYOUT_NAMES).filter((l) => l !== "cameras").map((l) => <Check key={l} checked={form.rotate_layouts.includes(l)} onChange={() => set({ rotate_layouts: toggle(form.rotate_layouts, l) })}>{LAYOUT_NAMES[l]}</Check>)}
                   </div>
                   <Segmented size="sm" label="Time on each layout" value={String(form.rotate_seconds)} onChange={(v) => set({ rotate_seconds: Number(v) })}
                     options={[{ value: "30", label: "30 seconds" }, { value: "60", label: "1 minute" }, { value: "120", label: "2 minutes" }, { value: "300", label: "5 minutes" }]} />

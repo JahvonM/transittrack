@@ -1,4 +1,5 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
+import { secrets } from '../_shared/base44-compat.ts';
 import { forOperator, forOperatorId } from '../_shared/operators.ts';
 import { reserveAttempt } from '../_shared/atomicOps.ts';
 import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding } from '../_shared/tabletStreaming.ts';
@@ -6,14 +7,14 @@ import { supportRequest, SUPPORT_MAX_MS } from '../_shared/tabletSupportPolicy.t
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 import { scheduleRows } from '../_shared/staffScheduleData.ts';
 import {
-  FEED_MS, LAYOUTS, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
-  NOTES_MAX_PER_KIND, NOTE_KINDS, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
+  FEED_MS, LAYOUTS, REMOTE_COMMANDS, remoteCommand, stepLayout, MAX_CAMERAS, PAIRED_TTL_MS, PAIRING_TTL_MS, WINDOW_TTL_MS, BOARDING_LOOKBACK_MS,
+  NOTES_MAX_PER_KIND, NOTE_KINDS, pokeChannel, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
   feedAlerts, feedBookings, feedStaff, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
-  publicDisplay, randomToken, sha256Hex,
+  publicDisplay, randomToken, sha256Hex, asleep, cleanMessage, ROTATABLE, feedPickups,
 } from '../_shared/officeDisplay.ts';
 
 // Admin → Office displays, and the screens themselves (/display, /display/pair).
-const DISPLAY_SETUP_ACTIONS = ['save', 'delete', 'revoke', 'pair_approve'];
+const DISPLAY_SETUP_ACTIONS = ['save', 'delete', 'revoke', 'pair_approve', 'remote_pair_approve', 'remote_revoke'];
 //
 //   Administrators: list, save, delete, blank, revoke, window_open,
 //     window_renew, window_close, window_close_all, pair_approve,
@@ -21,6 +22,9 @@ const DISPLAY_SETUP_ACTIONS = ['save', 'delete', 'revoke', 'pair_approve'];
 //   A display, with its own display credential (never an administrator's
 //     sign-in): feed, camera_status, camera_viewer, camera_answer, camera_end.
 //   Anyone (a new screen): pair_start, pair_poll. Rate limited.
+//   Anyone (a new wall iPad remote): remote_pair_start, remote_pair_poll.
+//   The wall iPad remote (its own credential, one screen): wall_state, show,
+//     command, blank, rotation, message, notes_add/update/delete.
 //
 // A display credential only ever reads that display's feed and watches camera
 // views an administrator started for it. It is stored as a hash, ends when the
@@ -33,14 +37,19 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_DISPLAYS = 20;
 const ONLINE_MS = 2 * 60_000;
 const SEEN_WRITE_MS = 45_000;
-const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show', 'notes_list', 'notes_add', 'notes_update', 'notes_delete'];
-const DISPLAY_ACTIONS = ['feed', 'camera_status', 'camera_viewer', 'camera_answer', 'camera_end'];
-const PUBLIC_ACTIONS = ['pair_start', 'pair_poll'];
+const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show', 'command', 'rotation', 'message', 'notes_list', 'notes_add', 'notes_update', 'notes_delete', 'remote_pair_approve', 'remote_revoke'];
+// What the wall iPad remote may do, for its own screen only. No cameras, no settings.
+const WALL_ACTIONS = ['wall_state', 'show', 'command', 'blank', 'rotation', 'message', 'notes_add', 'notes_update', 'notes_delete'];
+// A wall remote stays paired 90 days from its last use.
+const WALL_TTL_MS = 90 * 24 * 60 * 60_000;
+const DISPLAY_ACTIONS = ['feed', 'remote', 'camera_status', 'camera_viewer', 'camera_answer', 'camera_end'];
+const PUBLIC_ACTIONS = ['pair_start', 'pair_poll', 'remote_pair_start', 'remote_pair_poll'];
 const ENDED = ['ended', 'denied', 'failed', 'expired'];
 const isEnded = (s: any) => !!s.ended_at || ENDED.includes(s.state);
 const iso = (t: number) => new Date(t).toISOString();
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 const credentialHash = (token: string) => sha256Hex('office-display:' + token);
+const wallHash = (token: string) => sha256Hex('office-wall-remote:' + token);
 // Ends a screen's access with a reason the screen shows; the screen clears
 // what it was showing.
 const accessEnded = (message = 'This screen is no longer connected. Set it up again from Office displays.') =>
@@ -54,7 +63,25 @@ const idOf = (v: unknown) => (typeof v === 'string' && ID.test(v) ? v : null);
 const idList = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map(idOf).filter(Boolean) as string[])] : []);
 const same = (a: string[] = [], b: string[] = []) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 
+// Nudges the screens' live channels (pokeChannel) so they fetch their feed
+// now. Best effort: a screen that misses it still checks every 15 s.
+async function poke(displays: any[]) {
+  const url = secrets.get('TT_ATOMIC_STORE_URL')?.trim().replace(/\/+$/, ''), key = secrets.get('TT_ATOMIC_SERVICE_ROLE_KEY')?.trim();
+  if (!url?.startsWith('https://') || !key) return;
+  const topics = [...new Set((await Promise.all(displays.flatMap((d) => [pokeChannel(d?.credential_hash), pokeChannel(d?.remote_credential_hash)]))).filter(Boolean))];
+  if (!topics.length) return;
+  await fetch(`${url}/realtime/v1/api/broadcast`, {
+    method: 'POST',
+    headers: { apikey: key, ...(key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${key}` }), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages: topics.map((topic) => ({ topic, event: 'check', payload: {}, private: false })) }),
+    signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(2500) : undefined,
+  }).catch(() => {});
+}
+const NO_POKE = ['list', 'window_renew', 'notes_list', 'wall_state'];
+
 export default async function (req: Request) {
+  // Screens an administrator's request changed: poked once it's done.
+  const touched: any[] = [];
   try {
     if (req.method !== 'POST') return json({ error: 'POST required' }, 405);
     if (Number(req.headers.get('Content-Length') || 0) > 80_000) return json({ error: 'Request too large' }, 413);
@@ -63,7 +90,7 @@ export default async function (req: Request) {
     let body: any;
     try { body = JSON.parse(raw); } catch { return json({ error: 'Invalid request' }, 400); }
     const action = body?.action;
-    if (![...ADMIN_ACTIONS, ...DISPLAY_ACTIONS, ...PUBLIC_ACTIONS].includes(action)) return json({ error: 'Invalid request' }, 400);
+    if (![...ADMIN_ACTIONS, ...DISPLAY_ACTIONS, ...PUBLIC_ACTIONS, ...WALL_ACTIONS].includes(action)) return json({ error: 'Invalid request' }, 400);
     const base44 = createClientFromRequest(req), db = base44.asServiceRole.entities;
     const now = Date.now();
 
@@ -92,22 +119,26 @@ export default async function (req: Request) {
     };
 
     // ---------------------------------------------------------------- public
-    if (action === 'pair_start') {
+    // A wall iPad remote pairs the same way, with its own code space: a
+    // screen's code never pairs a remote, or the other way round.
+    const wallPair = action.startsWith('remote_pair_');
+    const P = wallPair ? 'remote' : 'display';
+    if (action === 'pair_start' || action === 'remote_pair_start') {
       const ip = await sha256Hex('display-pair-ip:' + clientAddress(req));
       if (!(await reserveAttempt(base44, 'display-pair-ip:' + ip, 10, 3600_000)) || !(await reserveAttempt(base44, 'display-pair-all', 200, 3600_000))) {
         return json({ error: 'Too many pairing codes from this network. Try again in an hour.' }, 429);
       }
       const code = pairingCode(), poll = randomToken();
       const expires = iso(now + PAIRING_TTL_MS);
-      await db.OfficeDisplayPairing.create({ code_hash: await sha256Hex('display-code:' + code), poll_hash: await sha256Hex('display-poll:' + poll), expires_at: expires });
+      await db.OfficeDisplayPairing.create({ code_hash: await sha256Hex(P + '-code:' + code), poll_hash: await sha256Hex(P + '-poll:' + poll), expires_at: expires });
       // Tidy a few old codes; nothing depends on it.
       db.OfficeDisplayPairing.filter({ expires_at: { $lt: iso(now - 86_400_000) } }, 'expires_at', 20)
         .then((rows: any[]) => Promise.all(rows.map((r) => db.OfficeDisplayPairing.delete(r.id)))).catch(() => {});
       return json({ code, poll_secret: poll, expires_at: expires });
     }
-    if (action === 'pair_poll') {
+    if (action === 'pair_poll' || action === 'remote_pair_poll') {
       if (!TOKEN.test(body.poll_secret || '')) return json({ error: 'This code has expired. Get a new one.', code: 'expired' }, 410);
-      const pollHash = await sha256Hex('display-poll:' + body.poll_secret);
+      const pollHash = await sha256Hex(P + '-poll:' + body.poll_secret);
       const ip = await sha256Hex('display-poll-ip:' + clientAddress(req));
       if (!(await reserveAttempt(base44, 'display-poll-ip:' + ip, 600, PAIRING_TTL_MS)) || !(await reserveAttempt(base44, 'display-poll:' + pollHash, 200, PAIRING_TTL_MS))) {
         return json({ error: 'Checking too often. Wait a moment.' }, 429);
@@ -126,6 +157,17 @@ export default async function (req: Request) {
       const d = await db.OfficeDisplay.get(p.approved_display_id).catch(() => null);
       const approver = p.approved_by ? await db.User.get(p.approved_by).catch(() => null) : null;
       await db.OfficeDisplayPairing.update(p.id, { used_at: iso(now) });
+      if (wallPair) {
+        if (!d || d.status === 'revoked' || approver?.role !== 'admin') return json({ error: 'Pairing was cancelled. Get a new code.', code: 'expired' }, 410);
+        const token = randomToken();
+        // One wall remote per screen: a new one replaces the old.
+        await db.OfficeDisplay.update(d.id, {
+          remote_credential_hash: await wallHash(token), remote_credential_expires_at: iso(now + WALL_TTL_MS), remote_issued_by: approver.id,
+          remote_paired_at: iso(now), remote_last_seen_at: iso(now),
+        });
+        await audit(approver, `Wall remote connected · ${d.name}`, d.id);
+        return json({ status: 'paired', remote_token: token, display_name: d.name });
+      }
       if (!d || d.kind !== 'paired' || d.status === 'revoked' || approver?.role !== 'admin') return json({ error: 'Pairing was cancelled. Get a new code.', code: 'expired' }, 410);
       const token = randomToken();
       // A newer token replaces an older one, so only one screen holds it.
@@ -189,10 +231,16 @@ export default async function (req: Request) {
 
       if (action === 'feed') {
         if (now - (Date.parse(d.last_seen_at) || 0) > SEEN_WRITE_MS) await db.OfficeDisplay.update(d.id, { last_seen_at: iso(now) }).catch(() => {});
-        const head = { display: displaySettings(d), access_until: d.credential_expires_at, generated_at: iso(now), next_feed_ms: FEED_MS };
+        const head = { display: displaySettings(d), access_until: d.credential_expires_at, generated_at: iso(now), next_feed_ms: FEED_MS, poke_channel: await pokeChannel(d.credential_hash) };
         if (d.blanked) {
           if ((d.camera_sessions || []).length) await stopCameras(d, actor, 'screen blanked');
           return json({ ...head, blanked: true });
+        }
+        // Outside office hours: nothing but when it comes back.
+        const sleeping = asleep(d, now);
+        if (sleeping) {
+          if ((d.camera_sessions || []).length) await stopCameras(d, actor, 'outside office hours');
+          return json({ ...head, blanked: true, asleep: sleeping });
         }
         if (d.layout !== 'cameras' && (d.camera_sessions || []).length) await stopCameras(d, actor, 'layout changed');
         const use = layoutsInUse(d);
@@ -215,12 +263,12 @@ export default async function (req: Request) {
           source('tablets', needs('fleet', 'cameras', 'drivers'), () => fdb.KioskDevice.filter({ ...inCompanies, status: 'active' }, '-last_seen', 300)),
           source('boardings', needs('fleet', 'drivers'), () => fdb.StaffCheckIn.filter({ ...inCompanies, created_date: { $gte: iso(now - BOARDING_LOOKBACK_MS) } }, '-created_date', 5000)),
           source('shifts', needs('fleet', 'dispatch', 'drivers', 'report'), () => fdb.DriverShift.filter(inCompanies, '-started_at', 150)),
-          source('jobs', alertsOn || needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'flights'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
-          source('jobs', needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'flights'), () => fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
+          source('jobs', alertsOn || needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'pickups', 'flights'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
+          source('jobs', needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'pickups', 'flights'), () => fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
           source('exceptions', needs('dispatch', 'report'), () => fdb.RideException.filter({ ...inCompanies, at: { $gte: iso(from) } }, '-at', 100)),
           source('faults', needs('maintenance'), () => fdb.Fault.filter({ ...inCompanies, status: { $in: ['open', 'in_progress'] } }, '-created_date', 200)),
-          source('maintenance', needs('maintenance'), () => fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)),
-          source('inspections', needs('maintenance'), () => fdb.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)),
+          source('maintenance', alertsOn || needs('maintenance'), () => fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)),
+          source('inspections', alertsOn || needs('maintenance'), () => fdb.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)),
           source('bookings', alertsOn || needs('bookings'), () => fdb.BookingRequest.filter({ ...inCompanies, status: 'new' }, 'requested_time', 60)),
           source('notes', needs('notes', 'todo'), () => fdb.OfficeNote.filter({ kind: d.layout === 'todo' ? 'todo' : 'note' }, '-created_date', NOTES_MAX_PER_KIND)),
         ]);
@@ -234,12 +282,18 @@ export default async function (req: Request) {
         if (needs('fleet', 'drivers')) out.on_board = feedOnBoard(d, checkIns, now);
         const jobList = feedJobs(d, trips, now);
         const bookingList = feedBookings(d, requests, now);
-        if (needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'flights')) { out.shifts = feedShifts(d, shifts); out.jobs = jobList; }
-        out.alerts = feedAlerts(d, { vehicles: out.vehicles, jobs: jobList, bookings: bookingList });
-        if (needs('staff')) {
-          const rows = await Promise.all(companyIds.map(async (id: string) => ({ company_id: id, company_name: companies.find((c: any) => c?.id === id)?.name || '', ...(await scheduleRows(fdb, id)) })));
-          out.staff = feedStaff(d, rows, vehicles, now);
+        if (needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'pickups', 'flights')) { out.shifts = feedShifts(d, shifts); out.jobs = jobList; }
+        out.alerts = feedAlerts(d, { vehicles: out.vehicles, jobs: jobList, bookings: bookingList, schedules, inspections }, now);
+        let staffToday: any = null;
+        if (needs('staff', 'pickups')) {
+          try {
+            const rows = await Promise.all(companyIds.map(async (id: string) => ({ company_id: id, company_name: companies.find((c: any) => c?.id === id)?.name || '', ...(await scheduleRows(fdb, id)) })));
+            staffToday = feedStaff(d, rows, vehicles, now);
+          } catch { unavailable.push('staff'); }
+          if (needs('staff') && staffToday) out.staff = staffToday;
         }
+        if (needs('pickups')) out.pickups = feedPickups(d, jobList, staffToday, now);
+        out.unavailable = [...new Set(unavailable)];
         if (needs('notes', 'todo')) out.notes = feedNotes(noteRows);
         if (needs('bookings')) out.bookings = bookingList;
         if (needs('dispatch', 'report')) out.exceptions = feedExceptions(d, exceptions, now);
@@ -252,6 +306,9 @@ export default async function (req: Request) {
         }
         return json(out);
       }
+      // The McSween TV app checks this small call in the background, so the
+      // iPad's "Show on TV" can bring it back to the front (src/tv in android/).
+      if (action === 'remote') return json({ command: remoteCommand(d, now), blanked: !!d.blanked, next_remote_ms: 4_000 });
       if (action === 'camera_status') {
         const views = [];
         for (const c of d.camera_sessions || []) { const r = await cameraCheck(c.session_id); views.push(cameraView(r.s, c.device_id)); }
@@ -290,21 +347,53 @@ export default async function (req: Request) {
       return json({ error: 'Invalid request' }, 400);
     }
 
-    // ---------------------------------------------------------- administrator
-    const admin = await base44.auth.me().catch(() => null);
-    if (!admin?.id) return json({ error: 'Sign in required' }, 401);
-    if (admin.role !== 'admin') return json({ error: 'Administrators only' }, 403);
-    // Setting displays up (add, change, pair, revoke, delete) is a main admin's
-    // (shared/mainAdmin.ts). Every admin still opens, blanks and closes them and
-    // starts their cameras, so the office screens keep running.
-    if (DISPLAY_SETUP_ACTIONS.includes(action) && !isMainAdmin(admin)) return json({ error: MAIN_ADMINS_ONLY }, 403);
-    if (!(await reserveAttempt(base44, 'display-admin:' + admin.id, 120, 60_000))) return json({ error: 'Too many changes at once. Wait a moment.' }, 429);
-    // Their own operator's displays, companies and buses (shared/operators.ts).
-    const adb = forOperator(db, admin);
+    // ------------------------------------------------------ wall iPad remote
+    // Its own credential, for one screen. It runs the same steps as an
+    // administrator's iPad below, but only WALL_ACTIONS and only that screen.
+    let admin: any, adb: any, wall: any = null;
+    if (body.remote_token !== undefined) {
+      if (!WALL_ACTIONS.includes(action)) return json({ error: 'The wall remote can only control its own screen.' }, 403);
+      const ended = () => json({ error: 'This iPad is no longer the TV remote. Pair it again from Office displays.', code: 'access_ended' }, 401);
+      if (!TOKEN.test(body.remote_token || '')) return ended();
+      const [d] = await db.OfficeDisplay.filter({ remote_credential_hash: await wallHash(body.remote_token) }, '-updated_date', 1);
+      if (!d) {
+        const ip = await sha256Hex('display-bad:' + clientAddress(req));
+        if (!(await reserveAttempt(base44, 'display-bad:' + ip, 60, 600_000))) return json({ error: 'Too many attempts. Wait a few minutes.' }, 429);
+        return ended();
+      }
+      const issuer = d.remote_issued_by ? await db.User.get(d.remote_issued_by).catch(() => null) : null;
+      if (d.status === 'revoked' || !(Date.parse(d.remote_credential_expires_at) > now) || issuer?.role !== 'admin') {
+        await db.OfficeDisplay.update(d.id, { remote_credential_hash: null, remote_credential_expires_at: null }).catch(() => {});
+        return ended();
+      }
+      if (!(await reserveAttempt(base44, 'display-wall:' + d.id, 90, 60_000))) return json({ error: 'Too many taps at once. Wait a moment.' }, 429);
+      // Seen now; its pairing runs on from its last use.
+      if (now - (Date.parse(d.remote_last_seen_at) || 0) > SEEN_WRITE_MS) {
+        await db.OfficeDisplay.update(d.id, { remote_last_seen_at: iso(now), remote_credential_expires_at: iso(now + WALL_TTL_MS) }).catch(() => {});
+      }
+      wall = d;
+      admin = { id: '', role: 'wall_remote', email: '', full_name: 'Wall remote' };
+      adb = forOperatorId(db, typeof d.operator_id === 'string' ? d.operator_id : '');
+      body.display_id = d.id;
+    } else {
+      // ---------------------------------------------------------- administrator
+      admin = await base44.auth.me().catch(() => null);
+      if (!admin?.id) return json({ error: 'Sign in required' }, 401);
+      if (admin.role !== 'admin') return json({ error: 'Administrators only' }, 403);
+      if (action === 'wall_state') return json({ error: 'Invalid request' }, 400);
+      // Setting displays up (add, change, pair, revoke, delete) is a main admin's
+      // (shared/mainAdmin.ts). Every admin still opens, blanks and closes them and
+      // starts their cameras, so the office screens keep running.
+      if (DISPLAY_SETUP_ACTIONS.includes(action) && !isMainAdmin(admin)) return json({ error: MAIN_ADMINS_ONLY }, 403);
+      if (!(await reserveAttempt(base44, 'display-admin:' + admin.id, 120, 60_000))) return json({ error: 'Too many changes at once. Wait a moment.' }, 429);
+      // Their own operator's displays, companies and buses (shared/operators.ts).
+      adb = forOperator(db, admin);
+    }
     const load = async (id: unknown) => {
       const key = idOf(id);
-      const d = key ? await adb.OfficeDisplay.get(key).catch(() => null) : null;
+      const d = key && (!wall || key === wall.id) ? await adb.OfficeDisplay.get(key).catch(() => null) : null;
       if (!d) fail(404, 'That display was not found');
+      if (!NO_POKE.includes(action)) touched.push(d);
       return d;
     };
     const view = async (d: any) => {
@@ -382,6 +471,7 @@ export default async function (req: Request) {
         return json({ notes: feedNotes(rows) });
       }
       if (action === 'notes_add') {
+        touched.push(...(await adb.OfficeDisplay.list('name', MAX_DISPLAYS + 5)));
         const kind = kindOf(body.kind);
         const t = String(body.text ?? '').replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
         if (!kind) fail(400, 'Choose note or to-do.');
@@ -391,6 +481,8 @@ export default async function (req: Request) {
         const created = await adb.OfficeNote.create({ kind, text: t, done: false, created_by_name: String(admin.full_name || admin.display_name || '').slice(0, 60) });
         return json({ note: feedNotes([created])[0] });
       }
+      // Any screen may be showing Notes or To-do.
+      touched.push(...(await adb.OfficeDisplay.list('name', MAX_DISPLAYS + 5)));
       const noteId = idOf(body.note_id);
       const note = noteId ? await adb.OfficeNote.get(noteId).catch(() => null) : null;
       if (!note) fail(404, 'That item was not found.');
@@ -408,6 +500,81 @@ export default async function (req: Request) {
       if (action === 'notes_delete') { await adb.OfficeNote.delete(note.id); return json({ ok: true }); }
     }
     const d = await load(body.display_id);
+    if (action === 'wall_state') {
+      // Everything the wall iPad shows: its screen, the notes, the alerts.
+      const fdb = adb;
+      const companyIds = d.company_ids || [];
+      const inCompanies = { company_id: { $in: companyIds } };
+      const from = localDayStart(now);
+      const safe = (p: Promise<any[]>) => p.then((r) => (Array.isArray(r) ? r : [])).catch(() => []);
+      const alertsOn = d.show_alerts !== false;
+      const [vehicles, trips, requests, schedules, inspections, notes] = await Promise.all([
+        alertsOn ? safe(fdb.Vehicle.filter(inCompanies, 'name', 200)) : [],
+        alertsOn ? safe(fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)) : [],
+        alertsOn ? safe(fdb.BookingRequest.filter({ ...inCompanies, status: 'new' }, 'requested_time', 60)) : [],
+        alertsOn ? safe(fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)) : [],
+        alertsOn ? safe(fdb.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)) : [],
+        safe(fdb.OfficeNote.list('-created_date', NOTES_MAX_PER_KIND * 2 + 10)),
+      ]);
+      const v = await view(d);
+      return json({
+        display: {
+          id: v.id, name: v.name, layout: v.layout, rotate: v.rotate, rotate_layouts: v.rotate_layouts, rotate_seconds: v.rotate_seconds,
+          blanked: v.blanked, asleep: v.asleep, office_hours: v.office_hours, message: v.message, auto_schedule: v.auto_schedule, auto_on: v.auto_on,
+          connected: v.connected, online: v.online, remote_command: displaySettings(d).remote_command,
+        },
+        alerts: feedAlerts(d, { vehicles: feedVehicles(d, vehicles), jobs: feedJobs(d, trips, now), bookings: feedBookings(d, requests, now), schedules, inspections }, now),
+        notes: feedNotes(notes),
+        poke_channel: await pokeChannel(d.remote_credential_hash),
+        generated_at: iso(now), next_state_ms: FEED_MS,
+      });
+    }
+    if (action === 'rotation') {
+      // Which screens take turns. Off: the screen stays on its current one.
+      if (body.on === false) {
+        await adb.OfficeDisplay.update(d.id, { rotate: false });
+        await audit(admin, `Office display rotation off · ${d.name}`, d.id);
+        return json({ display: await view({ ...d, rotate: false }) });
+      }
+      const layouts = [...new Set((Array.isArray(body.layouts) ? body.layouts : []).filter((l: unknown) => ROTATABLE.includes(l as string)))] as string[];
+      if (layouts.length < 2) fail(400, 'Choose at least two screens to take turns.');
+      const secs = Math.round(Number(body.seconds));
+      const rotate_seconds = Number.isFinite(secs) ? Math.min(600, Math.max(20, secs)) : d.rotate_seconds || 60;
+      const patch = { rotate: true, rotate_layouts: layouts, rotate_seconds, auto_on: false, layout: layouts.includes(d.layout) ? d.layout : layouts[0] };
+      if ((d.camera_sessions || []).length) await stopCameras(d, admin, 'layout changed');
+      await adb.OfficeDisplay.update(d.id, patch);
+      await audit(admin, `Office display rotating ${layouts.join(', ')} · ${d.name}`, d.id);
+      return json({ display: await view({ ...d, ...patch, camera_sessions: [] }) });
+    }
+    if (action === 'message') {
+      if (body.clear === true) {
+        await adb.OfficeDisplay.update(d.id, { message: null });
+        await audit(admin, `Office display message cleared · ${d.name}`, d.id);
+        return json({ display: await view({ ...d, message: null }) });
+      }
+      const message = cleanMessage(body, now);
+      await adb.OfficeDisplay.update(d.id, { message });
+      await audit(admin, `Office display message · ${d.name}: ${message.text.slice(0, 80)}`, d.id);
+      return json({ display: await view({ ...d, message }) });
+    }
+    if (action === 'remote_pair_approve') {
+      if (!(await reserveAttempt(base44, 'display-approve:' + admin.id, 20, 600_000))) fail(429, 'Too many codes tried. Wait 10 minutes.');
+      const code = normalizeCode(body.code);
+      if (code.length !== 6) fail(400, 'Enter the 6-character code shown on the iPad');
+      const rows = await adb.OfficeDisplayPairing.filter({ code_hash: await sha256Hex('remote-code:' + code) }, '-created_date', 5);
+      const open = rows.filter((p: any) => !p.used_at && !p.approved_display_id && Date.parse(p.expires_at) > now);
+      if (open.length !== 1) fail(404, "That code isn't valid or has expired. Check the code on the iPad, or refresh it there.");
+      // A new wall remote replaces the old one straight away.
+      await adb.OfficeDisplay.update(d.id, { remote_credential_hash: null, remote_credential_expires_at: null });
+      await adb.OfficeDisplayPairing.update(open[0].id, { approved_display_id: d.id, approved_by: admin.id, approved_at: iso(now) });
+      await audit(admin, `Wall remote approved · ${d.name}`, d.id);
+      return json({ ok: true, display: await view({ ...d, remote_credential_hash: null }) });
+    }
+    if (action === 'remote_revoke') {
+      await adb.OfficeDisplay.update(d.id, { remote_credential_hash: null, remote_credential_expires_at: null, remote_issued_by: null });
+      await audit(admin, `Wall remote removed · ${d.name}`, d.id);
+      return json({ display: await view({ ...d, remote_credential_hash: null, remote_credential_expires_at: null }) });
+    }
     if (action === 'delete') {
       await stopCameras(d, admin, 'display deleted');
       await adb.OfficeDisplay.delete(d.id);
@@ -417,9 +584,13 @@ export default async function (req: Request) {
     if (action === 'blank') {
       const blanked = body.blanked === true;
       if (blanked) await stopCameras(d, admin, 'screen blanked');
-      await adb.OfficeDisplay.update(d.id, { blanked });
+      // Turned on outside office hours: stays on until the hours would turn
+      // it on anyway. Turned off: the hours take over again.
+      const sleeping = blanked ? null : asleep(d, now);
+      const patch: any = { blanked, hours_skip_until: sleeping ? (sleeping.until || iso(now + 12 * 3600_000)) : null };
+      await adb.OfficeDisplay.update(d.id, patch);
       await audit(admin, `Office display ${blanked ? 'blanked' : 'shown again'} · ${d.name}`, d.id);
-      return json({ display: await view({ ...d, blanked }) });
+      return json({ display: await view({ ...d, ...patch }) });
     }
     if (action === 'show') {
       // The iPad's remote: switch what this screen shows right now. A tap on a
@@ -433,11 +604,31 @@ export default async function (req: Request) {
       }
       const layout = LAYOUTS.includes(body.layout) ? body.layout : null;
       if (!layout) fail(400, 'Choose what to show.');
+      if (layout === 'cameras' && wall) fail(403, 'Start the bus cameras from Office displays on an administrator\'s iPad.');
       if (layout === 'cameras' && !(d.camera_device_ids || []).length) fail(400, 'No cameras are chosen for this screen yet (Admin → Office displays → Edit).');
       if (layout !== 'cameras') await stopCameras(d, admin, 'layout changed');
       await adb.OfficeDisplay.update(d.id, { layout, rotate: false, auto_on: false });
       await audit(admin, `Office display showing ${layout} · ${d.name}`, d.id);
       return json({ display: await view({ ...d, layout, rotate: false, auto_on: false, ...(layout === 'cameras' ? {} : { camera_sessions: [] }) }) });
+    }
+    if (action === 'command') {
+      // The iPad remote's other buttons. Next and Back switch the screen like a
+      // tile does; Refresh and Show on TV are one-off commands the screen runs once.
+      const command = body.command;
+      if (command === 'next' || command === 'previous') {
+        // The wall remote steps past the cameras (it can't start them).
+        let layout = stepLayout(d, command === 'previous' ? -1 : 1);
+        if (wall && layout === 'cameras') layout = stepLayout({ ...d, layout }, command === 'previous' ? -1 : 1);
+        if (layout !== 'cameras') await stopCameras(d, admin, 'layout changed');
+        await adb.OfficeDisplay.update(d.id, { layout, rotate: false, auto_on: false });
+        await audit(admin, `Office display showing ${layout} · ${d.name}`, d.id);
+        return json({ display: await view({ ...d, layout, rotate: false, auto_on: false, ...(layout === 'cameras' ? {} : { camera_sessions: [] }) }) });
+      }
+      if (!REMOTE_COMMANDS.includes(command)) fail(400, 'Choose what the screen should do.');
+      const remote_command = { id: crypto.randomUUID(), name: command, at: iso(now) };
+      await adb.OfficeDisplay.update(d.id, { remote_command });
+      await audit(admin, `Office display ${command === 'front' ? 'brought to the front' : command === 'home' ? "sent to the TV's home screen" : 'refreshed'} · ${d.name}`, d.id);
+      return json({ display: await view({ ...d, remote_command }) });
     }
     if (action === 'revoke') {
       await stopCameras(d, admin, 'access revoked');
@@ -526,5 +717,7 @@ export default async function (req: Request) {
   } catch (e: any) {
     const status = e?.status && e.status < 500 ? e.status : 503;
     return json({ error: status < 500 ? e.message : 'Office displays are unavailable right now. Try again shortly.', ...(e?.code ? { code: e.code } : {}) }, status);
+  } finally {
+    if (touched.length) await poke(touched).catch(() => {});
   }
 }

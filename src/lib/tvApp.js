@@ -1,0 +1,42 @@
+import { Capacitor, registerPlugin } from "@capacitor/core";
+
+// The McSween TV app (android/app/src/tv): the office screen as an Android TV
+// app. The page hands it the screen's credential so it can check, in the
+// background, whether the iPad asked for "Show on TV" (officeDisplay
+// 'remote'), and asks it about the permission that lets it come to the front.
+const TvBridge = registerPlugin("TvBridge");
+
+export const inTvApp = () => {
+  try { return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("TvBridge"); }
+  catch { return false; }
+};
+
+export async function tvSetToken(token) {
+  if (!inTvApp()) return;
+  try { await TvBridge.setDisplayToken({ token: token || "" }); } catch { /* an older TV app */ }
+}
+
+export async function tvStatus() {
+  if (!inTvApp()) return null;
+  try { return await TvBridge.status(); } catch { return null; }
+}
+
+export async function tvOpenFrontSetting() {
+  if (!inTvApp()) return false;
+  try { return (await TvBridge.openFrontSetting())?.opened === true; } catch { return false; }
+}
+
+// The iPad's "TV home": leave the office screen for the TV's home screen.
+export async function tvGoHome() {
+  if (!inTvApp()) return false;
+  try { return (await TvBridge.goHome())?.done === true; } catch { return false; }
+}
+
+// A one-off command from the iPad remote that this page should carry out now:
+// recent, not already done (the page remembers the last id it ran).
+export function commandToRun(command, lastRunId, now = Date.now()) {
+  if (!command || typeof command.id !== "string" || command.id === lastRunId) return null;
+  const at = Date.parse(command.at);
+  if (!(at > now - 2 * 60_000)) return null;
+  return ["refresh", "front", "home"].includes(command.name) ? command.name : null;
+}

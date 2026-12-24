@@ -66,7 +66,8 @@ describe("office display: alerts banner", () => {
   const vehicles = [{ id: "v1", name: "Bus 1", in_service: true }, { id: "v2", name: "Bus 2", in_service: false }];
   it("counts late jobs, buses out and waiting bookings, and can be switched off", () => {
     const a = feedAlerts({}, { vehicles, jobs: [{ past_time_not_started: true }, { past_time_not_started: false }], bookings: [{ waiting_ms: 600_000 }, { waiting_ms: 60_000 }] });
-    expect(a).toEqual({ late_jobs: 1, buses_out: ["Bus 2"], buses_out_count: 1, bookings_waiting: 2, newest_booking_ms: 60_000 });
+    expect(a).toEqual({ late_jobs: 1, buses_out: ["Bus 2"], buses_out_count: 1, bookings_waiting: 2, newest_booking_ms: 60_000,
+      maintenance_overdue: [], maintenance_overdue_count: 0, inspections_failed: [], inspections_failed_count: 0 });
     expect(feedAlerts({ show_alerts: false }, { vehicles, jobs: [], bookings: [] })).toBeNull();
   });
   it("turns the counts into short sentences, and says nothing when all is well", () => {
@@ -74,6 +75,15 @@ describe("office display: alerts banner", () => {
     expect(items.map((i) => i.text)).toEqual(["1 job is past its time and not started", "Bus 2 and 2 more out of service", "1 booking request waiting"]);
     expect(bannerItems({ late_jobs: 0, buses_out: [], buses_out_count: 0, bookings_waiting: 0, newest_booking_ms: null })).toEqual([]);
     expect(bannerItems(null)).toEqual([]);
+  });
+  it("names buses overdue for service and with a failed inspection this week", () => {
+    const now = Date.parse("2026-12-22T15:00:00.000Z");
+    const a = feedAlerts({ company_ids: ["a"] }, {
+      schedules: [{ company_id: "a", vehicle_name: "Bus 4", status: "overdue" }, { company_id: "a", vehicle_name: "Bus 1", status: "due" }, { company_id: "b", vehicle_name: "Other", status: "overdue" }],
+      inspections: [{ company_id: "a", vehicle_name: "Bus 3", status: "failed", date: "2026-12-21T12:00:00.000Z" }, { company_id: "a", vehicle_name: "Bus 9", status: "failed", date: "2026-11-01T12:00:00.000Z" }],
+    }, now);
+    expect(a).toMatchObject({ maintenance_overdue: ["Bus 4"], maintenance_overdue_count: 1, inspections_failed: ["Bus 3"], inspections_failed_count: 1 });
+    expect(bannerItems(a).map((i) => i.text)).toEqual(["Service overdue: Bus 4", "Failed inspection: Bus 3"]);
   });
 });
 

@@ -32,7 +32,7 @@
 name: Passenger app
 on:
   pull_request:
-    paths: ['passenger-app/**', 'android/**', 'package.json', 'package-lock.json', 'vite.config.js', 'src/lib/appOrigin.js', 'src/lib/phoneSignIn.js', 'src/lib/screenUpdates.js', 'src/components/PhoneScreensReady.jsx', 'tools/passenger-app/**', '.github/workflows/passenger-app.yml']
+    paths: ['passenger-app/**', 'android/**', 'package.json', 'package-lock.json', 'vite.config.js', 'src/lib/appOrigin.js', 'src/lib/phoneSignIn.js', 'src/lib/screenUpdates.js', 'src/components/PhoneScreensReady.jsx', 'tools/passenger-app/**', '.github/actions/gradle-cache/**', '.github/workflows/passenger-app.yml']
   push:
     branches: [main]
     paths: ['src/**', 'public/**', 'index.html', 'android/**', 'package.json', 'package-lock.json', 'vite.config.js', 'tools/play/**', '.github/workflows/passenger-app.yml']
@@ -178,15 +178,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          # Keep Gradle's downloads (build tools, libraries, Gradle itself) between
-          # runs. Fetching them all every time got builds refused by Maven Central
-          # ("429 Too Many Requests"). Only ~/.gradle/caches and ~/.gradle/wrapper
-          # are kept; signing keys sit in $RUNNER_TEMP and are never kept. A pull
-          # request's cache stays with that pull request: main never reads it.
-          cache: gradle
-          cache-dependency-path: |
-            android/**/*.gradle*
-            android/gradle/wrapper/gradle-wrapper.properties
+      # Gradle's downloads are kept between runs, so builds don't fetch them all
+      # from Maven Central again ("429 Too Many Requests"). A pull request's
+      # cache stays with that pull request: main never reads it. See
+      # .github/actions/gradle-cache.
+      - name: Restore Gradle's downloads
+        id: gradle-cache
+        uses: ./.github/actions/gradle-cache/restore
+        with:
+          name: passenger
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -231,6 +231,13 @@ jobs:
           STORE_KEYSTORE_PASSWORD: ${{ secrets.STORE_KEYSTORE_PASSWORD }}
           STORE_KEY_PASSWORD: ${{ secrets.STORE_KEY_PASSWORD }}
         run: bash android/gradlew -p android :app:assemblePassengerDebug :app:assemblePassengerRelease :app:bundlePassengerRelease --no-daemon
+      # Never saves a signing key: keys are in $RUNNER_TEMP, which isn't saved,
+      # and the step checks the folders again before saving.
+      - name: Save Gradle's downloads
+        uses: ./.github/actions/gradle-cache/save
+        with:
+          key: ${{ steps.gradle-cache.outputs.key }}
+          hit: ${{ steps.gradle-cache.outputs.hit }}
       - name: Check the screens are inside and there are no kiosk or driver parts
         run: |
           apk=$(ls android/app/build/outputs/apk/passenger/release/*.apk | head -1)

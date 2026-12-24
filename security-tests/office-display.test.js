@@ -2,7 +2,7 @@
 // a display credential can and cannot do, what a screen is sent, pairing, and
 // the camera safeguards. Simulated server tests; no real screens or tablets.
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
-import {load, request, digest} from './helpers.js';
+import {load, request, digest, budgetFetchFixture} from './helpers.js';
 
 const NOW = Date.parse('2026-11-01T16:00:00.000Z'); // 12:00 in Grenada
 const at = (ms) => new Date(NOW + ms).toISOString();
@@ -460,6 +460,272 @@ describe('cameras on a display', () => {
     c.tables.KioskDevice.find((k) => k.id === 'cam-a').support_request = {id: 'busy-session', expires_at: at(5 * MIN)};
     const r = await call({action: 'camera_start', display_id: d.id}, 'admin-1');
     expect(r.body.results.find((x) => x.device_id === 'cam-a')).toMatchObject({ok: false, error: 'Someone is already viewing this camera'});
+  });
+});
+
+describe('the iPad remote and the McSween TV app', () => {
+  it('Next and Back step through the screens, skipping cameras when none are chosen', async () => {
+    const d = await addDisplay({layout: 'fleet', rotate: true, rotate_layouts: ['fleet', 'dispatch']});
+    let r = await call({action: 'command', display_id: d.id, command: 'next'}, 'admin-2');
+    expect(r.status).toBe(200);
+    expect(row(d.id).layout).toBe('calendar');
+    expect(row(d.id).rotate).toBe(false);
+    r = await call({action: 'command', display_id: d.id, command: 'previous'}, 'admin-1');
+    r = await call({action: 'command', display_id: d.id, command: 'previous'}, 'admin-1');
+    expect(row(d.id).layout).toBe('todo'); // wraps round, no cameras chosen
+    expect(c.tables.AuditLog.some((a) => /showing todo/.test(a.summary))).toBe(true);
+  });
+
+  it('refresh and front reach the screen once, and only for a short while', async () => {
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    const r = await call({action: 'command', display_id: d.id, command: 'front'}, 'admin-1');
+    expect(r.status).toBe(200);
+    const sent = (await feed(token)).body.display.remote_command;
+    expect(sent).toMatchObject({name: 'front'});
+    expect(sent.id).toMatch(/^[0-9a-f-]{36}$/);
+    const small = await call({action: 'remote', display_token: token}, null);
+    expect(small.status).toBe(200);
+    expect(small.body.command.id).toBe(sent.id);
+    expect(Object.keys(small.body).sort()).toEqual(['blanked', 'command', 'next_remote_ms']);
+    vi.setSystemTime(NOW + 3 * MIN);
+    expect((await call({action: 'remote', display_token: token}, null)).body.command).toBeNull();
+    expect((await feed(token)).body.display.remote_command).toBeNull();
+  });
+
+  it('commands are for administrators; a screen can only read its own', async () => {
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    expect((await call({action: 'command', display_id: d.id, command: 'refresh'}, 'staff-1')).status).toBe(403);
+    expect((await call({action: 'command', display_id: d.id, command: 'refresh'}, null)).status).toBe(401);
+    expect((await call({action: 'command', display_token: token, display_id: d.id, command: 'refresh'}, null)).status).toBe(401);
+    expect((await call({action: 'command', display_id: d.id, command: 'reboot'}, 'admin-1')).status).toBe(400);
+    expect((await call({action: 'remote', display_token: 'f'.repeat(64)}, null)).status).toBe(401);
+    expect(row(d.id).remote_command).toBeUndefined();
+  });
+});
+
+describe('nudging a screen to check now (live channel)', () => {
+  const listen = () => {
+    const pokes = [];
+    const base = budgetFetchFixture(c);
+    c.atomicFetch = async (url, init) => {
+      if (String(url).includes('/realtime/')) { pokes.push({url: String(url), init, body: JSON.parse(init.body)}); return new Response('', {status: 202}); }
+      return base(url, init);
+    };
+    fn = load('officeDisplay', c).default;
+    return pokes;
+  };
+  const expectedChannel = (d) => 'office-tv-' + digest('office-tv-poke:' + row(d.id).credential_hash).slice(0, 40);
+
+  it('a screen learns its own channel from its feed, and it changes when the screen is set up again', async () => {
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    const first = (await feed(token)).body.poke_channel;
+    expect(first).toBe(expectedChannel(d));
+    expect(first).toMatch(/^office-tv-[a-f0-9]{40}$/);
+    expect(first).not.toContain(row(d.id).credential_hash.slice(0, 12));
+    const again = await openWindow(d.id);
+    expect((await feed(again)).body.poke_channel).not.toBe(first);
+    // Admins' lists never carry it.
+    expect(JSON.stringify((await call({action: 'list'}, 'admin-1')).body)).not.toContain('office-tv-');
+  });
+
+  it('every change from the iPad nudges that screen once, with nothing in the nudge', async () => {
+    const pokes = listen();
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    pokes.length = 0;
+    const channel = expectedChannel(d);
+    for (const body of [{action: 'show', layout: 'dispatch'}, {action: 'command', command: 'next'}, {action: 'command', command: 'home'}, {action: 'blank', blanked: true}]) {
+      expect((await call({...body, display_id: d.id}, 'admin-1')).status).toBe(200);
+    }
+    expect(pokes).toHaveLength(4);
+    for (const p of pokes) {
+      expect(p.url).toBe('https://example.supabase.co/realtime/v1/api/broadcast');
+      expect(p.init.headers.apikey).toBe('sb_secret_synthetic-test-key-never-real');
+      expect(p.body).toEqual({messages: [{topic: channel, event: 'check', payload: {}, private: false}]});
+    }
+    expect(row(d.id).remote_command).toMatchObject({name: 'home'});
+    expect(c.tables.AuditLog.some((a) => /home screen/.test(a.summary))).toBe(true);
+    // Notes reach every screen; reading the list nudges nobody.
+    pokes.length = 0;
+    await call({action: 'notes_add', kind: 'note', text: 'Bus 4 in for service'}, 'admin-1');
+    expect(pokes).toHaveLength(1);
+    await call({action: 'list'}, 'admin-1');
+    await call({action: 'notes_list'}, 'admin-1');
+    expect(pokes).toHaveLength(1);
+    // Revoking nudges the old screen so it learns straight away.
+    await call({action: 'revoke', display_id: d.id}, 'admin-1');
+    expect(pokes.at(-1).body.messages[0].topic).toBe(channel);
+    expect((await feed(token)).status).toBe(401);
+  });
+
+  it('a nudge that fails changes nothing, and a screen that was never set up is not nudged', async () => {
+    const base = budgetFetchFixture(c);
+    c.atomicFetch = async (url, init) => (String(url).includes('/realtime/') ? Promise.reject(new Error('offline')) : base(url, init));
+    fn = load('officeDisplay', c).default;
+    const d = await addDisplay();
+    expect((await call({action: 'show', display_id: d.id, layout: 'clock'}, 'admin-1')).status).toBe(200);
+    await openWindow(d.id);
+    expect((await call({action: 'command', display_id: d.id, command: 'refresh'}, 'admin-1')).status).toBe(200);
+    expect(row(d.id).remote_command).toMatchObject({name: 'refresh'});
+  });
+
+  it('the TV app asks every 4 s while in the background', async () => {
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    expect((await call({action: 'remote', display_token: token}, null)).body.next_remote_ms).toBe(4000);
+  });
+});
+
+describe('the wall iPad remote', () => {
+  const pairWall = async (d) => {
+    const start = await call({action: 'remote_pair_start'}, null);
+    expect(start.body.code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+    // A screen's code never pairs a remote, and a remote's never pairs a screen.
+    expect([404, 409]).toContain((await call({action: 'pair_approve', display_id: d.id, code: start.body.code}, 'admin-1')).status);
+    expect((await call({action: 'remote_pair_approve', display_id: d.id, code: start.body.code}, 'admin-2')).status).toBe(403);
+    expect((await call({action: 'remote_pair_approve', display_id: d.id, code: start.body.code}, 'admin-1')).status).toBe(200);
+    const got = await call({action: 'remote_pair_poll', poll_secret: start.body.poll_secret}, null);
+    expect(got.body.status).toBe('paired');
+    expect(got.body.remote_token).toMatch(/^[a-f0-9]{64}$/);
+    expect((await call({action: 'remote_pair_poll', poll_secret: start.body.poll_secret}, null)).status).toBe(410);
+    return got.body.remote_token;
+  };
+  const wall = (token, body) => call({...body, remote_token: token}, null);
+
+  it('pairs with a code; it controls only its own screen, never settings, other screens or cameras', async () => {
+    const d = await addDisplay({kind: 'paired', name: 'Lobby TV', camera_device_ids: ['k1']});
+    const other = await addDisplay({name: 'Back office'});
+    const token = await pairWall(d);
+    expect(JSON.stringify(c.tables.OfficeDisplay)).not.toContain(token);
+    expect((await call({action: 'list'}, 'admin-1')).body.displays.find((x) => x.id === d.id).wall_remote).toMatchObject({paired_at: expect.any(String)});
+
+    const state = await wall(token, {action: 'wall_state'});
+    expect(state.status).toBe(200);
+    expect(state.body.display).toMatchObject({id: d.id, name: 'Lobby TV'});
+    expect(state.body.poke_channel).toMatch(/^office-tv-[a-f0-9]{40}$/);
+    expect(JSON.stringify(state.body)).not.toMatch(/credential|remote_issued|company_ids|camera/);
+
+    expect((await wall(token, {action: 'show', layout: 'calendar'})).status).toBe(200);
+    expect(row(d.id).layout).toBe('calendar');
+    // display_id is ignored: always its own screen.
+    expect((await wall(token, {action: 'show', layout: 'staff', display_id: other.id})).status).toBe(200);
+    expect(row(other.id).layout).not.toBe('staff');
+    expect(row(d.id).layout).toBe('staff');
+    expect((await wall(token, {action: 'show', layout: 'cameras'})).status).toBe(403);
+    for (const action of ['list', 'save', 'delete', 'revoke', 'pair_approve', 'camera_start', 'remote_pair_approve', 'remote_revoke', 'window_open', 'notes_list']) {
+      expect((await wall(token, {action, display_id: d.id, settings: {name: 'x'}})).status, action).toBe(403);
+    }
+    expect(row(d.id).name).toBe('Lobby TV');
+    // Admins never use wall_state.
+    expect((await call({action: 'wall_state', display_id: d.id}, 'admin-1')).status).toBe(400);
+    expect(c.tables.AuditLog.some((a) => a.actor_name === 'Wall remote' && /showing staff/.test(a.summary))).toBe(true);
+  });
+
+  it('adds and removes notes and to-dos, sets which screens take turns, and puts a message up', async () => {
+    const d = await addDisplay();
+    const token = await pairWall(d);
+    const added = await wall(token, {action: 'notes_add', kind: 'todo', text: 'Wash bus 3'});
+    expect(added.status).toBe(200);
+    expect(added.body.note).toMatchObject({kind: 'todo', text: 'Wash bus 3', created_by_name: 'Wall remote'});
+    expect((await wall(token, {action: 'notes_update', note_id: added.body.note.id, done: true})).body.note.done).toBe(true);
+    expect((await wall(token, {action: 'wall_state'})).body.notes.map((n) => n.text)).toContain('Wash bus 3');
+    expect((await wall(token, {action: 'notes_delete', note_id: added.body.note.id})).status).toBe(200);
+
+    expect((await wall(token, {action: 'rotation', layouts: ['calendar']})).status).toBe(400);
+    expect((await wall(token, {action: 'rotation', layouts: ['calendar', 'pickups', 'cameras', 'staff'], seconds: 45})).status).toBe(200);
+    expect(row(d.id)).toMatchObject({rotate: true, rotate_layouts: ['calendar', 'pickups', 'staff'], rotate_seconds: 45, auto_on: false});
+    expect((await wall(token, {action: 'rotation', on: false})).status).toBe(200);
+    expect(row(d.id).rotate).toBe(false);
+
+    expect((await wall(token, {action: 'message', text: '  '})).status).toBe(400);
+    const m = await wall(token, {action: 'message', text: 'Bus 4 is <b>late</b> 20 min', minutes: 5});
+    expect(m.status).toBe(200);
+    const token2 = await openWindow(d.id);
+    const shown = (await feed(token2)).body.display.message;
+    expect(shown.text).toBe('Bus 4 is b late /b 20 min');
+    expect(Date.parse(shown.until)).toBe(NOW + 5 * MIN);
+    vi.setSystemTime(NOW + 6 * MIN);
+    expect((await feed(token2)).body.display.message).toBeNull();
+    vi.setSystemTime(NOW);
+    await wall(token, {action: 'message', text: 'Meeting at 3'});
+    expect((await wall(token, {action: 'message', clear: true})).status).toBe(200);
+    expect((await feed(token2)).body.display.message).toBeNull();
+  });
+
+  it('stops working when removed, when re-paired, or when the admin who paired it is no longer one', async () => {
+    const d = await addDisplay({kind: 'paired'});
+    let token = await pairWall(d);
+    expect((await call({action: 'remote_revoke', display_id: d.id}, 'admin-1')).status).toBe(200);
+    expect((await wall(token, {action: 'wall_state'})).status).toBe(401);
+    token = await pairWall(d);
+    const older = token;
+    token = await pairWall(d);
+    expect((await wall(older, {action: 'wall_state'})).status).toBe(401);
+    expect((await wall(token, {action: 'wall_state'})).status).toBe(200);
+    c.tables.User.find((u) => u.id === 'admin-1').role = 'user';
+    expect((await wall(token, {action: 'wall_state'})).status).toBe(401);
+    expect(row(d.id).remote_credential_hash).toBeNull();
+    expect((await wall('f'.repeat(64), {action: 'wall_state'})).status).toBe(401);
+    expect((await wall('nope', {action: 'wall_state'})).status).toBe(401);
+  });
+
+  it('is nudged when something changes, on its own channel', async () => {
+    const pokes = [];
+    const base = budgetFetchFixture(c);
+    c.atomicFetch = async (url, init) => (String(url).includes('/realtime/') ? (pokes.push(JSON.parse(init.body)), new Response('', {status: 202})) : base(url, init));
+    fn = load('officeDisplay', c).default;
+    const d = await addDisplay({kind: 'paired'});
+    const token = await pairWall(d);
+    const channel = (await wall(token, {action: 'wall_state'})).body.poke_channel;
+    pokes.length = 0;
+    await wall(token, {action: 'wall_state'});
+    expect(pokes).toHaveLength(0); // just looking nudges nobody
+    await call({action: 'show', display_id: d.id, layout: 'clock'}, 'admin-1');
+    expect(pokes.flatMap((p) => p.messages.map((m) => m.topic))).toContain(channel);
+  });
+});
+
+describe('office hours, the pickups board and alerts', () => {
+  // NOW is Sunday 1 November 2026, 12:00 in Grenada.
+  it('outside office hours the screen shows nothing until they start, and can be turned on by hand', async () => {
+    const d = await addDisplay();
+    await call({action: 'save', display_id: d.id, settings: {...settings(), office_hours: {on: true, days: [1, 2, 3, 4, 5], start: '07:00', end: '17:00'}}}, 'admin-1');
+    const token = await openWindow(d.id);
+    let f = (await feed(token)).body;
+    expect(f.blanked).toBe(true);
+    expect(f.asleep.until).toBe('2026-11-02T11:00:00.000Z'); // Monday 07:00 Grenada
+    expect(f.vehicles).toBeUndefined();
+    await call({action: 'blank', display_id: d.id, blanked: false}, 'admin-1');
+    f = (await feed(token)).body;
+    expect(JSON.stringify(f).slice(0, 300)).toContain('"blanked":false');
+    expect(f.vehicles).toBeDefined();
+    // (A monitor window's access lasts 2 hours, so it's opened again each time.)
+    vi.setSystemTime(Date.parse('2026-11-02T12:00:00.000Z')); // Monday 08:00: in hours
+    expect((await feed(await openWindow(d.id))).body.blanked).toBe(false);
+    vi.setSystemTime(Date.parse('2026-11-02T21:30:00.000Z')); // Monday 17:30: off again
+    expect((await feed(await openWindow(d.id))).body.asleep.until).toBe('2026-11-03T11:00:00.000Z');
+  });
+
+  it('the pickups board lists the next jobs and shift pickups, with no addresses or passenger details', async () => {
+    const d = await addDisplay({layout: 'pickups'});
+    const token = await openWindow(d.id);
+    const f = (await feed(token)).body;
+    expect(Array.isArray(f.pickups)).toBe(true);
+    expect(f.pickups.map((p) => p.id)).toEqual(expect.arrayContaining(['job:t1', 'job:t2']));
+    const t1 = f.pickups.find((p) => p.id === 'job:t1');
+    expect(t1).toMatchObject({kind: 'job', bus: 'Bus A', detail: 'Airport', late: true});
+    expect(JSON.stringify(f.pickups)).not.toMatch(/Home Road|Beach Road|\+1473|gate code|Guest Name|sig\.png/);
+  });
+
+  it('alerts count overdue maintenance and failed inspections by bus', async () => {
+    const d = await addDisplay({layout: 'clock'});
+    const token = await openWindow(d.id);
+    const a = (await feed(token)).body.alerts;
+    expect(a.maintenance_overdue_count).toBe(1);
+    expect(a.inspections_failed_count).toBe(1);
   });
 });
 

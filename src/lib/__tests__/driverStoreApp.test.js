@@ -84,6 +84,6 @@ describe("McSween Driver on phones and tablets", () => {
     expect(iphone).toContain("Portrait");
     expect(iphone).not.toContain("Landscape");
     for (const o of ["Portrait", "PortraitUpsideDown", "LandscapeLeft", "LandscapeRight"]) expect(ipad).toContain(`UIInterfaceOrientation${o}<`);
-    expect(activity).toMatch(/!KIOSK && getResources\(\)\.getConfiguration\(\)\.smallestScreenWidthDp < 600\)\s*setRequestedOrientation\(android\.content\.pm\.ActivityInfo\.SCREEN_ORIENTATION_PORTRAIT\)/);
+    expect(activity).toMatch(/!KIOSK && !BuildConfig\.TV && getResources\(\)\.getConfiguration\(\)\.smallestScreenWidthDp < 600\)\s*setRequestedOrientation\(android\.content\.pm\.ActivityInfo\.SCREEN_ORIENTATION_PORTRAIT\)/);
   });
 });

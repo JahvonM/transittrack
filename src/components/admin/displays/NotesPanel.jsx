@@ -15,7 +15,9 @@ import { NOTE_MAX, orderTodos, parseSpoken, speechSupported } from "@/lib/office
 const call = async (action, extra = {}) => (await base44.functions.invoke("officeDisplay", { action, ...extra })).data;
 const errorText = (e, fallback) => e?.response?.data?.error || e?.data?.error || e?.message || fallback;
 
-export default function NotesPanel() {
+// On the wall iPad (/tv-remote) `api` sends with its own credential and
+// `notes` comes from its state, refreshed when something changes.
+export default function NotesPanel({ api = call, notes, className, hint = "Shown on the TV when you pick Notes or To-do above." }) {
   const { toast } = useToast();
   const [kind, setKind] = useState("todo");
   const [items, setItems] = useState(null);
@@ -30,14 +32,15 @@ export default function NotesPanel() {
     try { setItems((await call("notes_list")).notes || []); }
     catch (e) { setItems([]); toast({ title: "Couldn't load the list", description: errorText(e, "Try again."), variant: "destructive" }); }
   }, [toast]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (notes === undefined) load(); }, [load, notes === undefined]);
+  useEffect(() => { if (notes !== undefined) setItems(notes); }, [notes]);
 
   const add = async (k, t) => {
     const clean = String(t || "").trim();
     if (!clean) return false;
     setBusy(true);
     try {
-      const r = await call("notes_add", { kind: k, text: clean });
+      const r = await api("notes_add", { kind: k, text: clean });
       setItems((p) => [r.note, ...(p || [])]);
       haptics.success?.();
       return true;
@@ -49,13 +52,13 @@ export default function NotesPanel() {
   const submit = async (e) => { e.preventDefault(); if (await add(kind, text)) setText(""); };
   const toggle = async (n) => {
     setItems((p) => p.map((x) => (x.id === n.id ? { ...x, done: !x.done } : x)));
-    try { await call("notes_update", { note_id: n.id, done: !n.done }); haptics.tap?.(); }
+    try { await api("notes_update", { note_id: n.id, done: !n.done }); haptics.tap?.(); }
     catch (e) { setItems((p) => p.map((x) => (x.id === n.id ? { ...x, done: n.done } : x))); toast({ title: "Couldn't update it", description: errorText(e, "Try again."), variant: "destructive" }); }
   };
   const remove = async (n) => {
     const before = items;
     setItems((p) => p.filter((x) => x.id !== n.id));
-    try { await call("notes_delete", { note_id: n.id }); }
+    try { await api("notes_delete", { note_id: n.id }); }
     catch (e) { setItems(before); toast({ title: "Couldn't delete it", description: errorText(e, "Try again."), variant: "destructive" }); }
   };
 
@@ -87,11 +90,11 @@ export default function NotesPanel() {
   const shown = (items || []).filter((n) => n.kind === kind);
   const list = kind === "todo" ? orderTodos(shown) : shown;
   return (
-    <section aria-label="Notes and to-do" className="mb-6 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-label="Notes and to-do" className={cn("rounded-2xl border border-border bg-card p-4 sm:p-5", className ?? "mb-6")}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-bold">Notes and to-do</h2>
-          <p className="text-body-sm text-muted-foreground">Shown on the TV when you pick Notes or To-do above.</p>
+          <p className="text-body-sm text-muted-foreground">{hint}</p>
         </div>
         <div role="group" aria-label="List" className="flex gap-2">
           {[["todo", "To-do"], ["note", "Notes"]].map(([k, label]) => (

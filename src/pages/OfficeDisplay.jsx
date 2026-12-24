@@ -1,15 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { CloudOff, Link2, Loader2, MonitorOff, Pause, Play, Radio, TriangleAlert, WifiOff } from "lucide-react";
+import { CloudOff, Link2, Loader2, Megaphone, MonitorOff, Pause, Play, Radio, TriangleAlert, WifiOff } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { formatAge } from "@/components/system/status";
 import {
   LAYOUT_NAMES, baseFontPx, bannerItems, clock, timetableLayout, connection, forgetToken, readStoredToken, retryDelay, rotation, storeToken,
 } from "@/lib/officeDisplay";
 import { BigButton, Chip, ScreenMessage, WeatherStrip, useNow, useWeather } from "@/components/display/DisplayParts";
-import { BookingsLayout, CalendarLayout, ClockLayout, DispatchLayout, DriversLayout, FleetLayout, FlightsLayout, ReportLayout, MaintenanceLayout, NotesLayout, StaffLayout, TodoLayout } from "@/components/display/DisplayLayouts";
+import { BookingsLayout, CalendarLayout, ClockLayout, DispatchLayout, DriversLayout, FleetLayout, FlightsLayout, PickupsLayout, ReportLayout, MaintenanceLayout, NotesLayout, StaffLayout, TodoLayout } from "@/components/display/DisplayLayouts";
 import { CamerasLayout } from "@/components/display/DisplayCameras";
 import { cn } from "@/lib/utils";
+import { commandToRun, inTvApp, tvGoHome, tvOpenFrontSetting, tvSetToken, tvStatus } from "@/lib/tvApp";
+import { listenForPokes } from "@/lib/displayPoke";
 
 // /display and /display/pair: an office monitor or TV.
 //
@@ -54,10 +56,12 @@ function useDisplayFeed(token) {
   useEffect(() => {
     setS({ feed: null, lastOkAt: 0, failures: 0, ended: "" });
     if (!token) return undefined;
-    let alive = true, timer = null, busy = false, failures = 0;
+    let alive = true, timer = null, busy = false, again = false, failures = 0;
     const schedule = (ms) => { clearTimeout(timer); timer = setTimeout(run, ms); };
     async function run() {
-      if (!alive || busy) return;
+      if (!alive) return;
+      // A nudge while a check is under way: check again straight after it.
+      if (busy) { again = true; return; }
       busy = true;
       try {
         const data = await fnCall("feed", { display_token: token });
@@ -74,7 +78,10 @@ function useDisplayFeed(token) {
         failures += 1;
         setS((p) => ({ ...p, failures }));
         schedule(statusOf(e) === 429 ? 30_000 : retryDelay(failures));
-      } finally { busy = false; }
+      } finally {
+        busy = false;
+        if (again && alive) { again = false; schedule(0); }
+      }
     }
     const wake = () => { if (document.visibilityState !== "hidden") schedule(0); };
     kick.current = () => schedule(0);
@@ -206,6 +213,31 @@ function DisplayScreen() {
   // When access ends, a paired screen forgets its credential.
   useEffect(() => { if (ended && !desktop()) forgetToken(storage()); }, [ended]);
 
+  // The McSween TV app keeps the credential too, to hear "Show on TV" from
+  // the iPad while it is in the background (lib/tvApp.js).
+  useEffect(() => { tvSetToken(ended ? "" : token); }, [token, ended]);
+
+  // The iPad remote's taps arrive at once over the screen's live channel
+  // (lib/displayPoke.js); without it the screen still checks every 15 s.
+  const pokeChannel = feed?.poke_channel;
+  useEffect(() => (pokeChannel && !ended ? listenForPokes(pokeChannel, refresh) : undefined), [pokeChannel, ended, refresh]);
+
+  // One-off commands from the iPad remote, each carried out once. The id is
+  // remembered across the reload, so a refresh doesn't repeat.
+  const remote = display?.remote_command;
+  useEffect(() => {
+    const store = (() => { try { return window.sessionStorage; } catch { return null; } })();
+    const last = store?.getItem("tt-display-command") || "";
+    const run = commandToRun(remote, last);
+    if (!run) return;
+    store?.setItem("tt-display-command", remote.id);
+    if (run === "refresh") window.location.reload();
+    if (run === "home") tvGoHome();
+  }, [remote?.id]);
+
+  // The TV app goes straight to its pairing code: no button to reach with a remote.
+  useEffect(() => { if (token === null && inTvApp()) navigate("/display/pair", { replace: true }); }, [token]);
+
   if (token === undefined) return <ThemeRoot><ScreenMessage icon={Loader2} title="Starting the display…" /></ThemeRoot>;
   if (!token) {
     return (
@@ -250,7 +282,9 @@ function DisplayScreen() {
   if (feed.blanked) {
     return (
       <ThemeRoot theme="dark">
-        <div className="flex h-full items-end justify-end p-6 text-[0.95rem] text-muted-foreground/60">Paused from Office displays</div>
+        <div className="flex h-full items-end justify-end p-6 text-[0.95rem] text-muted-foreground/60">
+          {feed.asleep ? `Outside office hours${feed.asleep.until ? `. Back at ${clock(feed.asleep.until)}` : ""}` : "Paused from Office displays"}
+        </div>
       </ThemeRoot>
     );
   }
@@ -271,7 +305,15 @@ function DisplayScreen() {
           {banner.map((a) => <Chip key={a.key} tone={a.tone} icon={TriangleAlert} className="text-[1.15rem]">{a.text}</Chip>)}
         </div>
       )}
-      <main className={cn("min-h-0 flex-1 px-5 pb-5", display?.density === "compact" && "px-4 pb-4")}>
+      <main className={cn("relative min-h-0 flex-1 px-5 pb-5", display?.density === "compact" && "px-4 pb-4")}>
+        {display?.message && (
+          <div role="alert" aria-live="assertive" className="absolute inset-x-5 inset-y-0 z-20 mb-5 flex flex-col items-center justify-center rounded-3xl border-4 border-primary bg-background/95 p-10 text-center shadow-2xl">
+            <Megaphone className="mb-6 h-[4.5rem] w-[4.5rem] text-primary" aria-hidden="true" />
+            <p className="max-w-[90%] break-words font-display text-[4.2rem] font-bold leading-tight">{display.message.text}</p>
+            <p className="mt-6 text-[1.3rem] text-muted-foreground">Until {clock(display.message.until)}</p>
+          </div>
+        )}
+        {layout === "pickups" && <PickupsLayout feed={feed} now={now} />}
         {layout === "fleet" && <FleetLayout feed={feed} dark={dark} now={now} />}
         {layout === "dispatch" && <DispatchLayout feed={feed} now={now} />}
         {layout === "calendar" && <CalendarLayout feed={feed} now={now} />}
@@ -287,6 +329,31 @@ function DisplayScreen() {
         {layout === "cameras" && <CamerasLayout feed={feed} token={token} dark={dark} now={now} />}
       </main>
     </ThemeRoot>
+  );
+}
+
+// In the McSween TV app: the one TV setting that lets it open by itself when
+// the TV turns on and come back when the iPad asks ("Display over other apps").
+function TvFrontTip() {
+  const [st, setSt] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const check = () => tvStatus().then((s) => { if (alive) setSt(s); });
+    check();
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => { alive = false; window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
+  }, []);
+  if (!st || st.canComeToFront) return null;
+  return (
+    <div className="mx-auto mt-10 max-w-[48rem] rounded-2xl border border-border bg-card p-6 text-left">
+      <p className="text-[1.35rem] font-semibold">So this app opens by itself when the TV turns on</p>
+      <p className="mt-2 text-[1.15rem] leading-relaxed text-muted-foreground">
+        Allow <span className="font-semibold text-foreground">Display over other apps</span> for McSween TV. Then it also comes back to the front when you tap Show on TV on the iPad.
+      </p>
+      <div className="mt-4"><BigButton variant="secondary" onClick={async () => { if (!(await tvOpenFrontSetting())) setSt({ ...st, noSetting: true }); }}>Open the setting</BigButton></div>
+      {st.noSetting && <p role="status" className="mt-3 text-[1.1rem] text-warning">This TV doesn't show that setting. The app still works; open it from the TV's apps after turning the TV on.</p>}
+    </div>
   );
 }
 
@@ -357,6 +424,7 @@ function PairScreen() {
             <p className="mt-8 text-[1.35rem] text-muted-foreground">Getting a code…</p>
           )}
           {already && <div className="mt-8"><BigButton variant="secondary" onClick={() => navigate("/display")}>This screen is already paired: open the display</BigButton></div>}
+          <TvFrontTip />
         </div>
       </div>
     </ThemeRoot>
