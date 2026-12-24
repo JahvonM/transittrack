@@ -31,7 +31,14 @@
     "vehicle_id": { "type": "string" },
     "helper_name": { "type": "string" },
     "invite_sent_at": { "type": "string", "format": "date-time" },
-    "invite_sent_by": { "type": "string" }
+    "invite_sent_by": { "type": "string" },
+    "approval": { "type": "string", "enum": ["waiting", "approved", "refused"], "description": "A sign-up on an iPad that waits for the desk (Company.signup_check / signup_approval)." },
+    "approval_reason": { "type": "string", "enum": ["not_on_list", "approval_on"] },
+    "approval_by": { "type": "string" },
+    "approval_at": { "type": "string", "format": "date-time" },
+    "kiosk_device_id": { "type": "string", "description": "The sign-up iPad this person signed up on." },
+    "kiosk_account_id": { "type": "string", "description": "The account that iPad made for them; only then may it add their photo." },
+    "kiosk_done_at": { "type": "string", "format": "date-time", "description": "When the iPad finished their sign-up (after approval, if it waited)." }
   },
   "rls": {
     "read": { "user_condition": { "role": "admin" } },

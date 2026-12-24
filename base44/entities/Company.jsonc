@@ -14,6 +14,20 @@
       "items": { "type": "object" },
       "description": "Videos the hotel's sign-up day iPads play while nobody is using them: [{ uri: storage://private/..., name, added_at }]. Changed only through functions signupKiosk."
     },
+    "signup_staff_ids": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The hotel's staff numbers, for its sign-up iPads to check against (shared/signupRules.ts). Changed only through functions signupKiosk."
+    },
+    "signup_check": {
+      "type": "string",
+      "enum": ["off", "flag", "require"],
+      "description": "Sign-up iPads and the staff number list: off, flag (someone not on it waits for the desk to approve them) or require (only people on it can sign up)."
+    },
+    "signup_approval": {
+      "type": "boolean",
+      "description": "Every sign-up on the hotel's iPads waits for the desk to approve it."
+    },
     "name": {
       "type": "string"
     },

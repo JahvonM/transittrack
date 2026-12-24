@@ -22,17 +22,20 @@ function setup(role = "admin") {
       return Response.json({ id: "auth-new" });
     }
     if (String(url).endsWith("/auth/v1/admin/generate_link")) return Response.json({ hashed_token: "hashed-sign-in" });
-    if (String(url).includes("rpc/tt_reserve_attempt")) return Response.json(true);
+    if (String(url).includes("rpc/tt_reserve_attempt")) return Response.json(sdk.reserveOk !== false);
     throw new Error("unexpected " + url);
   };
   Object.assign(sdk.tables, { KioskDevice: [], DeviceCredential: [], VerificationGrant: [], AuditLog: [], CompanyMembership: sdk.tables.CompanyMembership || [] });
+  // A sign-up day running at hotel a: the iPads only sign people up during one.
+  sdk.tables.SignupDay = [{ id: "day-a", company_id: "a", name: "December sign-up", active: true, started_at: "2026-12-01T08:00:00Z" }];
+  sdk.tables.SignupDayPerson = [];
   return sdk;
 }
 const call = async (sdk, body) => { const r = await load("signupKiosk", sdk).default(request(body)); return { status: r.status, body: await r.json() }; };
 // An iPad that scanned the admin's QR (pairKioskDevice made its key).
 function pairedIpad(sdk, id = "ipad-1", company = "a") {
   sdk.tables.KioskDevice.push({ id, kiosk_type: "signup", label: "Sign-up iPad 1", company_id: company, status: "active", paired: true, pairing_code: "PAIRCODE1234" });
-  sdk.tables.DeviceCredential.push({ id: "cred-" + id, device_id: id, kiosk_type: "signup", company_id: company, vehicle_id: "", token_hash: sha(TOKEN), pairing_code_hash: sha("PAIRCODE1234"), expires_at: "2099-01-01T00:00:00Z", issued_at: "2026-11-01T00:00:00Z" });
+  sdk.tables.DeviceCredential.push({ id: "cred-" + id, device_id: id, kiosk_type: "signup", company_id: company, vehicle_id: "", token_hash: sha(TOKEN), pairing_code_hash: sha("PAIRCODE1234"), expires_at: "2099-01-01T00:00:00Z", issued_at: new Date(Date.now() - 3600_000).toISOString() });
   return { device_id: id, device_token: TOKEN };
 }
 
@@ -234,5 +237,109 @@ describe("the Sign-up day list follows the iPads", async () => {
     expect(justSignedUp([k("details")], [k("codes")]).map((w) => w.name)).toEqual(["Ana Jo"]);
     expect(justSignedUp([k("codes")], [k("pickup")])).toEqual([]);
     expect(justSignedUp([], [k("codes")])).toEqual([]);
+  });
+});
+
+describe("the hotel's rules for its sign-up iPads", () => {
+  const JPEG = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString("base64");
+  const withUploads = (sdk) => { sdk.asServiceRole.integrations.Core.UploadPublicFile = async () => ({ file_url: "https://files.test/face.jpg" }); return sdk; };
+
+  it("only signs people up while a sign-up day is running", async () => {
+    const sdk = setup();
+    sdk.tables.SignupDay = [{ id: "day-old", company_id: "a", active: false, ended_at: "2026-12-01T18:00:00Z" }];
+    const ipad = pairedIpad(sdk);
+    expect((await call(sdk, { action: "state", ...ipad })).body.open).toBe(false);
+    const res = await call(sdk, { action: "register", ...ipad, name: "Ana Joseph", email: "ana@test.invalid" });
+    expect(res).toMatchObject({ status: 409, body: { code: "DAY_CLOSED" } });
+    expect(sdk.tables.Contact.some((c) => c.email === "ana@test.invalid")).toBe(false);
+    expect((await call(sdk, { action: "list", company_id: "a" })).body.open).toBe(false);
+  });
+
+  it("stops an iPad after too many sign-ups in an hour", async () => {
+    const sdk = setup();
+    const ipad = pairedIpad(sdk);
+    sdk.reserveOk = false;
+    expect((await call(sdk, { action: "register", ...ipad, name: "Ana Joseph", email: "ana@test.invalid" }))).toMatchObject({ status: 429, body: { code: "TOO_MANY" } });
+  });
+
+  it("needs a new QR after three days", async () => {
+    const sdk = setup();
+    const ipad = pairedIpad(sdk);
+    sdk.tables.DeviceCredential[0].issued_at = new Date(Date.now() - 3 * 86400_000 - 60_000).toISOString();
+    expect((await call(sdk, { action: "state", ...ipad })).body.code).toBe("NOT_PAIRED");
+  });
+
+  it("with a required staff number list, only people on it sign up", async () => {
+    const sdk = setup();
+    const ipad = pairedIpad(sdk);
+    const saved = await call(sdk, { action: "save_rules", company_id: "a", check: "require", staff_ids: "E-1024\ne1025, E1025\n\n" });
+    expect(saved.body).toMatchObject({ check: "require", approval: false, staff_ids: ["E1024", "E1025"] });
+    const no = await call(sdk, { action: "register", ...ipad, name: "Ana Joseph", email: "ana@test.invalid", employee_id: "E9" });
+    expect(no).toMatchObject({ status: 403, body: { code: "NOT_ON_LIST" } });
+    const yes = await call(sdk, { action: "register", ...ipad, name: "Ben Charles", email: "ben@test.invalid", employee_id: "e 1024" });
+    expect(yes.status).toBe(200);
+    expect(yes.body.sign_in_code).toBeTruthy();
+  });
+
+  it("someone not on a flagged list waits; the desk approves them and their codes reach the iPad once", async () => {
+    const sdk = setup();
+    const ipad = pairedIpad(sdk);
+    await call(sdk, { action: "save_rules", company_id: "a", check: "flag", staff_ids: ["E1024"] });
+    const res = await call(sdk, { action: "register", ...ipad, name: "Ana Joseph", email: "ana@test.invalid", employee_id: "X1" });
+    expect(res.body).toMatchObject({ waiting: true, person_ref: "email:ana@test.invalid" });
+    // Nothing is made yet.
+    expect(sdk.tables.Contact.some((c) => c.email === "ana@test.invalid")).toBe(false);
+    expect(sdk.tables.User.some((u) => u.email === "ana@test.invalid")).toBe(false);
+    expect((await call(sdk, { action: "check", ...ipad, person_ref: "email:ana@test.invalid" })).body).toEqual({ waiting: true });
+    const list = (await call(sdk, { action: "list", company_id: "a" })).body;
+    expect(list.waiting).toEqual([expect.objectContaining({ name: "Ana Joseph", employee_id: "X1", reason: "not_on_list", device_id: "ipad-1" })]);
+    // Another iPad can't collect their codes.
+    const other = pairedIpad(sdk, "ipad-2");
+    expect((await call(sdk, { action: "check", ...other, person_ref: "email:ana@test.invalid" })).status).toBe(404);
+    expect((await call(sdk, { action: "approve", person_id: list.waiting[0].id, approve: true })).status).toBe(200);
+    const done = await call(sdk, { action: "check", ...ipad, person_ref: "email:ana@test.invalid" });
+    expect(done.body.sign_in_code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    expect(sdk.tables.Contact.find((c) => c.email === "ana@test.invalid")).toMatchObject({ name: "Ana Joseph", employee_id: "X1" });
+    const again = await call(sdk, { action: "check", ...ipad, person_ref: "email:ana@test.invalid" });
+    expect(again.body.done).toBe(true);
+    expect(again.body.sign_in_code).toBeUndefined();
+    expect((await call(sdk, { action: "list", company_id: "a" })).body.waiting).toEqual([]);
+  });
+
+  it("with approval on, a refused sign-up makes nothing", async () => {
+    const sdk = setup();
+    const ipad = pairedIpad(sdk);
+    await call(sdk, { action: "save_rules", company_id: "a", approval: true });
+    await call(sdk, { action: "register", ...ipad, name: "Ana Joseph", email: "ana@test.invalid" });
+    const [waiting] = (await call(sdk, { action: "list", company_id: "a" })).body.waiting;
+    expect(waiting.reason).toBe("approval_on");
+    await call(sdk, { action: "approve", person_id: waiting.id, approve: false });
+    expect((await call(sdk, { action: "check", ...ipad, person_ref: "email:ana@test.invalid" })).body).toEqual({ refused: true });
+    expect(sdk.tables.User.some((u) => u.email === "ana@test.invalid")).toBe(false);
+    expect((await call(sdk, { action: "approve", person_id: waiting.id, approve: true })).status).toBe(409);
+  });
+
+  it("only the hotel's admins change its rules or answer its sign-ups", async () => {
+    const sdk = setup("staff");
+    expect((await call(sdk, { action: "save_rules", company_id: "a", approval: true })).status).toBe(403);
+    expect((await call(sdk, { action: "rules", company_id: "a" })).status).toBe(403);
+  });
+
+  it("adds a photo only to the account this iPad has just made", async () => {
+    const sdk = withUploads(setup());
+    const ipad = pairedIpad(sdk);
+    const res = await call(sdk, { action: "register", ...ipad, name: "Ana Joseph", email: "ana@test.invalid" });
+    expect(res.body.photo).toBe(true);
+    const other = pairedIpad(sdk, "ipad-2");
+    expect((await call(sdk, { action: "photo", ...other, person_ref: "email:ana@test.invalid", photo_data: JPEG })).status).toBe(403);
+    expect((await call(sdk, { action: "photo", ...ipad, person_ref: "email:ana@test.invalid", photo_data: "data:image/jpeg;base64,AAAA" })).status).toBe(400);
+    const saved = await call(sdk, { action: "photo", ...ipad, person_ref: "email:ana@test.invalid", photo_data: JPEG });
+    expect(saved.status).toBe(200);
+    expect(sdk.tables.User.find((u) => u.email === "ana@test.invalid").photo_url).toBe("https://files.test/face.jpg");
+    // Someone who already had an account: no photo from the iPad.
+    sdk.tables.User.push({ id: "old", email: "ben@test.invalid", role: "staff" });
+    const ben = await call(sdk, { action: "register", ...ipad, name: "Ben Charles", email: "ben@test.invalid" });
+    expect(ben.body.photo).toBeUndefined();
+    expect((await call(sdk, { action: "photo", ...ipad, person_ref: "email:ben@test.invalid", photo_data: JPEG })).status).toBe(403);
   });
 });

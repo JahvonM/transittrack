@@ -18,7 +18,7 @@ function hotelServer(companyName, joinCode) {
     handle(body, helper) {
       switch (body.action) {
         case "signup_state":
-          return { status: 200, json: { company: { id: "a", name: companyName, join_code: joinCode }, me: helper.name, buses: this.buses || [],
+          return { status: 200, json: { company: { id: "a", name: companyName, join_code: joinCode }, me: helper.name, buses: this.buses || [], day: this.day || null, history: [],
             people: people.map((p) => { const c = claims.get(p.ref); return { ...p, helper: c ? { name: c.name, mine: c.id === helper.id } : null }; }) } };
         case "signup_claim": {
           const c = claims.get(body.person_ref);
@@ -58,6 +58,7 @@ function hotelServer(companyName, joinCode) {
           p.card = "issued"; p.card_tail = body.uid.slice(-4);
           return { status: 200, json: { ok: true, sent_to_bus: 0 } };
         }
+        case "signup_end_day": this.ended = true; this.day = null; return { status: 200, json: { ok: true, ipads: 2 } };
         default: return { status: 400, json: { error: "Unknown action" } };
       }
     },
@@ -333,5 +334,53 @@ test("Sign-up iPads: a video that can't be added says so in the box", async ({ b
   // Not a video at all: said in the box, nothing uploaded.
   await panel.getByLabel("Upload a video for the iPads").setInputFiles({ name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") });
   await expect(panel.getByRole("alert")).toContainText("notes.pdf isn't a video the iPads can play");
+  await context.close();
+});
+
+test("Sign-up iPads: approve a waiting sign-up, set the staff number rules, and end the day", async ({ browser }) => {
+  const server = hotelServer("Hotel A", "JOIN12345678");
+  server.day = { id: "day-1", name: "December sign-up", active: true, started_at: "2026-12-20T08:00:00Z" };
+  const { context, page } = await helperDevice(browser, server, { id: "helper", name: "Helper" }, { width: 1280, height: 900 });
+  const sent = [];
+  let waiting = [{ id: "w1", name: "Dee Mark", email: "dee@test.invalid", employee_id: "X77", reason: "not_on_list", device_id: "ipad-1" }];
+  let rules = { check: "off", approval: false, staff_ids: [] };
+  const kiosk = { id: "ipad-1", label: "Sign-up iPad 1", paired: true, online: true, screen: { kind: "none" }, live: { step: "waiting", draft: { name: "Dee Mark" } } };
+  await page.route("**/functions/v1/signupKiosk", async (route) => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    if (body.action === "list") return route.fulfill({ json: { kiosks: [kiosk], open: !server.ended, waiting } });
+    if (body.action === "rules") return route.fulfill({ json: rules });
+    if (body.action === "save_rules") { rules = { check: body.check ?? rules.check, approval: body.approval ?? rules.approval, staff_ids: body.staff_ids !== undefined ? String(body.staff_ids).split(/\n/).filter(Boolean) : rules.staff_ids }; return route.fulfill({ json: rules }); }
+    if (body.action === "approve") { waiting = []; return route.fulfill({ json: { ok: true } }); }
+    if (body.action === "videos") return route.fulfill({ json: { videos: [] } });
+    return route.fulfill({ json: { ok: true } });
+  });
+  // Folded away, the iPads button still says someone is waiting.
+  await expect(page.getByRole("button", { name: /^Sign-up iPads/ })).toContainText("1 waiting for approval");
+  await page.getByRole("button", { name: /^Sign-up iPads/ }).click();
+  const panel = page.getByRole("region", { name: "Sign-up iPads" });
+  const queue = panel.getByRole("region", { name: "Waiting for approval" });
+  await expect(queue).toContainText("Dee Mark");
+  await expect(queue).toContainText("Staff number not on the list");
+  await expect(panel.getByText("Waiting for you to approve them")).toBeVisible();
+  if (process.env.TT_SHOT_DIR) await page.screenshot({ path: `${process.env.TT_SHOT_DIR}/ipad-approval.png` });
+  await queue.getByRole("button", { name: "Approve" }).click();
+  await expect.poll(() => sent.find((b) => b.action === "approve")).toMatchObject({ person_id: "w1", approve: true });
+  await expect(queue).toHaveCount(0);
+  // The staff number list and how it's checked.
+  await panel.getByText("Who can sign up on the iPads").click();
+  await panel.getByLabel(/The hotel's staff numbers/).fill("E1024\nE1025");
+  await panel.getByRole("button", { name: "Save staff numbers" }).click();
+  await expect.poll(() => sent.find((b) => b.action === "save_rules" && b.staff_ids)).toMatchObject({ company_id: "a", staff_ids: "E1024\nE1025" });
+  await panel.getByRole("button", { name: "Only people on the list" }).click();
+  await expect.poll(() => sent.find((b) => b.action === "save_rules" && b.check)).toMatchObject({ check: "require" });
+  await expect(panel.getByText(/can't sign up on an iPad/)).toBeVisible();
+  if (process.env.TT_SHOT_DIR) await page.screenshot({ path: `${process.env.TT_SHOT_DIR}/ipad-rules.png` });
+  // End the day: the iPads stop.
+  await page.getByRole("button", { name: "End sign-up day" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "End sign-up day" }).click();
+  await expect.poll(() => server.ended).toBe(true);
+  await expect(page.getByText("2 iPads were disconnected. The list is saved in history.")).toBeVisible();
+  await expect(panel.getByText("Sign-up is closed on the iPads until you start a sign-up day.")).toBeVisible();
   await context.close();
 });

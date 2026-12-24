@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { AlertCircle, CheckCircle2, Eye, Film, Hand, KeyRound, Loader2, Lock, MessageSquare, Plus, QrCode, RotateCcw, Tablet, Trash2, Unplug, Upload, X } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, Eye, Film, Hand, KeyRound, ListChecks, Loader2, Lock, MessageSquare, Plus, QrCode, RotateCcw, ShieldCheck, Tablet, Trash2, Unplug, Upload, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { confirmAction } from "@/components/ConfirmHost";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/use-toast";
 import { MAX_VIDEO_BYTES, pairLink } from "@/lib/signupKiosk";
+import { Segmented } from "@/components/admin/kit";
+import { Textarea } from "@/components/ui/textarea";
 import ListSkeleton from "@/components/ListSkeleton";
 import { siteOrigin } from "@/lib/appOrigin";
 import { useAuth } from "@/lib/AuthContext";
@@ -15,7 +17,7 @@ import { isMainAdmin } from "@/lib/mainAdmin";
 // Admin → Sign-up day → Sign-up iPads: connect iPads by QR, watch what each
 // one is typing as it is typed, and choose what they show (functions signupKiosk).
 
-const STEP = { welcome: "Waiting for someone", details: "Typing their details", codes: "Looking at their codes", pickup: "Choosing a pickup spot", done: "Finished" };
+const STEP = { welcome: "Waiting for someone", details: "Typing their details", waiting: "Waiting for you to approve them", photo: "Taking their photo", codes: "Looking at their codes", pickup: "Choosing a pickup spot", done: "Finished" };
 const SCREEN = { company_code: "Company code", join_qr: "Join QR", message: "Message", lock: "Locked" };
 const REFRESH_MS = 2000;
 const errorText = (e, fallback) => e?.response?.data?.error || e?.message || fallback;
@@ -157,6 +159,87 @@ function KioskVideos({ hotelId }) {
   );
 }
 
+// Sign-ups on the iPads that wait for the desk: approve or refuse each.
+const REASON = { not_on_list: "Staff number not on the list", approval_on: "Every sign-up needs approval" };
+function Waiting({ people, kiosks, onAnswer }) {
+  if (!people.length) return null;
+  const label = (id) => kiosks.find((k) => k.id === id)?.label || "An iPad";
+  return (
+    <div className="space-y-2 rounded-xl border border-warning bg-warning/10 p-3" role="region" aria-label="Waiting for approval">
+      <p className="flex items-center gap-1.5 font-semibold"><ShieldCheck className="h-4 w-4" aria-hidden="true" /> Waiting for approval ({people.length})</p>
+      <ul className="space-y-2">
+        {people.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-card p-2.5">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{p.name}</p>
+              <p className="break-all text-body-sm text-muted-foreground">{[p.email, p.employee_id && `Staff number ${p.employee_id}`, label(p.device_id)].filter(Boolean).join(" · ")}</p>
+              <p className="text-caption text-warning">{REASON[p.reason] || REASON.approval_on}</p>
+            </div>
+            <Button size="sm" onClick={() => onAnswer(p, true)}><Check className="h-4 w-4" aria-hidden="true" /> Approve</Button>
+            <Button size="sm" variant="outline" onClick={() => onAnswer(p, false)}><X className="h-4 w-4" aria-hidden="true" /> Refuse</Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// Who can sign up on this hotel's iPads: its staff number list, and approval.
+function KioskRules({ hotelId }) {
+  const [rules, setRules] = useState(null);
+  const [ids, setIds] = useState("");
+  const [busy, setBusy] = useState(false);
+  const call = async (action, extra = {}) => (await base44.functions.invoke("signupKiosk", { action, company_id: hotelId, ...extra })).data;
+  useEffect(() => {
+    let on = true;
+    setRules(null);
+    call("rules").then((d) => { if (on) { setRules(d); setIds((d.staff_ids || []).join("\n")); } }).catch(() => { if (on) setRules({ check: "off", approval: false, staff_ids: [], failed: true }); });
+    return () => { on = false; };
+  }, [hotelId]);  
+  const save = async (patch, done) => {
+    setBusy(true);
+    try { const d = await call("save_rules", patch); setRules(d); setIds((d.staff_ids || []).join("\n")); toast({ title: done }); }
+    catch (e) { toast({ title: "Couldn't save that", description: errorText(e, "Try again."), variant: "destructive" }); }
+    finally { setBusy(false); }
+  };
+  const readFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) setIds((await file.text()).split(/\r?\n/).map((line) => line.split(/[,;\t]/)[0]).join("\n"));
+  };
+  if (!rules) return <ListSkeleton rows={1} rowClassName="h-10" label="Loading…" />;
+  const count = rules.staff_ids?.length || 0;
+  return (
+    <details className="rounded-xl border border-border p-3" open={rules.check !== "off" || rules.approval || undefined}>
+      <summary className="cursor-pointer font-semibold"><ListChecks className="mr-1.5 inline h-4 w-4" aria-hidden="true" />Who can sign up on the iPads</summary>
+      <div className="mt-3 space-y-4">
+        <div className="space-y-2">
+          <p className="text-body-sm font-semibold">Check staff numbers</p>
+          <Segmented label="Check staff numbers" value={rules.check} onChange={(v) => save({ check: v }, v === "off" ? "Staff numbers aren't checked" : "Saved")}
+            options={[{ value: "off", label: "Don't check" }, { value: "flag", label: "Ask me if not on the list" }, { value: "require", label: "Only people on the list" }]} />
+          <p className="text-body-sm text-muted-foreground">{rules.check === "require" ? "Someone whose staff number isn't on the list can't sign up on an iPad." : rules.check === "flag" ? "Someone whose staff number isn't on the list waits on the iPad until you approve them here." : "Anyone can sign up on the iPads while a sign-up day is running."}{rules.check !== "off" && !count ? " Add the hotel's staff numbers below first: with no list, nobody is checked." : ""}</p>
+        </div>
+        <div className="space-y-2">
+          <label htmlFor={`staff-ids-${hotelId}`} className="text-body-sm font-semibold">The hotel's staff numbers ({count})</label>
+          <Textarea id={`staff-ids-${hotelId}`} rows={5} value={ids} onChange={(e) => setIds(e.target.value)} placeholder={"One per line, or paste a column from a spreadsheet\nE1024\nE1025"} className="font-mono text-body-sm" />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={busy} onClick={() => save({ staff_ids: ids }, "Staff numbers saved")}>{busy ? "Saving…" : "Save staff numbers"}</Button>
+            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium">
+              <Upload className="h-4 w-4" aria-hidden="true" /> Read a CSV file
+              <input type="file" accept=".csv,.txt,text/csv,text/plain" className="sr-only" onChange={readFile} aria-label="Read staff numbers from a CSV file" />
+            </label>
+          </div>
+          <p className="text-caption text-muted-foreground">Spaces and dashes don't matter: E-1024 and e1024 match. From a CSV, the first column is used.</p>
+        </div>
+        <label className="flex items-start gap-2 text-body-sm">
+          <input type="checkbox" className="mt-0.5 h-4 w-4" checked={rules.approval} disabled={busy} onChange={(e) => save({ approval: e.target.checked }, e.target.checked ? "Every sign-up now waits for you" : "Sign-ups go ahead without approval")} />
+          <span><b>Approve every sign-up here first.</b> Nothing is made until you tap Approve; then their codes show on the iPad.</span>
+        </label>
+      </div>
+    </details>
+  );
+}
+
 export default function SignupKioskPanel({ hotelId, onKiosks }) {
   // Connecting and disconnecting iPads is a main admin's (lib/mainAdmin.js);
   // every admin runs the sign-up day on the iPads already connected.
@@ -164,11 +247,15 @@ export default function SignupKioskPanel({ hotelId, onKiosks }) {
   const canManage = isMainAdmin(user);
   const [kiosks, setKiosks] = useState(null);
   const [pairing, setPairing] = useState(null);
+  const [open, setOpen] = useState(true);
+  const [waiting, setWaiting] = useState([]);
   const call = useCallback(async (action, extra = {}) => (await base44.functions.invoke("signupKiosk", { action, ...extra })).data, []);
   const load = useCallback(async () => {
     try {
-      const list = (await call("list", { company_id: hotelId })).kiosks || [];
+      const data = await call("list", { company_id: hotelId });
+      const list = data.kiosks || [];
       setKiosks(list); onKiosks?.(list);
+      setOpen(data.open !== false); setWaiting(data.waiting || []);
     } catch { /* keep the last list */ }
   }, [call, hotelId, onKiosks]);
   useEffect(() => {
@@ -190,6 +277,10 @@ export default function SignupKioskPanel({ hotelId, onKiosks }) {
     if (!(await confirmAction({ title: `Disconnect ${kiosk.label}?`, description: "It stops working until you connect it again with a new QR.", confirmLabel: "Disconnect" }))) return;
     try { await call("remove", { device_id: kiosk.id }); load(); } catch (e) { toast({ title: "Couldn't disconnect it", description: errorText(e, "Try again."), variant: "destructive" }); }
   };
+  const onAnswer = async (person, approve) => {
+    try { await call("approve", { person_id: person.id, approve }); toast({ title: approve ? `${person.name} approved` : `${person.name} refused`, description: approve ? "Their codes are on the iPad now." : "The iPad asks them to see the desk." }); load(); }
+    catch (e) { toast({ title: "Couldn't answer that", description: errorText(e, "Try again."), variant: "destructive" }); load(); }
+  };
   const paired = (kiosks || []).filter((k) => k.paired);
 
   return (
@@ -205,9 +296,12 @@ export default function SignupKioskPanel({ hotelId, onKiosks }) {
         {canManage && <Button size="sm" onClick={add}><Plus className="h-4 w-4" aria-hidden="true" /> Add an iPad</Button>}
       </div>
       {!canManage && <p role="note" className="text-body-sm text-muted-foreground">You can run the sign-up day on the iPads already connected. Connecting or disconnecting an iPad is for the main admin.</p>}
+      {!open && <p role="note" className="flex items-center gap-2 rounded-lg bg-secondary p-2.5 text-body-sm"><Lock className="h-4 w-4 shrink-0" aria-hidden="true" />Sign-up is closed on the iPads until you start a sign-up day.</p>}
+      <Waiting people={waiting} kiosks={kiosks || []} onAnswer={onAnswer} />
       {pairing && <PairQr code={pairing.pairing_code} expiresAt={pairing.expires_at} onClose={() => setPairing(null)} />}
+      <KioskRules hotelId={hotelId} />
       <KioskVideos hotelId={hotelId} />
-      {canManage && <details className="rounded-xl border border-border p-3 text-body-sm">
+      <details className="rounded-xl border border-border p-3 text-body-sm">
         <summary className="cursor-pointer font-semibold">Setting up an iPad, and locking it to the sign-up screen</summary>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
           <li>Plug the iPad in and connect it to Wi-Fi.</li>
@@ -216,8 +310,9 @@ export default function SignupKioskPanel({ hotelId, onKiosks }) {
           <li>Keep the screen on: Settings → Display &amp; Brightness → Auto-Lock → Never.</li>
           <li>Lock it to this screen: Settings → Accessibility → Guided Access → turn it on and set a passcode.</li>
           <li>Back on the sign-up screen, press the top (or home) button three times and tap <b>Start</b>. People can't leave the sign-up screen until you press it three times again and type the passcode.</li>
+          <li>Each iPad stays connected for 3 days, and is disconnected when you end the sign-up day. Connect it again with a new QR next time.</li>
         </ol>
-      </details>}
+      </details>
       {kiosks === null ? <ListSkeleton rows={2} rowClassName="h-10" label="Loading…" />
         : kiosks.length === 0 ? <p className="text-body-sm text-muted-foreground">{canManage ? "No iPads yet. Add one, and staff can sign themselves up on it. What they type shows here as they type." : "No iPads connected yet. The main admin connects them."}</p>
         : <ul className="grid gap-3 lg:grid-cols-2">{kiosks.map((k) => <KioskCard key={k.id} kiosk={k} onScreen={onScreen} onRemove={onRemove} canManage={canManage} />)}</ul>}
