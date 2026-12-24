@@ -10,7 +10,7 @@
 name: TV app
 on:
   pull_request:
-    paths: ['android/**', 'src/lib/tvApp.js', '.github/workflows/tv-app.yml']
+    paths: ['android/**', 'src/lib/tvApp.js', '.github/actions/gradle-cache/**', '.github/workflows/tv-app.yml']
   push:
     branches: [main]
     paths: ['android/**', '.github/workflows/tv-app.yml']
@@ -38,10 +38,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
-          cache-dependency-path: |
-            android/**/*.gradle*
-            android/gradle/wrapper/gradle-wrapper.properties
+      # Gradle's downloads are kept between runs, so builds don't fetch them all
+      # from Maven Central again ("429 Too Many Requests"). A pull request's
+      # cache stays with that pull request: main never reads it. See
+      # .github/actions/gradle-cache.
+      - name: Restore Gradle's downloads
+        id: gradle-cache
+        uses: ./.github/actions/gradle-cache/restore
+        with:
+          name: tv
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -78,6 +83,13 @@ jobs:
           STORE_KEYSTORE_PASSWORD: ${{ secrets.STORE_KEYSTORE_PASSWORD }}
           STORE_KEY_PASSWORD: ${{ secrets.STORE_KEY_PASSWORD }}
         run: bash android/gradlew -p android :app:testTvDebugUnitTest --tests 'com.transittrack.app.TvRemotePolicyTest' :app:assembleTvRelease --no-daemon
+      # Never saves a signing key: keys are in $RUNNER_TEMP, which isn't saved,
+      # and the step checks the folders again before saving.
+      - name: Save Gradle's downloads
+        uses: ./.github/actions/gradle-cache/save
+        with:
+          key: ${{ steps.gradle-cache.outputs.key }}
+          hit: ${{ steps.gradle-cache.outputs.hit }}
       - name: Check it's a TV app with only the office screen's parts
         id: check
         run: |
