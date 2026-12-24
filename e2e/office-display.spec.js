@@ -18,9 +18,9 @@ function displayServer(overrides = {}) {
   const feed = () => {
     const now = Date.now(), at = (ms) => new Date(now + ms).toISOString(), MIN = 60_000;
     const display = { id: "d1", name: "Office TV", kind: "paired", layout: state.layout, rotate: state.rotate, rotate_layouts: state.rotate_layouts, rotate_seconds: 60,
-      theme: state.theme, text_size: state.text_size, density: state.density, blanked: state.blanked, auto_schedule: state.auto_schedule || [], auto_on: state.auto_on !== false, show_driver_names: true, show_client_names: true, show_guest_names: false, remote_command: state.remote_command || null };
-    const head = { display, access_until: at(30 * 86_400_000), generated_at: at(0), next_feed_ms: 15_000, blanked: state.blanked };
-    if (state.blanked) return head;
+      theme: state.theme, text_size: state.text_size, density: state.density, blanked: state.blanked, auto_schedule: state.auto_schedule || [], auto_on: state.auto_on !== false, show_driver_names: true, show_client_names: true, show_guest_names: false, remote_command: state.remote_command || null, message: state.message || null };
+    const head = { display, access_until: at(30 * 86_400_000), generated_at: at(0), next_feed_ms: 15_000, blanked: state.blanked || !!state.asleep, ...(state.asleep ? { asleep: state.asleep } : {}) };
+    if (state.blanked || state.asleep) return head;
     return {
       ...head, unavailable: [],
       companies: [{ id: "a", name: "Mc Sween's Transport", logo_url: "" }],
@@ -60,6 +60,11 @@ function displayServer(overrides = {}) {
         unavailable: [{ id: "v4", name: "Bus 4" }],
       },
       ...(state.alerts ? { alerts: state.alerts } : {}),
+      ...(state.layout === "pickups" ? { pickups: [
+        { id: "job:j2", kind: "job", at: at(-10 * MIN), title: "Coyaba", detail: "Coyaba Beach Resort", bus: "Bus 1", driver: "Kevin Charles", status: "on_the_way", guests: 12, late: false },
+        { id: "shift:s1", kind: "shift", at: at(25 * MIN), title: "Afternoon shift", detail: "Sandals Grenada", bus: "Bus 2", driver: "", status: "scheduled", guests: 18, late: false },
+        { id: "job:n1", kind: "job", at: at(55 * MIN), title: "Airport drop-off", detail: "Sandals Grenada", bus: "Bus 5", driver: "", status: "scheduled", guests: 3, late: false },
+      ] } : {}),
       ...(state.staff ? { staff: state.staff } : {}),
       ...(state.layout === "cameras" ? { cameras: state.cameras, camera_choices: state.camera_choices } : {}),
     };
@@ -318,4 +323,23 @@ test("a screen with no credential offers pairing", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "This screen isn't set up yet" })).toBeVisible();
   await page.getByRole("button", { name: "Pair this screen" }).click();
   await expect(page.getByText("K7Q4MZ")).toBeVisible();
+});
+
+test("the pickups board, a message from the iPad, and resting outside office hours", async ({ page }) => {
+  const server = displayServer({ layout: "pickups" });
+  const errors = await open(page, server);
+  await expect(page.getByText("Next pickup", { exact: true })).toBeVisible();
+  await expect(page.getByText("Afternoon shift · Sandals Grenada")).toBeVisible();
+  await expect(page.getByText("On the way").first()).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/display-pickups.png` });
+  server.state.message = { id: "m1", text: "Bus 4 is running 20 minutes late", until: new Date(Date.now() + 5 * 60_000).toISOString() };
+  await page.evaluate(() => window.__ttDisplayRefresh?.());
+  await expect(page.getByRole("alert")).toContainText("Bus 4 is running 20 minutes late");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/display-message.png` });
+  server.state.message = null;
+  server.state.asleep = { until: new Date(Date.now() + 9 * 3_600_000).toISOString() };
+  await page.evaluate(() => window.__ttDisplayRefresh?.());
+  await expect(page.getByText(/Outside office hours\. Back at/)).toBeVisible();
+  await expect(page.getByText("Next pickup", { exact: true })).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

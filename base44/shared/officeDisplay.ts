@@ -8,11 +8,11 @@
 import { onBoardCount } from './boardingEvents.ts';
 import { clockText, dayTypeOf, holidayOn, scheduleToday, shiftTimes, validTime, weekdayOf } from './staffSchedule.ts';
 
-export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report'];
+export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report', 'pickups'];
 
 // The iPad remote's Next and Back step through the screens in this order
 // (cameras only when cameras are chosen for the screen).
-export const REMOTE_ORDER = ['fleet', 'calendar', 'bookings', 'staff', 'drivers', 'clock', 'report', 'dispatch', 'maintenance', 'notes', 'todo', 'cameras'];
+export const REMOTE_ORDER = ['fleet', 'calendar', 'pickups', 'bookings', 'staff', 'drivers', 'clock', 'report', 'dispatch', 'maintenance', 'notes', 'todo', 'cameras'];
 // One-off commands the screen carries out once: reload the page, or (in the
 // McSween TV app) come back to the front.
 export const REMOTE_COMMANDS = ['refresh', 'front', 'home'];
@@ -44,7 +44,8 @@ export function cleanTimetable(input: any) {
     .map((r) => ({ from: r.from, layout: r.layout }));
   return rows.sort((a, b) => a.from.localeCompare(b.from)).slice(0, MAX_TIMETABLE);
 }
-export const ROTATABLE = ['fleet', 'dispatch', 'maintenance'];
+// Any screen but the cameras can take turns (picked on the iPad remote).
+export const ROTATABLE = SCHEDULABLE;
 export const THEMES = ['dark', 'light'];
 export const TEXT_SIZES = ['normal', 'large', 'xlarge'];
 export const DENSITIES = ['comfortable', 'compact'];
@@ -59,6 +60,66 @@ export const FEED_MS = 15_000;
 // Grenada is UTC-4 all year (America/Grenada has no daylight saving).
 const LOCAL_OFFSET_MS = -4 * 60 * 60_000;
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+// Office hours: outside them the screen shows nothing (like Screen off) and
+// comes back by itself. Days are 0 = Sunday … 6 = Saturday, times the
+// office's clock (Grenada). "Turn screen on" outside the hours keeps it on
+// until the hours would next turn it on anyway (hours_skip_until).
+export const OFFICE_HOURS_DEFAULT = { on: false, days: [1, 2, 3, 4, 5, 6], start: '06:00', end: '19:00' };
+export function cleanOfficeHours(input: any) {
+  const days = Array.isArray(input?.days) ? [...new Set(input.days.filter((x: unknown) => Number.isInteger(x) && (x as number) >= 0 && (x as number) <= 6))].sort() as number[] : OFFICE_HOURS_DEFAULT.days;
+  const start = validTime(input?.start) ? input.start : OFFICE_HOURS_DEFAULT.start;
+  const end = validTime(input?.end) ? input.end : OFFICE_HOURS_DEFAULT.end;
+  return { on: input?.on === true && days.length > 0 && start !== end, days, start, end };
+}
+const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+// Whether the office hours have the screen on at this moment.
+export function inOfficeHours(hours: any, now = Date.now()) {
+  const h = cleanOfficeHours(hours);
+  if (!h.on) return true;
+  const local = now + LOCAL_OFFSET_MS;
+  const mins = Math.floor((local % 86_400_000) / 60_000), day = new Date(local).getUTCDay();
+  const start = minutesOf(h.start), end = minutesOf(h.end);
+  if (start < end) return h.days.includes(day) && mins >= start && mins < end;
+  // Overnight hours (say 18:00–02:00): after midnight belongs to the day before.
+  return (h.days.includes(day) && mins >= start) || (h.days.includes((day + 6) % 7) && mins < end);
+}
+// When the office hours next turn the screen on, looking up to 8 days ahead.
+export function nextWake(hours: any, now = Date.now()) {
+  const h = cleanOfficeHours(hours);
+  if (!h.on) return null;
+  let t = Math.ceil(now / 60_000) * 60_000;
+  const step = 15 * 60_000, limit = now + 8 * 86_400_000;
+  // Find the first minute that is in hours: coarse steps, then minute by minute.
+  while (t < limit && !inOfficeHours(h, t)) t += step;
+  if (t >= limit) return null;
+  let back = t - step + 60_000;
+  if (back <= now) back = Math.ceil(now / 60_000) * 60_000;
+  for (let m = back; m <= t; m += 60_000) if (inOfficeHours(h, m)) return m;
+  return t;
+}
+// Outside office hours (and not turned on by hand): { until } when it wakes.
+export function asleep(d: any, now = Date.now()) {
+  if (inOfficeHours(d?.office_hours, now)) return null;
+  if (Date.parse(d?.hours_skip_until) > now) return null;
+  const wake = nextWake(d?.office_hours, now);
+  return { until: wake ? new Date(wake).toISOString() : null };
+}
+
+// A message from the iPad, big across the TV for a few minutes.
+export const MESSAGE_MAX = 160;
+export const MESSAGE_MINUTES = [5, 15, 30, 60, 120];
+export function cleanMessage(input: any, now = Date.now()) {
+  const t = String(input?.text ?? '').replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MESSAGE_MAX);
+  if (!t) fail(400, 'Type or say the message first.');
+  const minutes = MESSAGE_MINUTES.includes(Number(input?.minutes)) ? Number(input.minutes) : 15;
+  return { id: crypto.randomUUID(), text: t, until: new Date(now + minutes * 60_000).toISOString() };
+}
+export function activeMessage(d: any, now = Date.now()) {
+  const m = d?.message;
+  if (!m || typeof m.text !== 'string' || !m.text || !(Date.parse(m.until) > now)) return null;
+  return { id: String(m.id || ''), text: text(m.text, MESSAGE_MAX), until: m.until };
+}
 
 export function fail(status: number, message: string): never {
   throw Object.assign(new Error(message), { status });
@@ -132,6 +193,7 @@ export function cleanSettings(input: any, { companies = [], vehicles = [], creat
     auto_schedule: cleanTimetable(input?.auto_schedule),
     auto_on: input?.auto_on !== false,
     camera_device_ids: ids(input?.camera_device_ids).slice(0, MAX_CAMERAS),
+    office_hours: cleanOfficeHours(input?.office_hours),
   };
   if (creating) out.kind = oneOf(input?.kind, ['window', 'paired'], 'window');
   return out;
@@ -150,6 +212,10 @@ export function publicDisplay(d: any, now = Date.now()) {
     connected: !!d.credential_hash && Date.parse(d.credential_expires_at) > now,
     access_until: d.credential_hash ? d.credential_expires_at || null : null,
     paired_at: d.paired_at || null, last_seen_at: d.last_seen_at || null,
+    office_hours: cleanOfficeHours(d.office_hours), asleep: asleep(d, now),
+    message: activeMessage(d, now),
+    wall_remote: d.remote_credential_hash && Date.parse(d.remote_credential_expires_at) > now
+      ? { paired_at: d.remote_paired_at || null, last_seen_at: d.remote_last_seen_at || null } : null,
   };
 }
 
@@ -161,6 +227,7 @@ export function displaySettings(d: any) {
     theme: p.theme, text_size: p.text_size, density: p.density, blanked: p.blanked,
     show_driver_names: p.show_driver_names, show_client_names: p.show_client_names, show_guest_names: p.show_guest_names, show_alerts: p.show_alerts, auto_schedule: p.auto_schedule, auto_on: p.auto_on,
     remote_command: remoteCommand(d),
+    message: p.message,
   };
 }
 
@@ -270,14 +337,20 @@ export function feedNotes(rows: any[]) {
 
 // The banner across the top of every layout: late jobs, buses out of service
 // and booking requests waiting. Counts and bus names only.
-export function feedAlerts(d: any, { vehicles = [], jobs = [], bookings = [] }: any) {
+export function feedAlerts(d: any, { vehicles = [], jobs = [], bookings = [], schedules = [], inspections = [] }: any, now = Date.now()) {
   if (d.show_alerts === false) return null;
   const out = vehicles.filter((v: any) => v.in_service === false).map((v: any) => text(v.name, 30)).filter(Boolean);
+  // Maintenance overdue and inspections failed in the last week, per bus.
+  const m = feedMaintenance(d, { schedules, inspections }, now);
+  const overdue = [...new Set(m.due.filter((s: any) => s.status === 'overdue').map((s: any) => text(s.vehicle_name, 30) || 'A bus'))];
+  const failed = [...new Set(m.failed_inspections.map((i: any) => text(i.vehicle_name, 30) || 'A bus'))];
   return {
     late_jobs: jobs.filter((j: any) => j.past_time_not_started).length,
     buses_out: out.slice(0, 6), buses_out_count: out.length,
     bookings_waiting: bookings.length,
     newest_booking_ms: bookings.length ? Math.min(...bookings.map((b: any) => b.waiting_ms)) : null,
+    maintenance_overdue: overdue.slice(0, 6), maintenance_overdue_count: overdue.length,
+    inspections_failed: failed.slice(0, 6), inspections_failed_count: failed.length,
   };
 }
 
@@ -304,7 +377,7 @@ export function feedStaff(d: any, perCompany: any[], vehicles: any[], now = Date
       shifts.push({
         id: sh.id, name: text(sh.name, 60), company_name: text(c.company_name, 60), workplace_name: text(sh.workplace_name, 60),
         pickup: t.pickup == null ? '' : clockText(t.pickup), dropoff: t.dropoff == null ? '' : clockText(t.dropoff),
-        sort: t.pickup ?? t.dropoff ?? 0, buses, count: people.length,
+        sort: t.pickup ?? t.dropoff ?? 0, pickup_min: t.pickup ?? null, buses, count: people.length,
         people: d.show_guest_names === true ? people.map((a: any) => text(a.person_name, 60)).filter(Boolean).slice(0, 40) : [],
       });
     }
@@ -350,4 +423,34 @@ export function feedMaintenance(d: any, { faults = [], schedules = [], inspectio
       .map((i) => ({ id: i.id, vehicle_id: i.vehicle_id, vehicle_name: i.vehicle_name || '', date: i.date || i.created_date, needs_service: !!i.needs_service })),
     unavailable: feedVehicles(d, vehicles).filter((v) => !v.in_service).map((v) => ({ id: v.id, name: v.name })),
   };
+}
+
+// Today's pickups board: what's coming up next, soonest first. Jobs (time,
+// bus, driver, status, where from) and the staff schedule's shift pickups
+// (time, shift, buses, how many people). From 30 minutes ago to 12 hours
+// ahead; finished jobs drop off.
+export function feedPickups(d: any, jobs: any[] = [], staff: any = null, now = Date.now()) {
+  const rows: any[] = [];
+  for (const j of jobs) {
+    const at = ms(j.scheduled_time);
+    if (!Number.isFinite(at) || ['completed', 'cancelled'].includes(j.status)) continue;
+    if (!['on_the_way', 'arrived'].includes(j.status) && (at < now - 30 * 60_000 || at > now + 12 * 3600_000)) continue;
+    rows.push({
+      id: 'job:' + j.id, kind: 'job', at: j.scheduled_time, title: text(j.client_name || j.route_name || j.kind, 60) || 'Job',
+      detail: text(j.pickup_name, 60), bus: text(j.vehicle_name, 30), driver: text(j.driver_name, 60), status: j.status || 'scheduled',
+      guests: j.guests ?? null, late: !!j.past_time_not_started,
+    });
+  }
+  const day = localDayStart(now);
+  for (const sh of staff?.shifts || []) {
+    if (!Number.isFinite(sh.pickup_min)) continue;
+    const at = day + sh.pickup_min * 60_000;
+    if (at < now - 30 * 60_000 || at > now + 12 * 3600_000) continue;
+    rows.push({
+      id: 'shift:' + sh.id, kind: 'shift', at: new Date(at).toISOString(), title: text(sh.name, 60) || 'Shift',
+      detail: text(sh.workplace_name || sh.company_name, 60), bus: (sh.buses || []).map((b: string) => text(b, 30)).join(', '),
+      driver: '', status: at <= now ? 'due' : 'scheduled', guests: Number.isFinite(sh.count) ? sh.count : null, late: false,
+    });
+  }
+  return rows.sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, 40);
 }

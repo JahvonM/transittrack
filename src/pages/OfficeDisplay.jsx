@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { CloudOff, Link2, Loader2, MonitorOff, Pause, Play, Radio, TriangleAlert, WifiOff } from "lucide-react";
+import { CloudOff, Link2, Loader2, Megaphone, MonitorOff, Pause, Play, Radio, TriangleAlert, WifiOff } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { formatAge } from "@/components/system/status";
 import {
   LAYOUT_NAMES, baseFontPx, bannerItems, clock, timetableLayout, connection, forgetToken, readStoredToken, retryDelay, rotation, storeToken,
 } from "@/lib/officeDisplay";
 import { BigButton, Chip, ScreenMessage, useNow } from "@/components/display/DisplayParts";
-import { BookingsLayout, CalendarLayout, ClockLayout, DispatchLayout, DriversLayout, FleetLayout, ReportLayout, MaintenanceLayout, NotesLayout, StaffLayout, TodoLayout } from "@/components/display/DisplayLayouts";
+import { BookingsLayout, CalendarLayout, ClockLayout, DispatchLayout, DriversLayout, FleetLayout, ReportLayout, MaintenanceLayout, NotesLayout, PickupsLayout, StaffLayout, TodoLayout } from "@/components/display/DisplayLayouts";
 import { CamerasLayout } from "@/components/display/DisplayCameras";
 import { cn } from "@/lib/utils";
 import { commandToRun, inTvApp, tvGoHome, tvOpenFrontSetting, tvSetToken, tvStatus } from "@/lib/tvApp";
@@ -281,7 +281,9 @@ function DisplayScreen() {
   if (feed.blanked) {
     return (
       <ThemeRoot theme="dark">
-        <div className="flex h-full items-end justify-end p-6 text-[0.95rem] text-muted-foreground/60">Paused from Office displays</div>
+        <div className="flex h-full items-end justify-end p-6 text-[0.95rem] text-muted-foreground/60">
+          {feed.asleep ? `Outside office hours${feed.asleep.until ? `. Back at ${clock(feed.asleep.until)}` : ""}` : "Paused from Office displays"}
+        </div>
       </ThemeRoot>
     );
   }
@@ -301,7 +303,15 @@ function DisplayScreen() {
           {banner.map((a) => <Chip key={a.key} tone={a.tone} icon={TriangleAlert} className="text-[1.15rem]">{a.text}</Chip>)}
         </div>
       )}
-      <main className={cn("min-h-0 flex-1 px-5 pb-5", display?.density === "compact" && "px-4 pb-4")}>
+      <main className={cn("relative min-h-0 flex-1 px-5 pb-5", display?.density === "compact" && "px-4 pb-4")}>
+        {display?.message && (
+          <div role="alert" aria-live="assertive" className="absolute inset-x-5 inset-y-0 z-20 mb-5 flex flex-col items-center justify-center rounded-3xl border-4 border-primary bg-background/95 p-10 text-center shadow-2xl">
+            <Megaphone className="mb-6 h-[4.5rem] w-[4.5rem] text-primary" aria-hidden="true" />
+            <p className="max-w-[90%] break-words font-display text-[4.2rem] font-bold leading-tight">{display.message.text}</p>
+            <p className="mt-6 text-[1.3rem] text-muted-foreground">Until {clock(display.message.until)}</p>
+          </div>
+        )}
+        {layout === "pickups" && <PickupsLayout feed={feed} now={now} />}
         {layout === "fleet" && <FleetLayout feed={feed} dark={dark} now={now} />}
         {layout === "dispatch" && <DispatchLayout feed={feed} now={now} />}
         {layout === "calendar" && <CalendarLayout feed={feed} now={now} />}

@@ -174,11 +174,11 @@ test("the TV remote's buttons: back, next, refresh, show on TV, TV home, screen 
   await remote.getByRole("button", { name: "Back", exact: true }).click();
   await expect(remote.getByRole("button", { name: /^Fleet/ })).toHaveAttribute("aria-pressed", "true");
   await remote.getByRole("button", { name: "Refresh TV", exact: true }).click();
-  await expect(page.getByText("Refreshing Lobby TV")).toBeVisible();
+  await expect(page.getByText("Refreshing Lobby TV", { exact: true })).toBeVisible();
   await remote.getByRole("button", { name: "Show on TV", exact: true }).click();
-  await expect(page.getByText("Bringing McSween TV to the front")).toBeVisible();
+  await expect(page.getByText("Bringing McSween TV to the front", { exact: true })).toBeVisible();
   await remote.getByRole("button", { name: "TV home", exact: true }).click();
-  await expect(page.getByText("Going to the TV's home screen")).toBeVisible();
+  await expect(page.getByText("Going to the TV's home screen", { exact: true })).toBeVisible();
   await remote.getByRole("button", { name: "Screen off", exact: true }).click();
   await expect(remote.getByText("Lobby TV is turned off: it shows nothing.")).toBeVisible();
   await expect(remote.getByRole("button", { name: "Next", exact: true })).toBeDisabled();

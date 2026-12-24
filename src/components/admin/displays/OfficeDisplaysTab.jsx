@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { EyeOff, Eye, Link2, Maximize2, MonitorPlay, MonitorX, Plus, RefreshCw, ShieldOff, SquarePen, Trash2, Tv, Video, VideoOff, X } from "lucide-react";
+import { EyeOff, Eye, Link2, Maximize2, MonitorPlay, MonitorX, Moon, Plus, RefreshCw, ShieldOff, SquarePen, Tablet, Trash2, Tv, Video, VideoOff, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +27,7 @@ const errorText = (e, fallback) => e?.response?.data?.error || e?.data?.error ||
 const call = async (action, extra = {}) => (await base44.functions.invoke("officeDisplay", { action, ...extra })).data;
 const ENDED = new Set(["ended", "expired", "failed", "denied"]);
 const PAIR_URL = "app.mcsweenstransport.com/display/pair";
+const WALL_URL = "app.mcsweenstransport.com/tv-remote";
 
 function screenLabel(s) {
   return `${s.label}${s.primary ? " (main screen)" : ""} · ${s.width}×${s.height}`;
@@ -82,7 +83,7 @@ function CameraControls({ d, options, busy, act, now }) {
   );
 }
 
-function DisplayCard({ d, options, bridge, win, screens, now, busy, act, onEdit, onPair, canManage }) {
+function DisplayCard({ d, options, bridge, win, screens, now, busy, act, onEdit, onPair, onPairWall, canManage }) {
   const [screenId, setScreenId] = useState("");
   useEffect(() => {
     if (screenId && screens.some((s) => s.id === screenId)) return;
@@ -96,7 +97,7 @@ function DisplayCard({ d, options, bridge, win, screens, now, busy, act, onEdit,
       title={d.name}
       icon={d.kind === "window" ? MonitorPlay : Tv}
       description={d.kind === "window" ? "Monitor or TV on a computer running McSween Transport Desktop" : "Paired screen: another computer or a TV browser"}
-      actions={<><Status d={d} win={win} now={now} />{d.blanked && <StatusChip tone="warning">Blanked</StatusChip>}</>}
+      actions={<><Status d={d} win={win} now={now} />{d.blanked && <StatusChip tone="warning">Blanked</StatusChip>}{!d.blanked && d.asleep && <StatusChip tone="neutral">Off: office hours</StatusChip>}</>}
     >
       <p className="text-body-sm">{layouts}</p>
       <p className="text-body-sm text-muted-foreground">{companies} · {scope} · {d.theme === "light" ? "Light" : "Dark"} · {d.text_size === "xlarge" ? "Extra large" : d.text_size === "normal" ? "Normal" : "Large"} text{d.show_guest_names ? " · Shows guest names" : ""}</p>
@@ -133,6 +134,22 @@ function DisplayCard({ d, options, bridge, win, screens, now, busy, act, onEdit,
         </div>
       )}
 
+      <div className="mt-4 rounded-xl border border-border px-3 py-3">
+        <p className="flex items-center gap-2 text-body-sm font-semibold"><Tablet className="h-4 w-4" aria-hidden="true" />Wall iPad remote</p>
+        <p className="mt-1 text-body-sm text-muted-foreground">
+          {d.wall_remote
+            ? `Paired${d.wall_remote.last_seen_at ? `, last used ${formatAge(now - Date.parse(d.wall_remote.last_seen_at))}` : ""}. It controls only this screen and the office notes.`
+            : `An iPad by the TV that is only a remote for this screen. Open ${WALL_URL} on it and pair it with the code it shows.`}
+        </p>
+        {d.office_hours?.on && <p className="mt-1 flex items-center gap-1.5 text-body-sm text-muted-foreground"><Moon className="h-4 w-4" aria-hidden="true" />On {d.office_hours.start}–{d.office_hours.end}, off outside those hours</p>}
+        {canManage && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => onPairWall(d)}><Link2 className="mr-1.5 h-4 w-4" aria-hidden="true" />{d.wall_remote ? "Pair a different iPad" : "Pair a wall iPad"}</Button>
+            {d.wall_remote && <Button size="sm" variant="outline" disabled={busy} onClick={() => act("remote_revoke", d)}><ShieldOff className="mr-1.5 h-4 w-4" aria-hidden="true" />Remove wall remote</Button>}
+          </div>
+        )}
+      </div>
+
       {d.layout === "cameras" && <div className="mt-4"><CameraControls d={d} options={options} busy={busy} act={act} now={now} /></div>}
 
       <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
@@ -146,7 +163,7 @@ function DisplayCard({ d, options, bridge, win, screens, now, busy, act, onEdit,
   );
 }
 
-function PairDialog({ display, onClose, onDone }) {
+function PairDialog({ display, onClose, onDone, wall = false }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -154,8 +171,8 @@ function PairDialog({ display, onClose, onDone }) {
   const submit = async (e) => {
     e?.preventDefault();
     setBusy(true); setError("");
-    try { await call("pair_approve", { display_id: display.id, code }); onDone(); }
-    catch (err) { setError(errorText(err, "Couldn't pair that screen.")); }
+    try { await call(wall ? "remote_pair_approve" : "pair_approve", { display_id: display.id, code }); onDone(); }
+    catch (err) { setError(errorText(err, wall ? "Couldn't pair that iPad." : "Couldn't pair that screen.")); }
     finally { setBusy(false); }
   };
   return (
@@ -163,18 +180,21 @@ function PairDialog({ display, onClose, onDone }) {
       <DialogContent className="max-w-md">
         <form onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>Pair a screen as {display?.name}</DialogTitle>
+            <DialogTitle>{wall ? `Pair the wall iPad for ${display?.name}` : `Pair a screen as ${display?.name}`}</DialogTitle>
             <DialogDescription>
-              On the TV or computer, open <span className="font-semibold text-foreground">{PAIR_URL}</span>. It shows a 6-character code that works once, for 10 minutes. Cameras never start from pairing.
+              {wall
+                ? <>On the iPad, open <span className="font-semibold text-foreground">{WALL_URL}</span> in Safari. It shows a 6-character code that works once, for 10 minutes. That iPad then controls only this screen and the office notes; it can't open anything else.</>
+                : <>On the TV or computer, open <span className="font-semibold text-foreground">{PAIR_URL}</span>. It shows a 6-character code that works once, for 10 minutes. Cameras never start from pairing.</>}
             </DialogDescription>
           </DialogHeader>
           <Input className="my-4 h-14 text-center font-display text-headline uppercase tracking-[0.3em]" value={code} maxLength={8} autoFocus autoComplete="off"
-            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} aria-label="Code shown on the screen" placeholder="K7Q4MZ" />
-          {display?.connected && <p className="mb-3 text-caption text-muted-foreground">The screen paired now stops showing this display.</p>}
+            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} aria-label={wall ? "Code shown on the iPad" : "Code shown on the screen"} placeholder="K7Q4MZ" />
+          {wall && display?.wall_remote && <p className="mb-3 text-caption text-muted-foreground">The iPad paired before stops being the remote.</p>}
+          {!wall && display?.connected && <p className="mb-3 text-caption text-muted-foreground">The screen paired now stops showing this display.</p>}
           {error && <p role="alert" className="mb-3 text-body-sm font-semibold text-destructive">{error}</p>}
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-            <Button type="submit" disabled={busy || code.length !== 6} disabledReason={code.length !== 6 ? "Enter the 6-digit code" : undefined}>{busy ? "Pairing…" : "Pair screen"}</Button>
+            <Button type="submit" disabled={busy || code.length !== 6} disabledReason={code.length !== 6 ? "Enter the 6-digit code" : undefined}>{busy ? "Pairing…" : wall ? "Pair iPad" : "Pair screen"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -210,6 +230,7 @@ export default function OfficeDisplaysTab() {
   const [busyId, setBusyId] = useState("");
   const [editing, setEditing] = useState(null); // display, or {} for a new one
   const [pairing, setPairing] = useState(null);
+  const [wallPairing, setWallPairing] = useState(null);
   const [saving, setSaving] = useState(false);
   const [screens, setScreens] = useState([]);
   const [windows, setWindows] = useState([]);
@@ -242,6 +263,7 @@ export default function OfficeDisplaysTab() {
 
   const act = async (what, d, extra = {}) => {
     if (what === "delete" && !(await confirmAction({ title: `Delete ${d.name}?`, description: "The screen stops showing anything straight away. This can't be undone.", confirmLabel: "Delete display" }))) return;
+    if (what === "remote_revoke" && !(await confirmAction({ title: `Remove the wall remote for ${d.name}?`, description: "That iPad stops controlling the TV straight away. Pair it again with a new code to use it.", confirmLabel: "Remove wall remote" }))) return;
     if (what === "revoke" && !(await confirmAction({ title: `Revoke ${d.name}'s access?`, description: "The paired screen goes blank straight away. Pair it again with a new code to use it.", confirmLabel: "Revoke access" }))) return;
     setBusyId(d.id);
     try {
@@ -255,6 +277,7 @@ export default function OfficeDisplaysTab() {
       else if (what === "refresh") await bridge.refresh(d.id);
       else if (what === "blank") replace((await call("blank", { display_id: d.id, blanked: !d.blanked })).display);
       else if (what === "revoke") replace((await call("revoke", { display_id: d.id })).display);
+      else if (what === "remote_revoke") replace((await call("remote_revoke", { display_id: d.id })).display);
       else if (what === "delete") {
         if (windows.some((w) => w.id === d.id)) await Promise.resolve(bridge.close(d.id)).catch(() => {});
         await call("delete", { display_id: d.id });
@@ -300,6 +323,31 @@ export default function OfficeDisplaysTab() {
       toast({ title: "Couldn't do that", description: errorText(e, "Try again."), variant: "destructive" });
     } finally { setBusyId(""); }
   };
+  // Which screens take turns, and a message across the TV. Return true when done.
+  const rotation = async (d, opts) => {
+    setBusyId(d.id);
+    try {
+      replace((await call("rotation", { display_id: d.id, ...opts })).display);
+      toast({ title: opts.on === false ? "Stopped taking turns" : `${d.name} takes turns`, description: opts.on === false ? "It stays on the screen it's showing." : `${opts.layouts.map((l) => LAYOUT_NAMES[l]).join(", ")}` });
+      await load();
+      return true;
+    } catch (e) {
+      toast({ title: "Couldn't do that", description: errorText(e, "Try again."), variant: "destructive" });
+      return false;
+    } finally { setBusyId(""); }
+  };
+  const message = async (d, opts) => {
+    setBusyId(d.id);
+    try {
+      replace((await call("message", { display_id: d.id, ...opts })).display);
+      toast({ title: opts.clear ? "Message taken down" : "Message on the TV", description: opts.clear ? undefined : opts.text });
+      await load();
+      return true;
+    } catch (e) {
+      toast({ title: "Couldn't do that", description: errorText(e, "Try again."), variant: "destructive" });
+      return false;
+    } finally { setBusyId(""); }
+  };
   const blank = async (d, blanked) => {
     setBusyId(d.id);
     try { replace((await call("blank", { display_id: d.id, blanked })).display); await load(); }
@@ -336,7 +384,7 @@ export default function OfficeDisplaysTab() {
           <Button size="sm" variant="outline" onClick={load}>Try again</Button>
         </div>
       )}
-      {data && <TvRemote displays={data.displays} busyId={busyId} onShow={show} onCommand={command} onBlank={blank} />}
+      {data && <TvRemote displays={data.displays} busyId={busyId} onShow={show} onCommand={command} onBlank={blank} onRotation={rotation} onMessage={message} />}
       {data && <NotesPanel />}
       {data && !data.displays.length ? (
         <EmptyState icon={MonitorX} title="No office displays yet" action={canManage ? <Button onClick={() => setEditing({})}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />Add display</Button> : null}>
@@ -346,12 +394,13 @@ export default function OfficeDisplaysTab() {
         <div className="grid gap-4 xl:grid-cols-2">
           {data.displays.map((d) => (
             <DisplayCard key={d.id} d={d} options={options} bridge={bridge} win={windows.find((w) => w.id === d.id)} screens={screens} now={now}
-              busy={busyId === d.id} act={act} onEdit={setEditing} onPair={setPairing} canManage={canManage} />
+              busy={busyId === d.id} act={act} onEdit={setEditing} onPair={setPairing} onPairWall={setWallPairing} canManage={canManage} />
           ))}
         </div>
       )}
       {canManage && <SetupHelp />}
       <OfficeDisplayEditor open={!!editing} display={editing?.id ? editing : null} options={options} busy={saving} onClose={() => setEditing(null)} onSave={save} />
+      <PairDialog wall display={wallPairing} onClose={() => setWallPairing(null)} onDone={async () => { setWallPairing(null); await load(); toast({ title: "Wall iPad paired", description: "It shows the remote for this screen within a few seconds." }); }} />
       <PairDialog display={pairing} onClose={() => setPairing(null)} onDone={async () => { setPairing(null); await load(); toast({ title: "Screen paired", description: "It starts showing the display within a few seconds." }); }} />
     </div>
   );

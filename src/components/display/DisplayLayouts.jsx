@@ -412,3 +412,58 @@ export function MaintenanceLayout({ feed }) {
     </div>
   );
 }
+
+// Today's pickups, next first: jobs and the staff schedule's shift pickups,
+// with a countdown. A big "Next" card, then the rest as a list.
+export function PickupsLayout({ feed, now }) {
+  const rows = useMemo(() => (feed?.pickups || []).filter((p) => p.status !== "completed"), [feed?.pickups]);
+  const upcoming = rows.filter((p) => Date.parse(p.at) >= now - 60_000 || ["on_the_way", "arrived"].includes(p.status));
+  const [next, ...rest] = upcoming.length ? upcoming : rows;
+  if (down(feed, "jobs") && !rows.length) return <Unavailable what="pickups" />;
+  if (!next) {
+    return (
+      <Panel title="Today's pickups">
+        <div className="flex h-full items-center justify-center text-[1.8rem] text-muted-foreground">No more pickups today.</div>
+      </Panel>
+    );
+  }
+  const line = (p) => [p.bus || (p.kind === "job" ? "No bus assigned" : ""), p.driver, p.guests != null ? `${p.guests} ${p.kind === "shift" ? (p.guests === 1 ? "person" : "people") : p.guests === 1 ? "guest" : "guests"}` : ""].filter(Boolean).join(" · ");
+  const statusChip = (p) => {
+    if (p.late) return <Chip tone="warning" icon={Clock} className="shrink-0">Late</Chip>;
+    if (p.status === "on_the_way") return <Chip tone="info" className="shrink-0">On the way</Chip>;
+    if (p.status === "arrived") return <Chip tone="success" className="shrink-0">Arrived</Chip>;
+    return null;
+  };
+  return (
+    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-4">
+      <Panel title="Next pickup">
+        <div className="flex h-full flex-col justify-center gap-3">
+          <p className="font-display text-[5.5rem] font-bold leading-none tabular-nums">{clock(next.at)}</p>
+          <p className="text-[2.2rem] font-bold text-primary">{untilText(next.at, now)}</p>
+          <p className="text-[2rem] font-semibold leading-tight">{next.title}</p>
+          {next.detail && <p className="text-[1.5rem] text-muted-foreground">{next.detail}</p>}
+          <p className="text-[1.4rem]">{line(next)}</p>
+          {statusChip(next) && <div className="flex">{statusChip(next)}</div>}
+        </div>
+      </Panel>
+      <Panel title="Then" count={rest.length}>
+        <FitList
+          items={rest}
+          render={(p) => (
+            <div className={cn("grid grid-cols-[6.4rem_minmax(0,1fr)] items-start gap-3 rounded-xl border px-3 py-2", p.late ? "border-warning/40 bg-warning/5" : "border-border bg-background/40")}>
+              <BoardTime iso={p.at} />
+              <div className="min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-[1.2rem] font-semibold">{p.title}{p.detail ? ` · ${p.detail}` : ""}</p>
+                  {statusChip(p) || <span className="shrink-0 text-[1.05rem] font-semibold text-primary">{untilText(p.at, now)}</span>}
+                </div>
+                <p className="truncate text-[1rem] text-muted-foreground">{line(p)}</p>
+              </div>
+            </div>
+          )}
+          empty="Nothing else today."
+        />
+      </Panel>
+    </div>
+  );
+}

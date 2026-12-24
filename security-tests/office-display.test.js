@@ -579,6 +579,156 @@ describe('nudging a screen to check now (live channel)', () => {
   });
 });
 
+describe('the wall iPad remote', () => {
+  const pairWall = async (d) => {
+    const start = await call({action: 'remote_pair_start'}, null);
+    expect(start.body.code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+    // A screen's code never pairs a remote, and a remote's never pairs a screen.
+    expect([404, 409]).toContain((await call({action: 'pair_approve', display_id: d.id, code: start.body.code}, 'admin-1')).status);
+    expect((await call({action: 'remote_pair_approve', display_id: d.id, code: start.body.code}, 'admin-2')).status).toBe(403);
+    expect((await call({action: 'remote_pair_approve', display_id: d.id, code: start.body.code}, 'admin-1')).status).toBe(200);
+    const got = await call({action: 'remote_pair_poll', poll_secret: start.body.poll_secret}, null);
+    expect(got.body.status).toBe('paired');
+    expect(got.body.remote_token).toMatch(/^[a-f0-9]{64}$/);
+    expect((await call({action: 'remote_pair_poll', poll_secret: start.body.poll_secret}, null)).status).toBe(410);
+    return got.body.remote_token;
+  };
+  const wall = (token, body) => call({...body, remote_token: token}, null);
+
+  it('pairs with a code; it controls only its own screen, never settings, other screens or cameras', async () => {
+    const d = await addDisplay({kind: 'paired', name: 'Lobby TV', camera_device_ids: ['k1']});
+    const other = await addDisplay({name: 'Back office'});
+    const token = await pairWall(d);
+    expect(JSON.stringify(c.tables.OfficeDisplay)).not.toContain(token);
+    expect((await call({action: 'list'}, 'admin-1')).body.displays.find((x) => x.id === d.id).wall_remote).toMatchObject({paired_at: expect.any(String)});
+
+    const state = await wall(token, {action: 'wall_state'});
+    expect(state.status).toBe(200);
+    expect(state.body.display).toMatchObject({id: d.id, name: 'Lobby TV'});
+    expect(state.body.poke_channel).toMatch(/^office-tv-[a-f0-9]{40}$/);
+    expect(JSON.stringify(state.body)).not.toMatch(/credential|remote_issued|company_ids|camera/);
+
+    expect((await wall(token, {action: 'show', layout: 'calendar'})).status).toBe(200);
+    expect(row(d.id).layout).toBe('calendar');
+    // display_id is ignored: always its own screen.
+    expect((await wall(token, {action: 'show', layout: 'staff', display_id: other.id})).status).toBe(200);
+    expect(row(other.id).layout).not.toBe('staff');
+    expect(row(d.id).layout).toBe('staff');
+    expect((await wall(token, {action: 'show', layout: 'cameras'})).status).toBe(403);
+    for (const action of ['list', 'save', 'delete', 'revoke', 'pair_approve', 'camera_start', 'remote_pair_approve', 'remote_revoke', 'window_open', 'notes_list']) {
+      expect((await wall(token, {action, display_id: d.id, settings: {name: 'x'}})).status, action).toBe(403);
+    }
+    expect(row(d.id).name).toBe('Lobby TV');
+    // Admins never use wall_state.
+    expect((await call({action: 'wall_state', display_id: d.id}, 'admin-1')).status).toBe(400);
+    expect(c.tables.AuditLog.some((a) => a.actor_name === 'Wall remote' && /showing staff/.test(a.summary))).toBe(true);
+  });
+
+  it('adds and removes notes and to-dos, sets which screens take turns, and puts a message up', async () => {
+    const d = await addDisplay();
+    const token = await pairWall(d);
+    const added = await wall(token, {action: 'notes_add', kind: 'todo', text: 'Wash bus 3'});
+    expect(added.status).toBe(200);
+    expect(added.body.note).toMatchObject({kind: 'todo', text: 'Wash bus 3', created_by_name: 'Wall remote'});
+    expect((await wall(token, {action: 'notes_update', note_id: added.body.note.id, done: true})).body.note.done).toBe(true);
+    expect((await wall(token, {action: 'wall_state'})).body.notes.map((n) => n.text)).toContain('Wash bus 3');
+    expect((await wall(token, {action: 'notes_delete', note_id: added.body.note.id})).status).toBe(200);
+
+    expect((await wall(token, {action: 'rotation', layouts: ['calendar']})).status).toBe(400);
+    expect((await wall(token, {action: 'rotation', layouts: ['calendar', 'pickups', 'cameras', 'staff'], seconds: 45})).status).toBe(200);
+    expect(row(d.id)).toMatchObject({rotate: true, rotate_layouts: ['calendar', 'pickups', 'staff'], rotate_seconds: 45, auto_on: false});
+    expect((await wall(token, {action: 'rotation', on: false})).status).toBe(200);
+    expect(row(d.id).rotate).toBe(false);
+
+    expect((await wall(token, {action: 'message', text: '  '})).status).toBe(400);
+    const m = await wall(token, {action: 'message', text: 'Bus 4 is <b>late</b> 20 min', minutes: 5});
+    expect(m.status).toBe(200);
+    const token2 = await openWindow(d.id);
+    const shown = (await feed(token2)).body.display.message;
+    expect(shown.text).toBe('Bus 4 is b late /b 20 min');
+    expect(Date.parse(shown.until)).toBe(NOW + 5 * MIN);
+    vi.setSystemTime(NOW + 6 * MIN);
+    expect((await feed(token2)).body.display.message).toBeNull();
+    vi.setSystemTime(NOW);
+    await wall(token, {action: 'message', text: 'Meeting at 3'});
+    expect((await wall(token, {action: 'message', clear: true})).status).toBe(200);
+    expect((await feed(token2)).body.display.message).toBeNull();
+  });
+
+  it('stops working when removed, when re-paired, or when the admin who paired it is no longer one', async () => {
+    const d = await addDisplay({kind: 'paired'});
+    let token = await pairWall(d);
+    expect((await call({action: 'remote_revoke', display_id: d.id}, 'admin-1')).status).toBe(200);
+    expect((await wall(token, {action: 'wall_state'})).status).toBe(401);
+    token = await pairWall(d);
+    const older = token;
+    token = await pairWall(d);
+    expect((await wall(older, {action: 'wall_state'})).status).toBe(401);
+    expect((await wall(token, {action: 'wall_state'})).status).toBe(200);
+    c.tables.User.find((u) => u.id === 'admin-1').role = 'user';
+    expect((await wall(token, {action: 'wall_state'})).status).toBe(401);
+    expect(row(d.id).remote_credential_hash).toBeNull();
+    expect((await wall('f'.repeat(64), {action: 'wall_state'})).status).toBe(401);
+    expect((await wall('nope', {action: 'wall_state'})).status).toBe(401);
+  });
+
+  it('is nudged when something changes, on its own channel', async () => {
+    const pokes = [];
+    const base = budgetFetchFixture(c);
+    c.atomicFetch = async (url, init) => (String(url).includes('/realtime/') ? (pokes.push(JSON.parse(init.body)), new Response('', {status: 202})) : base(url, init));
+    fn = load('officeDisplay', c).default;
+    const d = await addDisplay({kind: 'paired'});
+    const token = await pairWall(d);
+    const channel = (await wall(token, {action: 'wall_state'})).body.poke_channel;
+    pokes.length = 0;
+    await wall(token, {action: 'wall_state'});
+    expect(pokes).toHaveLength(0); // just looking nudges nobody
+    await call({action: 'show', display_id: d.id, layout: 'clock'}, 'admin-1');
+    expect(pokes.flatMap((p) => p.messages.map((m) => m.topic))).toContain(channel);
+  });
+});
+
+describe('office hours, the pickups board and alerts', () => {
+  // NOW is Sunday 1 November 2026, 12:00 in Grenada.
+  it('outside office hours the screen shows nothing until they start, and can be turned on by hand', async () => {
+    const d = await addDisplay();
+    await call({action: 'save', display_id: d.id, settings: {...settings(), office_hours: {on: true, days: [1, 2, 3, 4, 5], start: '07:00', end: '17:00'}}}, 'admin-1');
+    const token = await openWindow(d.id);
+    let f = (await feed(token)).body;
+    expect(f.blanked).toBe(true);
+    expect(f.asleep.until).toBe('2026-11-02T11:00:00.000Z'); // Monday 07:00 Grenada
+    expect(f.vehicles).toBeUndefined();
+    await call({action: 'blank', display_id: d.id, blanked: false}, 'admin-1');
+    f = (await feed(token)).body;
+    expect(JSON.stringify(f).slice(0, 300)).toContain('"blanked":false');
+    expect(f.vehicles).toBeDefined();
+    // (A monitor window's access lasts 2 hours, so it's opened again each time.)
+    vi.setSystemTime(Date.parse('2026-11-02T12:00:00.000Z')); // Monday 08:00: in hours
+    expect((await feed(await openWindow(d.id))).body.blanked).toBe(false);
+    vi.setSystemTime(Date.parse('2026-11-02T21:30:00.000Z')); // Monday 17:30: off again
+    expect((await feed(await openWindow(d.id))).body.asleep.until).toBe('2026-11-03T11:00:00.000Z');
+  });
+
+  it('the pickups board lists the next jobs and shift pickups, with no addresses or passenger details', async () => {
+    const d = await addDisplay({layout: 'pickups'});
+    const token = await openWindow(d.id);
+    const f = (await feed(token)).body;
+    expect(Array.isArray(f.pickups)).toBe(true);
+    expect(f.pickups.map((p) => p.id)).toEqual(expect.arrayContaining(['job:t1', 'job:t2']));
+    const t1 = f.pickups.find((p) => p.id === 'job:t1');
+    expect(t1).toMatchObject({kind: 'job', bus: 'Bus A', detail: 'Airport', late: true});
+    expect(JSON.stringify(f.pickups)).not.toMatch(/Home Road|Beach Road|\+1473|gate code|Guest Name|sig\.png/);
+  });
+
+  it('alerts count overdue maintenance and failed inspections by bus', async () => {
+    const d = await addDisplay({layout: 'clock'});
+    const token = await openWindow(d.id);
+    const a = (await feed(token)).body.alerts;
+    expect(a.maintenance_overdue_count).toBe(1);
+    expect(a.inspections_failed_count).toBe(1);
+  });
+});
+
 describe('request hygiene', () => {
   it('rejects unknown actions, bad JSON and oversized bodies', async () => {
     expect((await call({action: 'drop_tables'}, 'admin-1')).status).toBe(400);
