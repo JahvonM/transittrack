@@ -4,6 +4,6 @@
 export const LIVE_BOARDS = [
   { id: "fr24", name: "Flightradar24", detail: "Grenada (GND) arrivals and departures", url: "https://www.flightradar24.com/data/airports/gnd" },
   { id: "flightaware", name: "FlightAware", detail: "Grenada (TGPY) arrivals and departures", url: "https://www.flightaware.com/live/airport/TGPY" },
-  { id: "avionio-arr", name: "Avionio · arrivals", detail: "Who is landing at Grenada", url: "https://www.avionio.com/en/airport/gnd/arrivals" },
-  { id: "avionio-dep", name: "Avionio · departures", detail: "Who is leaving Grenada", url: "https://www.avionio.com/en/airport/gnd/departures" },
+  { id: "flightstats-arr", name: "FlightStats · arrivals", detail: "Who is landing at Grenada", url: "https://www.flightstats.com/v2/flight-tracker/arrivals/GND" },
+  { id: "flightstats-dep", name: "FlightStats · departures", detail: "Who is leaving Grenada", url: "https://www.flightstats.com/v2/flight-tracker/departures/GND" },
 ];
