@@ -20,9 +20,11 @@ async function ipad(page) {
     if (url.includes("/functions/v1/signupKiosk")) {
       s.calls.push(body);
       if (body.device_id !== "ipad-1" || body.device_token !== TOKEN) return route.fulfill({ status: 401, json: { error: "Not connected", code: "NOT_PAIRED" } });
-      if (body.action === "state") return route.fulfill({ json: { hotel: { name: s.hotel || "Hotel A" }, screen: s.screen, videos_at: "v1", videos: body.with_videos ? (s.videos || []) : undefined } });
+      if (body.action === "state") return route.fulfill({ json: { open: s.open !== false, hotel: { name: s.hotel || "Hotel A" }, screen: s.screen, videos_at: "v1", videos: body.with_videos ? (s.videos || []) : undefined } });
       if (body.action === "live") return route.fulfill({ json: { ok: true } });
-      if (body.action === "register") { s.registered = body; return route.fulfill({ json: { ok: true, person_ref: "email:ana@test.invalid", sign_in_code: s.noCode ? undefined : "K7QM-4P2X", existing: !!s.noCode, company_code: s.companyCode || "JOIN12345678" } }); }
+      if (body.action === "register") { s.registered = body; if (s.wait) return route.fulfill({ json: { ok: true, waiting: true, person_ref: "email:ana@test.invalid" } }); return route.fulfill({ json: { ok: true, person_ref: "email:ana@test.invalid", sign_in_code: s.noCode ? undefined : "K7QM-4P2X", existing: !!s.noCode, company_code: s.companyCode || "JOIN12345678", photo: !!s.photo } }); }
+      if (body.action === "check") return route.fulfill({ json: s.answer === "approved" ? { ok: true, person_ref: "email:ana@test.invalid", sign_in_code: "K7QM-4P2X", company_code: "JOIN12345678", photo: true } : s.answer === "refused" ? { refused: true } : { waiting: true } });
+      if (body.action === "photo") { s.photo_data = body.photo_data; return route.fulfill({ json: { ok: true, photo_url: "https://files.test/face.jpg" } }); }
       if (body.action === "pickup") return route.fulfill({ json: { ok: true } });
     }
     if (url.includes("/functions/v1/")) return route.fulfill({ json: {} });
@@ -243,3 +245,59 @@ test("the pickup map goes full screen and back", async ({ page }) => {
   await expect.poll(async () => (await map.boundingBox())?.height).toBeLessThan(740);
 });
 
+
+// A 2×2 JPEG, as the iPad camera would hand over (made small before sending).
+const FACE = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAACAAIBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==", "base64");
+
+test("with no sign-up day running, the iPad says sign-up is closed", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const s = await ipad(page);
+  s.open = false;
+  await page.goto(`/kiosk/signup#pair=${PAIR}`);
+  await expect(page.getByRole("status").filter({ hasText: "Sign-up isn't open right now" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Get your staff bus/ })).toBeDisabled();
+  await page.getByRole("button", { name: /Get your staff bus/ }).click({ force: true });
+  await expect(page.getByLabel("Full name")).toHaveCount(0);
+  if (process.env.TT_SHOT) await page.screenshot({ path: `${process.env.TT_SHOT}-0-closed.png` });
+});
+
+test("a sign-up that waits for the desk, then their codes and their photo", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const s = await ipad(page);
+  s.wait = true;
+  await page.goto(`/kiosk/signup#pair=${PAIR}`);
+  await page.getByRole("button", { name: /Get your staff bus/ }).click();
+  await page.getByLabel("Full name").fill("Ana Joseph");
+  await page.getByLabel("Email address").fill("ana@test.invalid");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "One moment, Ana" })).toBeVisible();
+  await expect.poll(() => s.calls.filter((c) => c.action === "check").length).toBeGreaterThan(0);
+  expect(s.calls.find((c) => c.action === "check")).toMatchObject({ person_ref: "email:ana@test.invalid" });
+  if (process.env.TT_SHOT) await page.screenshot({ path: `${process.env.TT_SHOT}-5-waiting.png` });
+  s.answer = "approved";
+  await expect(page.getByText("K7QM-4P2X")).toBeVisible({ timeout: 10000 });
+  await page.getByRole("button", { name: "Next: your photo" }).click();
+  await expect(page.getByRole("heading", { name: "Add your photo" })).toBeVisible();
+  await page.getByLabel("Take my photo").setInputFiles({ name: "face.jpg", mimeType: "image/jpeg", buffer: FACE });
+  await expect(page.getByRole("img", { name: "Your photo" })).toBeVisible();
+  expect(s.photo_data).toMatch(/^data:image\/jpeg;base64,/);
+  if (process.env.TT_SHOT) { await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.TT_SHOT}-6-photo.png` }); }
+  // Upright on an iPad, the top bar fits: nothing runs off the side.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(820);
+  await page.getByRole("button", { name: "Next: your pickup spot" }).click();
+  await expect(page.getByRole("heading", { name: "Where should the bus pick you up?" })).toBeVisible();
+});
+
+test("a refused sign-up sends them to the desk", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const s = await ipad(page);
+  s.wait = true; s.answer = "refused";
+  await page.goto(`/kiosk/signup#pair=${PAIR}`);
+  await page.getByRole("button", { name: /Get your staff bus/ }).click();
+  await page.getByLabel("Full name").fill("Ana Joseph");
+  await page.getByLabel("Email address").fill("ana@test.invalid");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Please see the desk" })).toBeVisible({ timeout: 10000 });
+  await page.getByRole("button", { name: "Start again" }).click();
+  await expect(page.getByRole("button", { name: /Get your staff bus/ })).toBeVisible();
+});

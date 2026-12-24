@@ -34,6 +34,12 @@
 .sk-steps [aria-current="step"] { color: var(--sk-text); }
 .sk-steps [aria-current="step"] b { background: var(--sk-text); color: var(--sk-bg); border-color: var(--sk-text); }
 .sk-steps .done b { background: var(--sk-tint-soft); color: var(--sk-tint); border-color: transparent; }
+/* An iPad held upright: only the current step keeps its word, so the bar fits. */
+@media (max-width: 1000px) {
+  .sk-steps { gap: 6px; }
+  .sk-steps li + li::before { width: 12px; }
+  .sk-steps li:not([aria-current]) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 
 .sk-main { width: min(720px, 100% - 64px); margin: 0 auto; padding: 40px 0 56px; }
 .sk-title { font-size: clamp(36px, 5.4vw, 52px); margin: 0 0 12px; }
@@ -204,6 +210,19 @@
   .sk-welcome { padding: 28px 24px; }
   .sk-welcome-copy { max-width: none; padding-right: 0; }
 }
+/* Sign-up closed (no sign-up day running), waiting for the desk, and the photo. */
+.sk-closed { display: inline-flex; align-items: center; gap: 10px; min-height: 64px; padding: 0 24px; border-radius: 999px; background: var(--sk-surface); border: 1px solid var(--sk-line); color: var(--sk-muted); font-size: 18px; font-weight: 600; }
+.sk-wait { display: grid; justify-items: center; text-align: center; gap: 4px; padding-top: 40px; }
+.sk-wait .sk-lead { max-width: 32ch; }
+.sk-wait-icon { width: 64px; height: 64px; color: var(--sk-tint); margin-bottom: 16px; }
+.sk-wait-turn { animation: sk-turn 2.4s var(--sk-ease) infinite; }
+@keyframes sk-turn { 0%, 40% { transform: rotate(0); } 60%, 100% { transform: rotate(180deg); } }
+.sk-photo { display: grid; place-items: center; width: 240px; height: 240px; border-radius: 999px; overflow: hidden; background: var(--sk-surface); border: 1px solid var(--sk-line); color: var(--sk-muted); }
+.sk-photo img { width: 100%; height: 100%; object-fit: cover; }
+label.sk-btn { position: relative; }
+.sk-btn-busy { opacity: .6; pointer-events: none; }
+
 @media (prefers-reduced-motion: reduce) {
+  .sk-wait-turn { animation: none; }
   .sk-root *, .sk-root *::before, .sk-root *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
 }

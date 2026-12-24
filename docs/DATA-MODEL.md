@@ -363,6 +363,9 @@ Table `company` · read and changed through entityAccess.
 |---|---|---|
 | `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `signup_videos` | jsonb (list) | Videos the hotel's sign-up day iPads play while nobody is using them: [{ uri: storage://private/..., name, added_at }]. Changed only through functions signupKiosk. Not sent to the browser. |
+| `signup_staff_ids` | jsonb (list) | The hotel's staff numbers, for its sign-up iPads to check against (shared/signupRules.ts). Changed only through functions signupKiosk. Not sent to the browser. |
+| `signup_check` | text | Sign-up iPads and the staff number list: off, flag (someone not on it waits for the desk to approve them) or require (only people on it can sign up). One of: `off`, `flag`, `require`. Not sent to the browser. |
+| `signup_approval` | boolean | Every sign-up on the hotel's iPads waits for the desk to approve it. Not sent to the browser. |
 | `name` | text | Required. |
 | `logo_url` | text |  |
 | `phone` | text |  |
@@ -856,7 +859,7 @@ Table `kiosk_device` · belongs to a company through `vehicle_id`, then `driver_
 
 **Links to:** [Company](#company) (`company_id`), [Driver](#driver) (`driver_id`), [Vehicle](#vehicle) (`vehicle_id`).
 
-**Linked from:** [ClientError](#clienterror).device_id, [DeviceCredential](#devicecredential).device_id, [DriverShift](#drivershift).device_id, [PhoneUnlock](#phoneunlock).device_id, [PushToken](#pushtoken).device_id, [RideException](#rideexception).device_id, [StaffCheckIn](#staffcheckin).device_id, [TabletRecordingSession](#tabletrecordingsession).device_id, [TabletSupportSession](#tabletsupportsession).device_id, [VehicleDataUsage](#vehicledatausage).device_id, [VerificationGrant](#verificationgrant).device_id.
+**Linked from:** [ClientError](#clienterror).device_id, [DeviceCredential](#devicecredential).device_id, [DriverShift](#drivershift).device_id, [PhoneUnlock](#phoneunlock).device_id, [PushToken](#pushtoken).device_id, [RideException](#rideexception).device_id, [SignupDayPerson](#signupdayperson).kiosk_device_id, [StaffCheckIn](#staffcheckin).device_id, [TabletRecordingSession](#tabletrecordingsession).device_id, [TabletSupportSession](#tabletsupportsession).device_id, [VehicleDataUsage](#vehicledatausage).device_id, [VerificationGrant](#verificationgrant).device_id.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -1533,7 +1536,7 @@ Table `signup_day_person` · server functions only.
 
 A person's sign-up status captured for one named sign-up day. Server-only; read and written through nfcCards.
 
-**Links to:** [Company](#company) (`company_id`), [SignupDay](#signupday) (`signup_day_id`), [Vehicle](#vehicle) (`vehicle_id`).
+**Links to:** [Company](#company) (`company_id`), [SignupDay](#signupday) (`signup_day_id`), [Vehicle](#vehicle) (`vehicle_id`), [KioskDevice](#kioskdevice) (`kiosk_device_id`).
 
 | Field | Type | Notes |
 |---|---|---|
@@ -1558,6 +1561,13 @@ A person's sign-up status captured for one named sign-up day. Server-only; read 
 | `helper_name` | text |  |
 | `invite_sent_at` | timestamptz |  |
 | `invite_sent_by` | text |  |
+| `approval` | text | A sign-up on an iPad that waits for the desk (Company.signup_check / signup_approval). One of: `waiting`, `approved`, `refused`. |
+| `approval_reason` | text | One of: `not_on_list`, `approval_on`. |
+| `approval_by` | text |  |
+| `approval_at` | timestamptz |  |
+| `kiosk_device_id` | text | → KioskDevice. The sign-up iPad this person signed up on. |
+| `kiosk_account_id` | text | The account that iPad made for them; only then may it add their photo. |
+| `kiosk_done_at` | timestamptz | When the iPad finished their sign-up (after approval, if it waited). |
 
 ### SignupHelp
 
