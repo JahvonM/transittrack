@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, Kpi, KpiRow, PageIntro, Panel, Segmented, StatusChip } from "@/components/admin/kit";
 import PlatformBills from "@/components/admin/PlatformBills";
 import PlatformAlerts from "@/components/admin/PlatformAlerts";
+import PlatformHealth from "@/components/admin/PlatformHealth";
 import BusLoader from "@/components/BusLoader";
 import { IT_SUPPORT_EMAIL } from "../../../base44/shared/contactEmails.ts";
 import { errorSummary, healthLevel, tabletSummary } from "@/lib/platformOverview";
@@ -92,13 +93,14 @@ function Overview({ onOpen }) {
   );
 }
 
-const TABS = [{ value: "overview", label: "Overview" }, { value: "bills", label: "Bills & renewals" }, { value: "alerts", label: "Alerts" }];
+const TABS = [{ value: "overview", label: "Overview" }, { value: "health", label: "Services & users" }, { value: "bills", label: "Bills & renewals" }, { value: "alerts", label: "Alerts" }];
 export default function PlatformTab({ onOpen = () => {} }) {
   const [tab, setTab] = useState("overview");
   return (
     <div className="space-y-4">
       <Segmented label="Platform sections" value={tab} onChange={setTab} options={TABS} />
       {tab === "overview" && <Overview onOpen={onOpen} />}
+      {tab === "health" && <PlatformHealth />}
       {tab === "bills" && <PlatformBills />}
       {tab === "alerts" && <PlatformAlerts />}
     </div>
