@@ -325,6 +325,27 @@ describe('pairing another screen', () => {
     expect((await feed(got.body.display_token)).status).toBe(401);
   });
 
+  it('keeps a paired screen signed in for 30 days after each update once half is gone, but not past revoking', async () => {
+    const d = await addDisplay({kind: 'paired', name: 'Lobby TV'});
+    const start = await pair();
+    await call({action: 'pair_approve', display_id: d.id, code: start.body.code}, 'admin-1');
+    const token = (await call({action: 'pair_poll', poll_secret: start.body.poll_secret}, null)).body.display_token;
+    const DAY = 24 * 60 * MIN;
+    const first = Date.parse(row(d.id).credential_expires_at);
+    expect(first).toBe(NOW + 30 * DAY);
+    vi.setSystemTime(NOW + 10 * DAY); // more than half left: nothing changes
+    expect((await feed(token)).status).toBe(200);
+    expect(Date.parse(row(d.id).credential_expires_at)).toBe(first);
+    vi.setSystemTime(NOW + 20 * DAY); // less than half left: renewed to a full 30 days
+    const renewed = await feed(token);
+    expect(renewed.status).toBe(200);
+    expect(Date.parse(renewed.body.access_until)).toBe(NOW + 50 * DAY);
+    expect(Date.parse(row(d.id).credential_expires_at)).toBe(NOW + 50 * DAY);
+    vi.setSystemTime(NOW + 60 * DAY); // a screen that was off for a month is not revived
+    await call({action: 'revoke', display_id: d.id}, 'admin-1');
+    expect((await feed(token)).status).toBe(401);
+  });
+
   it('refuses expired codes and a monitor-on-this-computer display', async () => {
     const w = await addDisplay();
     const p = await addDisplay({kind: 'paired'});

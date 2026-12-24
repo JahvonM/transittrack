@@ -19,7 +19,7 @@ computer the 3D map is shown.
 |---|---|---|
 | What | A TV or second monitor plugged into the office PC | Another computer, or a TV's own web browser |
 | Needs | McSween Transport Desktop for Windows (0.2.8 or later) | A modern browser |
-| Access | Two hours, renewed every 20 minutes while an administrator is signed in to the desktop app | 30 days from pairing, until revoked or paired again |
+| Access | Two hours, renewed every 20 minutes while an administrator is signed in to the desktop app | 30 days, renewed to a full 30 each time the screen updates once less than half is left; ends when revoked, paired again, or the approving administrator loses their role. A screen that is off for over 30 days must be paired again |
 | Ends when | The window closes, the main window closes, you sign out, or you lose administrator access | Revoked, deleted, paired to another screen, or the approving administrator loses administrator access |
 
 ## Set up a TV on the office computer
