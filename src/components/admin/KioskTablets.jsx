@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { StatusChip } from "@/components/admin/kit";
 import KioskDeviceDialog from "@/components/admin/KioskDeviceDialog";
 import UsbDeviceSetup from "@/components/admin/UsbDeviceSetup";
+import TabletAppDownload from "@/components/admin/TabletAppDownload";
 import TabletNetworkControls from "@/components/admin/TabletNetworkControls";
 import TabletGpsControls from "@/components/admin/TabletGpsControls";
 import {
@@ -365,6 +366,8 @@ export default function KioskTablets({ vehicles, companies, onChange, canManage 
           <span className="block text-muted-foreground">Tablet passes last 90 days. Each card below says which one{canManage ? " and what to do" : ". Tell the main admin"}.</span>
         </div>
       )}
+
+      {canManage && <TabletAppDownload />}
 
       {canManage && <UsbDeviceSetup />}
 
