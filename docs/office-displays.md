@@ -120,6 +120,58 @@ app): an iPad can't act as a Bluetooth remote, but the free Google TV app (its
 Remote button) or another Android TV remote app works over Wi-Fi when the iPad
 and TV are on the same network.
 
+## Wall iPad remote
+
+An iPad fixed on the wall by the TV can be **only** that TV's remote: the whole
+screen is the remote, with no sign-in, no menus and no way into the rest of the
+app.
+
+**Set it up (once):**
+
+1. On the wall iPad open **app.mcsweenstransport.com/tv-remote** in Safari. It
+   shows a 6-character code.
+2. On a computer or iPad signed in as the main admin: Admin → Office displays →
+   find the TV → **Pair a wall iPad**, and enter the code.
+3. On the wall iPad: Share → **Add to Home Screen**, open it from there, then
+   turn on **Guided Access** (Settings → Accessibility → Guided Access; triple-click
+   the side/home button to start it) so nobody can leave the remote. Keep the
+   iPad on its charger; the page keeps the screen awake where Safari allows.
+
+**What it can do**: every remote button (tiles, Back/Next, Take turns, Message,
+Refresh TV, Show on TV, TV home, Screen off/on, Speak), add/tick/delete notes and
+to-dos, and it shows the alerts. It can't start the bus cameras, change settings,
+pair or remove screens, or see any other screen. Remove it any time with
+**Remove wall remote** on the display's card; pairing another iPad replaces it.
+It stays paired for 90 days from its last use, and stops working if the admin
+who paired it is no longer an administrator.
+
+**How it's protected**: the iPad holds its own credential (only a hash is
+stored), separate from the TV's. The server accepts it only for the wall
+actions above (`officeDisplay` `wall_state`, `show`, `command`, `blank`,
+`rotation`, `message`, `notes_add/update/delete`) and always for its own screen,
+whatever the request says; 90 taps a minute at most.
+
+## Take turns, messages, office hours, the pickups board and alerts
+
+- **Take turns** (remote): pick two or more screens and how long each stays up
+  (30 s, 1 min, 2 min). Any screen except the cameras can take part. Tapping a
+  single tile stops taking turns.
+- **Message** (remote, or say "message: bus 4 is running late"): shown big across
+  the TV for 5 minutes, 15 minutes or an hour, then gone. **Take it down** ends it
+  early. Plain text, up to 160 characters.
+- **Office hours** (Admin → Office displays → Change): days and on/off times.
+  Outside them the TV shows nothing (like Screen off) and comes back by itself.
+  **Turn screen on** outside the hours keeps it on until the hours next start;
+  Screen off hands it back to the hours. The remote says when it comes back.
+- **Pickups** (new screen): the next pickup big, with a countdown, then the rest of
+  the next 12 hours: jobs (time, client, where from, bus, driver, status) and the
+  staff schedule's shift pickups (time, shift, workplace, bus, how many people).
+  No addresses, phone numbers or passenger names.
+- **Alerts** (the strip across the top of the TV and on the wall iPad) now also
+  name buses with a service **overdue** and buses that **failed an inspection**
+  in the last week, as well as late jobs, buses out of service and waiting
+  booking requests. Off with the display's Alerts setting.
+
 ## McSween TV app (Android TV)
 
 An Android TV can run the office screen as its own app instead of a browser
@@ -216,6 +268,7 @@ Automated (simulated: no real monitors, TVs or tablets):
 | `src/lib/__tests__/officeDisplay.test.js` (11), `officeDisplayDesktop.test.js` (2) | Screen scaling, connection states, retry back-off, rotation rules, stored credential, fleet rows and alerts, dispatch columns; the desktop app renews display windows and closes only those whose access is gone |
 | `e2e/office-display.spec.js` (13) | Pairing in a browser, all four layouts at 1080p, 4K and 150% scaling with no cut-off rows, rotation and pause, stopping updates / hiding after 15 min / recovering, access ending, blanking, camera panels, the Windows bridge, light theme and extra-large text |
 | `e2e/office-displays-admin.spec.js` (4) | Every button on Admin → Office displays: add, validation, open on a chosen monitor, full screen, refresh, close, pair (wrong and right code), revoke, start and stop cameras, blank, change, delete, phone width |
+| `security-tests/office-display.test.js` → "the wall iPad remote" (4), "office hours, the pickups board and alerts" (3), `officeDisplayHours.test.js` (6), `e2e/wall-remote.spec.js` (3) | Pairing with its own codes, only its own screen and only wall actions (no cameras, settings or other screens), notes/rotation/messages, removal and re-pairing, nudges; office hours incl. overnight and turning on by hand; pickups without addresses; overdue service and failed inspection alerts; the wall page end to end |
 | `security-tests/office-display.test.js` → "the iPad remote and the McSween TV app", `src/lib/__tests__/tvVoice.test.js` (5), `TvRemotePolicyTest` (Android, 3), `cloudflareWorker.test.js` → "the McSween TV app download" (3) | Back/Next stepping and wrap-around, Refresh and Show on TV delivered once and ignored after 2 minutes, admin-only commands, what a TV can ask; spoken phrases to actions; when the TV app comes to the front; the /tv download |
 | `desktop/displays.test.cjs` (8) + `desktop/main.test.cjs` | Isolated display windows (own in-memory session, sandboxed, locked to /display, no permissions), credential only to its own window, no duplicates, closing ends camera views first, monitor unplugged and back, resolution change, only the main window can control displays |
 
@@ -246,6 +299,9 @@ office PC after the merge.
 | A TV's own browser pairs and shows a layout | Not simulated | Not yet checked |
 | Leave a display running overnight: no growing memory, one request per 15 s | Not simulated | Not yet checked (Task Manager → memory) |
 | iPad remote: Back, Next, Refresh TV, TV home, Screen off/on, Speak | Passed (browser) | Not yet checked |
+| Wall iPad: pair with a code, Guided Access, controls the TV, notes | Passed (browser) | Not yet checked |
+| Office hours: TV goes dark at closing and comes back in the morning | Server tests | Not yet checked |
+| Message from the wall iPad shows big on the TV and disappears | Passed (browser) | Not yet checked |
 | A tap on the iPad shows on the TV within about 2 s | Live channel checked against the real project (0.3 s) | Not yet checked |
 | McSween TV: installs from mcsweenstransport.com/tv with Downloader, pairs, fills the screen | Build checks only | Not yet checked |
 | McSween TV: opens by itself after the TV is turned off at the wall and back on | Not simulated | Not yet checked |
@@ -270,3 +326,5 @@ office PC after the merge.
 - **McSween TV app**: uninstall it on the TV (Settings → Apps → McSween TV →
   Uninstall) or just stop opening it; the screen can go back to the TV's
   browser at app.mcsweenstransport.com/display/pair.
+- **Wall iPad remote**: Remove wall remote on the display's card; the iPad
+  stops working at once. Office hours: turn them off in Change.

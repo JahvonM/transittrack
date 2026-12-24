@@ -19,6 +19,12 @@ describe("parseTvCommand", () => {
     expect(parseTvCommand("next screen")).toEqual({ type: "command", command: "next" });
     expect(parseTvCommand("go back")).toEqual({ type: "command", command: "previous" });
     expect(parseTvCommand("go home")).toEqual({ type: "command", command: "home" });
+    expect(parseTvCommand("Message: Bus 4 is running 20 minutes late.")).toEqual({ type: "message", text: "Bus 4 is running 20 minutes late" });
+    expect(parseTvCommand("tell everyone the meeting is off")).toEqual({ type: "message", text: "the meeting is off" });
+    expect(parseTvCommand("show the pickups")).toEqual({ type: "layout", layout: "pickups" });
+    expect(parseTvCommand("what's coming up")).toEqual({ type: "layout", layout: "pickups" });
+    expect(parseTvCommand("show the clock")).toEqual({ type: "layout", layout: "clock" });
+    expect(describeTvAction({ type: "message", text: "x" })).toBe("Message on the TV");
     expect(parseTvCommand("take me to the home screen")).toEqual({ type: "command", command: "home" });
     expect(describeTvAction({ type: "command", command: "home" })).toBe("Going to the TV's home screen");
     expect(parseTvCommand("refresh the TV")).toEqual({ type: "command", command: "refresh" });

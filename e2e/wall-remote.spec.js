@@ -1,0 +1,131 @@
+import { test, expect } from "@playwright/test";
+import { mockFleet } from "./helpers/fleetFixture.js";
+
+// /tv-remote: the wall iPad that is only the office TV's remote, against a
+// fake officeDisplay server. Simulated: no real iPad or TV.
+
+const SHOTS = process.env.SHOTS || "";
+const TOKEN = "a1".repeat(32);
+test.use({ timezoneId: "America/Grenada", locale: "en-US" });
+
+function wallServer() {
+  const s = {
+    approved: false, ended: false, calls: [],
+    display: { id: "d1", name: "Office TV", layout: "fleet", rotate: false, rotate_layouts: [], rotate_seconds: 60, blanked: false, asleep: null, office_hours: { on: false },
+      message: null, auto_schedule: [], auto_on: true, connected: true, online: true, remote_command: null },
+    notes: [{ id: "n1", kind: "todo", text: "Wash bus 3", done: false }],
+    alerts: { late_jobs: 1, buses_out: [], buses_out_count: 0, bookings_waiting: 0, newest_booking_ms: null, maintenance_overdue: ["Bus 4"], maintenance_overdue_count: 1, inspections_failed: [], inspections_failed_count: 0 },
+  };
+  s.handle = (body) => {
+    s.calls.push(body);
+    if (body.action === "remote_pair_start") return { json: { code: "W4LL2K", poll_secret: "p".repeat(64), expires_at: new Date(Date.now() + 600_000).toISOString() } };
+    if (body.action === "remote_pair_poll") return { json: s.approved ? { status: "paired", remote_token: TOKEN, display_name: "Office TV" } : { status: "waiting" } };
+    if (body.remote_token !== TOKEN || s.ended) return { status: 401, json: { error: "This iPad is no longer the TV remote.", code: "access_ended" } };
+    const d = s.display;
+    switch (body.action) {
+      case "wall_state": return { json: { display: d, alerts: s.alerts, notes: s.notes, poke_channel: null, next_state_ms: 15_000 } };
+      case "show": d.layout = body.layout; d.rotate = false; return { json: { display: d } };
+      case "command": if (body.command === "next") d.layout = "calendar"; return { json: { display: d } };
+      case "blank": d.blanked = body.blanked; if (!body.blanked) d.asleep = null; return { json: { display: d } };
+      case "rotation": if (body.on === false) d.rotate = false; else Object.assign(d, { rotate: true, rotate_layouts: body.layouts, rotate_seconds: body.seconds }); return { json: { display: d } };
+      case "message": d.message = body.clear ? null : { id: "m1", text: body.text, until: new Date(Date.now() + body.minutes * 60_000).toISOString() }; return { json: { display: d } };
+      case "notes_add": { const n = { id: `n${s.calls.length}`, kind: body.kind, text: body.text, done: false }; s.notes = [n, ...s.notes]; return { json: { note: n } }; }
+      case "notes_update": { const n = s.notes.find((x) => x.id === body.note_id); n.done = body.done; return { json: { note: n } }; }
+      case "notes_delete": s.notes = s.notes.filter((x) => x.id !== body.note_id); return { json: { ok: true } };
+      default: return { status: 403, json: { error: "The wall remote can only control its own screen." } };
+    }
+  };
+  return s;
+}
+
+async function open(page, server, { stored = true } = {}) {
+  await page.setViewportSize({ width: 1180, height: 820 }); // iPad Air, landscape
+  await mockFleet(page, { signedIn: false });
+  await page.route("**/functions/v1/officeDisplay", async (route) => {
+    const r = server.handle(route.request().postDataJSON());
+    await route.fulfill({ status: r.status || 200, json: r.json });
+  });
+  if (stored) await page.addInitScript((t) => localStorage.setItem("tt-wall-remote-v1", JSON.stringify({ token: t, at: Date.now() })), TOKEN);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/tv-remote");
+  return errors;
+}
+
+test("pairs with a code, then the whole screen is the remote", async ({ page }) => {
+  const server = wallServer();
+  const errors = await open(page, server, { stored: false });
+  await expect(page.getByRole("heading", { name: "Make this iPad the TV remote" })).toBeVisible();
+  await expect(page.getByLabel("Pairing code W 4 L L 2 K")).toBeVisible();
+  // No sign-in, no app menus.
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  server.approved = true;
+  await expect(page.getByRole("heading", { name: "Office TV" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("region", { name: "TV remote" })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("tt-wall-remote-v1")).token)).toBe(TOKEN);
+  expect(errors).toEqual([]);
+});
+
+test("tiles, take turns, a message, notes, alerts and screen off; no cameras or settings", async ({ page }) => {
+  const server = wallServer();
+  const errors = await open(page, server);
+  const remote = page.getByRole("region", { name: "TV remote" });
+  await expect(remote).toBeVisible();
+  await expect(page.getByRole("status", { name: "Alerts" })).toContainText("Service overdue: Bus 4");
+  await expect(remote.getByRole("button", { name: /^Bus cameras/ })).toHaveCount(0);
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/wall-remote.png` });
+
+  await remote.getByRole("button", { name: /^Pickups/ }).click();
+  await expect(remote.getByRole("button", { name: /^Pickups/ })).toHaveAttribute("aria-pressed", "true");
+  expect(server.calls.find((c) => c.action === "show")).toMatchObject({ layout: "pickups", remote_token: TOKEN });
+
+  await remote.getByRole("button", { name: "Take turns" }).click();
+  const turns = remote.getByRole("group", { name: "Screens that take turns" });
+  await turns.getByRole("button", { name: "Calendar" }).click();
+  await turns.getByRole("button", { name: "Staff" }).click();
+  await turns.getByRole("button", { name: "2 min" }).click();
+  await turns.getByRole("button", { name: /^Take turns \(3\)/ }).click();
+  expect(server.calls.find((c) => c.action === "rotation")).toMatchObject({ layouts: ["pickups", "calendar", "staff"], seconds: 120 });
+
+  await remote.getByRole("button", { name: "Message" }).click();
+  await remote.getByLabel("Message to show big on Office TV").fill("Bus 4 is running 20 minutes late");
+  await remote.getByRole("button", { name: "5 min", exact: true }).click();
+  await remote.getByRole("button", { name: "Show on the TV" }).click();
+  await expect(remote.getByText(/On the TV until .*Bus 4 is running 20 minutes late/)).toBeVisible();
+  await remote.getByRole("button", { name: "Take it down" }).click();
+  await expect(remote.getByText(/On the TV until/)).toHaveCount(0);
+
+  const notes = page.getByRole("region", { name: "Notes and to-do" });
+  await notes.getByLabel("New to-do").fill("Fuel bus 2");
+  await notes.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(notes.getByText("Fuel bus 2")).toBeVisible();
+  await notes.getByLabel("Done: Wash bus 3").check();
+  await notes.getByRole("button", { name: "Delete: Fuel bus 2" }).click();
+  await expect(notes.getByText("Fuel bus 2")).toHaveCount(0);
+
+  await remote.getByRole("button", { name: "Screen off" }).click();
+  await expect(remote.getByText("Office TV is turned off: it shows nothing.")).toBeVisible();
+  await remote.getByRole("button", { name: "Turn screen on" }).click();
+  await expect(remote.getByText("Office TV is turned off: it shows nothing.")).toHaveCount(0);
+  // Every call carried the wall credential; none asked for anything else.
+  expect(server.calls.every((c) => c.remote_token === TOKEN)).toBe(true);
+  expect([...new Set(server.calls.map((c) => c.action))].sort()).toEqual(["blank", "message", "notes_add", "notes_delete", "notes_update", "rotation", "show", "wall_state"]);
+  expect(errors).toEqual([]);
+});
+
+test("outside office hours it says when the TV comes back; removed, it asks to pair again", async ({ page }) => {
+  const server = wallServer();
+  server.display.asleep = { until: new Date(Date.now() + 10 * 3_600_000).toISOString() };
+  await open(page, server);
+  const remote = page.getByRole("region", { name: "TV remote" });
+  await expect(remote.getByText(/is off outside office hours until/)).toBeVisible();
+  await remote.getByRole("button", { name: "Turn screen on" }).click();
+  await expect(remote.getByText(/is off outside office hours/)).toHaveCount(0);
+  expect(server.calls.find((c) => c.action === "blank")).toMatchObject({ blanked: false });
+  server.ended = true;
+  await remote.getByRole("button", { name: /^Calendar/ }).click();
+  await expect(page.getByRole("heading", { name: "This iPad is no longer the TV remote" })).toBeVisible();
+  await page.getByRole("button", { name: "Pair again" }).click();
+  await expect(page.getByRole("heading", { name: "Make this iPad the TV remote" })).toBeVisible();
+});

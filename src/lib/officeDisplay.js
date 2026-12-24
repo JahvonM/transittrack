@@ -4,7 +4,7 @@ import { busSummaries, fleetAlerts, locationState } from "./fleetWorkspace";
 // server decides it may see (base44/shared/officeDisplay.ts). Plain logic so
 // it can be tested without a browser.
 
-export const LAYOUT_NAMES = { fleet: "Fleet overview", cameras: "Cameras + map", dispatch: "Dispatch board", maintenance: "Maintenance board", calendar: "Today's calendar", bookings: "Booking requests", notes: "Notes", todo: "To-do list", staff: "Staff on shift", drivers: "Who drives which bus", clock: "Clock and next pickups", report: "Day report" };
+export const LAYOUT_NAMES = { fleet: "Fleet overview", cameras: "Cameras + map", dispatch: "Dispatch board", maintenance: "Maintenance board", calendar: "Today's calendar", bookings: "Booking requests", notes: "Notes", todo: "To-do list", staff: "Staff on shift", drivers: "Who drives which bus", clock: "Clock and next pickups", report: "Day report", pickups: "Today's pickups" };
 export const TOKEN_KEY = "tt-office-display-v1";
 // A feed older than this is "delayed": the screen says so in plain words.
 export const DELAYED_MS = 45_000;
@@ -39,7 +39,7 @@ export function connection({ lastOkAt, failures = 0, now = Date.now(), online = 
 // Layouts this screen shows in turn. Cameras never rotate in.
 export function rotation(display) {
   if (!display) return ["fleet"];
-  const list = (display.rotate_layouts || []).filter((l) => ["fleet", "dispatch", "maintenance"].includes(l));
+  const list = (display.rotate_layouts || []).filter((l) => l !== "cameras" && LAYOUT_NAMES[l]);
   return display.rotate && display.layout !== "cameras" && list.length >= 2 ? list : [display.layout || "fleet"];
 }
 
@@ -152,6 +152,12 @@ export function bannerItems(alerts) {
     const fresh = alerts.newest_booking_ms != null && alerts.newest_booking_ms < 10 * 60_000;
     items.push({ key: "bookings", tone: fresh ? "info" : "neutral", text: `${fresh ? "New: " : ""}${plural(alerts.bookings_waiting, "booking request", "booking requests")} waiting` });
   }
+  const buses = (names, count) => {
+    const more = count - (names || []).length;
+    return `${(names || []).join(", ") || plural(count, "bus", "buses")}${more > 0 ? ` and ${more} more` : ""}`;
+  };
+  if (alerts.maintenance_overdue_count > 0) items.push({ key: "service", tone: "warning", text: `Service overdue: ${buses(alerts.maintenance_overdue, alerts.maintenance_overdue_count)}` });
+  if (alerts.inspections_failed_count > 0) items.push({ key: "inspection", tone: "danger", text: `Failed inspection: ${buses(alerts.inspections_failed, alerts.inspections_failed_count)}` });
   return items;
 }
 

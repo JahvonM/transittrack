@@ -139,6 +139,50 @@
       },
       "description": "The iPad remote's last one-off command for this screen: refresh (reload the page), front (the McSween TV app comes back to the front) or home (the McSween TV app opens the TV's home screen). The screen runs each id once; ignored after 2 minutes."
     },
+    "office_hours": {
+      "type": "object",
+      "properties": {
+        "on": { "type": "boolean" },
+        "days": { "type": "array", "items": { "type": "integer" } },
+        "start": { "type": "string" },
+        "end": { "type": "string" }
+      },
+      "description": "Outside these hours (office clock; days 0 = Sunday) the screen shows nothing and comes back by itself."
+    },
+    "hours_skip_until": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Turned on by hand outside office hours: stays on until then (when the hours would turn it on anyway)."
+    },
+    "message": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "until": { "type": "string", "format": "date-time" }
+      },
+      "description": "A message from the iPad shown big across the screen until 'until'."
+    },
+    "remote_credential_hash": {
+      "type": "string",
+      "description": "SHA-256 of the wall iPad remote's credential (paired with a code). That iPad can control only this screen and the office notes."
+    },
+    "remote_credential_expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "remote_issued_by": {
+      "type": "string",
+      "description": "The administrator who paired the wall remote; it stops working if they are no longer an administrator."
+    },
+    "remote_paired_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "remote_last_seen_at": {
+      "type": "string",
+      "format": "date-time"
+    },
     "status": {
       "type": "string",
       "enum": [
