@@ -188,6 +188,16 @@ test("the TV remote's buttons: back, next, refresh, show on TV, TV home, screen 
   expect(server.calls.filter((c) => c.action === "blank").map((c) => c.blanked)).toEqual([true, false]);
 });
 
+test("live airport boards are plain links that open in a new tab", async ({ page }) => {
+  await openPage(page, adminServer());
+  const boards = page.getByRole("region", { name: "Live airport boards" });
+  await expect(boards.getByRole("link")).toHaveCount(4);
+  const fr = boards.getByRole("link", { name: /Flightradar24/ });
+  await expect(fr).toHaveAttribute("href", "https://www.flightradar24.com/data/airports/gnd");
+  await expect(fr).toHaveAttribute("target", "_blank");
+  await expect(fr).toHaveAttribute("rel", /noopener/);
+});
+
 test("notes and to-do from the iPad: add, tick off, delete, and the TV tiles are on", async ({ page }) => {
   const server = adminServer();
   await openPage(page, server);
