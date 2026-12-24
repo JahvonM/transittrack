@@ -67,7 +67,7 @@ describe("office display: alerts banner", () => {
   it("counts late jobs, buses out and waiting bookings, and can be switched off", () => {
     const a = feedAlerts({}, { vehicles, jobs: [{ past_time_not_started: true }, { past_time_not_started: false }], bookings: [{ waiting_ms: 600_000 }, { waiting_ms: 60_000 }] });
     expect(a).toEqual({ late_jobs: 1, buses_out: ["Bus 2"], buses_out_count: 1, bookings_waiting: 2, newest_booking_ms: 60_000,
-      maintenance_overdue: [], maintenance_overdue_count: 0, inspections_failed: [], inspections_failed_count: 0 });
+      maintenance_overdue: [], maintenance_overdue_count: 0, inspections_failed: [], inspections_failed_count: 0, late: [] });
     expect(feedAlerts({ show_alerts: false }, { vehicles, jobs: [], bookings: [] })).toBeNull();
   });
   it("turns the counts into short sentences, and says nothing when all is well", () => {

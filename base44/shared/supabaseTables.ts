@@ -24,6 +24,7 @@ export const SUPABASE_TABLES: Record<string, string> = {
   DrivingEvent: "driving_event",
   Fault: "fault",
   FrontDeskSignIns: "front_desk_sign_ins",
+  FuelEntry: "fuel_entry",
   GroupMessage: "group_message",
   GuideDocument: "guide_document",
   GuideFact: "guide_fact",

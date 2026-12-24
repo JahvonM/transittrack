@@ -4,6 +4,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
+import java.util.Locale;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -15,6 +17,48 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 // can hear "Show on TV", and asks about the "Display over other apps" setting.
 @CapacitorPlugin(name = "TvBridge")
 public class TvBridgePlugin extends Plugin {
+    // The TV's own voice for "Read alerts aloud" (the web view can't speak).
+    private TextToSpeech tts;
+    private boolean ttsReady;
+    private String pending;
+
+    private void sayNow(String text) {
+        if (tts != null && ttsReady) tts.speak(text, TextToSpeech.QUEUE_ADD, null, "tt-" + System.nanoTime());
+    }
+
+    @PluginMethod
+    public void speak(PluginCall call) {
+        String text = call.getString("text", "");
+        if (text == null || text.trim().isEmpty()) { call.reject("Nothing to say"); return; }
+        if (text.length() > 300) text = text.substring(0, 300);
+        final String say = text;
+        JSObject r = new JSObject();
+        if (tts == null) {
+            pending = say;
+            tts = new TextToSpeech(getContext(), status -> {
+                ttsReady = status == TextToSpeech.SUCCESS;
+                if (ttsReady) {
+                    tts.setLanguage(Locale.US);
+                    if (pending != null) { sayNow(pending); pending = null; }
+                }
+            });
+            r.put("spoken", true);
+        } else if (ttsReady) {
+            sayNow(say);
+            r.put("spoken", true);
+        } else {
+            pending = say;
+            r.put("spoken", false);
+        }
+        call.resolve(r);
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (tts != null) { tts.shutdown(); tts = null; }
+        super.handleOnDestroy();
+    }
+
     @PluginMethod
     public void setDisplayToken(PluginCall call) {
         String token = call.getString("token", "");

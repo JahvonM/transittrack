@@ -25,6 +25,12 @@
     <uses-feature android:name="android.hardware.bluetooth_le" tools:node="remove" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- "Read alerts aloud": Android 11+ only lets the app find the TV's speech engine when it says so. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
     <application
         android:banner="@drawable/tv_banner"
         android:allowBackup="false"

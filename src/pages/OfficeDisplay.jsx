@@ -7,10 +7,11 @@ import {
   LAYOUT_NAMES, baseFontPx, bannerItems, clock, timetableLayout, connection, forgetToken, readStoredToken, retryDelay, rotation, storeToken,
 } from "@/lib/officeDisplay";
 import { BigButton, Chip, ScreenMessage, useNow } from "@/components/display/DisplayParts";
-import { BookingsLayout, CalendarLayout, ClockLayout, DispatchLayout, DriversLayout, FleetLayout, ReportLayout, MaintenanceLayout, NotesLayout, PickupsLayout, StaffLayout, TodoLayout } from "@/components/display/DisplayLayouts";
+import { BookingsLayout, BriefingLayout, CalendarLayout, CheckinsLayout, ClockLayout, DispatchLayout, DriversLayout, ExpiryLayout, FleetLayout, FuelLayout, ReportLayout, MaintenanceLayout, NotesLayout, NoticesLayout, PickupsLayout, ScoreboardLayout, StaffLayout, TodoLayout, WeekLayout } from "@/components/display/DisplayLayouts";
 import { CamerasLayout } from "@/components/display/DisplayCameras";
 import { cn } from "@/lib/utils";
-import { commandToRun, inTvApp, tvGoHome, tvOpenFrontSetting, tvSetToken, tvStatus } from "@/lib/tvApp";
+import { commandToRun, inTvApp, tvGoHome, tvOpenFrontSetting, tvSetToken, tvSpeak, tvStatus } from "@/lib/tvApp";
+import { announcementFor, lateFlashText, newAnnouncements } from "@/lib/officeAnnounce";
 import { listenForPokes } from "@/lib/displayPoke";
 
 // /display and /display/pair: an office monitor or TV.
@@ -184,6 +185,22 @@ function DisplayScreen() {
   }, [layouts.join(), paused, display?.rotate_seconds]);
   const layout = layouts[index % layouts.length] || "fleet";
 
+  // Late buses flash across the screen for 20 s when they first turn up, and
+  // with "Read alerts aloud" on, new messages and late buses are spoken.
+  // What was already there when the screen started is not announced again.
+  const seen = useRef(null);
+  const [flash, setFlash] = useState(null);
+  useEffect(() => {
+    if (!feed || feed.blanked) return undefined;
+    const fresh = newAnnouncements(seen, feed);
+    const late = fresh.find((a) => a.kind === "late");
+    if (late) setFlash(late.item);
+    if (display?.speak) for (const a of fresh) tvSpeak(announcementFor(a));
+    if (!late) return undefined;
+    const t = setTimeout(() => setFlash(null), 20_000);
+    return () => clearTimeout(t);
+  }, [feed]);
+
   // Controls appear when someone moves the mouse or presses a key, then hide.
   const [controls, setControls] = useState(false);
   useEffect(() => {
@@ -304,13 +321,33 @@ function DisplayScreen() {
         </div>
       )}
       <main className={cn("relative min-h-0 flex-1 px-5 pb-5", display?.density === "compact" && "px-4 pb-4")}>
-        {display?.message && (
+        {flash && !display?.message && (
+          <div role="alert" className="absolute inset-x-5 top-0 z-30 flex items-center gap-5 rounded-3xl border-4 border-danger bg-danger p-6 text-danger-foreground shadow-2xl motion-safe:animate-pulse">
+            <TriangleAlert className="h-16 w-16 shrink-0" aria-hidden="true" />
+            <p className="font-display text-[2.8rem] font-bold leading-tight">{lateFlashText(flash)}</p>
+          </div>
+        )}
+        {display?.message?.kind === "welcome" ? (
+          <div role="alert" aria-live="assertive" className="absolute inset-x-5 inset-y-0 z-20 mb-5 flex flex-col items-center justify-center rounded-3xl bg-background p-10 text-center">
+            {feed.companies?.[0]?.logo_url && <img src={feed.companies[0].logo_url} alt="" className="mb-8 max-h-[9rem] max-w-[40%] object-contain" />}
+            <p className="font-display text-[3.4rem] font-semibold text-primary">Welcome</p>
+            <p className="mt-2 max-w-[90%] break-words font-display text-[5.2rem] font-bold leading-tight">{display.message.text}</p>
+            <p className="mt-8 text-[1.6rem] text-muted-foreground">{feed.companies?.[0]?.name || "Mc Sween's Transport"}</p>
+          </div>
+        ) : display?.message && (
           <div role="alert" aria-live="assertive" className="absolute inset-x-5 inset-y-0 z-20 mb-5 flex flex-col items-center justify-center rounded-3xl border-4 border-primary bg-background/95 p-10 text-center shadow-2xl">
             <Megaphone className="mb-6 h-[4.5rem] w-[4.5rem] text-primary" aria-hidden="true" />
             <p className="max-w-[90%] break-words font-display text-[4.2rem] font-bold leading-tight">{display.message.text}</p>
             <p className="mt-6 text-[1.3rem] text-muted-foreground">Until {clock(display.message.until)}</p>
           </div>
         )}
+        {layout === "briefing" && <BriefingLayout feed={feed} now={now} />}
+        {layout === "checkins" && <CheckinsLayout feed={feed} now={now} />}
+        {layout === "week" && <WeekLayout feed={feed} />}
+        {layout === "scoreboard" && <ScoreboardLayout feed={feed} />}
+        {layout === "notices" && <NoticesLayout feed={feed} now={now} />}
+        {layout === "expiry" && <ExpiryLayout feed={feed} />}
+        {layout === "fuel" && <FuelLayout feed={feed} />}
         {layout === "pickups" && <PickupsLayout feed={feed} now={now} />}
         {layout === "fleet" && <FleetLayout feed={feed} dark={dark} now={now} />}
         {layout === "dispatch" && <DispatchLayout feed={feed} now={now} />}

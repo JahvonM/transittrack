@@ -11,6 +11,7 @@ import {
   NOTES_MAX_PER_KIND, NOTE_KINDS, pokeChannel, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
   feedAlerts, feedBookings, feedStaff, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
   publicDisplay, randomToken, sha256Hex, asleep, cleanMessage, ROTATABLE, feedPickups,
+  feedCheckins, upcomingDates, feedExpiry, feedWeek, feedScoreboard, feedFuel, feedBriefing, cleanFuel, lateJobs,
 } from '../../shared/officeDisplay.ts';
 
 // Admin → Office displays, and the screens themselves (/display, /display/pair).
@@ -37,9 +38,11 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_DISPLAYS = 20;
 const ONLINE_MS = 2 * 60_000;
 const SEEN_WRITE_MS = 45_000;
-const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show', 'command', 'rotation', 'message', 'notes_list', 'notes_add', 'notes_update', 'notes_delete', 'remote_pair_approve', 'remote_revoke'];
+const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show', 'command', 'rotation', 'message', 'notes_list', 'notes_add', 'notes_update', 'notes_delete', 'remote_pair_approve', 'remote_revoke',
+  'drivers_message', 'job_assign', 'job_done', 'fuel_add'];
 // What the wall iPad remote may do, for its own screen only. No cameras, no settings.
-const WALL_ACTIONS = ['wall_state', 'show', 'command', 'blank', 'rotation', 'message', 'notes_add', 'notes_update', 'notes_delete'];
+const WALL_ACTIONS = ['wall_state', 'show', 'command', 'blank', 'rotation', 'message', 'notes_add', 'notes_update', 'notes_delete',
+  'drivers_message', 'job_assign', 'job_done', 'fuel_add'];
 // A wall remote stays paired 90 days from its last use.
 const WALL_TTL_MS = 90 * 24 * 60 * 60_000;
 const DISPLAY_ACTIONS = ['feed', 'remote', 'camera_status', 'camera_viewer', 'camera_answer', 'camera_end'];
@@ -243,7 +246,7 @@ export default async function (req: Request) {
           return json({ ...head, blanked: true, asleep: sleeping });
         }
         if (d.layout !== 'cameras' && (d.camera_sessions || []).length) await stopCameras(d, actor, 'layout changed');
-        const use = layoutsInUse(d);
+        const use = layoutsInUse(d, now);
         const needs = (...l: string[]) => l.some((x) => use.has(x));
         const alertsOn = d.show_alerts !== false;
         const companyIds = d.company_ids || [];
@@ -257,20 +260,31 @@ export default async function (req: Request) {
         const from = localDayStart(now);
         // Only the display's own operator's records (shared/operators.ts).
         const fdb = forOperatorId(db, typeof d.operator_id === 'string' ? d.operator_id : '');
-        const [companies, vehicles, kiosks, checkIns, shifts, todays, underWay, exceptions, faults, schedules, inspections, requests, noteRows] = await Promise.all([
+        const local = new Date(now + 4 * 3600_000 * -1);
+        const monthStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) + 4 * 3600_000;
+        const [companies, vehicles, kiosks, checkIns, shifts, todays, underWay, exceptions, faults, schedules, inspections, requests, noteRows,
+          driverRows, weekTrips, monthTrips, docRows, eventRows, holidayRows, fuelRows, todoRows] = await Promise.all([
           Promise.all(companyIds.map((id: string) => fdb.Company.get(id).catch(() => null))),
           source('vehicles', true, () => fdb.Vehicle.filter(inCompanies, 'name', 200)),
           source('tablets', needs('fleet', 'cameras', 'drivers'), () => fdb.KioskDevice.filter({ ...inCompanies, status: 'active' }, '-last_seen', 300)),
           source('boardings', needs('fleet', 'drivers'), () => fdb.StaffCheckIn.filter({ ...inCompanies, created_date: { $gte: iso(now - BOARDING_LOOKBACK_MS) } }, '-created_date', 5000)),
-          source('shifts', needs('fleet', 'dispatch', 'drivers', 'report'), () => fdb.DriverShift.filter(inCompanies, '-started_at', 150)),
-          source('jobs', alertsOn || needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'pickups'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
+          source('shifts', needs('fleet', 'dispatch', 'drivers', 'report', 'checkins', 'briefing'), () => fdb.DriverShift.filter(inCompanies, '-started_at', 150)),
+          source('jobs', alertsOn || needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'pickups', 'checkins', 'briefing'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
           source('jobs', needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'pickups'), () => fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
           source('exceptions', needs('dispatch', 'report'), () => fdb.RideException.filter({ ...inCompanies, at: { $gte: iso(from) } }, '-at', 100)),
           source('faults', needs('maintenance'), () => fdb.Fault.filter({ ...inCompanies, status: { $in: ['open', 'in_progress'] } }, '-created_date', 200)),
-          source('maintenance', alertsOn || needs('maintenance'), () => fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)),
-          source('inspections', alertsOn || needs('maintenance'), () => fdb.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)),
+          source('maintenance', alertsOn || needs('maintenance', 'expiry', 'week', 'briefing'), () => fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)),
+          source('inspections', alertsOn || needs('maintenance', 'expiry', 'briefing'), () => fdb.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)),
           source('bookings', alertsOn || needs('bookings'), () => fdb.BookingRequest.filter({ ...inCompanies, status: 'new' }, 'requested_time', 60)),
           source('notes', needs('notes', 'todo'), () => fdb.OfficeNote.filter({ kind: d.layout === 'todo' ? 'todo' : 'note' }, '-created_date', NOTES_MAX_PER_KIND)),
+          source('drivers', needs('checkins', 'briefing'), () => fdb.Driver.filter(inCompanies, 'full_name', 300)),
+          source('week', needs('week'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 7 * 86_400_000) } }, 'scheduled_time', 600)),
+          source('month', needs('scoreboard'), () => fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(monthStart), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 3000)),
+          source('documents', needs('expiry', 'week', 'briefing'), () => fdb.DriverDocument.filter(inCompanies, 'expiry_date', 500)),
+          source('dates', needs('notices', 'week', 'briefing'), () => fdb.OfficeNote.filter({ kind: 'event' }, 'date', 300)),
+          source('dates', needs('notices', 'week', 'briefing'), () => fdb.ScheduleHoliday.filter({ ...inCompanies, date: { $gte: new Date(from).toISOString().slice(0, 10) } }, 'date', 100)),
+          source('fuel', needs('fuel'), () => fdb.FuelEntry.filter({ ...inCompanies, filled_at: { $gte: iso(now - 31 * 86_400_000) } }, 'filled_at', 1500)),
+          source('notes', needs('briefing'), () => fdb.OfficeNote.filter({ kind: 'todo', done: false }, '-created_date', NOTES_MAX_PER_KIND)),
         ]);
         const trips = [...new Map([...todays, ...underWay].map((t: any) => [t.id, t])).values()];
         const out: any = {
@@ -293,6 +307,18 @@ export default async function (req: Request) {
           if (needs('staff') && staffToday) out.staff = staffToday;
         }
         if (needs('pickups')) out.pickups = feedPickups(d, jobList, staffToday, now);
+        // Office tools: check-ins, dates, documents and services due, the week,
+        // the month's scoreboard, fuel and the morning briefing.
+        const checkins = needs('checkins', 'briefing') ? feedCheckins(d, { drivers: driverRows, shifts, trips: todays, vehicles }, now) : null;
+        const dates = needs('notices', 'week', 'briefing') ? upcomingDates({ events: eventRows, holidays: holidayRows }, now, 30) : [];
+        const expiry = needs('expiry', 'week', 'briefing') ? feedExpiry(d, { docs: docRows, schedules, inspections }, now) : null;
+        if (needs('checkins')) out.checkins = checkins;
+        if (needs('notices')) out.dates = dates;
+        if (needs('expiry')) out.expiry = expiry;
+        if (needs('week')) out.week = feedWeek(d, { trips: weekTrips, dates, docs: docRows, schedules }, now);
+        if (needs('scoreboard')) out.scoreboard = feedScoreboard(d, monthTrips, now);
+        if (needs('fuel')) out.fuel = feedFuel(d, { entries: fuelRows, vehicles }, now);
+        if (needs('briefing')) out.briefing = feedBriefing({ jobs: jobList, checkins, alerts: out.alerts, dates, expiry, todos: todoRows.length }, now);
         out.unavailable = [...new Set(unavailable)];
         if (needs('notes', 'todo')) out.notes = feedNotes(noteRows);
         if (needs('bookings')) out.bookings = bookingList;
@@ -467,18 +493,24 @@ export default async function (req: Request) {
     if (action.startsWith('notes_')) {
       const kindOf = (v: unknown) => (NOTE_KINDS.includes(v as string) ? (v as string) : null);
       if (action === 'notes_list') {
-        const rows = await adb.OfficeNote.list('-created_date', NOTES_MAX_PER_KIND * 2 + 10);
+        const rows = await adb.OfficeNote.list('-created_date', NOTES_MAX_PER_KIND * 3 + 10);
         return json({ notes: feedNotes(rows) });
       }
       if (action === 'notes_add') {
         touched.push(...(await adb.OfficeDisplay.list('name', MAX_DISPLAYS + 5)));
         const kind = kindOf(body.kind);
         const t = String(body.text ?? '').replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
-        if (!kind) fail(400, 'Choose note or to-do.');
+        if (!kind) fail(400, 'Choose note, to-do or date.');
         if (!t) fail(400, 'Type or say something first.');
+        // A date (birthday, notice): the day it falls on, and whether it comes round every year.
+        const date = kind === 'event' ? String(body.date || '') : '';
+        if (kind === 'event' && !(/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date + 'T12:00:00Z')))) fail(400, 'Choose the date.');
         const existing = await adb.OfficeNote.filter({ kind }, '-created_date', NOTES_MAX_PER_KIND + 1);
-        if (existing.length >= NOTES_MAX_PER_KIND) fail(409, `Up to ${NOTES_MAX_PER_KIND} ${kind === 'todo' ? 'to-do items' : 'notes'}. Delete some first.`);
-        const created = await adb.OfficeNote.create({ kind, text: t, done: false, created_by_name: String(admin.full_name || admin.display_name || '').slice(0, 60) });
+        if (existing.length >= NOTES_MAX_PER_KIND) fail(409, `Up to ${NOTES_MAX_PER_KIND} ${kind === 'todo' ? 'to-do items' : kind === 'event' ? 'dates' : 'notes'}. Delete some first.`);
+        const created = await adb.OfficeNote.create({
+          kind, text: t, done: false, created_by_name: String(admin.full_name || admin.display_name || '').slice(0, 60),
+          ...(kind === 'event' ? { date, repeat_yearly: body.repeat_yearly === true } : {}),
+        });
         return json({ note: feedNotes([created])[0] });
       }
       // Any screen may be showing Notes or To-do.
@@ -501,33 +533,131 @@ export default async function (req: Request) {
     }
     const d = await load(body.display_id);
     if (action === 'wall_state') {
-      // Everything the wall iPad shows: its screen, the notes, the alerts.
+      // Everything the wall iPad shows: its screen, the notes, the alerts,
+      // the buses, today's jobs, late buses, waiting bookings and fuel.
       const fdb = adb;
       const companyIds = d.company_ids || [];
       const inCompanies = { company_id: { $in: companyIds } };
       const from = localDayStart(now);
       const safe = (p: Promise<any[]>) => p.then((r) => (Array.isArray(r) ? r : [])).catch(() => []);
-      const alertsOn = d.show_alerts !== false;
-      const [vehicles, trips, requests, schedules, inspections, notes] = await Promise.all([
-        alertsOn ? safe(fdb.Vehicle.filter(inCompanies, 'name', 200)) : [],
-        alertsOn ? safe(fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)) : [],
-        alertsOn ? safe(fdb.BookingRequest.filter({ ...inCompanies, status: 'new' }, 'requested_time', 60)) : [],
-        alertsOn ? safe(fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)) : [],
-        alertsOn ? safe(fdb.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)) : [],
-        safe(fdb.OfficeNote.list('-created_date', NOTES_MAX_PER_KIND * 2 + 10)),
+      const [vehicles, todays, underWay, requests, schedules, inspections, notes, shifts, drivers, fuel] = await Promise.all([
+        safe(fdb.Vehicle.filter(inCompanies, 'name', 200)),
+        safe(fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
+        safe(fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
+        safe(fdb.BookingRequest.filter({ ...inCompanies, status: 'new' }, 'requested_time', 60)),
+        safe(fdb.MaintenanceSchedule.filter({ ...inCompanies, status: { $in: ['due', 'overdue'] } }, '-updated_date', 200)),
+        safe(fdb.Inspection.filter({ ...inCompanies, status: 'failed' }, '-date', 100)),
+        safe(fdb.OfficeNote.list('-created_date', NOTES_MAX_PER_KIND * 3 + 10)),
+        safe(fdb.DriverShift.filter(inCompanies, '-started_at', 150)),
+        safe(fdb.Driver.filter(inCompanies, 'full_name', 300)),
+        safe(fdb.FuelEntry.filter({ ...inCompanies, filled_at: { $gte: iso(now - 7 * 86_400_000) } }, '-filled_at', 20)),
       ]);
+      const trips = [...new Map([...todays, ...underWay].map((t: any) => [t.id, t])).values()];
+      const jobs = feedJobs(d, trips, now);
+      const buses = feedVehicles(d, vehicles);
       const v = await view(d);
+      // The office's own staff see who to call: the driver's phone for a late bus.
+      const byEmail = new Map(drivers.filter((x: any) => x.email).map((x: any) => [String(x.email).toLowerCase(), x]));
+      const phoneOf = (email: unknown) => { const p = byEmail.get(String(email || '').toLowerCase())?.phone; return typeof p === 'string' && /^[+\d][\d\s()-]{5,24}$/.test(p.trim()) ? p.trim() : ''; };
+      const rawById = new Map(trips.map((t: any) => [t.id, t]));
+      const open = (shifts as any[]).filter((x) => !x.ended_at);
+      const alerts = feedAlerts(d, { vehicles: buses, jobs, bookings: feedBookings(d, requests, now), schedules, inspections }, now);
       return json({
         display: {
           id: v.id, name: v.name, layout: v.layout, rotate: v.rotate, rotate_layouts: v.rotate_layouts, rotate_seconds: v.rotate_seconds,
           blanked: v.blanked, asleep: v.asleep, office_hours: v.office_hours, message: v.message, auto_schedule: v.auto_schedule, auto_on: v.auto_on,
-          connected: v.connected, online: v.online, remote_command: displaySettings(d).remote_command,
+          connected: v.connected, online: v.online, remote_command: displaySettings(d).remote_command, speak: v.speak, briefing_minutes: v.briefing_minutes,
         },
-        alerts: feedAlerts(d, { vehicles: feedVehicles(d, vehicles), jobs: feedJobs(d, trips, now), bookings: feedBookings(d, requests, now), schedules, inspections }, now),
+        alerts,
+        late: lateJobs(d, jobs, now).map((j: any) => ({ ...j, driver_phone: phoneOf((rawById.get(j.id) as any)?.driver_email) })),
         notes: feedNotes(notes),
+        buses: buses.map((b: any) => {
+          const shift = open.find((x) => x.vehicle_id === b.id);
+          const now_job = jobs.find((j: any) => j.vehicle_id === b.id && ['on_the_way', 'arrived'].includes(j.status));
+          const next = jobs.find((j: any) => j.vehicle_id === b.id && j.status === 'scheduled' && Date.parse(j.scheduled_time) >= now - 60 * 60_000);
+          const driverEmail = shift?.driver_email || (rawById.get(now_job?.id || next?.id) as any)?.driver_email || '';
+          return {
+            ...b, shift_started_at: shift?.started_at || null, driver_name: (d.show_driver_names !== false && (shift?.driver_name || b.driver_name)) || '',
+            driver_phone: phoneOf(driverEmail),
+            current_job: now_job ? { id: now_job.id, title: now_job.client_name || now_job.route_name || now_job.kind, status: now_job.status, to: now_job.dropoff_name } : null,
+            next_job: next ? { id: next.id, at: next.scheduled_time, title: next.client_name || next.route_name || next.kind, from: next.pickup_name } : null,
+          };
+        }),
+        jobs: jobs.filter((j: any) => !['completed', 'cancelled'].includes(j.status)).slice(0, 40)
+          .map((j: any) => ({ id: j.id, at: j.scheduled_time, title: j.client_name || j.route_name || j.kind, from: j.pickup_name, to: j.dropoff_name, status: j.status, bus: j.vehicle_name, vehicle_id: j.vehicle_id, driver: j.driver_name, guests: j.guests, late: j.past_time_not_started })),
+        bookings: feedBookings(d, requests, now).slice(0, 10),
+        assign: {
+          buses: buses.filter((b: any) => b.in_service).map((b: any) => ({ id: b.id, name: b.name, company_id: b.company_id })),
+          drivers: drivers.filter((x: any) => inScope(d, x.company_id)).map((x: any) => ({ id: x.id, name: String(x.full_name || 'Driver').slice(0, 60), company_id: x.company_id })),
+        },
+        fuel: fuel.filter((f: any) => inScope(d, f.company_id)).slice(0, 10).map((f: any) => ({ id: f.id, bus: f.vehicle_name, litres: f.litres, cost: f.cost, odometer: f.odometer, filled_at: f.filled_at })),
         poke_channel: await pokeChannel(d.remote_credential_hash),
         generated_at: iso(now), next_state_ms: FEED_MS,
       });
+    }
+    // Quick actions from the wall iPad (and an administrator's): for this
+    // screen's companies and buses only.
+    const scopedTrip = async (id: unknown) => {
+      const key = idOf(id);
+      const t = key ? await adb.Trip.get(key).catch(() => null) : null;
+      if (!t || !inScope(d, t.company_id, t.vehicle_id || undefined)) fail(404, 'That job was not found.');
+      if (['completed', 'cancelled'].includes(t.status)) fail(409, 'That job is already finished.');
+      return t;
+    };
+    if (action === 'drivers_message') {
+      // To the drivers' tablets: one bus's dispatch chat, or every bus's.
+      const t = String(body.text ?? '').replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+      if (!t) fail(400, 'Type or say the message first.');
+      const buses = (await adb.Vehicle.filter({ company_id: { $in: d.company_ids || [] } }, 'name', 200))
+        .filter((v: any) => inScope(d, v.company_id, v.id) && v.in_service !== false);
+      const to = body.vehicle_id ? buses.filter((v: any) => v.id === body.vehicle_id) : buses;
+      if (!to.length) fail(404, body.vehicle_id ? 'That bus was not found.' : 'No buses to message.');
+      const companies = new Map();
+      for (const v of to.slice(0, 60)) {
+        if (!companies.has(v.company_id)) companies.set(v.company_id, (await adb.Company.get(v.company_id).catch(() => null))?.name || '');
+        await adb.GroupMessage.create({
+          vehicle_id: v.id, vehicle_name: v.name || '', company_id: v.company_id, company_name: companies.get(v.company_id),
+          channel: 'dispatch', sender_role: 'admin', sender_name: wall ? 'Office' : String(admin.full_name || 'Office').slice(0, 60), text: t,
+        });
+      }
+      await audit(admin, `Message to ${to.length === 1 ? to[0].name : `${to.length} buses`} from Office displays: ${t.slice(0, 80)}`, d.id);
+      return json({ ok: true, sent: Math.min(to.length, 60) });
+    }
+    if (action === 'job_assign') {
+      const t = await scopedTrip(body.trip_id);
+      const patch: any = {};
+      if (body.vehicle_id !== undefined) {
+        const v = body.vehicle_id ? await adb.Vehicle.get(String(body.vehicle_id)).catch(() => null) : null;
+        if (body.vehicle_id && (!v || v.company_id !== t.company_id || !inScope(d, v.company_id, v.id))) fail(400, 'Choose one of this company\'s buses.');
+        Object.assign(patch, { vehicle_id: v?.id || null, vehicle_name: v?.name || '', plate_number: v?.plate_number || '' });
+      }
+      if (body.driver_id !== undefined) {
+        const dr = body.driver_id ? await adb.Driver.get(String(body.driver_id)).catch(() => null) : null;
+        if (body.driver_id && (!dr || dr.company_id !== t.company_id)) fail(400, 'Choose one of this company\'s drivers.');
+        Object.assign(patch, { driver_email: dr?.email || '', driver_name: dr?.full_name || '' });
+      }
+      if (!Object.keys(patch).length) fail(400, 'Choose a bus or a driver.');
+      await adb.Trip.update(t.id, patch);
+      await audit(admin, `Job assigned from Office displays: ${[patch.vehicle_name, patch.driver_name].filter(Boolean).join(', ') || 'cleared'}`, t.id);
+      return json({ ok: true });
+    }
+    if (action === 'job_done') {
+      const t = await scopedTrip(body.trip_id);
+      await adb.Trip.update(t.id, { status: 'completed', completed_at: iso(now) });
+      await audit(admin, `Job marked done from Office displays${t.vehicle_name ? ` · ${t.vehicle_name}` : ''}`, t.id);
+      return json({ ok: true });
+    }
+    if (action === 'fuel_add') {
+      const buses = (await adb.Vehicle.filter({ company_id: { $in: d.company_ids || [] } }, 'name', 200)).filter((v: any) => inScope(d, v.company_id, v.id));
+      const entry = cleanFuel(body, buses, now);
+      const created = await adb.FuelEntry.create({ ...entry, entered_by_name: wall ? 'Wall remote' : String(admin.full_name || '').slice(0, 60) });
+      // A higher odometer reading moves the bus's mileage on (services due by km use it).
+      const v = buses.find((x: any) => x.id === entry.vehicle_id);
+      if (entry.odometer !== null && v && (!Number.isFinite(v.current_odometer) || (entry.odometer > v.current_odometer && entry.odometer - v.current_odometer < 20_000))) {
+        await adb.Vehicle.update(v.id, { current_odometer: entry.odometer }).catch(() => {});
+      }
+      await audit(admin, `Fuel logged · ${entry.vehicle_name}: ${entry.litres} L`, entry.vehicle_id);
+      return json({ ok: true, entry: { id: created?.id, bus: entry.vehicle_name, litres: entry.litres, cost: entry.cost, odometer: entry.odometer, filled_at: entry.filled_at } });
     }
     if (action === 'rotation') {
       // Which screens take turns. Off: the screen stays on its current one.

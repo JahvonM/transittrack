@@ -8,11 +8,12 @@
 import { onBoardCount } from './boardingEvents.ts';
 import { clockText, dayTypeOf, holidayOn, scheduleToday, shiftTimes, validTime, weekdayOf } from './staffSchedule.ts';
 
-export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report', 'pickups'];
+export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report', 'pickups',
+  'briefing', 'checkins', 'week', 'scoreboard', 'notices', 'expiry', 'fuel'];
 
 // The iPad remote's Next and Back step through the screens in this order
 // (cameras only when cameras are chosen for the screen).
-export const REMOTE_ORDER = ['fleet', 'calendar', 'pickups', 'bookings', 'staff', 'drivers', 'clock', 'report', 'dispatch', 'maintenance', 'notes', 'todo', 'cameras'];
+export const REMOTE_ORDER = ['briefing', 'fleet', 'calendar', 'pickups', 'checkins', 'bookings', 'staff', 'drivers', 'clock', 'week', 'report', 'scoreboard', 'dispatch', 'maintenance', 'expiry', 'fuel', 'notices', 'notes', 'todo', 'cameras'];
 // One-off commands the screen carries out once: reload the page, or (in the
 // McSween TV app) come back to the front.
 export const REMOTE_COMMANDS = ['refresh', 'front', 'home'];
@@ -109,16 +110,32 @@ export function asleep(d: any, now = Date.now()) {
 // A message from the iPad, big across the TV for a few minutes.
 export const MESSAGE_MAX = 160;
 export const MESSAGE_MINUTES = [5, 15, 30, 60, 120];
+// kind 'welcome': a visitor welcome ("Welcome, Coyaba Resort team") instead.
 export function cleanMessage(input: any, now = Date.now()) {
   const t = String(input?.text ?? '').replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MESSAGE_MAX);
-  if (!t) fail(400, 'Type or say the message first.');
-  const minutes = MESSAGE_MINUTES.includes(Number(input?.minutes)) ? Number(input.minutes) : 15;
-  return { id: crypto.randomUUID(), text: t, until: new Date(now + minutes * 60_000).toISOString() };
+  const welcome = input?.kind === 'welcome';
+  if (!t) fail(400, welcome ? 'Type who to welcome first.' : 'Type or say the message first.');
+  const minutes = MESSAGE_MINUTES.includes(Number(input?.minutes)) ? Number(input.minutes) : welcome ? 60 : 15;
+  return { id: crypto.randomUUID(), kind: welcome ? 'welcome' : 'message', text: t, until: new Date(now + minutes * 60_000).toISOString() };
 }
 export function activeMessage(d: any, now = Date.now()) {
   const m = d?.message;
   if (!m || typeof m.text !== 'string' || !m.text || !(Date.parse(m.until) > now)) return null;
-  return { id: String(m.id || ''), text: text(m.text, MESSAGE_MAX), until: m.until };
+  return { id: String(m.id || ''), kind: m.kind === 'welcome' ? 'welcome' : 'message', text: text(m.text, MESSAGE_MAX), until: m.until };
+}
+
+// Morning briefing: the first minutes after opening (office hours' start
+// time, on the days the office is open) show the day at a glance.
+export const BRIEFING_MINUTES = [0, 15, 30, 60];
+export function briefingNow(d: any, now = Date.now()) {
+  const minutes = BRIEFING_MINUTES.includes(d?.briefing_minutes) ? d.briefing_minutes : 0;
+  if (!minutes || d?.blanked) return null;
+  const h = cleanOfficeHours({ ...(d.office_hours || {}), on: true });
+  const local = now + LOCAL_OFFSET_MS;
+  if (d.office_hours?.on && !h.days.includes(new Date(local).getUTCDay())) return null;
+  const mins = Math.floor((local % 86_400_000) / 60_000), start = minutesOf(h.start);
+  if (mins < start || mins >= start + minutes) return null;
+  return { until: new Date(localDayStart(now) + (start + minutes) * 60_000).toISOString() };
 }
 
 export function fail(status: number, message: string): never {
@@ -194,6 +211,8 @@ export function cleanSettings(input: any, { companies = [], vehicles = [], creat
     auto_on: input?.auto_on !== false,
     camera_device_ids: ids(input?.camera_device_ids).slice(0, MAX_CAMERAS),
     office_hours: cleanOfficeHours(input?.office_hours),
+    briefing_minutes: BRIEFING_MINUTES.includes(Number(input?.briefing_minutes)) ? Number(input.briefing_minutes) : 0,
+    speak: input?.speak === true,
   };
   if (creating) out.kind = oneOf(input?.kind, ['window', 'paired'], 'window');
   return out;
@@ -213,6 +232,7 @@ export function publicDisplay(d: any, now = Date.now()) {
     access_until: d.credential_hash ? d.credential_expires_at || null : null,
     paired_at: d.paired_at || null, last_seen_at: d.last_seen_at || null,
     office_hours: cleanOfficeHours(d.office_hours), asleep: asleep(d, now),
+    briefing_minutes: BRIEFING_MINUTES.includes(d.briefing_minutes) ? d.briefing_minutes : 0, speak: d.speak === true,
     message: activeMessage(d, now),
     wall_remote: d.remote_credential_hash && Date.parse(d.remote_credential_expires_at) > now
       ? { paired_at: d.remote_paired_at || null, last_seen_at: d.remote_last_seen_at || null } : null,
@@ -220,19 +240,22 @@ export function publicDisplay(d: any, now = Date.now()) {
 }
 
 // What the display itself is told about its own settings.
-export function displaySettings(d: any) {
-  const p = publicDisplay(d);
+export function displaySettings(d: any, now = Date.now()) {
+  const p = publicDisplay(d, now);
+  // The morning briefing takes over for its minutes after opening.
+  const brief = briefingNow(d, now);
   return {
-    id: p.id, name: p.name, kind: p.kind, layout: p.layout, rotate: p.rotate, rotate_layouts: p.rotate_layouts, rotate_seconds: p.rotate_seconds,
+    id: p.id, name: p.name, kind: p.kind, layout: brief ? 'briefing' : p.layout, rotate: brief ? false : p.rotate, rotate_layouts: p.rotate_layouts, rotate_seconds: p.rotate_seconds,
     theme: p.theme, text_size: p.text_size, density: p.density, blanked: p.blanked,
-    show_driver_names: p.show_driver_names, show_client_names: p.show_client_names, show_guest_names: p.show_guest_names, show_alerts: p.show_alerts, auto_schedule: p.auto_schedule, auto_on: p.auto_on,
+    show_driver_names: p.show_driver_names, show_client_names: p.show_client_names, show_guest_names: p.show_guest_names, show_alerts: p.show_alerts, auto_schedule: p.auto_schedule, auto_on: brief ? false : p.auto_on,
     remote_command: remoteCommand(d),
-    message: p.message,
+    message: p.message, speak: p.speak, briefing: brief,
   };
 }
 
-export function layoutsInUse(d: any) {
+export function layoutsInUse(d: any, now = Date.now()) {
   const set = new Set([d.layout || 'fleet']);
+  if (briefingNow(d, now)) set.add('briefing');
   if (d.rotate) for (const l of d.rotate_layouts || []) if (ROTATABLE.includes(l)) set.add(l);
   if (d.auto_on !== false) for (const r of cleanTimetable(d.auto_schedule)) set.add(r.layout);
   return set;
@@ -326,12 +349,13 @@ export function feedJobs(d: any, trips: any[], now = Date.now()) {
 
 export const NOTE_MAX = 300;
 export const NOTES_MAX_PER_KIND = 100;
-export const NOTE_KINDS = ['note', 'todo'];
+export const NOTE_KINDS = ['note', 'todo', 'event'];
 // A note or to-do as the screen and the iPad see it.
 export function feedNotes(rows: any[]) {
   return rows.filter((n) => NOTE_KINDS.includes(n.kind)).map((n) => ({
     id: n.id, kind: n.kind, text: text(n.text, NOTE_MAX), done: n.kind === 'todo' && !!n.done,
     created_by_name: text(n.created_by_name, 60), created_date: n.created_date || null,
+    ...(n.kind === 'event' ? { date: /^\d{4}-\d{2}-\d{2}$/.test(n.date || '') ? n.date : null, repeat_yearly: !!n.repeat_yearly } : {}),
   }));
 }
 
@@ -351,6 +375,8 @@ export function feedAlerts(d: any, { vehicles = [], jobs = [], bookings = [], sc
     newest_booking_ms: bookings.length ? Math.min(...bookings.map((b: any) => b.waiting_ms)) : null,
     maintenance_overdue: overdue.slice(0, 6), maintenance_overdue_count: overdue.length,
     inspections_failed: failed.slice(0, 6), inspections_failed_count: failed.length,
+    // Buses 10+ minutes late for a pickup: the TV flashes (and can say) them.
+    late: lateJobs(d, jobs, now),
   };
 }
 
@@ -453,4 +479,218 @@ export function feedPickups(d: any, jobs: any[] = [], staff: any = null, now = D
     });
   }
   return rows.sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, 40);
+}
+
+// ---------------------------------------------------------------- office tools
+const DAY_MS = 86_400_000;
+const lower = (v: unknown) => String(v ?? '').trim().toLowerCase();
+const localDate = (t: number) => new Date(t + LOCAL_OFFSET_MS).toISOString().slice(0, 10);
+const nameOk = (d: any) => d.show_driver_names !== false;
+const DONE = ['completed', 'cancelled'];
+
+// Late buses: jobs 10 minutes or more past their time and not started. Bus,
+// time and what the job is; the driver's name only if names are shown.
+export const LATE_AFTER_MS = 10 * 60_000;
+export function lateJobs(d: any, jobs: any[] = [], now = Date.now()) {
+  return jobs.filter((j) => j.status === 'scheduled' && ms(j.scheduled_time) <= now - LATE_AFTER_MS)
+    .map((j) => ({
+      id: j.id, at: j.scheduled_time, minutes_late: Math.floor((now - ms(j.scheduled_time)) / 60_000),
+      title: text(j.client_name || j.route_name || j.kind, 60) || 'Job', from: text(j.pickup_name, 60),
+      bus: text(j.vehicle_name, 30), driver: nameOk(d) ? text(j.driver_name, 60) : '',
+    }))
+    .sort((a, b) => b.minutes_late - a.minutes_late).slice(0, 8);
+}
+
+// Driver check-ins: who started a shift today (on the bus tablet or their
+// phone), who has jobs but hasn't started, who has finished. A driver with a
+// job within 30 minutes and no shift started counts as late.
+export const CHECKIN_EARLY_MS = 30 * 60_000;
+export function feedCheckins(d: any, { drivers = [], shifts = [], trips = [], vehicles = [] }: any, now = Date.now()) {
+  const day = localDayStart(now);
+  const inDay = (iso: unknown) => ms(iso) >= day && ms(iso) < day + DAY_MS;
+  const mine = drivers.filter((x: any) => inScope(d, x.company_id));
+  const shiftsToday = shifts.filter((s: any) => inScope(d, s.company_id) && (inDay(s.started_at) || !s.ended_at));
+  const jobsToday = trips.filter((t: any) => inScope(d, t.company_id) && busOnly(d, t.vehicle_id || null) && !DONE.includes(t.status) && inDay(t.scheduled_time));
+  const rows: any[] = [];
+  for (const dr of mine) {
+    const email = lower(dr.email);
+    const own = shiftsToday.filter((s: any) => (dr.id && s.driver_id === dr.id) || (email && lower(s.driver_email) === email))
+      .sort((a: any, b: any) => String(b.started_at).localeCompare(String(a.started_at)));
+    const open = own.find((s: any) => !s.ended_at);
+    const jobs = jobsToday.filter((t: any) => email && lower(t.driver_email) === email).sort((a: any, b: any) => String(a.scheduled_time).localeCompare(String(b.scheduled_time)));
+    const next = jobs.find((t: any) => ms(t.scheduled_time) >= now - LATE_AFTER_MS) || jobs[0];
+    let status = 'off';
+    if (open) status = 'in';
+    else if (own.length) status = 'finished';
+    else if (next) status = ms(next.scheduled_time) - now <= CHECKIN_EARLY_MS ? 'late' : 'expected';
+    if (status === 'off') continue;
+    rows.push({
+      id: dr.id, name: nameOk(d) ? text(dr.full_name, 60) || 'Driver' : 'Driver', status,
+      since: open?.started_at || own[0]?.ended_at || null, bus: text(open?.vehicle_name || next?.vehicle_name, 30),
+      next_job_at: next?.scheduled_time || null, jobs: jobs.length,
+    });
+  }
+  const order: Record<string, number> = { late: 0, expected: 1, in: 2, finished: 3 };
+  rows.sort((a, b) => order[a.status] - order[b.status] || String(a.next_job_at || a.since).localeCompare(String(b.next_job_at || b.since)));
+  const busy = new Set(shiftsToday.filter((s: any) => !s.ended_at).map((s: any) => s.vehicle_id));
+  const free = vehicles.filter((v: any) => inScope(d, v.company_id) && busOnly(d, v.id) && v.in_service !== false && !busy.has(v.id)).map((v: any) => text(v.name, 30));
+  return {
+    drivers: rows.slice(0, 40),
+    counts: { in: rows.filter((r) => r.status === 'in').length, late: rows.filter((r) => r.status === 'late').length, expected: rows.filter((r) => r.status === 'expected').length, finished: rows.filter((r) => r.status === 'finished').length },
+    buses_without_driver: free.slice(0, 12), buses_without_driver_count: free.length,
+  };
+}
+
+// Dates: birthdays, anniversaries and notices added on the iPad (office
+// notes with a date; yearly ones come round again), and public holidays.
+export function upcomingDates({ events = [], holidays = [] }: any, now = Date.now(), days = 30) {
+  const today = localDate(now), last = localDate(now + days * DAY_MS);
+  const year = Number(today.slice(0, 4));
+  const out: any[] = [];
+  for (const e of events) {
+    if (e.kind !== 'event' || !/^\d{4}-\d{2}-\d{2}$/.test(e.date || '')) continue;
+    let date = e.date;
+    if (e.repeat_yearly) {
+      date = `${year}-${e.date.slice(5)}`;
+      if (date < today) date = `${year + 1}-${e.date.slice(5)}`;
+    }
+    if (date >= today && date <= last) out.push({ id: e.id, date, text: text(e.text, NOTE_MAX), kind: 'event', yearly: !!e.repeat_yearly });
+  }
+  for (const h of holidays) {
+    const date = String(h.date || '').slice(0, 10);
+    if (date >= today && date <= last) out.push({ id: 'holiday:' + h.id, date, text: text(h.name, 80) || 'Holiday', kind: 'holiday', yearly: false });
+  }
+  const seen = new Set();
+  return out.filter((x) => { const k = x.date + x.text; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => a.date.localeCompare(b.date) || a.text.localeCompare(b.text)).slice(0, 30);
+}
+
+// Driver documents (licence, permits) expired or expiring within 30 days, and
+// bus services and inspections due. Driver names only if names are shown.
+export const EXPIRY_DAYS = 30;
+const DOC_LABEL: Record<string, string> = { licence: 'Driving licence', license: 'Driving licence', permit: 'Permit', badge: 'Badge', medical: 'Medical', insurance: 'Insurance', police: 'Police record' };
+export function feedExpiry(d: any, { docs = [], schedules = [], inspections = [] }: any, now = Date.now()) {
+  const today = localDate(now), soon = localDate(now + EXPIRY_DAYS * DAY_MS);
+  const documents = docs.filter((x: any) => inScope(d, x.company_id) && /^\d{4}-\d{2}-\d{2}/.test(x.expiry_date || '') && String(x.expiry_date).slice(0, 10) <= soon)
+    .map((x: any) => {
+      const date = String(x.expiry_date).slice(0, 10);
+      return {
+        id: x.id, who: nameOk(d) ? text(x.driver_name, 60) || 'A driver' : 'A driver', what: DOC_LABEL[lower(x.kind)] || text(x.kind, 40) || 'Document',
+        date, expired: date < today, days: Math.round((Date.parse(date + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / DAY_MS),
+      };
+    })
+    .sort((a: any, b: any) => a.date.localeCompare(b.date)).slice(0, 30);
+  const m = feedMaintenance(d, { schedules, inspections }, now);
+  return {
+    documents, documents_expired: documents.filter((x: any) => x.expired).length,
+    services: m.due.slice(0, 20), services_overdue: m.due.filter((x: any) => x.status === 'overdue').length,
+  };
+}
+
+// The week ahead: each of the next 7 days with its jobs, dates and holidays.
+export function feedWeek(d: any, { trips = [], dates = [], docs = [], schedules = [] }: any, now = Date.now()) {
+  const day0 = localDayStart(now);
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const from = day0 + i * DAY_MS, to = from + DAY_MS, date = localDate(from);
+    const jobs = trips.filter((t: any) => inScope(d, t.company_id) && busOnly(d, t.vehicle_id || null) && t.status !== 'cancelled' && ms(t.scheduled_time) >= from && ms(t.scheduled_time) < to)
+      .sort((a: any, b: any) => String(a.scheduled_time).localeCompare(String(b.scheduled_time)));
+    days.push({
+      date, jobs: jobs.length, guests: jobs.reduce((n: number, t: any) => n + (num(t.guests) || 0), 0),
+      first: jobs.slice(0, 4).map((t: any) => ({ id: t.id, at: t.scheduled_time, title: text(t.client_name || t.route_name || JOB_LABEL[t.job_type] || 'Job', 50), bus: text(t.vehicle_name, 30) })),
+      buses: new Set(jobs.map((t: any) => t.vehicle_id).filter(Boolean)).size,
+      dates: dates.filter((x: any) => x.date === date).map((x: any) => ({ text: x.text, kind: x.kind })),
+    });
+  }
+  const e = feedExpiry(d, { docs, schedules }, now);
+  const weekEnd = localDate(day0 + 7 * DAY_MS);
+  return { days, documents: e.documents.filter((x: any) => x.date < weekEnd).slice(0, 8), services: e.services.slice(0, 8) };
+}
+
+// This month so far: jobs done, guests carried, how many pickups were on time
+// (arrived at the pickup by 5 minutes after the time), busiest buses and,
+// when names are shown, the drivers with the most jobs done.
+export const ON_TIME_GRACE_MS = 5 * 60_000;
+export function feedScoreboard(d: any, trips: any[] = [], now = Date.now()) {
+  const local = new Date(now + LOCAL_OFFSET_MS);
+  const monthStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - LOCAL_OFFSET_MS;
+  const mine = trips.filter((t: any) => inScope(d, t.company_id) && busOnly(d, t.vehicle_id || null) && ms(t.scheduled_time) >= monthStart && ms(t.scheduled_time) < now + DAY_MS);
+  const done = mine.filter((t: any) => t.status === 'completed');
+  const timed = done.filter((t: any) => Number.isFinite(ms(t.pickup_arrived_at || t.arrived_at || t.started_at)) && Number.isFinite(ms(t.scheduled_time)));
+  const onTime = timed.filter((t: any) => ms(t.pickup_arrived_at || t.arrived_at || t.started_at) <= ms(t.scheduled_time) + ON_TIME_GRACE_MS).length;
+  const tally = (key: (t: any) => string) => {
+    const m = new Map<string, number>();
+    for (const t of done) { const k = key(t); if (k) m.set(k, (m.get(k) || 0) + 1); }
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([name, jobs]) => ({ name, jobs }));
+  };
+  return {
+    month: new Date(monthStart + DAY_MS).toISOString().slice(0, 7),
+    jobs_done: done.length, jobs_cancelled: mine.filter((t: any) => t.status === 'cancelled').length,
+    guests: done.reduce((n: number, t: any) => n + (num(t.guests) || 0), 0),
+    on_time_pct: timed.length ? Math.round((onTime / timed.length) * 100) : null, on_time_of: timed.length,
+    top_drivers: nameOk(d) ? tally((t) => text(t.driver_name, 60)) : [],
+    top_buses: tally((t) => text(t.vehicle_name, 30)),
+  };
+}
+
+// Fuel: litres, cost and distance per bus over the last 30 days, from the
+// fuel logged on the wall iPad (with the odometer at each fill). A bus using
+// 20% more than the fleet's average per 100 km is flagged.
+export const FUEL_DAYS = 30;
+export function feedFuel(d: any, { entries = [], vehicles = [] }: any, now = Date.now()) {
+  const since = now - FUEL_DAYS * DAY_MS;
+  const rows = entries.filter((e: any) => inScope(d, e.company_id) && busOnly(d, e.vehicle_id) && ms(e.filled_at) >= since && ms(e.filled_at) <= now + 60_000);
+  const buses = vehicles.filter((v: any) => inScope(d, v.company_id) && busOnly(d, v.id)).map((v: any) => {
+    const own = rows.filter((e: any) => e.vehicle_id === v.id).sort((a: any, b: any) => String(a.filled_at).localeCompare(String(b.filled_at)));
+    const litres = own.reduce((n: number, e: any) => n + (num(e.litres) || 0), 0);
+    const cost = own.reduce((n: number, e: any) => n + (num(e.cost) || 0), 0);
+    const odos = own.map((e: any) => num(e.odometer)).filter((x: any) => x !== null) as number[];
+    const km = odos.length >= 2 ? Math.max(...odos) - Math.min(...odos) : null;
+    // Fuel used over that distance: every fill after the first.
+    const used = own.slice(1).reduce((n: number, e: any) => n + (num(e.litres) || 0), 0);
+    return {
+      id: v.id, name: text(v.name, 30) || 'Bus', fills: own.length, litres: Math.round(litres * 10) / 10, cost: Math.round(cost * 100) / 100,
+      km: km !== null && km > 0 ? Math.round(km) : null, per_100km: km && km >= 50 && used > 0 ? Math.round((used / km) * 1000) / 10 : null,
+      odometer: num(v.current_odometer), last_fill_at: own.at(-1)?.filled_at || null,
+    };
+  });
+  const rated = buses.filter((b: any) => b.per_100km !== null);
+  const avg = rated.length ? Math.round((rated.reduce((n: number, b: any) => n + b.per_100km, 0) / rated.length) * 10) / 10 : null;
+  for (const b of buses as any[]) b.high = avg !== null && rated.length >= 2 && b.per_100km !== null && b.per_100km > avg * 1.2;
+  return {
+    buses: buses.sort((a: any, b: any) => (b.litres - a.litres) || a.name.localeCompare(b.name, undefined, { numeric: true })),
+    total_litres: Math.round(buses.reduce((n: number, b: any) => n + b.litres, 0) * 10) / 10,
+    total_cost: Math.round(buses.reduce((n: number, b: any) => n + b.cost, 0) * 100) / 100,
+    average_per_100km: avg, days: FUEL_DAYS,
+  };
+}
+export function cleanFuel(input: any, vehicles: any[], now = Date.now()) {
+  const v = vehicles.find((x: any) => x.id === input?.vehicle_id);
+  if (!v) fail(400, 'Choose the bus.');
+  const litres = Number(input?.litres), cost = input?.cost === '' || input?.cost == null ? null : Number(input.cost), odometer = input?.odometer === '' || input?.odometer == null ? null : Number(input.odometer);
+  if (!(litres > 0 && litres <= 1000)) fail(400, 'Enter the litres, up to 1000.');
+  if (cost !== null && !(cost >= 0 && cost <= 100_000)) fail(400, 'Check the cost.');
+  if (odometer !== null && !(odometer >= 0 && odometer <= 5_000_000)) fail(400, 'Check the odometer reading.');
+  return {
+    vehicle_id: v.id, vehicle_name: text(v.name, 60), company_id: v.company_id, litres: Math.round(litres * 100) / 100,
+    cost: cost === null ? null : Math.round(cost * 100) / 100, currency: 'XCD', odometer: odometer === null ? null : Math.round(odometer), filled_at: new Date(now).toISOString(),
+  };
+}
+
+// The morning briefing: the day at a glance.
+export function feedBriefing({ jobs = [], checkins = null, alerts = null, dates = [], expiry = null, todos = 0 }: any, now = Date.now()) {
+  const left = jobs.filter((j: any) => !DONE.includes(j.status));
+  const first = left.filter((j: any) => ms(j.scheduled_time) >= now - LATE_AFTER_MS).sort((a: any, b: any) => String(a.scheduled_time).localeCompare(String(b.scheduled_time)))[0];
+  return {
+    jobs_today: jobs.filter((j: any) => j.status !== 'cancelled').length, jobs_left: left.length,
+    guests_today: jobs.reduce((n: number, j: any) => n + (num(j.guests) || 0), 0),
+    first_pickup: first ? { at: first.scheduled_time, title: text(first.client_name || first.route_name || first.kind, 60), bus: text(first.vehicle_name, 30) } : null,
+    buses_working: new Set(left.map((j: any) => j.vehicle_id).filter(Boolean)).size,
+    drivers: checkins?.counts || null,
+    today: dates.filter((x: any) => x.date === localDate(now)).map((x: any) => ({ text: x.text, kind: x.kind })),
+    documents_soon: expiry ? expiry.documents.filter((x: any) => x.days <= 7).length : 0,
+    services_overdue: expiry ? expiry.services_overdue : 0,
+    open_todos: todos,
+    alerts,
+  };
 }
