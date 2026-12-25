@@ -1906,7 +1906,7 @@ Table `app_user` · read and changed through entityAccess.
 | `ride_pattern` | jsonb | Regular days off the office approved (days 0-6, direction, from, until, reference, case_id). Set only by the server when the office confirms the request; the passenger can stop it. Not sent to the browser. |
 | `late_until` | timestamptz | Running-late flag only applies until this moment. |
 | `favorite_stop` | text | Name of the passenger's usual pickup stop (matches a Route stop name). |
-| `stop_alerts` | boolean | Send a push when a bus leaves the stop before favorite_stop. Default `false`. |
+| `stop_alerts` | boolean | Send a push when a bus leaves the stop before favorite_stop. Switched on by the database when an account becomes staff (tt_new_staff_stop_alerts); they can turn it off. Default `false`. |
 | `notification_opt_out` | jsonb (list) | Notifications this person turned off for themselves (Account → Notifications), by key from base44/shared/notificationPolicy.ts. Not sent to the browser. |
 | `dashboard_layout` | jsonb | This admin's own dashboard layout (shared/dashboardLayout.ts); empty = their operator's. Not sent to the browser. |
 | `my_banner_url` | text | This person's own dashboard picture, seen only by them; empty = their operator's (TransportOperator.banner_url). Not sent to the browser. |
