@@ -225,10 +225,12 @@ the review thread.
 
 ## Before the first submission
 
-- [ ] Privacy policy: the contact and business address in
-      `src/pages/PrivacyPolicy.jsx` still say "awaiting confirmation". Both
-      stores need a real contact.
-- [ ] App icon: the store app uses the McSween Kiosk/McSween icon for now.
+- [x] Privacy policy contact: booking@mcsweenstransport.com and Woodland,
+      St. George, Grenada (base44/shared/contactEmails.ts), until an admin saves
+      others in Admin → Settings → Business details.
+- [x] App icon: the McSween bus logo on navy with a steering wheel badge, made
+      by `node tools/store-app/make-icon.mjs` (iOS, the Android store flavor's
+      launcher icons, and the 512 px Play icon in /tmp/store).
 - [x] Screenshots, phone and tablet, at each store's sizes, plus the Play
       feature graphic: made with sample data by `tools/store-app/screenshots.mjs`
       (re-run it after screen changes). App Store: 6.9" and 6.3" iPhone, 13" iPad.

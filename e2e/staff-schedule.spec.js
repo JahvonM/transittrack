@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { withAdminBatch } from './helpers/adminBatchMock.js';
 import { mockFleet } from './helpers/fleetFixture.js';
+import { hotelMonth } from '../base44/shared/hotelReport.ts';
 
 // Staff schedule: the admin sets shifts and puts staff on them, staff see
 // their bus times, and the driver tablet shows today's runs with stop times.
@@ -93,6 +94,20 @@ async function admin(page) {
         });
         return route.fulfill({ json: { bus: { id: body.bus_id, name: 'White bus' }, route_name: 'Gouyave to Concord', no_road: false, from: body.from, days } });
       }
+      if (body.action === 'month_report') {
+        // Two weeks of real-looking taps on the White bus, worked out by the real report code.
+        const taps = [];
+        for (let d = 1; d <= 14; d++) {
+          const date = `${body.month}-${String(d).padStart(2, '0')}`;
+          const late = d % 5 === 0 ? 22 : d % 3;
+          for (let i = 0; i < 9; i++) taps.push({ vehicle_id: 'bus-1', company_id: 'a', status: 'boarded', person_key: 'user:' + i, boarded_at: new Date(Date.parse(date + 'T10:18:00Z') + (late + i) * 60000).toISOString() });
+        }
+        const report = hotelMonth({ month: body.month, buses: data.buses, shifts: data.shifts, taps,
+          exceptions: [{ kind: 'no_show', person_ref: 'user:ben', person_name: 'Ben Cole', at: `${body.month}-03T10:20:00Z` }],
+          incidents: [{ type: 'breakdown', vehicle_name: 'White bus', occurred_at: `${body.month}-09T11:00:00Z`, details: 'Flat tyre near Grand Roy, spare bus sent.' }] });
+        return route.fulfill({ json: { company: data.company, report } });
+      }
+      if (body.action === 'email_month_report') return route.fulfill({ json: { ok: true } });
       if (body.action === 'save_shift') {
         data.shifts = data.shifts.map((s) => (s.id === body.shift.id ? body.shift : s));
         return route.fulfill({ json: data });
@@ -358,4 +373,24 @@ test('the driver tablet lists today\'s runs, warns before the next one and shows
   await expect(page.getByLabel('Picking up Cara Diaz', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Picking up Ann Lee', { exact: true })).toBeVisible();
   await shot(page, 'schedule-driver-stops', false);
+});
+
+test('the monthly report: a hotel\'s month to print or email', async ({ page }) => {
+  const calls = await admin(page);
+  await page.goto('/admin/staff-schedule');
+  await page.getByRole('button', { name: 'Monthly report' }).click();
+  const report = page.getByRole('dialog', { name: 'Monthly report' });
+  await expect(report.getByRole('heading', { name: 'Spice Bay Resort: November 2026' })).toBeVisible();
+  expect(calls.find((c) => c.action === 'month_report')).toMatchObject({ month: '2026-11' });
+  const glance = report.getByRole('region', { name: 'The month at a glance' });
+  await expect(glance).toContainText('126');      // 14 days × 9 riders
+  await expect(glance).toContainText('Runs left on time');
+  await expect(report.getByRole('table').first()).toContainText('White bus');
+  await expect(report).toContainText('Ben Cole');
+  await expect(report).toContainText('Flat tyre near Grand Roy');
+  await shot(page, 'hotel-report');
+  await report.getByLabel('Email it to').fill('manager@spicebay.test');
+  await report.getByRole('button', { name: 'Send' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'email_month_report')).toMatchObject({ month: '2026-11', to: 'manager@spicebay.test' });
+  await expect(page.getByText('Report sent to manager@spicebay.test').first()).toBeVisible();
 });
