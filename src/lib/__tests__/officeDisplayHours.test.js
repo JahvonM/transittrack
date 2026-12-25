@@ -57,3 +57,15 @@ describe("messages and the pickups board", () => {
     expect(rows[2]).toMatchObject({ kind: "shift", title: "Afternoon", detail: "Sandals", bus: "Bus 2", guests: 18, at: "2026-12-21T18:00:00.000Z" });
   });
 });
+
+// The database only accepts what the entity files list (gen-schema turns
+// enums into checks). A screen added to LAYOUTS but not there fails to save.
+describe("stored lists match the code", () => {
+  it("every screen and note kind is allowed by the database", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { LAYOUTS, NOTE_KINDS } = await import("../../../base44/shared/officeDisplay.ts");
+    const read = (name) => JSON.parse(readFileSync(new URL(`../../../base44/entities/${name}.jsonc`, import.meta.url), "utf8").replace(/^\s*\/\/.*$/gm, ""));
+    expect([...read("OfficeDisplay").properties.layout.enum].sort()).toEqual([...LAYOUTS].sort());
+    expect([...read("OfficeNote").properties.kind.enum].sort()).toEqual([...NOTE_KINDS].sort());
+  });
+});

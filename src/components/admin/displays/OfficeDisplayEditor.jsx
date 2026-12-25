@@ -25,12 +25,20 @@ export const LAYOUT_HELP = {
   flights: "Airport jobs with a flight number today, by landing or departure time.",
   staff: "Who works today, shift by shift, with times and buses. Names only if guest names are on.",
   pickups: "Today's pickups, next first, with a countdown: jobs and staff shift pickups, bus and driver.",
+  briefing: "The day at a glance: jobs, guests, drivers in, what needs attention, birthdays and notices.",
+  checkins: "Which drivers have started their shift today, who isn't in yet for a job soon, and buses with no driver.",
+  week: "The next 7 days: jobs per day, the first few, birthdays and holidays, and services and documents due.",
+  scoreboard: "This month: jobs done, guests carried, how many pickups were on time, busiest buses and drivers.",
+  notices: "Birthdays, notices and public holidays today and in the next 30 days (add them under Dates on the iPad).",
+  expiry: "Driver licences and documents expiring in the next 30 days, and bus services due.",
+  fuel: "Fuel per bus over 30 days from fuel logged on the wall iPad: litres, cost, km and litres per 100 km.",
 };
 const DAYS = [["1", "Mon"], ["2", "Tue"], ["3", "Wed"], ["4", "Thu"], ["5", "Fri"], ["6", "Sat"], ["0", "Sun"]];
 const BLANK = {
   name: "", kind: "window", layout: "fleet", company_ids: [], vehicle_ids: [], rotate: false, rotate_layouts: ["fleet", "dispatch"], rotate_seconds: 60,
   theme: "dark", text_size: "large", density: "comfortable", show_driver_names: true, show_client_names: true, show_guest_names: false, show_alerts: true, show_weather: true, auto_schedule: [], auto_on: true, camera_device_ids: [],
   office_hours: { on: false, days: [1, 2, 3, 4, 5, 6], start: "06:00", end: "19:00" },
+  briefing_minutes: 0, speak: false,
 };
 const toggle = (list, id, max = Infinity) => (list.includes(id) ? list.filter((x) => x !== id) : list.length >= max ? list : [...list, id]);
 
@@ -172,6 +180,15 @@ export default function OfficeDisplayEditor({ open, display, options, onClose, o
               </div>
             )}
           </Field>
+          <Field label="Morning briefing" hint="When the office opens (the office hours' start time), the screen shows the day at a glance, then goes back to its usual screens.">
+            <div role="group" aria-label="Morning briefing" className="flex flex-wrap gap-2">
+              {[[0, "Off"], [15, "15 min"], [30, "30 min"], [60, "1 hour"]].map(([m, label]) => (
+                <button key={m} type="button" aria-pressed={(form.briefing_minutes || 0) === m} onClick={() => set({ briefing_minutes: m })}
+                  className={cn("min-h-[44px] rounded-full border px-4 text-sm font-semibold", (form.briefing_minutes || 0) === m ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-accent")}>{label}</button>
+              ))}
+            </div>
+            {(form.briefing_minutes || 0) > 0 && <p className="mt-2 text-caption text-muted-foreground">From {(form.office_hours || BLANK.office_hours).start}{form.office_hours?.on ? " on open days" : " every day"}.</p>}
+          </Field>
           <Field label="Companies">
             {options.companies.length ? (
               <div className="grid gap-2 sm:grid-cols-2">
@@ -227,7 +244,8 @@ export default function OfficeDisplayEditor({ open, display, options, onClose, o
             <div className="space-y-2">
               <Toggle checked={form.show_driver_names} onChange={(v) => set({ show_driver_names: v })} title="Driver names" />
               <Toggle checked={form.show_client_names} onChange={(v) => set({ show_client_names: v })} title="Client names">Hotels and companies a job is for.</Toggle>
-              <Toggle checked={form.show_alerts} onChange={(v) => set({ show_alerts: v })} title="Alerts banner">Late jobs, buses out of service and booking requests waiting, across the top.</Toggle>
+              <Toggle checked={form.show_alerts} onChange={(v) => set({ show_alerts: v })} title="Alerts banner">Late buses (they flash across the screen), buses out of service, services overdue and booking requests waiting, across the top.</Toggle>
+              <Toggle checked={!!form.speak} onChange={(v) => set({ speak: v })} title="Read alerts aloud">The TV says new messages, welcomes and late buses out loud. Needs the TV's sound on.</Toggle>
               <Toggle checked={form.show_weather} onChange={(v) => set({ show_weather: v })} title="Weather strip">Temperature, chance of rain and wind for St. George's, across the top.</Toggle>
               <Toggle checked={form.show_guest_names} onChange={(v) => set({ show_guest_names: v })} title="Guest and passenger names">Off unless the screen is somewhere only staff can see it.</Toggle>
             </div>

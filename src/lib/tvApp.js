@@ -32,6 +32,24 @@ export async function tvGoHome() {
   try { return (await TvBridge.goHome())?.done === true; } catch { return false; }
 }
 
+// Read something aloud on the TV: the TV app's own voice (Android
+// text-to-speech; the TV's web view has none), or the browser's.
+export async function tvSpeak(text) {
+  const t = String(text || "").slice(0, 300);
+  if (!t) return false;
+  if (inTvApp()) {
+    try { return (await TvBridge.speak({ text: t }))?.spoken === true; } catch { return false; }
+  }
+  try {
+    const synth = typeof window !== "undefined" ? window.speechSynthesis : null;
+    if (!synth || typeof window.SpeechSynthesisUtterance !== "function") return false;
+    const u = new window.SpeechSynthesisUtterance(t);
+    u.lang = "en-US";
+    synth.speak(u);
+    return true;
+  } catch { return false; }
+}
+
 // A one-off command from the iPad remote that this page should carry out now:
 // recent, not already done (the page remembers the last id it ran).
 export function commandToRun(command, lastRunId, now = Date.now()) {

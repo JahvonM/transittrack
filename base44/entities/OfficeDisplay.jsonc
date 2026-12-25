@@ -52,6 +52,13 @@
         "clock",
         "report",
         "pickups",
+        "briefing",
+        "checkins",
+        "week",
+        "scoreboard",
+        "notices",
+        "expiry",
+        "fuel",
         "flights"
       ],
       "default": "fleet"
@@ -164,10 +171,19 @@
       "type": "object",
       "properties": {
         "id": { "type": "string" },
+        "kind": { "type": "string", "enum": ["message", "welcome"] },
         "text": { "type": "string" },
         "until": { "type": "string", "format": "date-time" }
       },
       "description": "A message from the iPad shown big across the screen until 'until'."
+    },
+    "briefing_minutes": {
+      "type": "integer",
+      "description": "Morning briefing: for this many minutes after the office opens (office hours' start) the screen shows the day at a glance. 0: off."
+    },
+    "speak": {
+      "type": "boolean",
+      "description": "Read messages and late-bus alerts aloud on the TV."
     },
     "remote_credential_hash": {
       "type": "string",

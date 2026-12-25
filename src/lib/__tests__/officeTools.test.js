@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import { briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, feedScoreboard, feedWeek, lateJobs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
+
+// Monday 21 December 2026, 11:00 in Grenada (UTC-4).
+const NOW = Date.parse("2026-12-21T15:00:00Z");
+const D = { company_ids: ["a"], vehicle_ids: [], show_driver_names: true };
+const MIN = 60_000;
+const iso = (offsetMin) => new Date(NOW + offsetMin * MIN).toISOString();
+
+describe("late buses", () => {
+  it("lists jobs 10+ minutes past their time and not started, latest first", () => {
+    const jobs = [
+      { id: "a", status: "scheduled", scheduled_time: iso(-25), client_name: "Coyaba", vehicle_name: "Bus 1", driver_name: "Kevin", pickup_name: "Airport" },
+      { id: "b", status: "scheduled", scheduled_time: iso(-5), vehicle_name: "Bus 2" },
+      { id: "c", status: "on_the_way", scheduled_time: iso(-40), vehicle_name: "Bus 3" },
+      { id: "d", status: "scheduled", scheduled_time: iso(-12), kind: "Staff run", vehicle_name: "Bus 4" },
+    ];
+    expect(lateJobs(D, jobs, NOW).map((j) => [j.id, j.minutes_late])).toEqual([["a", 25], ["d", 12]]);
+    expect(lateJobs(D, jobs, NOW)[0]).toMatchObject({ title: "Coyaba", from: "Airport", bus: "Bus 1", driver: "Kevin" });
+    expect(lateJobs({ ...D, show_driver_names: false }, jobs, NOW)[0].driver).toBe("");
+  });
+});
+
+describe("driver check-ins", () => {
+  const drivers = [
+    { id: "d1", full_name: "Kevin Charles", email: "kevin@x", company_id: "a" },
+    { id: "d2", full_name: "Ann Joseph", email: "ann@x", company_id: "a" },
+    { id: "d3", full_name: "Mark Paul", email: "mark@x", company_id: "a" },
+    { id: "d4", full_name: "Off Today", email: "off@x", company_id: "a" },
+    { id: "d5", full_name: "Other Co", email: "o@x", company_id: "b" },
+  ];
+  const shifts = [
+    { driver_id: "d1", company_id: "a", vehicle_id: "v1", vehicle_name: "Bus 1", started_at: iso(-180) },
+    { driver_email: "mark@x", company_id: "a", vehicle_id: "v3", vehicle_name: "Bus 3", started_at: iso(-300), ended_at: iso(-30) },
+  ];
+  const trips = [
+    { id: "t1", company_id: "a", driver_email: "ANN@x", status: "scheduled", scheduled_time: iso(20), vehicle_name: "Bus 2" },
+    { id: "t2", company_id: "a", driver_email: "kevin@x", status: "scheduled", scheduled_time: iso(60) },
+  ];
+  const vehicles = [{ id: "v1", name: "Bus 1", company_id: "a" }, { id: "v2", name: "Bus 2", company_id: "a" }, { id: "v9", name: "Bus 9", company_id: "a", in_service: false }];
+  it("shows who is in, late, expected and finished, and buses with no driver", () => {
+    const c = feedCheckins(D, { drivers, shifts, trips, vehicles }, NOW);
+    expect(c.drivers.map((r) => [r.name, r.status])).toEqual([["Ann Joseph", "late"], ["Kevin Charles", "in"], ["Mark Paul", "finished"]]);
+    expect(c.counts).toEqual({ in: 1, late: 1, expected: 0, finished: 1 });
+    expect(c.drivers[1]).toMatchObject({ bus: "Bus 1", since: iso(-180), jobs: 1 });
+    expect(c.buses_without_driver).toEqual(["Bus 2"]);
+    expect(feedCheckins({ ...D, show_driver_names: false }, { drivers, shifts, trips, vehicles }, NOW).drivers.every((r) => r.name === "Driver")).toBe(true);
+  });
+});
+
+describe("dates, documents, the week, the month and fuel", () => {
+  it("brings yearly dates round again and adds holidays", () => {
+    const events = [
+      { id: "e1", kind: "event", date: "1990-12-24", repeat_yearly: true, text: "Kevin's birthday" },
+      { id: "e2", kind: "event", date: "2026-11-01", repeat_yearly: false, text: "Past notice" },
+      { id: "e3", kind: "event", date: "1985-12-20", repeat_yearly: true, text: "Next year's" },
+    ];
+    const out = upcomingDates({ events, holidays: [{ id: "h1", date: "2026-12-25", name: "Christmas Day" }] }, NOW, 30);
+    expect(out.map((x) => [x.date, x.text])).toEqual([["2026-12-24", "Kevin's birthday"], ["2026-12-25", "Christmas Day"]]);
+    expect(upcomingDates({ events }, NOW, 365).find((x) => x.id === "e3").date).toBe("2027-12-20");
+  });
+  it("lists documents expired or due within 30 days, soonest first", () => {
+    const docs = [
+      { id: "x1", company_id: "a", driver_name: "Kevin", kind: "licence", expiry_date: "2026-12-30" },
+      { id: "x2", company_id: "a", driver_name: "Ann", kind: "permit", expiry_date: "2026-12-01" },
+      { id: "x3", company_id: "a", driver_name: "Mark", kind: "licence", expiry_date: "2027-06-01" },
+      { id: "x4", company_id: "b", driver_name: "Other", kind: "licence", expiry_date: "2026-12-22" },
+    ];
+    const e = feedExpiry(D, { docs, schedules: [{ company_id: "a", vehicle_name: "Bus 4", status: "overdue" }] }, NOW);
+    expect(e.documents.map((x) => [x.who, x.what, x.expired, x.days])).toEqual([["Ann", "Permit", true, -20], ["Kevin", "Driving licence", false, 9]]);
+    expect(e).toMatchObject({ documents_expired: 1, services_overdue: 1 });
+  });
+  it("splits the next 7 days", () => {
+    const trips = [
+      { id: "w1", company_id: "a", scheduled_time: iso(120), status: "scheduled", client_name: "Coyaba", vehicle_id: "v1", vehicle_name: "Bus 1", guests: 4 },
+      { id: "w2", company_id: "a", scheduled_time: iso(24 * 60), status: "scheduled", job_type: "transfer", vehicle_id: "v2", guests: 2 },
+      { id: "w3", company_id: "a", scheduled_time: iso(24 * 60 + 30), status: "cancelled" },
+    ];
+    const w = feedWeek(D, { trips, dates: [{ date: "2026-12-22", text: "Staff party", kind: "event" }] }, NOW);
+    expect(w.days).toHaveLength(7);
+    expect(w.days.map((x) => x.jobs).slice(0, 3)).toEqual([1, 1, 0]);
+    expect(w.days[1]).toMatchObject({ date: "2026-12-22", guests: 2, dates: [{ text: "Staff party", kind: "event" }] });
+    expect(w.days[1].first[0].title).toBe("Transfer");
+  });
+  it("scores the month: jobs done, guests, on time, top drivers and buses", () => {
+    const t = (id, at, arrived, extra = {}) => ({ id, company_id: "a", scheduled_time: at, pickup_arrived_at: arrived, status: "completed", guests: 2, driver_name: "Kevin", vehicle_name: "Bus 1", ...extra });
+    const trips = [
+      t("m1", "2026-12-02T12:00:00Z", "2026-12-02T12:03:00Z"),
+      t("m2", "2026-12-03T12:00:00Z", "2026-12-03T12:20:00Z", { driver_name: "Ann", vehicle_name: "Bus 2" }),
+      t("m3", "2026-12-04T12:00:00Z", "2026-12-04T11:55:00Z"),
+      { id: "m4", company_id: "a", scheduled_time: "2026-12-05T12:00:00Z", status: "cancelled" },
+      t("m5", "2026-11-30T12:00:00Z", "2026-11-30T12:00:00Z"),
+    ];
+    const s = feedScoreboard(D, trips, NOW);
+    expect(s).toMatchObject({ month: "2026-12", jobs_done: 3, jobs_cancelled: 1, guests: 6, on_time_pct: 67, on_time_of: 3 });
+    expect(s.top_drivers).toEqual([{ name: "Kevin", jobs: 2 }, { name: "Ann", jobs: 1 }]);
+    expect(feedScoreboard({ ...D, show_driver_names: false }, trips, NOW).top_drivers).toEqual([]);
+  });
+  it("works out fuel per 100 km and flags a thirsty bus", () => {
+    const fill = (id, v, l, odo, daysAgo) => ({ id, company_id: "a", vehicle_id: v, litres: l, cost: l * 7, odometer: odo, filled_at: iso(-daysAgo * 24 * 60) });
+    const entries = [fill("f1", "v1", 50, 10_000, 20), fill("f2", "v1", 40, 10_400, 10), fill("f3", "v2", 50, 5000, 20), fill("f4", "v2", 80, 5400, 10), fill("f5", "v3", 60, 1000, 20), fill("f6", "v3", 40, 1400, 5)];
+    const vehicles = [{ id: "v1", name: "Bus 1", company_id: "a" }, { id: "v2", name: "Bus 2", company_id: "a" }, { id: "v3", name: "Bus 3", company_id: "a" }];
+    const f = feedFuel(D, { entries, vehicles }, NOW);
+    const v2 = f.buses.find((b) => b.id === "v2");
+    expect(v2).toMatchObject({ litres: 130, km: 400, per_100km: 20, high: true });
+    expect(f.buses.find((b) => b.id === "v1")).toMatchObject({ per_100km: 10, high: false });
+    expect(f.average_per_100km).toBe(13.3);
+  });
+  it("checks fuel entries", () => {
+    const buses = [{ id: "v1", name: "Bus 1", company_id: "a" }];
+    expect(cleanFuel({ vehicle_id: "v1", litres: "45.5", cost: "320", odometer: "10500" }, buses, NOW)).toMatchObject({ vehicle_id: "v1", litres: 45.5, cost: 320, odometer: 10500, currency: "XCD" });
+    expect(() => cleanFuel({ vehicle_id: "v9", litres: 10 }, buses, NOW)).toThrow(/Choose the bus/);
+    expect(() => cleanFuel({ vehicle_id: "v1", litres: 0 }, buses, NOW)).toThrow(/litres/);
+    expect(() => cleanFuel({ vehicle_id: "v1", litres: 10, odometer: -5 }, buses, NOW)).toThrow(/odometer/);
+  });
+});
+
+describe("morning briefing and visitor welcome", () => {
+  const d = { ...D, layout: "fleet", briefing_minutes: 30, office_hours: { on: true, days: [1, 2, 3, 4, 5], start: "07:00", end: "17:00" } };
+  it("takes over for its minutes after opening on open days", () => {
+    expect(briefingNow(d, Date.parse("2026-12-21T11:10:00Z"))).toEqual({ until: "2026-12-21T11:30:00.000Z" }); // Mon 07:10
+    expect(briefingNow(d, Date.parse("2026-12-21T11:31:00Z"))).toBeNull();
+    expect(briefingNow(d, Date.parse("2026-12-26T11:10:00Z"))).toBeNull(); // Saturday
+    expect(briefingNow({ ...d, briefing_minutes: 0 }, Date.parse("2026-12-21T11:10:00Z"))).toBeNull();
+    expect(displaySettings(d, Date.parse("2026-12-21T11:10:00Z"))).toMatchObject({ layout: "briefing", rotate: false, auto_on: false });
+    expect(displaySettings(d, Date.parse("2026-12-21T12:10:00Z")).layout).toBe("fleet");
+  });
+  it("sums up the day", () => {
+    const jobs = [{ status: "completed", guests: 3 }, { status: "scheduled", scheduled_time: iso(30), client_name: "Coyaba", vehicle_name: "Bus 1", vehicle_id: "v1", guests: 2 }, { status: "cancelled" }];
+    const b = feedBriefing({ jobs, checkins: { counts: { in: 2, late: 1, expected: 0, finished: 0 } }, dates: [{ date: "2026-12-21", text: "Kevin's birthday", kind: "event" }], expiry: { documents: [{ days: 3 }, { days: 20 }], services_overdue: 1 }, todos: 4 }, NOW);
+    expect(b).toMatchObject({ jobs_today: 2, jobs_left: 1, guests_today: 5, buses_working: 1, documents_soon: 1, services_overdue: 1, open_todos: 4, today: [{ text: "Kevin's birthday", kind: "event" }] });
+    expect(b.first_pickup).toMatchObject({ title: "Coyaba", bus: "Bus 1" });
+  });
+  it("a welcome is its own kind of message and lasts an hour by default", () => {
+    const m = cleanMessage({ kind: "welcome", text: "Coyaba Resort team" }, NOW);
+    expect(m).toMatchObject({ kind: "welcome", text: "Coyaba Resort team", until: iso(60) });
+    expect(() => cleanMessage({ kind: "welcome", text: "" }, NOW)).toThrow(/who to welcome/);
+  });
+});

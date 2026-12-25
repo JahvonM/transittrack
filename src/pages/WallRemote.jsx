@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import TvRemote, { TILES } from "@/components/admin/displays/TvRemote";
 import NotesPanel from "@/components/admin/displays/NotesPanel";
+import { BusesPanel, FuelPanel, JobsPanel, LateBanner, MessageDriversPanel } from "@/components/admin/displays/WallPanels";
 import { bannerItems } from "@/lib/officeDisplay";
 import { listenForPokes } from "@/lib/displayPoke";
 import { forgetWallToken, readWallToken, storeWallToken } from "@/lib/wallRemote";
@@ -109,8 +110,11 @@ function PairWall({ onPaired }) {
   );
 }
 
+const TABS = [["notes", "Notes"], ["jobs", "Jobs"], ["buses", "Buses"], ["drivers", "Message drivers"], ["fuel", "Fuel"]];
+
 function WallScreen({ token, onEnded }) {
   const { toast } = useToast();
+  const [tab, setTab] = useState("notes");
   const now = useClock();
   const [state, setState] = useState(null);
   const [failures, setFailures] = useState(0);
@@ -195,6 +199,7 @@ function WallScreen({ token, onEnded }) {
         </div>
         <p className="font-display text-3xl font-bold tabular-nums">{new Date(now).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Grenada" })}</p>
       </header>
+      <LateBanner late={state.late} />
       {banner.length > 0 && (
         <div role="status" aria-label="Alerts" className="flex flex-wrap gap-2">
           {banner.map((a) => (
@@ -215,8 +220,36 @@ function WallScreen({ token, onEnded }) {
           onRotation={(x, opts) => send("rotation", opts, { title: opts.on === false ? "Stopped taking turns" : "Taking turns", description: opts.layouts ? opts.layouts.map((l) => LABELS[l] || l).join(", ") : undefined })}
           onMessage={(x, opts) => send("message", opts, { title: opts.clear ? "Message taken down" : "Message on the TV", description: opts.text })}
         />
-        <NotesPanel className="" api={(action, extra) => api(action, extra).then((r) => { load(); return r; })} notes={state.notes}
-          hint="Shown on the TV when you pick Notes or To-do." />
+        <section aria-label="Office" className="flex min-h-0 flex-col rounded-2xl border border-border bg-card p-4">
+          <div role="tablist" aria-label="Office" className="mb-3 flex flex-wrap gap-2">
+            {TABS.map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                className={cn("min-h-[44px] rounded-full border px-4 text-sm font-semibold", tab === k ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-accent")}>
+                {label}{k === "jobs" && state.jobs?.length ? ` (${state.jobs.length})` : ""}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" aria-label={TABS.find(([k]) => k === tab)?.[1]} className="min-h-0 flex-1 overflow-y-auto">
+            {tab === "notes" && (
+              <NotesPanel className="border-0 p-0 sm:p-0" api={(action, extra) => api(action, extra).then((r) => { load(); return r; })} notes={state.notes}
+                hint="Shown on the TV's Notes, To-do and Notices screens." />
+            )}
+            {tab === "jobs" && (
+              <JobsPanel jobs={state.jobs || []} bookings={state.bookings || []} assign={state.assign || { buses: [], drivers: [] }} busy={busy}
+                onAssign={(j, x) => send("job_assign", { trip_id: j.id, ...x }, { title: "Job updated", description: j.title })}
+                onDone={(j) => send("job_done", { trip_id: j.id }, { title: "Marked done", description: j.title })} />
+            )}
+            {tab === "buses" && <BusesPanel buses={state.buses || []} now={now} />}
+            {tab === "drivers" && (
+              <MessageDriversPanel buses={state.buses || []} busy={busy}
+                onSend={(x) => send("drivers_message", x, { title: "Sent to the drivers", description: x.text })} />
+            )}
+            {tab === "fuel" && (
+              <FuelPanel buses={state.assign?.buses || []} recent={state.fuel || []} busy={busy}
+                onAdd={(x) => send("fuel_add", x, { title: "Fuel logged" })} />
+            )}
+          </div>
+        </section>
       </div>
     </main>
   );

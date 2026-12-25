@@ -60,6 +60,7 @@ function displayServer(overrides = {}) {
         unavailable: [{ id: "v4", name: "Bus 4" }],
       },
       ...(state.alerts ? { alerts: state.alerts } : {}),
+      ...(state.extra || {}),
       ...(state.layout === "pickups" ? { pickups: [
         { id: "job:j2", kind: "job", at: at(-10 * MIN), title: "Coyaba", detail: "Coyaba Beach Resort", bus: "Bus 1", driver: "Kevin Charles", status: "on_the_way", guests: 12, late: false },
         { id: "shift:s1", kind: "shift", at: at(25 * MIN), title: "Afternoon shift", detail: "Sandals Grenada", bus: "Bus 2", driver: "", status: "scheduled", guests: 18, late: false },
@@ -364,5 +365,60 @@ test("the pickups board, a message from the iPad, and resting outside office hou
   await page.evaluate(() => window.__ttDisplayRefresh?.());
   await expect(page.getByText(/Outside office hours\. Back at/)).toBeVisible();
   await expect(page.getByText("Next pickup", { exact: true })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("the office tools screens: briefing, check-ins, week, scoreboard, notices, due soon and fuel", async ({ page }) => {
+  const server = displayServer({ layout: "briefing" });
+  const MIN = 60_000, at = (ms) => new Date(Date.now() + ms).toISOString();
+  const day = (i) => new Date(Date.now() - 4 * 3_600_000 + i * 86_400_000).toISOString().slice(0, 10);
+  server.state.extra = {
+    briefing: { jobs_today: 14, jobs_left: 9, guests_today: 126, buses_working: 6, first_pickup: { at: at(35 * MIN), title: "Coyaba", bus: "Bus 1" }, drivers: { in: 5, late: 1, expected: 2, finished: 0 },
+      today: [{ text: "Kevin's birthday", kind: "event" }], documents_soon: 1, services_overdue: 1, open_todos: 3, alerts: { late: [], buses_out: ["Bus 7"], buses_out_count: 1, bookings_waiting: 2 } },
+    checkins: { drivers: [
+      { id: "d1", name: "Ann Joseph", status: "late", since: null, bus: "Bus 2", next_job_at: at(15 * MIN), jobs: 3 },
+      { id: "d2", name: "Kevin Charles", status: "in", since: at(-180 * MIN), bus: "Bus 1", next_job_at: at(35 * MIN), jobs: 4 },
+      { id: "d3", name: "Mark Paul", status: "finished", since: at(-30 * MIN), bus: "", next_job_at: null, jobs: 0 },
+    ], counts: { in: 1, late: 1, expected: 0, finished: 1 }, buses_without_driver: ["Bus 5", "Bus 6"], buses_without_driver_count: 2 },
+    week: { days: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ date: day(i), jobs: 10 - i, guests: 80 - i * 5, buses: 5, first: [{ id: `w${i}`, at: at(i * 1440 * MIN + 60 * MIN), title: "Coyaba", bus: "Bus 1" }], dates: i === 3 ? [{ text: "Christmas Day", kind: "holiday" }] : [] })),
+      documents: [{ id: "x1", who: "Ann Joseph", what: "Driving licence", date: day(4), expired: false, days: 4 }], services: [{ id: "s1", vehicle_name: "Bus 4", service_type: "Oil change", status: "overdue" }] },
+    scoreboard: { month: day(0).slice(0, 7), jobs_done: 312, jobs_cancelled: 4, guests: 2841, on_time_pct: 91, on_time_of: 290, top_drivers: [{ name: "Kevin Charles", jobs: 61 }, { name: "Ann Joseph", jobs: 54 }, { name: "Mark Paul", jobs: 40 }], top_buses: [{ name: "Bus 1", jobs: 70 }, { name: "Bus 2", jobs: 66 }] },
+    dates: [{ id: "e1", date: day(0), text: "Kevin's birthday", kind: "event", yearly: true }, { id: "h1", date: day(3), text: "Christmas Day", kind: "holiday", yearly: false }, { id: "e2", date: day(9), text: "Staff meeting", kind: "event", yearly: false }],
+    expiry: { documents: [{ id: "x1", who: "Ann Joseph", what: "Driving licence", date: day(4), expired: false, days: 4 }, { id: "x2", who: "Mark Paul", what: "Permit", date: day(-3), expired: true, days: -3 }], documents_expired: 1,
+      services: [{ id: "s1", vehicle_name: "Bus 4", service_type: "Oil change", status: "overdue" }, { id: "s2", vehicle_name: "Bus 2", service_type: "Tyres", status: "due" }], services_overdue: 1 },
+    fuel: { buses: [{ id: "v1", name: "Bus 1", fills: 4, litres: 210, cost: 1540, km: 1800, per_100km: 11.7, odometer: 52000, high: false }, { id: "v2", name: "Bus 2", fills: 3, litres: 260, cost: 1900, km: 1500, per_100km: 17.3, odometer: 61000, high: true }],
+      total_litres: 470, total_cost: 3440, average_per_100km: 14.5, days: 30 },
+  };
+  const errors = await open(page, server);
+  const check = async (layout, text) => {
+    server.state.layout = layout;
+    await page.evaluate(() => window.__ttDisplayRefresh?.());
+    await expect(page.getByText(text).first()).toBeVisible();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/display-${layout}.png` });
+  };
+  await check("briefing", "Needs attention");
+  await check("checkins", "Not in yet");
+  await check("week", "Today");
+  await check("scoreboard", "Busiest buses");
+  await check("notices", "Coming up");
+  await check("expiry", "Driver documents, next 30 days");
+  await check("fuel", "L/100 km · high");
+  expect(errors).toEqual([]);
+});
+
+test("a late bus flashes across the screen, and a visitor welcome fills it", async ({ page }) => {
+  const server = displayServer({ layout: "clock" });
+  server.state.alerts = { late_jobs: 0, buses_out: [], buses_out_count: 0, bookings_waiting: 0, newest_booking_ms: null, late: [] };
+  const errors = await open(page, server);
+  await expect(page.getByText("Now", { exact: true }).first()).toBeVisible();
+  server.state.alerts = { ...server.state.alerts, late_jobs: 1, late: [{ id: "j1", minutes_late: 12, title: "Coyaba", from: "Airport", bus: "Bus 4", driver: "" }] };
+  await page.evaluate(() => window.__ttDisplayRefresh?.());
+  await expect(page.getByRole("alert")).toContainText("Bus 4 is 12 minutes late for Coyaba at Airport");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/display-late.png` });
+  server.state.message = { id: "w1", kind: "welcome", text: "The Coyaba Resort team", until: new Date(Date.now() + 3_600_000).toISOString() };
+  await page.evaluate(() => window.__ttDisplayRefresh?.());
+  await expect(page.getByText("Welcome", { exact: true })).toBeVisible();
+  await expect(page.getByText("The Coyaba Resort team")).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/display-welcome.png` });
   expect(errors).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useMemo } from "react";
-import { ArrowRight, BatteryLow, CircleSlash, ClipboardX, Clock, MapPinOff, Plane, Radio, TabletSmartphone, TriangleAlert, Users, Wrench } from "lucide-react";
+import { ArrowRight, BatteryLow, Cake, CalendarHeart, CircleSlash, ClipboardX, Clock, Fuel, MapPinOff, Plane, Radio, TabletSmartphone, Trophy, TriangleAlert, Users, Wrench } from "lucide-react";
 import { locationState } from "@/lib/fleetWorkspace";
 import { formatAge } from "@/components/system/status";
 import { JOB_STATUS, clock, dispatchColumns, displayAlerts, fleetCounts, fleetRows, flightRows, nextPickups, progressText, untilText } from "@/lib/officeDisplay";
@@ -494,6 +494,279 @@ export function PickupsLayout({ feed, now }) {
             </div>
           )}
           empty="Nothing else today."
+        />
+      </Panel>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ office tools
+const DAY_FMT = (date, opts) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
+const STATUS_TEXT = { in: "In", late: "Not in yet", expected: "Expected", finished: "Finished" };
+const STATUS_TONE = { in: "success", late: "warning", expected: "neutral", finished: "neutral" };
+
+// The morning briefing: the day at a glance, big.
+export function BriefingLayout({ feed, now }) {
+  const b = feed?.briefing;
+  if (!b) return <Unavailable what="the briefing" />;
+  const d = new Date(now);
+  const drivers = b.drivers;
+  return (
+    <div className="grid h-full min-h-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-4">
+      <div className="flex items-end justify-between gap-6">
+        <div>
+          <p className="text-[1.4rem] font-semibold text-primary">Good {d.getHours() < 12 ? "morning" : d.getHours() < 17 ? "afternoon" : "evening"}</p>
+          <p className="font-display text-[3.6rem] font-bold leading-none">{d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Grenada" })}</p>
+        </div>
+        {b.first_pickup && (
+          <div className="text-right">
+            <p className="text-[1.1rem] text-muted-foreground">First pickup</p>
+            <p className="font-display text-[2.6rem] font-bold leading-none tabular-nums">{clock(b.first_pickup.at)}</p>
+            <p className="text-[1.2rem]">{[b.first_pickup.title, b.first_pickup.bus].filter(Boolean).join(" · ")}</p>
+          </div>
+        )}
+      </div>
+      <div className="grid grid-cols-5 gap-4">
+        <Stat label="Jobs today" value={b.jobs_today} />
+        <Stat label="Guests" value={b.guests_today} />
+        <Stat label="Buses working" value={b.buses_working} />
+        <Stat label="Drivers in" value={drivers ? `${drivers.in}` : "–"} tone={drivers?.late ? "warning" : undefined} />
+        <Stat label="Open to-dos" value={b.open_todos} />
+      </div>
+      <div className="grid min-h-0 grid-cols-2 gap-4">
+        <Panel title="Needs attention">
+          <ul className="space-y-3 text-[1.35rem]">
+            {drivers?.late > 0 && <li className="flex items-center gap-3 font-semibold text-warning"><Users className="h-6 w-6" aria-hidden="true" />{drivers.late} driver{drivers.late === 1 ? "" : "s"} not in yet for a job soon</li>}
+            {(b.alerts?.late || []).length > 0 && <li className="flex items-center gap-3 font-semibold text-warning"><Clock className="h-6 w-6" aria-hidden="true" />{b.alerts.late.length} bus{b.alerts.late.length === 1 ? "" : "es"} late for a pickup</li>}
+            {b.alerts?.buses_out_count > 0 && <li className="flex items-center gap-3"><CircleSlash className="h-6 w-6 text-muted-foreground" aria-hidden="true" />{b.alerts.buses_out.join(", ")} out of service</li>}
+            {b.services_overdue > 0 && <li className="flex items-center gap-3"><Wrench className="h-6 w-6 text-muted-foreground" aria-hidden="true" />{b.services_overdue} service{b.services_overdue === 1 ? "" : "s"} overdue</li>}
+            {b.documents_soon > 0 && <li className="flex items-center gap-3"><ClipboardX className="h-6 w-6 text-muted-foreground" aria-hidden="true" />{b.documents_soon} driver document{b.documents_soon === 1 ? "" : "s"} expiring this week</li>}
+            {b.alerts?.bookings_waiting > 0 && <li className="flex items-center gap-3"><ArrowRight className="h-6 w-6 text-muted-foreground" aria-hidden="true" />{b.alerts.bookings_waiting} booking request{b.alerts.bookings_waiting === 1 ? "" : "s"} waiting</li>}
+            {!drivers?.late && !(b.alerts?.late || []).length && !b.alerts?.buses_out_count && !b.services_overdue && !b.documents_soon && !b.alerts?.bookings_waiting && <li className="text-muted-foreground">Nothing waiting. Have a good day.</li>}
+          </ul>
+        </Panel>
+        <Panel title="Today">
+          {b.today.length ? (
+            <ul className="space-y-3 text-[1.6rem] font-semibold">
+              {b.today.map((x) => <li key={x.text} className="flex items-center gap-3">{x.kind === "holiday" ? <CalendarHeart className="h-7 w-7 text-primary" aria-hidden="true" /> : <Cake className="h-7 w-7 text-primary" aria-hidden="true" />}{x.text}</li>)}
+            </ul>
+          ) : <p className="text-[1.3rem] text-muted-foreground">No birthdays or notices today.</p>}
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+// Driver check-ins: who's in, who isn't yet, who's finished.
+export function CheckinsLayout({ feed, now }) {
+  const c = feed?.checkins;
+  if (!c) return down(feed, "drivers") ? <Unavailable what="drivers" /> : null;
+  const line = (r) => {
+    if (r.status === "in") return `In since ${clock(r.since)}${r.bus ? ` · ${r.bus}` : ""}`;
+    if (r.status === "finished") return `Finished at ${clock(r.since)}`;
+    return `First job ${clock(r.next_job_at)} (${untilText(r.next_job_at, now).toLowerCase()})${r.bus ? ` · ${r.bus}` : ""}`;
+  };
+  return (
+    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4">
+      <Panel title="Drivers today" count={c.drivers.length}>
+        <FitList
+          items={c.drivers}
+          empty="No drivers have jobs or shifts today."
+          render={(r) => (
+            <div className={cn("flex items-center justify-between gap-4 rounded-xl border px-4 py-2.5", r.status === "late" ? "border-warning/50 bg-warning/10" : "border-border bg-background/40")}>
+              <div className="min-w-0">
+                <p className="truncate text-[1.45rem] font-bold">{r.name}</p>
+                <p className="truncate text-[1.1rem] text-muted-foreground">{line(r)}</p>
+              </div>
+              <Chip tone={STATUS_TONE[r.status]} className="shrink-0">{STATUS_TEXT[r.status]}</Chip>
+            </div>
+          )}
+        />
+      </Panel>
+      <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4">
+        <div className="grid grid-cols-2 gap-4">
+          <Stat label="In" value={c.counts.in} tone="success" />
+          <Stat label="Not in yet" value={c.counts.late} tone={c.counts.late ? "warning" : undefined} />
+          <Stat label="Expected later" value={c.counts.expected} />
+          <Stat label="Finished" value={c.counts.finished} />
+        </div>
+        <Panel title="Buses with no driver" count={c.buses_without_driver_count}>
+          <p className="text-[1.5rem] font-semibold leading-relaxed">{c.buses_without_driver.join(", ") || "Every working bus has a driver."}</p>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+// The next 7 days, a column each.
+export function WeekLayout({ feed }) {
+  const w = feed?.week;
+  if (!w) return down(feed, "week") ? <Unavailable what="the week" /> : null;
+  return (
+    <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
+      <div className="grid min-h-0 grid-cols-7 gap-3">
+        {w.days.map((day, i) => (
+          <section key={day.date} aria-label={DAY_FMT(day.date, { weekday: "long" })} className={cn("flex min-h-0 flex-col rounded-2xl border p-3", i === 0 ? "border-primary bg-primary/5" : "border-border bg-card")}>
+            <p className="text-[1.15rem] font-bold">{i === 0 ? "Today" : DAY_FMT(day.date, { weekday: "short" })}</p>
+            <p className="text-[0.95rem] text-muted-foreground">{DAY_FMT(day.date, { month: "short", day: "numeric" })}</p>
+            <p className="mt-2 font-display text-[2.6rem] font-bold leading-none tabular-nums">{day.jobs}</p>
+            <p className="text-[0.95rem] text-muted-foreground">{day.jobs === 1 ? "job" : "jobs"}{day.guests ? ` · ${day.guests} guests` : ""}</p>
+            <ul className="mt-2 min-h-0 space-y-1 overflow-hidden text-[0.95rem]">
+              {day.dates.map((x) => <li key={x.text} className="font-semibold text-primary">{x.text}</li>)}
+              {day.first.map((j) => <li key={j.id} className="truncate"><span className="font-semibold tabular-nums">{clock(j.at)}</span> {j.title}</li>)}
+              {day.jobs > day.first.length && <li className="text-muted-foreground">+{day.jobs - day.first.length} more</li>}
+            </ul>
+          </section>
+        ))}
+      </div>
+      {(w.services.length > 0 || w.documents.length > 0) && (
+        <div className="flex flex-wrap gap-2 text-[1.05rem]">
+          {w.services.slice(0, 4).map((x) => <Chip key={x.id} tone={x.status === "overdue" ? "warning" : "neutral"} icon={Wrench}>{[x.vehicle_name, x.service_type].filter(Boolean).join(": ")}</Chip>)}
+          {w.documents.slice(0, 4).map((x) => <Chip key={x.id} tone={x.expired ? "danger" : "warning"} icon={ClipboardX}>{x.who}: {x.what} {x.expired ? "expired" : `expires ${DAY_FMT(x.date, { weekday: "short" })}`}</Chip>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// This month so far.
+export function ScoreboardLayout({ feed }) {
+  const s = feed?.scoreboard;
+  if (!s) return down(feed, "month") ? <Unavailable what="this month's jobs" /> : null;
+  const month = new Date(`${s.month}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+  const board = (title, rows) => (
+    <Panel title={title}>
+      {rows.length ? (
+        <ol className="space-y-2">
+          {rows.map((r, i) => (
+            <li key={r.name} className="flex items-center justify-between gap-3 text-[1.5rem]">
+              <span className="flex min-w-0 items-center gap-3"><span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-full font-bold", i === 0 ? "bg-primary text-primary-foreground" : "bg-muted")}>{i === 0 ? <Trophy className="h-5 w-5" aria-hidden="true" /> : i + 1}</span><span className="truncate font-semibold">{r.name}</span></span>
+              <span className="shrink-0 tabular-nums text-muted-foreground">{r.jobs} {r.jobs === 1 ? "job" : "jobs"}</span>
+            </li>
+          ))}
+        </ol>
+      ) : <p className="text-[1.2rem] text-muted-foreground">No jobs done yet this month.</p>}
+    </Panel>
+  );
+  return (
+    <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4">
+      <div className="grid grid-cols-4 gap-4">
+        <Stat label={`Jobs done in ${month}`} value={s.jobs_done} tone="success" />
+        <Stat label="Guests carried" value={s.guests} />
+        <Stat label={s.on_time_of ? `On time (of ${s.on_time_of} timed)` : "On time"} value={s.on_time_pct === null ? "–" : `${s.on_time_pct}%`} tone={s.on_time_pct !== null && s.on_time_pct < 80 ? "warning" : undefined} />
+        <Stat label="Cancelled" value={s.jobs_cancelled} />
+      </div>
+      <div className={cn("grid min-h-0 gap-4", s.top_drivers.length ? "grid-cols-2" : "grid-cols-1")}>
+        {s.top_drivers.length > 0 && board("Most jobs: drivers", s.top_drivers)}
+        {board("Busiest buses", s.top_buses)}
+      </div>
+    </div>
+  );
+}
+
+// Birthdays, notices and holidays coming up, and the office notes.
+export function NoticesLayout({ feed, now }) {
+  const dates = feed?.dates || [];
+  const today = new Date(now - 4 * 3_600_000).toISOString().slice(0, 10);
+  const todays = dates.filter((x) => x.date === today);
+  const later = dates.filter((x) => x.date !== today);
+  return (
+    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-4">
+      <Panel title="Today">
+        {todays.length ? (
+          <div className="flex h-full flex-col justify-center gap-5">
+            {todays.map((x) => (
+              <p key={x.id} className="flex items-center gap-4 font-display text-[3rem] font-bold leading-tight">
+                {x.kind === "holiday" ? <CalendarHeart className="h-14 w-14 shrink-0 text-primary" aria-hidden="true" /> : <Cake className="h-14 w-14 shrink-0 text-primary" aria-hidden="true" />}{x.text}
+              </p>
+            ))}
+          </div>
+        ) : <div className="flex h-full items-center justify-center text-[1.6rem] text-muted-foreground">Nothing special today.</div>}
+      </Panel>
+      <Panel title="Coming up" count={later.length}>
+        <FitList
+          items={later}
+          empty="Nothing in the next 30 days. Add birthdays and notices on the iPad."
+          render={(x) => (
+            <div className="flex items-center gap-4 rounded-xl border border-border bg-background/40 px-4 py-2.5">
+              <div className="w-[6.5rem] shrink-0">
+                <p className="text-[1rem] font-semibold text-muted-foreground">{DAY_FMT(x.date, { weekday: "short" })}</p>
+                <p className="font-display text-[1.6rem] font-bold leading-none">{DAY_FMT(x.date, { month: "short", day: "numeric" })}</p>
+              </div>
+              <p className="min-w-0 flex-1 truncate text-[1.4rem] font-semibold">{x.text}</p>
+              {x.kind === "holiday" ? <Chip tone="info" className="shrink-0">Holiday</Chip> : x.yearly ? <Chip className="shrink-0" icon={Cake}>Every year</Chip> : null}
+            </div>
+          )}
+        />
+      </Panel>
+    </div>
+  );
+}
+
+// Driver documents expiring and bus services due.
+export function ExpiryLayout({ feed }) {
+  const e = feed?.expiry;
+  if (!e) return down(feed, "documents") ? <Unavailable what="documents" /> : null;
+  return (
+    <div className="grid h-full min-h-0 grid-cols-2 gap-4">
+      <Panel title="Driver documents, next 30 days" count={e.documents.length} tone={e.documents_expired ? "danger" : undefined}>
+        <FitList
+          items={e.documents}
+          empty="Nothing expiring in the next 30 days."
+          render={(x) => (
+            <div className={cn("flex items-center justify-between gap-4 rounded-xl border px-4 py-2.5", x.expired ? "border-danger/50 bg-danger/10" : x.days <= 7 ? "border-warning/50 bg-warning/10" : "border-border bg-background/40")}>
+              <div className="min-w-0">
+                <p className="truncate text-[1.35rem] font-bold">{x.who}</p>
+                <p className="truncate text-[1.1rem] text-muted-foreground">{x.what}</p>
+              </div>
+              <p className={cn("shrink-0 text-right text-[1.2rem] font-semibold", x.expired ? "text-danger" : x.days <= 7 ? "text-warning" : "")}>
+                {x.expired ? `Expired ${DAY_FMT(x.date, { month: "short", day: "numeric" })}` : x.days === 0 ? "Expires today" : `${x.days} day${x.days === 1 ? "" : "s"} left`}
+              </p>
+            </div>
+          )}
+        />
+      </Panel>
+      <Panel title="Bus services due" count={e.services.length} tone={e.services_overdue ? "warning" : undefined}>
+        <FitList
+          items={e.services}
+          empty="No services due."
+          render={(x) => (
+            <div className={cn("flex items-center justify-between gap-4 rounded-xl border px-4 py-2.5", x.status === "overdue" ? "border-warning/50 bg-warning/10" : "border-border bg-background/40")}>
+              <p className="min-w-0 truncate text-[1.35rem] font-bold">{x.vehicle_name || "A bus"}<span className="ml-3 text-[1.1rem] font-medium text-muted-foreground">{x.service_type}</span></p>
+              <Chip tone={x.status === "overdue" ? "warning" : "neutral"} className="shrink-0">{x.status === "overdue" ? "Overdue" : "Due"}</Chip>
+            </div>
+          )}
+        />
+      </Panel>
+    </div>
+  );
+}
+
+// Fuel and mileage per bus, last 30 days.
+export function FuelLayout({ feed }) {
+  const f = feed?.fuel;
+  if (!f) return down(feed, "fuel") ? <Unavailable what="fuel" /> : null;
+  const money = (n) => `$${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  return (
+    <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4">
+      <div className="grid grid-cols-3 gap-4">
+        <Stat label={`Litres, last ${f.days} days`} value={Math.round(f.total_litres).toLocaleString("en-US")} />
+        <Stat label="Spent on fuel (XCD)" value={money(f.total_cost)} />
+        <Stat label="Fleet average per 100 km" value={f.average_per_100km === null ? "–" : `${f.average_per_100km} L`} />
+      </div>
+      <Panel title="By bus" count={f.buses.length}>
+        <FitList
+          items={f.buses}
+          empty="No buses."
+          render={(b) => (
+            <div className={cn("grid grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))] items-center gap-3 rounded-xl border px-4 py-2", b.high ? "border-warning/50 bg-warning/10" : "border-border bg-background/40")}>
+              <p className="flex min-w-0 items-center gap-2 truncate text-[1.35rem] font-bold"><Fuel className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />{b.name}</p>
+              <p className="text-[1.2rem] tabular-nums">{b.fills ? `${b.litres} L` : "No fills"}</p>
+              <p className="text-[1.2rem] tabular-nums">{b.fills ? money(b.cost) : ""}</p>
+              <p className="text-[1.2rem] tabular-nums">{b.km !== null ? `${b.km.toLocaleString("en-US")} km` : b.odometer !== null ? `${Math.round(b.odometer).toLocaleString("en-US")} km on clock` : ""}</p>
+              <p className={cn("text-[1.2rem] font-semibold tabular-nums", b.high && "text-warning")}>{b.per_100km !== null ? `${b.per_100km} L/100 km${b.high ? " · high" : ""}` : ""}</p>
+            </div>
+          )}
         />
       </Panel>
     </div>
