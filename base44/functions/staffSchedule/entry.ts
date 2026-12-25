@@ -6,7 +6,8 @@ import { busRoad, busSchedule, busWeek, changedDays, changeLine, daySignature, N
 import { sendPushToTokens } from '../../shared/fcm.ts';
 import { pushWithPolicy } from '../../shared/notificationPolicy.ts';
 import { secrets } from 'base44:runtime';
-import { hotelMonth, monthRange, validMonth } from '../../shared/hotelReport.ts';
+import { validMonth } from '../../shared/hotelReport.ts';
+import { hotelReportSettings, monthReport } from '../../shared/hotelReportData.ts';
 import { hotelReportEmail, sendAccountEmail } from '../../shared/accountEmails.ts';
 
 // Staff shift schedule (see shared/staffSchedule.ts).
@@ -27,6 +28,8 @@ import { hotelReportEmail, sendAccountEmail } from '../../shared/accountEmails.t
 //    transport (shared/hotelReport.ts): rides, each bus and run against the
 //    timetable, no-shows, SOS and problems.
 //  action 'email_month_report' { month, to }: that report by email.
+//  action 'report_settings' { email, auto }: send last month's report to that
+//    address on the 1st of every month (functions hotelReports).
 //  action 'mine' (staff / passenger): their next 7 days: shift, pickup time
 //    and stop, drop-off time. Only their own stop, never anyone else's.
 
@@ -117,29 +120,6 @@ async function load(db, companyId) {
     notices: noticeList(await pendingNotices(db, companyId, people, rows)),
     holidays: { changes: rows.changes, years: [year, year + 1].map((y) => ({ year: y, built_in: grenadaHolidays(y), effective: holidaysFor(y, rows.changes) })) },
   };
-}
-
-// The records behind a hotel's month (shared/hotelReport.ts).
-async function monthReport(db: any, company: any, month: string) {
-  const { from, to } = monthRange(month);
-  const range = { $gte: from, $lt: to };
-  const all = async (entity: string, query: any, sort: string) => {
-    const out: any[] = [];
-    for (let skip = 0; skip < 20000; skip += 1000) {
-      const rows = await db[entity].filter(query, sort, 1000, skip).catch(() => []);
-      out.push(...rows);
-      if (rows.length < 1000) break;
-    }
-    return out.filter((r: any) => r.company_id === company.id);
-  };
-  const [buses, rows, taps, exceptions, incidents] = await Promise.all([
-    db.Vehicle.filter({ company_id: company.id }, 'name', 500),
-    scheduleRows(db, company.id),
-    all('StaffCheckIn', { company_id: company.id, boarded_at: range }, 'boarded_at'),
-    all('RideException', { company_id: company.id, at: range }, 'at'),
-    all('Incident', { company_id: company.id, occurred_at: range }, 'occurred_at'),
-  ]);
-  return hotelMonth({ month, buses: buses.filter((b: any) => b.company_id === company.id), shifts: rows.shifts, changes: rows.changes, taps, exceptions, incidents });
 }
 
 export default async function(req) {
@@ -336,11 +316,21 @@ export default async function(req) {
       return Response.json({ stops: suggestStopTimes({ shift, direction: body.direction, dayType: body.day_type, road, taps, assignments: rows.assignments, changes: rows.changes }) });
     }
 
+    if (body.action === 'report_settings') {
+      const email = String(body.email || '').trim().toLowerCase().slice(0, 160);
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'That email address looks wrong');
+      const auto = body.auto === true;
+      if (auto && !email) fail(400, 'Type the email address to send it to');
+      const saved = await db.Company.update(company.id, { report_email: email, report_auto: auto });
+      await db.AuditLog.create({ action: 'update', entity: 'Company', record_id: company.id, page: '/admin/staff-schedule', actor_email: user.email || '', actor_name: user.display_name || user.full_name || '', actor_role: user.role, summary: auto ? `${company.name || 'The company'}'s monthly transport report now goes to ${email}` : `Stopped ${company.name || 'the company'}'s monthly transport report email` }).catch(() => {});
+      return Response.json({ settings: hotelReportSettings(saved) });
+    }
+
     if (body.action === 'month_report' || body.action === 'email_month_report') {
       if (!validMonth(body.month)) fail(400, 'Choose a month');
       if (body.month > scheduleToday().slice(0, 7)) fail(400, 'Choose this month or an earlier one');
       const report = await monthReport(db, company, body.month);
-      if (body.action === 'month_report') return Response.json({ company: { id: company.id, name: company.name || '' }, report });
+      if (body.action === 'month_report') return Response.json({ company: { id: company.id, name: company.name || '' }, report, settings: hotelReportSettings(company) });
       const to = String(body.to || '').trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) fail(400, 'Type an email address');
       const sent = await sendAccountEmail(base44, 'hotel_report', to, hotelReportEmail({ hotel: company.name || '', report }), { companyId });

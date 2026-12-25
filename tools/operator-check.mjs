@@ -23,7 +23,7 @@ const sql=async text=>(await promisify(execFile)('psql',[...args,'-c',text],{max
 const dir=new URL('../supabase/migrations/',import.meta.url);
 // Supabase's own sign-in, storage and scheduler: not in a plain database.
 // (The 3D bus scan tables run here, on the small stand-ins made below.)
-const NEEDS_SUPABASE=['_link_sign_in_accounts.sql','_storage_areas.sql','_private_chat_media.sql','_storage_copy_per_area.sql','_scheduled_jobs_and_gps_cleanup.sql','_lock_pg_net_to_server.sql','_signup_kiosk_videos.sql'];
+const NEEDS_SUPABASE=['_link_sign_in_accounts.sql','_storage_areas.sql','_private_chat_media.sql','_storage_copy_per_area.sql','_scheduled_jobs_and_gps_cleanup.sql','_lock_pg_net_to_server.sql','_signup_kiosk_videos.sql','_hotel_reports_schedule.sql'];
 const OPERATOR_MIGRATIONS=['_transport_operators.sql','_operator_backfill.sql'];
 const files=fs.readdirSync(dir).filter(f=>f.endsWith('.sql')).sort().filter(f=>!NEEDS_SUPABASE.some(s=>f.endsWith(s)));
 const before=files.filter(f=>!OPERATOR_MIGRATIONS.some(s=>f.endsWith(s)) && f<files.find(g=>g.endsWith('_transport_operators.sql')));
