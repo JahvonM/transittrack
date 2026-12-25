@@ -4,7 +4,8 @@ import { busSummaries, fleetAlerts, locationState } from "./fleetWorkspace";
 // server decides it may see (base44/shared/officeDisplay.ts). Plain logic so
 // it can be tested without a browser.
 
-export const LAYOUT_NAMES = { fleet: "Fleet overview", cameras: "Cameras + map", dispatch: "Dispatch board", maintenance: "Maintenance board", calendar: "Today's calendar", bookings: "Booking requests", notes: "Notes", todo: "To-do list", staff: "Staff on shift", drivers: "Who drives which bus", clock: "Clock and next pickups", report: "Day report", pickups: "Today's pickups", flights: "Flights today" };
+export const LAYOUT_NAMES = { fleet: "Fleet overview", cameras: "Cameras + map", dispatch: "Dispatch board", maintenance: "Maintenance board", calendar: "Today's calendar", bookings: "Booking requests", notes: "Notes", todo: "To-do list", staff: "Staff on shift", drivers: "Who drives which bus", clock: "Clock and next pickups", report: "Day report", pickups: "Today's pickups", flights: "Flights today",
+  briefing: "Morning briefing", checkins: "Driver check-ins", week: "The week ahead", scoreboard: "This month", notices: "Birthdays and notices", expiry: "Documents and services due", fuel: "Fuel and mileage" };
 export const TOKEN_KEY = "tt-office-display-v1";
 // A feed older than this is "delayed": the screen says so in plain words.
 export const DELAYED_MS = 45_000;
@@ -142,7 +143,10 @@ export function bannerItems(alerts) {
   if (!alerts) return [];
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const items = [];
-  if (alerts.late_jobs > 0) items.push({ key: "late", tone: "warning", text: `${plural(alerts.late_jobs, "job is", "jobs are")} past ${alerts.late_jobs === 1 ? "its" : "their"} time and not started` });
+  if ((alerts.late || []).length > 0) {
+    const l = alerts.late[0];
+    items.push({ key: "late-bus", tone: "danger", text: alerts.late.length === 1 ? `${l.bus || "A bus"} is ${l.minutes_late} min late for ${l.title}` : `${alerts.late.length} buses late for pickups` });
+  } else if (alerts.late_jobs > 0) items.push({ key: "late", tone: "warning", text: `${plural(alerts.late_jobs, "job is", "jobs are")} past ${alerts.late_jobs === 1 ? "its" : "their"} time and not started` });
   if (alerts.buses_out_count > 0) {
     const names = (alerts.buses_out || []).join(", ");
     const more = alerts.buses_out_count - (alerts.buses_out || []).length;

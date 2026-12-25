@@ -19,7 +19,7 @@ computer the 3D map is shown.
 |---|---|---|
 | What | A TV or second monitor plugged into the office PC | Another computer, or a TV's own web browser |
 | Needs | McSween Transport Desktop for Windows (0.2.8 or later) | A modern browser |
-| Access | Two hours, renewed every 20 minutes while an administrator is signed in to the desktop app | 30 days from pairing, until revoked or paired again |
+| Access | Two hours, renewed every 20 minutes while an administrator is signed in to the desktop app | 30 days, renewed to a full 30 each time the screen updates once less than half is left; ends when revoked, paired again, or the approving administrator loses their role. A screen that is off for over 30 days must be paired again |
 | Ends when | The window closes, the main window closes, you sign out, or you lose administrator access | Revoked, deleted, paired to another screen, or the approving administrator loses administrator access |
 
 ## Set up a TV on the office computer
@@ -172,6 +172,49 @@ whatever the request says; 90 taps a minute at most.
   in the last week, as well as late jobs, buses out of service and waiting
   booking requests. Off with the display's Alerts setting.
 
+## Office tools
+
+**New screens** (tiles on both remotes, in the editor, in rotation and the
+timetable):
+
+| Screen | What it shows | Where the data comes from |
+|---|---|---|
+| Briefing | The date, first pickup, jobs, guests, buses working, drivers in, open to-dos, what needs attention, today's birthdays and notices | Today's jobs, driver shifts, alerts, dates |
+| Check-ins | Each driver with a job or shift today: In (since, bus), Not in yet (job within 30 min and no shift started), Expected, Finished; buses in service with no driver | Driver shifts started on the bus tablet or the driver's phone; jobs' drivers |
+| Week ahead | The next 7 days: jobs and guests per day, the first few jobs, birthdays and holidays; services and documents due this week | Jobs, dates, documents, maintenance |
+| Scoreboard | This month: jobs done, guests, % of pickups on time (arrived by 5 min after the time), cancelled; busiest buses and (with names on) drivers | Completed jobs this month |
+| Notices | Today's birthdays/notices/holidays big, then the next 30 days | Dates (wall iPad → Notes → Dates) and public holidays from the staff schedule |
+| Due soon | Driver documents expired or expiring in 30 days; bus services due/overdue | Driver documents' expiry dates, maintenance schedules |
+| Fuel | Per bus over 30 days: litres, cost, km and litres per 100 km; a bus 20% above the fleet average is flagged | Fuel logged on the wall iPad (with the odometer) |
+
+**Morning briefing** (editor → Morning briefing: off, 15 min, 30 min, 1 hour):
+from the office hours' start time (on open days, if office hours are on) the TV
+shows the Briefing for that long, then its usual screens.
+
+**Late buses**: a job 10+ minutes past its time and not started flashes in red
+across the TV once (20 seconds), stays first in the alerts strip, and shows on
+the wall iPad with a **Call** button for the driver (the phone saved on the
+driver's profile; phone numbers are only sent to the wall iPad, never the TV).
+
+**Read alerts aloud** (editor): the TV says new messages, welcomes and late
+buses. In the McSween TV app it uses the TV's own text-to-speech; in a browser,
+the browser's voice. Needs the TV's sound on. Things already showing when the
+screen starts aren't repeated.
+
+**Visitor welcome** (remote → Message → Welcome a visitor): a full-screen
+"Welcome, the Coyaba Resort team" with the company logo, for an hour by default.
+
+**Wall iPad, Office panel** (beside the remote): **Notes** (to-do, notes and
+**Dates**: birthdays and notices, optionally every year), **Jobs** (today's jobs
+not yet done: assign a bus and driver of that job's company, or mark it done;
+booking requests waiting are listed, accepted in Admin → Bookings because that
+sets the price and emails the customer), **Buses** (tap for driver, phone, job,
+speed and last position), **Message drivers** (to one bus or every bus in
+service; it goes to that bus's dispatch chat on the driver tablet), **Fuel**
+(bus, litres, cost, odometer; a higher odometer moves the bus's mileage on).
+All of these are wall actions (`drivers_message`, `job_assign`, `job_done`,
+`fuel_add`), checked on the server against the screen's companies and buses.
+
 ## McSween TV app (Android TV)
 
 An Android TV can run the office screen as its own app instead of a browser
@@ -299,6 +342,9 @@ office PC after the merge.
 | A TV's own browser pairs and shows a layout | Not simulated | Not yet checked |
 | Leave a display running overnight: no growing memory, one request per 15 s | Not simulated | Not yet checked (Task Manager → memory) |
 | iPad remote: Back, Next, Refresh TV, TV home, Screen off/on, Speak | Passed (browser) | Not yet checked |
+| Office tools screens on the real TV (briefing, check-ins, week, scoreboard, notices, due soon, fuel) | Passed (browser, made-up data) | Not yet checked |
+| Late bus flashes and is spoken in the McSween TV app | Flash passed (browser); speech not simulated | Not yet checked |
+| Wall iPad: assign, done, message drivers reach the tablet, fuel | Passed (browser + server tests) | Not yet checked |
 | Wall iPad: pair with a code, Guided Access, controls the TV, notes | Passed (browser) | Not yet checked |
 | Office hours: TV goes dark at closing and comes back in the morning | Server tests | Not yet checked |
 | Message from the wall iPad shows big on the TV and disappears | Passed (browser) | Not yet checked |

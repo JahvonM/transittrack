@@ -1,7 +1,7 @@
 {
   "name": "OfficeNote",
   "type": "object",
-  "description": "A note or to-do item shown on the office TV and edited from the iPad (Admin \u2192 Office displays). Server-only: read and written through officeDisplay.",
+  "description": "A note, to-do item or date (birthday, notice) shown on the office TV and edited from the iPad (Admin \u2192 Office displays, or the wall iPad). Server-only: read and written through officeDisplay.",
   "required": [
     "kind",
     "text"
@@ -15,8 +15,17 @@
       "type": "string",
       "enum": [
         "note",
-        "todo"
+        "todo",
+        "event"
       ]
+    },
+    "date": {
+      "type": "string",
+      "description": "Dates only (kind event): YYYY-MM-DD."
+    },
+    "repeat_yearly": {
+      "type": "boolean",
+      "description": "Dates only: comes round every year (birthdays, anniversaries)."
     },
     "text": {
       "type": "string",

@@ -24,6 +24,9 @@ describe("parseTvCommand", () => {
     expect(parseTvCommand("show the pickups")).toEqual({ type: "layout", layout: "pickups" });
     expect(parseTvCommand("what's coming up")).toEqual({ type: "layout", layout: "pickups" });
     expect(parseTvCommand("show the clock")).toEqual({ type: "layout", layout: "clock" });
+    for (const [said, layout] of [["show the briefing", "briefing"], ["who is in", "checkins"], ["show the week", "week"], ["scoreboard", "scoreboard"], ["birthdays", "notices"], ["what's due soon", "expiry"], ["show fuel", "fuel"]]) {
+      expect(parseTvCommand(said), said).toEqual({ type: "layout", layout });
+    }
     expect(describeTvAction({ type: "message", text: "x" })).toBe("Message on the TV");
     expect(parseTvCommand("take me to the home screen")).toEqual({ type: "command", command: "home" });
     expect(describeTvAction({ type: "command", command: "home" })).toBe("Going to the TV's home screen");

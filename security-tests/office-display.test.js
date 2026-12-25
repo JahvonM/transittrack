@@ -325,6 +325,27 @@ describe('pairing another screen', () => {
     expect((await feed(got.body.display_token)).status).toBe(401);
   });
 
+  it('keeps a paired screen signed in for 30 days after each update once half is gone, but not past revoking', async () => {
+    const d = await addDisplay({kind: 'paired', name: 'Lobby TV'});
+    const start = await pair();
+    await call({action: 'pair_approve', display_id: d.id, code: start.body.code}, 'admin-1');
+    const token = (await call({action: 'pair_poll', poll_secret: start.body.poll_secret}, null)).body.display_token;
+    const DAY = 24 * 60 * MIN;
+    const first = Date.parse(row(d.id).credential_expires_at);
+    expect(first).toBe(NOW + 30 * DAY);
+    vi.setSystemTime(NOW + 10 * DAY); // more than half left: nothing changes
+    expect((await feed(token)).status).toBe(200);
+    expect(Date.parse(row(d.id).credential_expires_at)).toBe(first);
+    vi.setSystemTime(NOW + 20 * DAY); // less than half left: renewed to a full 30 days
+    const renewed = await feed(token);
+    expect(renewed.status).toBe(200);
+    expect(Date.parse(renewed.body.access_until)).toBe(NOW + 50 * DAY);
+    expect(Date.parse(row(d.id).credential_expires_at)).toBe(NOW + 50 * DAY);
+    vi.setSystemTime(NOW + 60 * DAY); // a screen that was off for a month is not revived
+    await call({action: 'revoke', display_id: d.id}, 'admin-1');
+    expect((await feed(token)).status).toBe(401);
+  });
+
   it('refuses expired codes and a monitor-on-this-computer display', async () => {
     const w = await addDisplay();
     const p = await addDisplay({kind: 'paired'});
@@ -471,6 +492,8 @@ describe('the iPad remote and the McSween TV app', () => {
     expect(row(d.id).layout).toBe('calendar');
     expect(row(d.id).rotate).toBe(false);
     r = await call({action: 'command', display_id: d.id, command: 'previous'}, 'admin-1');
+    r = await call({action: 'command', display_id: d.id, command: 'previous'}, 'admin-1');
+    expect(row(d.id).layout).toBe('briefing'); // the first screen
     r = await call({action: 'command', display_id: d.id, command: 'previous'}, 'admin-1');
     expect(row(d.id).layout).toBe('todo'); // wraps round, no cameras chosen
     expect(c.tables.AuditLog.some((a) => /showing todo/.test(a.summary))).toBe(true);
@@ -726,6 +749,119 @@ describe('office hours, the pickups board and alerts', () => {
     const a = (await feed(token)).body.alerts;
     expect(a.maintenance_overdue_count).toBe(1);
     expect(a.inspections_failed_count).toBe(1);
+  });
+});
+
+describe('office tools from the wall iPad', () => {
+  const pairWall = async (d) => {
+    const start = await call({action: 'remote_pair_start'}, null);
+    await call({action: 'remote_pair_approve', display_id: d.id, code: start.body.code}, 'admin-1');
+    return (await call({action: 'remote_pair_poll', poll_secret: start.body.poll_secret}, null)).body.remote_token;
+  };
+  const wall = (token, body) => call({...body, remote_token: token}, null);
+  beforeEach(() => {
+    c.tables.Driver = [
+      {id: 'dr-a', company_id: 'a', full_name: 'Dana Driver', email: 'dana@test.invalid', phone: '+1 473 555 0101', username: 'dana', nfc_card_uid: 'NFC1'},
+      {id: 'dr-a2', company_id: 'a', full_name: 'Eli Driver', email: 'eli@test.invalid', phone: '+1 473 555 0102'},
+      {id: 'dr-b', company_id: 'b', full_name: 'Other Driver', email: 'o@test.invalid', phone: '+1 473 555 0199'},
+    ];
+    c.tables.GroupMessage = [];
+    c.tables.FuelEntry = [];
+  });
+
+  it('shows buses, today\'s jobs, late buses with the driver\'s phone, and nothing from other companies', async () => {
+    const d = await addDisplay();
+    const token = await pairWall(d);
+    const s = (await wall(token, {action: 'wall_state'})).body;
+    expect(s.buses.map((b) => b.id).sort()).toEqual(['bus-a', 'bus-a2']);
+    expect(s.buses.find((b) => b.id === 'bus-a')).toMatchObject({driver_name: 'Dana Driver', driver_phone: '+1 473 555 0101', shift_started_at: expect.any(String)});
+    expect(s.late.map((j) => j.id)).toEqual(['t1']);
+    expect(s.late[0]).toMatchObject({minutes_late: 20, bus: 'Bus A', driver_phone: '+1 473 555 0101'});
+    expect(s.jobs.map((j) => j.id)).toEqual(['t1', 't2']);
+    expect(s.assign.drivers.map((x) => x.id).sort()).toEqual(['dr-a', 'dr-a2']);
+    const text = JSON.stringify(s);
+    for (const secret of ['Other Driver', '0199', 'bus-b', 'NFC1', '1 Home Road', 'gate code', '+1473555', 'VIN123', '1234', '9999', 'credential']) expect(text, secret).not.toContain(secret);
+  });
+
+  it('messages one bus or every bus in its companies, on the drivers\' dispatch chat', async () => {
+    const d = await addDisplay();
+    const token = await pairWall(d);
+    expect((await wall(token, {action: 'drivers_message', text: '  '})).status).toBe(400);
+    expect((await wall(token, {action: 'drivers_message', text: 'Use the back road', vehicle_id: 'bus-b'})).status).toBe(404);
+    expect((await wall(token, {action: 'drivers_message', text: 'Road closed at <b>Grand Anse</b>'})).body.sent).toBe(1); // bus-a2 is out of service
+    expect(c.tables.GroupMessage).toHaveLength(1);
+    expect(c.tables.GroupMessage[0]).toMatchObject({vehicle_id: 'bus-a', channel: 'dispatch', sender_role: 'admin', sender_name: 'Office', text: 'Road closed at b Grand Anse /b', company_id: 'a'});
+  });
+
+  it('assigns a bus and driver of the job\'s own company, marks jobs done, and never touches other companies', async () => {
+    const d = await addDisplay();
+    const token = await pairWall(d);
+    expect((await wall(token, {action: 'job_assign', trip_id: 't2', driver_id: 'dr-a2'})).status).toBe(200);
+    expect(c.tables.Trip.find((t) => t.id === 't2')).toMatchObject({driver_name: 'Eli Driver', driver_email: 'eli@test.invalid'});
+    expect((await wall(token, {action: 'job_assign', trip_id: 't2', driver_id: 'dr-b'})).status).toBe(400);
+    expect((await wall(token, {action: 'job_assign', trip_id: 't2', vehicle_id: 'bus-b'})).status).toBe(400);
+    expect((await wall(token, {action: 'job_assign', trip_id: 't3', driver_id: 'dr-a'})).status).toBe(404);
+    expect((await wall(token, {action: 'job_done', trip_id: 't3'})).status).toBe(404);
+    expect((await wall(token, {action: 'job_done', trip_id: 't1'})).status).toBe(200);
+    expect(c.tables.Trip.find((t) => t.id === 't1')).toMatchObject({status: 'completed', completed_at: expect.any(String)});
+    expect((await wall(token, {action: 'job_done', trip_id: 't1'})).status).toBe(409);
+    expect(c.tables.Trip.find((t) => t.id === 't3').status).toBe('on_the_way');
+  });
+
+  it('logs fuel for its own buses and moves the odometer on', async () => {
+    const d = await addDisplay();
+    const token = await pairWall(d);
+    expect((await wall(token, {action: 'fuel_add', vehicle_id: 'bus-b', litres: 40})).status).toBe(400);
+    expect((await wall(token, {action: 'fuel_add', vehicle_id: 'bus-a', litres: 0})).status).toBe(400);
+    const r = await wall(token, {action: 'fuel_add', vehicle_id: 'bus-a', litres: '45.5', cost: '330', odometer: '12500'});
+    expect(r.status).toBe(200);
+    expect(c.tables.FuelEntry[0]).toMatchObject({vehicle_id: 'bus-a', litres: 45.5, cost: 330, odometer: 12500, company_id: 'a', entered_by_name: 'Wall remote'});
+    expect(c.tables.Vehicle.find((v) => v.id === 'bus-a').current_odometer).toBe(12500);
+    expect((await wall(token, {action: 'wall_state'})).body.fuel[0]).toMatchObject({bus: 'Bus A', litres: 45.5});
+  });
+
+  it('adds a date that comes round every year, and staff only see it through the screen', async () => {
+    const d = await addDisplay({layout: 'notices'});
+    const token = await pairWall(d);
+    expect((await wall(token, {action: 'notes_add', kind: 'event', text: "Dana's birthday"})).status).toBe(400);
+    expect((await wall(token, {action: 'notes_add', kind: 'event', text: "Dana's birthday", date: '1990-11-03', repeat_yearly: true})).status).toBe(200);
+    const screen = await openWindow(d.id);
+    const f = (await feed(screen)).body;
+    expect(f.dates).toEqual([expect.objectContaining({date: '2026-11-03', text: "Dana's birthday", kind: 'event', yearly: true})]);
+  });
+});
+
+describe('the new office screens', () => {
+  beforeEach(() => {
+    c.tables.Driver = [{id: 'dr-a', company_id: 'a', full_name: 'Dana Driver', email: 'dana@test.invalid', phone: '+1 473 555 0101'}];
+    c.tables.DriverDocument = [{id: 'doc1', company_id: 'a', driver_name: 'Dana Driver', kind: 'licence', expiry_date: '2026-11-20', document_number: 'DL-SECRET-9', file_uri: 'https://x/doc.pdf'}];
+    c.tables.FuelEntry = [];
+  });
+  for (const layout of ['briefing', 'checkins', 'week', 'scoreboard', 'notices', 'expiry', 'fuel']) {
+    it(`${layout}: sends only what the screen shows`, async () => {
+      const d = await addDisplay({layout});
+      const token = await openWindow(d.id);
+      const f = await feed(token);
+      expect(f.status).toBe(200);
+      const text = JSON.stringify(f.body);
+      for (const secret of ['555 0101', 'DL-SECRET-9', 'doc.pdf', '1 Home Road', 'gate code', '+1473555', 'Other Rider', 'B Guest', 'Other Driver']) expect(text, secret).not.toContain(secret);
+    });
+  }
+  it('check-ins show the driver on shift, and the expiry screen the licence', async () => {
+    const a = await addDisplay({layout: 'checkins'});
+    const fa = (await feed(await openWindow(a.id))).body;
+    expect(fa.checkins.drivers[0]).toMatchObject({name: 'Dana Driver', status: 'in', bus: 'Bus A'});
+    const b = await addDisplay({layout: 'expiry'});
+    const fb = (await feed(await openWindow(b.id))).body;
+    expect(fb.expiry.documents[0]).toMatchObject({who: 'Dana Driver', what: 'Driving licence', date: '2026-11-20', expired: false});
+    expect(fb.expiry.services_overdue).toBe(1);
+  });
+  it('the briefing takes over after opening when turned on', async () => {
+    // NOW is Sunday 12:00 in Grenada; open every day from 11:45 for 30 minutes of briefing.
+    const d = await addDisplay({layout: 'fleet', briefing_minutes: 30, office_hours: {on: true, days: [0, 1, 2, 3, 4, 5, 6], start: '11:45', end: '20:00'}});
+    const f = (await feed(await openWindow(d.id))).body;
+    expect(f.display.layout).toBe('briefing');
+    expect(f.briefing).toMatchObject({jobs_today: expect.any(Number), services_overdue: 1});
   });
 });
 
