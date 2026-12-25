@@ -245,6 +245,33 @@ export function newSignInEmail({ name = '', device = '', at = Date.now() }: { na
 // Sends one of these to one person, through Admin → Notifications. Returns
 // emailWithPolicy's result; an undeliverable address counts as skipped and
 // nothing is sent. Never throws for a delivery failure.
+// A hotel's month of staff transport (shared/hotelReport.ts), for its manager.
+const MONTH_NAME = (month: string) => new Date(month + '-15T12:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+export function hotelReportEmail({ hotel = '', report }: { hotel?: string; report: any }) {
+  const t = report?.totals || {};
+  const name = acctPlain(hotel, 80) || 'your staff';
+  const when = MONTH_NAME(report.month);
+  const rows: [string, string][] = [
+    ['Rides', String(t.rides ?? 0)],
+    ['Staff carried', String(t.riders ?? 0)],
+    ['Days with service', String(t.service_days ?? 0)],
+    ['Runs left on time', t.on_time_pct == null ? '' : `${t.on_time_pct}% of ${t.runs_timed} runs`],
+    ['No-shows', String(t.no_shows ?? 0)],
+    ['SOS and problems', String(t.problems ?? 0)],
+  ];
+  for (const b of (report?.buses || []).slice(0, 8)) rows.push([b.name, `${b.rides} rides${b.on_time_pct == null ? '' : `, ${b.on_time_pct}% on time`}`]);
+  return {
+    subject: `Staff transport for ${name}: ${when}`,
+    body: accountEmailHtml({
+      heading: `${when}: staff transport for ${name}`,
+      lines: ['Here is the month at a glance. Times come from the riders\' card taps on the bus.'],
+      rows,
+      note: (report?.problems || []).length ? `Problems this month: ${(report.problems || []).slice(0, 5).map((p: any) => `${p.date} ${p.bus || ''} ${p.type}`.replace(/\s+/g, ' ').trim()).join('; ')}.` : 'No SOS or problems this month.',
+      footer: 'Reply to this email with any questions.',
+    }),
+  };
+}
+
 export async function sendAccountEmail(base44: any, key: string, to: unknown, email: { subject: string; body: string } | null, { companyId = '' } = {}) {
   const address = deliverableEmail(to);
   if (!address || !email) return { sent: 0, failed: 0, skipped: 1, results: [] };
