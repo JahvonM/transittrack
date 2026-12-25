@@ -231,7 +231,15 @@ export default async function (req: Request) {
 
       if (action === 'feed') {
         if (now - (Date.parse(d.last_seen_at) || 0) > SEEN_WRITE_MS) await db.OfficeDisplay.update(d.id, { last_seen_at: iso(now) }).catch(() => {});
-        const head = { display: displaySettings(d), access_until: d.credential_expires_at, generated_at: iso(now), next_feed_ms: FEED_MS, poke_channel: await pokeChannel(d.credential_hash) };
+        // A paired screen keeps itself signed in: once less than half of its 30 days
+        // is left, each update that passes the checks above renews the full 30.
+        // Revoking, an admin losing their role, or a closed window still ends it.
+        let accessUntil = d.credential_expires_at;
+        if (d.kind === 'paired' && Date.parse(accessUntil) - now < PAIRED_TTL_MS / 2) {
+          accessUntil = iso(now + PAIRED_TTL_MS);
+          await db.OfficeDisplay.update(d.id, { credential_expires_at: accessUntil }).catch(() => { accessUntil = d.credential_expires_at; });
+        }
+        const head = { display: displaySettings(d), access_until: accessUntil, generated_at: iso(now), next_feed_ms: FEED_MS, poke_channel: await pokeChannel(d.credential_hash) };
         if (d.blanked) {
           if ((d.camera_sessions || []).length) await stopCameras(d, actor, 'screen blanked');
           return json({ ...head, blanked: true });
