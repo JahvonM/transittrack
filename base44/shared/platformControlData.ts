@@ -45,3 +45,14 @@ export function tabletHealth(device: any) {
   }
   return out;
 }
+
+/** Who an alert may be emailed: main admins and the IT support mailbox only. No one asked for means the acting owner. */
+export function alertRecipients(asked: unknown, adminEmails: string[], itSupport: string, owner: string) {
+  const allowed = new Set([...adminEmails, itSupport].map((e) => String(e).trim().toLowerCase()).filter(Boolean));
+  const wanted = Array.isArray(asked) && asked.length ? asked.map((e) => String(e).trim().toLowerCase()) : [String(owner).trim().toLowerCase()];
+  return [...new Set(wanted.filter((e) => allowed.has(e)))].slice(0, 5);
+}
+export function cleanAlertText(subject: unknown, text: unknown) {
+  const clean = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f<>]/g, ' ').trim().slice(0, n) : '');
+  return { subject: clean(subject, 120).replace(/[\r\n]+/g, ' '), text: clean(text, 4000) };
+}

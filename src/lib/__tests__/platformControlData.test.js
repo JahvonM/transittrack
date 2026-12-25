@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupErrors, monthUsage, tabletHealth } from "../../../base44/shared/platformControlData.ts";
+import { groupErrors, monthUsage, tabletHealth, alertRecipients, cleanAlertText } from "../../../base44/shared/platformControlData.ts";
 const now = Date.parse("2027-01-15T12:00:00Z"), at = (m) => new Date(now - m * 60000).toISOString();
 describe("platform control data", () => {
  it("groups open errors, counts people without exposing them, and lists ids", () => {
@@ -27,5 +27,11 @@ describe("platform control data", () => {
   expect(tabletHealth({ helper_health: { network_type: "wifi", free_storage_mb: 900, access_token: "secret", model: "x".repeat(200) }, app_health: { cellular_bars: 3 } }))
    .toMatchObject({ network_type: "wifi", free_storage_mb: 900, cellular_bars: 3 });
   expect(tabletHealth({ helper_health: { access_token: "secret" } })).toEqual({});
+ });
+ it("limits alert emails to main admins and IT support", () => {
+  expect(alertRecipients(["Owner@x.co", "stranger@evil.co", "it@x.co"], ["owner@x.co"], "it@x.co", "owner@x.co")).toEqual(["owner@x.co", "it@x.co"]);
+  expect(alertRecipients(undefined, ["owner@x.co"], "it@x.co", "Owner@x.co")).toEqual(["owner@x.co"]);
+  expect(alertRecipients(["stranger@evil.co"], ["owner@x.co"], "it@x.co", "owner@x.co")).toEqual([]);
+  const c = cleanAlertText("Hi\r\nBcc: x", "<b>hello</b>"); expect(c.subject).toBe("Hi Bcc: x"); expect(c.text).not.toMatch(/[<>]/);
  });
 });
