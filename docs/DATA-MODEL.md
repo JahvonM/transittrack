@@ -366,6 +366,9 @@ Table `company` · read and changed through entityAccess.
 | `signup_videos` | jsonb (list) | Videos the hotel's sign-up day iPads play while nobody is using them: [{ uri: storage://private/..., name, added_at }]. Changed only through functions signupKiosk. Not sent to the browser. |
 | `signup_staff_ids` | jsonb (list) | The hotel's staff numbers, for its sign-up iPads to check against (shared/signupRules.ts). Changed only through functions signupKiosk. Not sent to the browser. |
 | `signup_check` | text | Sign-up iPads and the staff number list: off, flag (someone not on it waits for the desk to approve them) or require (only people on it can sign up). One of: `off`, `flag`, `require`. Not sent to the browser. |
+| `report_email` | text | Where the hotel's monthly staff transport report goes on the 1st (functions hotelReports). Set in Staff schedule → Monthly report. Not sent to the browser. |
+| `report_auto` | boolean | Send last month's report to report_email on the 1st of each month. Not sent to the browser. |
+| `report_sent_month` | text | The last month ('YYYY-MM') whose report was emailed by itself, so each month goes once. Not sent to the browser. |
 | `signup_approval` | boolean | Every sign-up on the hotel's iPads waits for the desk to approve it. Not sent to the browser. |
 | `name` | text | Required. |
 | `logo_url` | text |  |

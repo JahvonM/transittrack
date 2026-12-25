@@ -105,9 +105,10 @@ async function admin(page) {
         const report = hotelMonth({ month: body.month, buses: data.buses, shifts: data.shifts, taps,
           exceptions: [{ kind: 'no_show', person_ref: 'user:ben', person_name: 'Ben Cole', at: `${body.month}-03T10:20:00Z` }],
           incidents: [{ type: 'breakdown', vehicle_name: 'White bus', occurred_at: `${body.month}-09T11:00:00Z`, details: 'Flat tyre near Grand Roy, spare bus sent.' }] });
-        return route.fulfill({ json: { company: data.company, report } });
+        return route.fulfill({ json: { company: data.company, report, settings: data.reportSettings || { email: '', auto: false, last_sent: '' } } });
       }
       if (body.action === 'email_month_report') return route.fulfill({ json: { ok: true } });
+      if (body.action === 'report_settings') { data.reportSettings = { email: body.email, auto: body.auto, last_sent: '' }; return route.fulfill({ json: { settings: data.reportSettings } }); }
       if (body.action === 'save_shift') {
         data.shifts = data.shifts.map((s) => (s.id === body.shift.id ? body.shift : s));
         return route.fulfill({ json: data });
@@ -390,7 +391,15 @@ test('the monthly report: a hotel\'s month to print or email', async ({ page }) 
   await expect(report).toContainText('Flat tyre near Grand Roy');
   await shot(page, 'hotel-report');
   await report.getByLabel('Email it to').fill('manager@spicebay.test');
-  await report.getByRole('button', { name: 'Send' }).click();
+  await report.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'email_month_report')).toMatchObject({ month: '2026-11', to: 'manager@spicebay.test' });
   await expect(page.getByText('Report sent to manager@spicebay.test').first()).toBeVisible();
+  // Every month, by itself.
+  const monthly = report.getByRole('region', { name: 'Send every month' });
+  await monthly.getByLabel('Monthly report email').fill('gm@spicebay.test');
+  await monthly.getByRole('button', { name: 'Send every month' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'report_settings')).toMatchObject({ email: 'gm@spicebay.test', auto: true });
+  await expect(monthly).toContainText("On the 1st of each month, last month's report goes to gm@spicebay.test.");
+  await monthly.getByRole('button', { name: 'Stop' }).click();
+  await expect.poll(() => calls.filter((c) => c.action === 'report_settings').at(-1)?.auto).toBe(false);
 });

@@ -638,7 +638,7 @@ function bearer(req: Request) {
 // functions with a token only the database holds, the way Base44's workflows
 // ran them as the app's owner. For these functions only, a good token is the
 // scheduler, an admin; anywhere else, or with a wrong token, it's nobody.
-const SCHEDULED_FUNCTIONS = new Set(['weeklyReport', 'maintenanceAlerts', 'inspectionAlerts', 'learnTravelTimes']);
+const SCHEDULED_FUNCTIONS = new Set(['weeklyReport', 'maintenanceAlerts', 'inspectionAlerts', 'learnTravelTimes', 'hotelReports']);
 const SCHEDULER: Row = { id: 'scheduler', email: 'scheduler@mcsweenstransport.com', full_name: 'McSween Transport scheduler', role: 'admin' };
 let servedFunction = '';
 

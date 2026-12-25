@@ -82,3 +82,45 @@ describe("staffSchedule month_report", () => {
     expect(sdk.emails.at(-1)).toMatchObject({ to: "manager@hotel.test", subject: expect.stringContaining("November 2026") });
   });
 });
+
+describe("sending the report every month", () => {
+  const setup = (role) => {
+    const sdk = mock(role);
+    sdk.tables.StaffShift = [{ ...shift, company_id: "a" }];
+    sdk.tables.StaffCheckIn = [];
+    sdk.tables.RideException = [];
+    sdk.tables.Incident = [];
+    const run = (fn) => async (body) => { const r = await load(fn, sdk).default(request(body)); return { status: r.status, body: await r.json() }; };
+    return { sdk, schedule: run("staffSchedule"), monthly: run("hotelReports") };
+  };
+  it("a hotel's manager turns it on for their hotel, with a real address", async () => {
+    const { sdk, schedule } = setup("company");
+    expect((await schedule({ action: "report_settings", email: "nope", auto: true })).status).toBe(400);
+    expect((await schedule({ action: "report_settings", email: "", auto: true })).status).toBe(400);
+    const r = await schedule({ action: "report_settings", email: "GM@Hotel.test", auto: true });
+    expect(r.body.settings).toEqual({ email: "gm@hotel.test", auto: true, last_sent: "" });
+    expect(sdk.tables.Company.find((c) => c.id === "a")).toMatchObject({ report_email: "gm@hotel.test", report_auto: true });
+    expect((await schedule({ action: "report_settings", company_id: "b", email: "x@hotel.test", auto: true })).status).toBe(403);
+    expect((await schedule({ action: "month_report", month: "2026-11" })).body.settings.auto).toBe(true);
+  });
+  it("sends last month's report once to each hotel that asked", async () => {
+    const { sdk, monthly } = setup("admin");
+    const a = sdk.tables.Company.find((c) => c.id === "a");
+    Object.assign(a, { report_email: "gm@hotel.test", report_auto: true });
+    const b = sdk.tables.Company.find((c) => c.id === "b");
+    Object.assign(b, { report_email: "other@hotel.test", report_auto: false });
+    const first = await monthly({});
+    expect(first.status).toBe(200);
+    expect(first.body.results).toEqual([expect.objectContaining({ company_id: "a", sent: true })]);
+    expect(sdk.emails.filter((e) => e.to === "gm@hotel.test")).toHaveLength(1);
+    expect(sdk.emails.some((e) => e.to === "other@hotel.test")).toBe(false);
+    expect(a.report_sent_month).toBe(first.body.month);
+    // The next day's run sends nothing new.
+    expect((await monthly({})).body.results).toEqual([]);
+    expect(sdk.emails.filter((e) => e.to === "gm@hotel.test")).toHaveLength(1);
+  });
+  it("is only for admins and the scheduler", async () => {
+    expect((await setup("company").monthly({})).status).toBe(401);
+    expect((await setup(null).monthly({})).status).toBe(401);
+  });
+});

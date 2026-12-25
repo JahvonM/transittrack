@@ -50,7 +50,7 @@ export const NOTIFICATION_TYPES = [
   { key: 'driver_request', channel: 'push', label: 'Day-off and swap requests', when: 'A driver asks for a day off or a shift swap.', audiences: ['admin'], perCompany: true },
   { key: 'request_decision', channel: 'push', label: 'Request answered', when: 'A day-off or swap request is approved or declined. Goes to that driver\'s phone.', audiences: ['driver'], perCompany: true },
   { key: 'crash_alert', channel: 'email', label: 'Crash alert', when: 'A screen in the app crashes. At most five emails an hour.', audiences: ['admin'] },
-  { key: 'hotel_report', channel: 'email', label: 'Monthly hotel report', when: 'The office emails a hotel its month of staff transport from Staff schedule → Monthly report: rides, runs on time, no-shows, SOS and problems.', audiences: [], perCompany: true },
+  { key: 'hotel_report', channel: 'email', label: 'Monthly hotel report', when: 'A hotel\'s month of staff transport (rides, runs on time, no-shows, SOS and problems), sent from Staff schedule → Monthly report, or by itself on the 1st to hotels set to Send every month.', audiences: [], perCompany: true },
   { key: 'weekly_report', channel: 'email', label: 'Weekly report', when: 'Once a week: trips, incidents, faults and maintenance.', audiences: ['admin'] },
   { key: 'maintenance_due', channel: 'email', label: 'Maintenance due', when: 'Servicing is due soon or overdue. Managers hear about their own company; mechanics about jobs assigned to them.', audiences: ['admin', 'company', 'mechanic'], perCompany: true },
   { key: 'inspection_reminder', channel: 'email', label: 'Inspection reminder', when: 'A recurring inspection is due soon or overdue.', audiences: ['admin', 'mechanic'] },

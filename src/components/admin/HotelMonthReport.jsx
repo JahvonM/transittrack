@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Mail, Printer, X } from "lucide-react";
+import { CalendarClock, Mail, Printer, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
@@ -9,7 +9,8 @@ import { previousMonth } from "../../../base44/shared/hotelReport.ts";
 
 // Admin → Staff schedule → Monthly report: a hotel's month of staff transport
 // on one page, to print, save as PDF or email to the hotel (functions
-// staffSchedule month_report; shared/hotelReport.ts works it out).
+// staffSchedule month_report; shared/hotelReport.ts works it out), and send
+// it by itself on the 1st of each month (report_settings, functions hotelReports).
 
 const errorText = (e, fallback) => e?.response?.data?.error || e?.message || fallback;
 const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -50,11 +51,18 @@ export default function HotelMonthReport({ company, call, onClose }) {
   const [error, setError] = useState("");
   const [to, setTo] = useState("");
   const [sending, setSending] = useState(false);
+  const [settings, setSettings] = useState(null);
+  const [autoEmail, setAutoEmail] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let live = true;
     setReport(null); setError("");
-    call({ action: "month_report", month }).then((r) => { if (live) setReport(r.report); }).catch((e) => { if (live) setError(errorText(e, "Couldn't make the report")); });
+    call({ action: "month_report", month }).then((r) => {
+      if (!live) return;
+      setReport(r.report);
+      if (r.settings) setSettings((prev) => { if (!prev) { setAutoEmail(r.settings.email || ""); setTo((t) => t || r.settings.email || ""); } return r.settings; });
+    }).catch((e) => { if (live) setError(errorText(e, "Couldn't make the report")); });
     return () => { live = false; };
   }, [month, call]);
   useEffect(() => {
@@ -70,6 +78,15 @@ export default function HotelMonthReport({ company, call, onClose }) {
     try { await call({ action: "email_month_report", month, to: to.trim() }); toast({ title: `Report sent to ${to.trim()}` }); }
     catch (err) { toast({ title: errorText(err, "The email didn't send"), variant: "destructive" }); }
     finally { setSending(false); }
+  };
+  const saveAuto = async (auto) => {
+    setSaving(true);
+    try {
+      const r = await call({ action: "report_settings", email: autoEmail.trim(), auto });
+      setSettings(r.settings);
+      toast({ title: auto ? `Every month, on the 1st, last month's report goes to ${r.settings.email}` : "The monthly email is off" });
+    } catch (err) { toast({ title: errorText(err, "Couldn't save that"), variant: "destructive" }); }
+    finally { setSaving(false); }
   };
   const t = report?.totals;
 
@@ -87,6 +104,16 @@ export default function HotelMonthReport({ company, call, onClose }) {
         <Button onClick={() => window.print()} disabled={!report}><Printer className="mr-2 h-4 w-4" />Print or save PDF</Button>
         <Button variant="outline" onClick={onClose}><X className="mr-2 h-4 w-4" />Close</Button>
       </div>
+      {settings && <section className="tt-no-print mx-auto mt-4 max-w-4xl rounded-xl border bg-card p-3" aria-label="Send every month">
+        <p className="flex items-center gap-1.5 font-semibold"><CalendarClock className="h-4 w-4" aria-hidden="true" />Send every month</p>
+        <p className="text-body-sm text-muted-foreground">{settings.auto ? `On the 1st of each month, last month's report goes to ${settings.email}.` : `Email ${company?.name || "the hotel"} last month's report by itself on the 1st of each month.`}{settings.last_sent ? ` Last sent: ${monthName(settings.last_sent)}.` : ""}</p>
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+          <label className="space-y-1"><span className="block text-body-sm font-semibold">Send to</span>
+            <Input type="email" value={autoEmail} onChange={(e) => setAutoEmail(e.target.value)} placeholder="manager@hotel.com" className="w-64" aria-label="Monthly report email" /></label>
+          <Button disabled={saving || !autoEmail.trim()} onClick={() => saveAuto(true)}>{saving ? "Saving…" : settings.auto ? "Save" : "Send every month"}</Button>
+          {settings.auto && <Button variant="outline" disabled={saving} onClick={() => saveAuto(false)}>Stop</Button>}
+        </div>
+      </section>}
       <article className="tt-print-sheet mx-auto max-w-4xl space-y-6 p-6 text-foreground">
         {error ? <p role="alert">{error}</p> : !report ? <div className="grid place-items-center py-16"><BusLoader label="Working out the month…" /></div> : <>
           <header className="border-b pb-3">
