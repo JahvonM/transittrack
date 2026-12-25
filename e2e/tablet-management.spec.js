@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { NATIVE_RELEASE } from "../base44/shared/nativeRelease.ts";
 
 async function setup(page, { managed = true, release = null, supportEnabled = false, kiosk = null, others = [] } = {}) {
   const controls = [], writes = [], support = [];
@@ -80,6 +81,18 @@ test("native update has its own deliberate admin request, with no client APK URL
   expect(writes).toHaveLength(0);
 });
 
+test("the main admin downloads the approved tablet app from Kiosk tablets", async ({ page }) => {
+  const { controls, writes } = await setup(page);
+  await page.goto("/admin/kiosks");
+  const box = page.getByRole("region", { name: "Tablet app" });
+  await expect(box).toContainText(`McSween Kiosk ${NATIVE_RELEASE.version_name} (build ${NATIVE_RELEASE.version_code})`);
+  await expect(box).toContainText(/\d+\.\d MB/);
+  const link = box.getByRole("link", { name: "Download" });
+  await expect(link).toHaveAttribute("href", NATIVE_RELEASE.url);
+  await expect(link).toHaveAttribute("download", `McSween-Kiosk-${NATIVE_RELEASE.version_name}-build-${NATIVE_RELEASE.version_code}.apk`);
+  await expect(box).toContainText("Request native update");
+  expect(controls).toHaveLength(0); expect(writes).toHaveLength(0);
+});
 test("remote viewing stays unavailable without service configuration", async ({ page }) => {
  await setup(page);
  await page.route("**/functions/v1/tabletSupport", r=>r.fulfill({json:{enabled:false}}));

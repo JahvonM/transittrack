@@ -156,7 +156,7 @@ export default function UsbDeviceSetup() {
           <div className="space-y-4">
             <div>
               <label htmlFor="kiosk-apk" className="block font-semibold">App file (.apk)</label>
-              <p className="text-caption text-muted-foreground">Usually in your Downloads folder, named like McSween-Kiosk-2.0-build-11-test.apk. Use a file made on your usual PC or by the Kiosk APK build on GitHub.</p>
+              <p className="text-caption text-muted-foreground">Download it from <b>Tablet app</b> above, then choose it here (named like McSween-Kiosk-2.6.0-build-19.apk). A file made on your usual PC or by the Kiosk APK build on GitHub works too.</p>
               <input id="kiosk-apk" type="file" accept=".apk,application/vnd.android.package-archive" className="mt-2 block w-full text-body-sm" onChange={(e) => setApk(e.target.files?.[0] || null)} />
             </div>
             <Button className="w-full" size="lg" onClick={setUp} disabled={!!busy || (!apk && !info.version)}>
