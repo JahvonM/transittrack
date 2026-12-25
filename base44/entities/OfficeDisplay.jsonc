@@ -147,10 +147,11 @@
       "type": "object",
       "properties": {
         "id": { "type": "string" },
-        "name": { "type": "string", "enum": ["refresh", "front", "home"] },
+        "name": { "type": "string", "enum": ["refresh", "front", "home", "open_app"] },
+        "app": { "type": "string" },
         "at": { "type": "string", "format": "date-time" }
       },
-      "description": "The iPad remote's last one-off command for this screen: refresh (reload the page), front (the McSween TV app comes back to the front) or home (the McSween TV app opens the TV's home screen). The screen runs each id once; ignored after 2 minutes."
+      "description": "The iPad remote's last one-off command for this screen: refresh (reload the page), front (the McSween TV app comes back to the front), home (the McSween TV app shows its home screen) or open_app (it opens the app 'app' on the TV). The screen runs each id once; ignored after 2 minutes."
     },
     "office_hours": {
       "type": "object",
@@ -176,6 +177,28 @@
         "until": { "type": "string", "format": "date-time" }
       },
       "description": "A message from the iPad shown big across the screen until 'until'."
+    },
+    "video": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "video_id": { "type": "string" },
+        "list": { "type": "string" },
+        "sound": { "type": "boolean" },
+        "until": { "type": "string", "format": "date-time" }
+      },
+      "description": "A YouTube video or playlist playing on the screen until 'until' (from the iPad)."
+    },
+    "tv_apps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "package": { "type": "string" },
+          "label": { "type": "string" }
+        }
+      },
+      "description": "Apps on a TV running the McSween TV app (package and name), reported by the TV, so the iPad can open them."
     },
     "briefing_minutes": {
       "type": "integer",

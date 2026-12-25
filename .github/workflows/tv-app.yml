@@ -99,10 +99,11 @@ jobs:
           badging=$("$tools/aapt2" dump badging "$apk")
           printf '%s\n' "$badging" | head -3
           for part in com.mcsweenstransport.tv LEANBACK_LAUNCHER android.software.leanback TvRemoteService TvBootReceiver \
-                      SYSTEM_ALERT_WINDOW FOREGROUND_SERVICE_SPECIAL_USE RECEIVE_BOOT_COMPLETED banner; do
+                      SYSTEM_ALERT_WINDOW FOREGROUND_SERVICE_SPECIAL_USE RECEIVE_BOOT_COMPLETED banner category.HOME TTS_SERVICE; do
             grep -q "$part" "$RUNNER_TEMP/manifest.txt" || { echo "::error::The TV app is missing $part"; exit 1; }
           done
-          for part in BIND_DEVICE_ADMIN BIND_ACCESSIBILITY_SERVICE category.HOME REQUEST_INSTALL_PACKAGES WRITE_SECURE_SETTINGS \
+          # It may be the TV's home screen (category.HOME), but never a device owner or installer.
+          for part in BIND_DEVICE_ADMIN BIND_ACCESSIBILITY_SERVICE REQUEST_INSTALL_PACKAGES WRITE_SECURE_SETTINGS QUERY_ALL_PACKAGES \
                       KioskBootReceiver KioskWatchdogService RearDashcam DriverLocationService DriverTrackingRecoveryReceiver \
                       ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION android.permission.CAMERA RECORD_AUDIO BLUETOOTH_SCAN \
                       FOREGROUND_SERVICE_LOCATION com.transittrack.kioskhelper; do

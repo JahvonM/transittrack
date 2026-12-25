@@ -27,6 +27,25 @@ final class TvRemotePolicy {
         return "front".equals(c.optString("name")) ? id : null;
     }
 
+    static final java.util.regex.Pattern APP = java.util.regex.Pattern.compile("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+$");
+
+    /**
+     * A command the app carries out itself while in the background: "front"
+     * (come back), "home" (our home screen) or "open_app" (another app on the
+     * TV, by package). Null if there's none, it was done, or it's malformed.
+     */
+    static JSONObject backgroundCommand(JSONObject answer, String lastId) {
+        if (answer == null) return null;
+        JSONObject c = answer.optJSONObject("command");
+        if (c == null) return null;
+        String id = c.optString("id", "");
+        if (id.isEmpty() || id.length() > 64 || id.equals(lastId)) return null;
+        String name = c.optString("name");
+        if ("front".equals(name) || "home".equals(name)) return c;
+        if ("open_app".equals(name) && APP.matcher(c.optString("app", "")).matches() && c.optString("app").length() <= 120) return c;
+        return null;
+    }
+
     /** Any new command id (so a later "front" isn't confused with an old refresh). */
     static String commandId(JSONObject answer) {
         JSONObject c = answer == null ? null : answer.optJSONObject("command");

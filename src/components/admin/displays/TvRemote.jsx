@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Bus, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, FileText, House, Inbox, IdCard, ListOrdered, Megaphone, Mic, MicOff,
   Moon, MonitorUp, NotebookPen, Plane, Power, Repeat, RotateCw, Users, Video, Wand2, Wrench, Radio,
-  Sunrise, UserCheck, CalendarRange, Trophy, Cake, FileWarning, Fuel, PartyPopper,
+  Sunrise, UserCheck, CalendarRange, Trophy, Cake, FileWarning, Fuel, PartyPopper, Youtube, AppWindow,
 } from "lucide-react";
+import { appFromSpeech, favourites } from "@/lib/tvCatalogue";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
 import { useToast } from "@/components/ui/use-toast";
@@ -52,7 +53,7 @@ const SECONDS = [30, 60, 120];
 const BUTTON = "flex min-h-[3.5rem] items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-border bg-background px-4 text-base font-semibold hover:bg-accent disabled:opacity-50 active:scale-[0.98]";
 const CHIP = "min-h-[44px] rounded-full border px-4 text-sm font-semibold";
 
-export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank, onRotation, onMessage, wall = false, className }) {
+export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank, onRotation, onMessage, onVideo, wall = false, className }) {
   const { toast } = useToast();
   const usable = displays.filter((d) => d.connected && d.status !== "revoked");
   const [listening, setListening] = useState(false);
@@ -68,7 +69,9 @@ export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank,
   const hasTimetable = (d.auto_schedule || []).length > 0;
   const off = d.blanked || !!d.asleep;
 
+  const apps = favourites(d.tv_apps || [], 12);
   const run = (a) => {
+    if (a.type === "app") return onCommand(d, "open_app", { app: a.app.package, label: a.app.label });
     if (a.type === "layout") return onShow(d, a.layout);
     if (a.type === "blank") return onBlank(d, a.blanked);
     if (a.type === "message") return onMessage?.(d, { text: a.text, minutes: 15 });
@@ -85,10 +88,12 @@ export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank,
     r.maxAlternatives = 3;
     r.onresult = (ev) => {
       const heard = [...(ev.results?.[0] || [])].map((x) => x.transcript);
-      const action = heard.map((h) => parseTvCommand(h, { hasCameras, hasTimetable })).find(Boolean);
+      // "Open YouTube" / "play Spotify": an app on the TV, before anything else.
+      const app = heard.map((h) => appFromSpeech(h, d.tv_apps || [])).find(Boolean);
+      const action = app ? { type: "app", app } : heard.map((h) => parseTvCommand(h, { hasCameras, hasTimetable })).find(Boolean);
       if (!action) { toast({ title: "Didn't catch that", description: `Heard "${heard[0] || ""}". Try "show the pickups" or "next screen".` }); return; }
       if (off && !["blank", "message"].includes(action.type)) { toast({ title: "The screen is off", description: 'Say "turn the screen on" first.' }); return; }
-      toast({ title: describeTvAction(action, labels), description: `Heard "${heard[0]}"` });
+      toast({ title: action.type === "app" ? `Opening ${action.app.label}` : describeTvAction(action, labels), description: `Heard "${heard[0]}"` });
       run(action);
     };
     r.onend = () => setListening(false);
@@ -135,6 +140,12 @@ export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank,
           </button>
         </div>
       )}
+      {d.video && (
+        <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/40 bg-primary/10 p-4">
+          <p className="min-w-0 flex-1 font-semibold"><Youtube className="mr-2 inline h-5 w-5 align-[-3px]" aria-hidden="true" />YouTube is playing on the TV until {clock(d.video.until)}</p>
+          <button type="button" disabled={busy} onClick={tap(() => onVideo?.(d, { clear: true }))} className={BUTTON}>Stop the video</button>
+        </div>
+      )}
       {d.message && (
         <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/40 bg-primary/10 p-4">
           <p className="min-w-0 flex-1 break-words font-semibold"><Megaphone className="mr-2 inline h-5 w-5 align-[-3px]" aria-hidden="true" />On the TV until {clock(d.message.until)}: {d.message.kind === "welcome" ? `Welcome, ${d.message.text}` : `“${d.message.text}”`}</p>
@@ -167,6 +178,7 @@ export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank,
         <button type="button" disabled={busy || off} onClick={tap(() => onCommand(d, "previous"))} className={BUTTON}><ChevronLeft className="h-5 w-5" aria-hidden="true" /> Back</button>
         <button type="button" disabled={busy || off} onClick={tap(() => onCommand(d, "next"))} className={BUTTON}>Next <ChevronRight className="h-5 w-5" aria-hidden="true" /></button>
         {onRotation && <button type="button" disabled={busy || off} aria-expanded={panel === "rotate"} onClick={tap(() => toggle("rotate"))} className={cn(BUTTON, panel === "rotate" && "border-primary")}><Repeat className="h-5 w-5" aria-hidden="true" /> Take turns</button>}
+        {onVideo && <button type="button" disabled={busy} aria-expanded={panel === "video"} onClick={tap(() => toggle("video"))} className={cn(BUTTON, panel === "video" && "border-primary")}><Youtube className="h-5 w-5" aria-hidden="true" /> YouTube</button>}
         {onMessage && <button type="button" disabled={busy} aria-expanded={panel === "message"} onClick={tap(() => toggle("message"))} className={cn(BUTTON, panel === "message" && "border-primary")}><Megaphone className="h-5 w-5" aria-hidden="true" /> Message</button>}
         <button type="button" disabled={busy || off} onClick={tap(() => onCommand(d, "refresh"))} className={BUTTON}><RotateCw className="h-5 w-5" aria-hidden="true" /> Refresh TV</button>
         <button type="button" disabled={busy} onClick={tap(() => onCommand(d, "front"))} className={BUTTON} title="Brings the McSween TV app back to the front of the TV"><MonitorUp className="h-5 w-5" aria-hidden="true" /> Show on TV</button>
@@ -179,8 +191,20 @@ export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank,
           </button>
         )}
       </div>
+      {apps.length > 0 && (
+        <div role="group" aria-label="Apps on the TV" className="mt-3 rounded-2xl border border-border bg-background p-3">
+          <p className="mb-2 flex items-center gap-2 text-body-sm font-semibold"><AppWindow className="h-4 w-4" aria-hidden="true" />Open on the TV</p>
+          <div className="flex flex-wrap gap-2">
+            {apps.map((a) => (
+              <button key={a.package} type="button" disabled={busy} onClick={tap(() => onCommand(d, "open_app", { app: a.package, label: a.label }))}
+                className={cn(CHIP, "border-border bg-card hover:bg-accent")}>{a.label}</button>
+            ))}
+          </div>
+        </div>
+      )}
       {panel === "rotate" && onRotation && <RotationPanel d={d} busy={busy} onRotation={onRotation} onDone={() => setPanel("")} />}
       {panel === "message" && onMessage && <MessagePanel d={d} busy={busy} onMessage={onMessage} onDone={() => setPanel("")} />}
+      {panel === "video" && onVideo && <VideoPanel d={d} busy={busy} onVideo={onVideo} onDone={() => setPanel("")} />}
       {speechSupported() && <p className="mt-2 text-body-sm text-muted-foreground">Tap Speak and say, for example, "show the pickups", "next screen", "message the bus is late" or "turn the screen off".</p>}
     </section>
   );
@@ -271,6 +295,35 @@ function MessagePanel({ d, busy, onMessage, onDone }) {
             className={cn(CHIP, minutes === m ? "border-primary bg-primary/10" : "border-border hover:bg-accent")}>{m < 60 ? `${m} min` : "1 hour"}</button>
         ))}
         <button type="submit" disabled={busy || !text.trim()} className={cn(BUTTON, "ml-auto border-primary bg-primary text-primary-foreground hover:bg-primary/90")}>{welcome ? "Show the welcome" : "Show on the TV"}</button>
+      </div>
+    </form>
+  );
+}
+
+// A YouTube link (a song, a playlist, a clip) to play on the office screen.
+function VideoPanel({ d, busy, onVideo, onDone }) {
+  const [url, setUrl] = useState("");
+  const [hours, setHours] = useState(2);
+  const paste = async () => { try { const t = await navigator.clipboard.readText(); if (t) setUrl(t.trim().slice(0, 300)); } catch { /* not allowed */ } };
+  return (
+    <form aria-label="YouTube on the TV" className="mt-3 rounded-2xl border border-border bg-background p-4" onSubmit={async (e) => {
+      e.preventDefault();
+      if (!url.trim()) return;
+      haptics.tap?.();
+      if (await onVideo(d, { url: url.trim(), hours })) { setUrl(""); onDone(); }
+    }}>
+      <label htmlFor="tv-video" className="mb-2 block font-semibold">YouTube link: a song, a playlist or a video</label>
+      <div className="flex gap-2">
+        <input id="tv-video" value={url} onChange={(e) => setUrl(e.target.value.slice(0, 300))} inputMode="url" placeholder="https://youtube.com/watch?v=…" className="min-h-[3.5rem] w-full rounded-xl border border-input bg-background px-3 text-base" />
+        <button type="button" onClick={paste} className={cn(BUTTON, "shrink-0")}>Paste</button>
+      </div>
+      <p className="mt-1 text-caption text-muted-foreground">In YouTube or YouTube Music on this iPad: Share → Copy link, then Paste here. It plays over the office screen, with sound in the McSween TV app.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="text-body-sm text-muted-foreground">For up to</span>
+        {[1, 2, 4, 8].map((h) => (
+          <button key={h} type="button" aria-pressed={hours === h} onClick={() => setHours(h)} className={cn(CHIP, hours === h ? "border-primary bg-primary/10" : "border-border hover:bg-accent")}>{h} {h === 1 ? "hour" : "hours"}</button>
+        ))}
+        <button type="submit" disabled={busy || !url.trim()} className={cn(BUTTON, "ml-auto border-primary bg-primary text-primary-foreground hover:bg-primary/90")}>Play on the TV</button>
       </div>
     </form>
   );

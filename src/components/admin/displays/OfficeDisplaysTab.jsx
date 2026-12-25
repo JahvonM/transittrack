@@ -310,14 +310,15 @@ export default function OfficeDisplaysTab() {
 
   // The remote's other buttons: Next/Back switch the screen, Refresh and
   // Show on TV are one-off commands the screen carries out once.
-  const command = async (d, name) => {
+  const command = async (d, name, extra = {}) => {
     setBusyId(d.id);
     try {
-      const r = await call("command", { display_id: d.id, command: name });
+      const r = await call("command", { display_id: d.id, command: name, ...(extra.app ? { app: extra.app } : {}) });
       replace(r.display);
       if (name === "refresh") toast({ title: `Refreshing ${d.name}`, description: "It reloads within a few seconds." });
       if (name === "front") toast({ title: `Bringing McSween TV to the front`, description: "Works on a TV running the McSween TV app." });
       if (name === "home") toast({ title: `Going to the TV's home screen`, description: "Works on a TV running the McSween TV app." });
+      if (name === "open_app") toast({ title: `Opening ${extra.label || "the app"} on ${d.name}` });
       await load();
       if (r.display?.layout === "cameras" && (name === "next" || name === "previous")) await act("camera_start", r.display);
     } catch (e) {
@@ -342,6 +343,18 @@ export default function OfficeDisplaysTab() {
     try {
       replace((await call("message", { display_id: d.id, ...opts })).display);
       toast({ title: opts.clear ? "Message taken down" : "Message on the TV", description: opts.clear ? undefined : opts.text });
+      await load();
+      return true;
+    } catch (e) {
+      toast({ title: "Couldn't do that", description: errorText(e, "Try again."), variant: "destructive" });
+      return false;
+    } finally { setBusyId(""); }
+  };
+  const video = async (d, opts) => {
+    setBusyId(d.id);
+    try {
+      replace((await call("video", { display_id: d.id, ...opts })).display);
+      toast({ title: opts.clear ? "Video stopped" : "Playing on the TV" });
       await load();
       return true;
     } catch (e) {
@@ -385,7 +398,7 @@ export default function OfficeDisplaysTab() {
           <Button size="sm" variant="outline" onClick={load}>Try again</Button>
         </div>
       )}
-      {data && <TvRemote displays={data.displays} busyId={busyId} onShow={show} onCommand={command} onBlank={blank} onRotation={rotation} onMessage={message} />}
+      {data && <TvRemote displays={data.displays} busyId={busyId} onShow={show} onCommand={command} onBlank={blank} onRotation={rotation} onMessage={message} onVideo={video} />}
       {data && <NotesPanel />}
       {data && <LiveBoards />}
       {data && !data.displays.length ? (

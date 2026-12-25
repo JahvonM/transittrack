@@ -1094,10 +1094,12 @@ An office monitor or TV showing a read-only operations view (Admin → Office di
 | `auto_schedule` | jsonb (list) | Timetable: from each time, the screen shows that layout (up to 8). Used while auto_on is true. |
 | `auto_on` | boolean | Follow the timetable. Turned off when someone picks a layout on the iPad remote; the Auto tile turns it back on. |
 | `blanked` | boolean |  |
-| `remote_command` | jsonb | The iPad remote's last one-off command for this screen: refresh (reload the page), front (the McSween TV app comes back to the front) or home (the McSween TV app opens the TV's home screen). The screen runs each id once; ignored after 2 minutes. |
+| `remote_command` | jsonb | The iPad remote's last one-off command for this screen: refresh (reload the page), front (the McSween TV app comes back to the front), home (the McSween TV app shows its home screen) or open_app (it opens the app 'app' on the TV). The screen runs each id once; ignored after 2 minutes. |
 | `office_hours` | jsonb | Outside these hours (office clock; days 0 = Sunday) the screen shows nothing and comes back by itself. |
 | `hours_skip_until` | timestamptz | Turned on by hand outside office hours: stays on until then (when the hours would turn it on anyway). |
 | `message` | jsonb | A message from the iPad shown big across the screen until 'until'. |
+| `video` | jsonb | A YouTube video or playlist playing on the screen until 'until' (from the iPad). |
+| `tv_apps` | jsonb (list) | Apps on a TV running the McSween TV app (package and name), reported by the TV, so the iPad can open them. |
 | `briefing_minutes` | bigint | Morning briefing: for this many minutes after the office opens (office hours' start) the screen shows the day at a glance. 0: off. |
 | `speak` | boolean | Read messages and late-bus alerts aloud on the TV. |
 | `remote_credential_hash` | text | SHA-256 of the wall iPad remote's credential (paired with a code). That iPad can control only this screen and the office notes. |

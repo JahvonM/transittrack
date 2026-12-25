@@ -41,8 +41,10 @@ function wallServer() {
       case "fuel_add": { const f = { id: `f${s.calls.length}`, bus: s.assign.buses.find((b) => b.id === body.vehicle_id).name, litres: Number(body.litres), cost: Number(body.cost), filled_at: new Date().toISOString() }; s.fuel = [f, ...s.fuel]; return { json: { ok: true, entry: f } }; }
       case "show": d.layout = body.layout; d.rotate = false; return { json: { display: d } };
       case "command": if (body.command === "next") d.layout = "calendar"; return { json: { display: d } };
+
       case "blank": d.blanked = body.blanked; if (!body.blanked) d.asleep = null; return { json: { display: d } };
       case "rotation": if (body.on === false) d.rotate = false; else Object.assign(d, { rotate: true, rotate_layouts: body.layouts, rotate_seconds: body.seconds }); return { json: { display: d } };
+      case "video": d.video = body.clear ? null : { id: "v1", video_id: "dQw4w9WgXcQ", list: null, sound: true, until: new Date(Date.now() + body.hours * 3_600_000).toISOString() }; return { json: { display: d } };
       case "message": d.message = body.clear ? null : { id: "m1", kind: body.kind || "message", text: body.text, until: new Date(Date.now() + body.minutes * 60_000).toISOString() }; return { json: { display: d } };
       case "notes_add": { const n = { id: `n${s.calls.length}`, kind: body.kind, text: body.text, done: false }; s.notes = [n, ...s.notes]; return { json: { note: n } }; }
       case "notes_update": { const n = s.notes.find((x) => x.id === body.note_id); n.done = body.done; return { json: { note: n } }; }
@@ -205,4 +207,23 @@ test("welcome a visitor from the message panel", async ({ page }) => {
   await remote.getByLabel("Who to welcome on Office TV").fill("The Coyaba Resort team");
   await remote.getByRole("button", { name: "Show the welcome" }).click();
   expect(server.calls.find((c) => c.action === "message")).toMatchObject({ kind: "welcome", text: "The Coyaba Resort team", minutes: 60 });
+});
+
+test("open an app on the TV and play YouTube from a link", async ({ page }) => {
+  const server = wallServer();
+  server.display.tv_apps = [{ package: "com.google.android.youtube.tv", label: "YouTube" }, { package: "com.spotify.tv.android", label: "Spotify" }, { package: "org.videolan.vlc", label: "VLC" }];
+  await open(page, server);
+  const remote = page.getByRole("region", { name: "TV remote" });
+  const apps = remote.getByRole("group", { name: "Apps on the TV" });
+  await expect(apps.getByRole("button")).toHaveText(["YouTube", "Spotify", "VLC"]);
+  await apps.getByRole("button", { name: "Spotify" }).click();
+  expect(server.calls.find((c) => c.action === "command" && c.command === "open_app")).toMatchObject({ app: "com.spotify.tv.android" });
+  await remote.getByRole("button", { name: "YouTube", exact: true, expanded: false }).click();
+  await remote.getByLabel("YouTube link: a song, a playlist or a video").fill("https://youtu.be/dQw4w9WgXcQ");
+  await remote.getByRole("button", { name: "1 hour" }).click();
+  await remote.getByRole("button", { name: "Play on the TV" }).click();
+  expect(server.calls.find((c) => c.action === "video")).toMatchObject({ url: "https://youtu.be/dQw4w9WgXcQ", hours: 1 });
+  await expect(remote.getByText(/YouTube is playing on the TV until/)).toBeVisible();
+  await remote.getByRole("button", { name: "Stop the video" }).click();
+  await expect(remote.getByText(/YouTube is playing on the TV until/)).toHaveCount(0);
 });

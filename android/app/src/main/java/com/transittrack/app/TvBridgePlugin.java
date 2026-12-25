@@ -91,6 +91,42 @@ public class TvBridgePlugin extends Plugin {
         call.resolve(r);
     }
 
+    // The home screen's app rows: name, package and picture of each app.
+    @PluginMethod
+    public void apps(PluginCall call) {
+        final boolean pictures = call.getBoolean("pictures", true);
+        new Thread(() -> {
+            JSObject r = new JSObject();
+            r.put("apps", TvApps.list(getContext(), pictures));
+            call.resolve(r);
+        }, "tv-apps").start();
+    }
+
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("opened", TvApps.open(getActivity(), call.getString("package", "")));
+        call.resolve(r);
+    }
+
+    // The TV's own settings (Wi-Fi, picture, sound, inputs).
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        boolean opened = false;
+        for (Intent i : new Intent[] { new Intent(Settings.ACTION_SETTINGS), new Intent("android.settings.SETTINGS") }) {
+            try { getActivity().startActivity(i); opened = true; break; } catch (Exception ignored) { }
+        }
+        JSObject r = new JSObject();
+        r.put("opened", opened);
+        call.resolve(r);
+    }
+
+    // Home pressed (when this app is the TV's home screen) or asked for from
+    // the iPad: the page shows the McSween home screen.
+    void homePressed() {
+        notifyListeners("home", new JSObject(), true);
+    }
+
     @PluginMethod
     public void openFrontSetting(PluginCall call) {
         String pkg = getContext().getPackageName();

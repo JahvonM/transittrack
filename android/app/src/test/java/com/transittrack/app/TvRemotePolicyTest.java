@@ -28,6 +28,16 @@ public class TvRemotePolicyTest {
         assertNull(TvRemotePolicy.commandId(answer(null, null)));
     }
 
+    @Test public void carriesOutOpenAppAndHomeInTheBackground() throws Exception {
+        JSONObject open = new JSONObject().put("command", new JSONObject().put("id", "c9").put("name", "open_app").put("app", "com.google.android.youtube.tv"));
+        assertEquals("com.google.android.youtube.tv", TvRemotePolicy.backgroundCommand(open, "").optString("app"));
+        assertNull(TvRemotePolicy.backgroundCommand(open, "c9"));
+        JSONObject bad = new JSONObject().put("command", new JSONObject().put("id", "c10").put("name", "open_app").put("app", "not a package; rm"));
+        assertNull(TvRemotePolicy.backgroundCommand(bad, ""));
+        assertEquals("home", TvRemotePolicy.backgroundCommand(answer("c11", "home"), "").optString("name"));
+        assertNull("refresh is the page's job", TvRemotePolicy.backgroundCommand(answer("c12", "refresh"), ""));
+    }
+
     @Test public void waitsBetweenThreeSecondsAndAMinute() throws Exception {
         assertEquals(15000, TvRemotePolicy.nextWait(answer(null, null)));
         assertEquals(4000, TvRemotePolicy.nextWait(new JSONObject().put("next_remote_ms", 4000)));
