@@ -5,12 +5,15 @@ import { forOperator } from '../_shared/operators.ts';
 import { isMainAdmin, hasMainAdminSwitch } from '../_shared/mainAdmin.ts';
 import { requestTabletControl } from '../_shared/tabletControlRequest.ts';
 import { groupErrors, monthUsage, tabletHealth } from '../_shared/platformControlData.ts';
+import { IT_SUPPORT_EMAIL } from '../_shared/contactEmails.ts';
+import { emailWithPolicy } from '../_shared/notificationPolicy.ts';
+import { alertRecipients, cleanAlertText } from '../_shared/platformControlData.ts';
 // What the owner's IT dashboard may DO in the bus app. It is reached with one long secret
 // (TT_PLATFORM_CONTROL_TOKEN) plus the email of a real main admin, who is recorded as the person who acted.
 // Only the named operations below exist: there is no way to run anything else. Every change goes into the
 // change history, wrong guesses are limited, and so is how many actions can be sent.
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-const OPS = ['list_tablets', 'tablet_action', 'list_users', 'set_user_disabled', 'list_errors', 'set_errors_status', 'list_audit', 'fleet_data'];
+const OPS = ['list_tablets', 'tablet_action', 'list_users', 'set_user_disabled', 'list_errors', 'set_errors_status', 'list_audit', 'fleet_data', 'send_alert'];
 const TABLET_ACTIONS = ['reboot', 'app_update']; // the rest of the tablet commands stay in Admin
 async function digest(value: string) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))); }
 async function sameSecret(given: string, expected: string) {
@@ -97,6 +100,21 @@ export default async function (req: Request) {
       const names = new Map(vehicles.map((v: any) => [v.id, v.name || v.registration || v.id]));
       const out = monthUsage(usage, Number(fleet?.allowance_gb) || 20);
       return reply({ ...out, vehicles: out.vehicles.map((v) => ({ ...v, name: names.get(v.vehicle_id) || v.vehicle_id })) });
+    }
+    if (b.operation === 'send_alert') {
+      // Alerts and the weekly summary go only to main admins and the IT support mailbox: never to an address the caller names freely.
+      const admins = (await db.User.list().catch(() => [])).filter((u: any) => isMainAdmin(u) && u.email);
+      const to = alertRecipients(b.to, admins.map((u: any) => u.email), IT_SUPPORT_EMAIL, actor.email);
+      const { subject, text } = cleanAlertText(b.subject, b.text);
+      if (!subject || !text) return reply({ error: 'Add a subject and a message' }, 400);
+      const base44 = client;
+      const delivery = await emailWithPolicy(base44, 'platform_alert', to.map((email: string) => ({ email })), async (a: any) => {
+        if (!(await reserveAttempt(client, 'platform-alert-emails', 30, 3_600_000).catch(() => false))) return { skipped: true };
+        return base44.asServiceRole.integrations.Core.SendEmail({ to: a.email, subject, body: text });
+      }, { title: subject });
+      const sent = delivery.sent;
+      if (sent) await audit('PlatformAlert', '', `Sent alert email to ${sent} ${sent === 1 ? 'person' : 'people'}: ${subject.slice(0, 80)}`);
+      return reply({ ok: sent > 0, sent, error: sent ? undefined : delivery.enabled === false ? 'IT dashboard alert emails are switched off in Admin → Notifications' : 'No email could be sent' }, sent ? 200 : 502);
     }
     // set_user_disabled
     if (!id(b.user_id) || typeof b.disabled !== 'boolean') return reply({ error: 'Choose a person' }, 400);

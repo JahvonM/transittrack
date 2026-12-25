@@ -79,5 +79,12 @@ describe("platform control (IT dashboard actions)",()=>{
   const d=(await f.call({operation:"fleet_data",...who})).body;
   expect(d.allowance_gb).toBe(20);expect(d.vehicles[0]).toMatchObject({vehicle_id:"bus-a",pct:20});
  });
+ it("sends alert emails only to the owner, other main admins and IT support",async()=>{
+  const f=fixture();const who={actor_email:f.me.email};const sent=f.c.emails.map?f.c.emails:[];const toList=()=>f.c.emails.map(m=>m.to);
+  const r=await f.call({operation:"send_alert",subject:"Tablets quiet",text:"3 tablets stopped reporting",to:[f.me.email,"stranger@evil.example"],...who});
+  expect(r.status).toBe(200);expect(toList()).toEqual([f.me.email.toLowerCase()]);
+  expect((await f.call({operation:"send_alert",subject:"",text:"x",...who})).status).toBe(400);
+  const none=await f.call({operation:"send_alert",subject:"x",text:"y",to:["stranger@evil.example"],...who});expect(none.status).toBe(502);expect(toList()).toHaveLength(1);
+ });
 });
 
