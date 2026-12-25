@@ -1,11 +1,11 @@
 import { base44 } from "@/api/base44Client";
-import { BOOKING_EMAIL } from "../../base44/shared/contactEmails.ts";
+import { BOOKING_EMAIL, BUSINESS_ADDRESS } from "../../base44/shared/contactEmails.ts";
 
 // The app support WhatsApp number and the business details (Admin ->
 // Settings). One public read per page load, shared by both; "" / empty
 // details when none are set or they can't be loaded.
 let pending = null;
-export const NO_BUSINESS = Object.freeze({ contact_email: BOOKING_EMAIL, contact_phone: "", business_address: "", cancel_free_hours: null, cancel_late_charge: "" });
+export const NO_BUSINESS = Object.freeze({ contact_email: BOOKING_EMAIL, contact_phone: "", business_address: BUSINESS_ADDRESS, cancel_free_hours: null, cancel_late_charge: "" });
 
 function loadSettings({ fresh = false } = {}) {
   if (!pending || fresh) {
@@ -20,8 +20,14 @@ export function loadSupportNumber(options) {
   return loadSettings(options).then((data) => (/^\d{7,15}$/.test(data?.whatsapp_number || "") ? data.whatsapp_number : ""));
 }
 
+// Saved details, with the company's own email and address where one is blank.
+const withDefaults = (saved) => {
+  const d = { ...NO_BUSINESS, ...(saved || {}) };
+  return { ...d, contact_email: d.contact_email || BOOKING_EMAIL, business_address: d.business_address || BUSINESS_ADDRESS };
+};
+
 export function loadBusinessDetails(options) {
-  return loadSettings(options).then((data) => ({ ...NO_BUSINESS, ...(data?.business || {}) }));
+  return loadSettings(options).then((data) => withDefaults(data?.business));
 }
 
 export async function saveSupportNumber(number) {
@@ -34,7 +40,7 @@ export async function saveSupportNumber(number) {
 
 export async function saveBusinessDetails(details) {
   const { data } = await base44.functions.invoke("appSupport", { action: "set_business", ...details });
-  const business = { ...NO_BUSINESS, ...(data?.business || {}) };
+  const business = withDefaults(data?.business);
   const before = await (pending || Promise.resolve({}));
   pending = Promise.resolve({ ...before, business });
   return business;

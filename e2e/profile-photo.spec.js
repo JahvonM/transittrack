@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { BOOKING_EMAIL } from '../base44/shared/contactEmails.ts';
+import { BOOKING_EMAIL, BUSINESS_ADDRESS } from '../base44/shared/contactEmails.ts';
 
 async function profile(page, failUpload = false) {
   const user = { id: 'test-person', role: 'driver', email: 'person@example.test', full_name: 'Test Person', photo_url: '/brand/icon-192.png' };
@@ -80,7 +80,8 @@ for (const path of ['/privacy', '/terms']) test(`${path} is readable signed out,
   await expect(page.locator('main').locator('a[href^="mailto:"]')).toHaveAttribute('href', `mailto:${BOOKING_EMAIL}`);
   await expect(page.locator('main').locator('a[href^="mailto:"]')).toHaveText(BOOKING_EMAIL);
   await expect(page.locator('main').locator('a[href^="tel:"], a[href*="wa.me"]')).toHaveCount(0);
-  await expect(page.locator('main')).not.toContainText('Address:');
+  // The company's address (shared/contactEmails.ts) until an admin saves another.
+  await expect(page.locator('main')).toContainText(`Address: ${BUSINESS_ADDRESS}`);
   await expect(page.locator('main')).not.toContainText('[COMPANY');
   await expect(page.locator('main')).not.toContainText('[CONTACT');
   await expect(page.locator('main')).not.toContainText('[RETENTION');
