@@ -9,7 +9,7 @@ import { changePassengerCompany, removePassenger } from './passengerCompany.ts';
 // can only ever reach their own hotel. Pickup spots and cards are saved with
 // nfcCards' own set_pickup and issue actions.
 //
-// Actions: signup_state · signup_claim · signup_app · signup_add · signup_import · signup_invite · signup_edit
+// Actions: signup_state · signup_claim · signup_app · signup_add · signup_import · signup_invite · signup_edit · signup_start_day · signup_end_day · signup_history
 //
 // Setup emails: adding someone with an email address can send them a
 // personal link to set up the app (signupInvites.ts); signup_invite sends
@@ -192,6 +192,36 @@ export async function signupDay(base44, user, body, { companyFilter, loadPeople,
       await audit(base44, user, { action: 'create', entity: 'SignupDay', record_id: day.id, page: '/admin/signup-day',
         summary: `Started sign-up day ${name} for ${company.name || 'the hotel'}` });
       return Response.json({ ok: true, day, previous });
+    }
+
+    // End the running day: its list goes to history, and the hotel's sign-up
+    // iPads are disconnected (they need a new QR for the next day).
+    case 'signup_end_day': {
+      if (!activeDay) return Response.json({ error: 'No sign-up day is running' }, { status: 409 });
+      const staff = await staffOf();
+      const [rows, tokens] = await Promise.all([helps(), sr.PushToken.list('-updated_date', 5000)]);
+      const members = await dayPeople(activeDay.id);
+      const memberRefs = new Set(members.map((row) => row.person_ref));
+      const people = peopleState(staff.filter((person) => memberRefs.has(signupRef(person))), rows, tokens);
+      const counts = dayTotals(people);
+      const endedAt = new Date(now).toISOString();
+      const membersByRef = new Map(members.map((row) => [row.person_ref, row]));
+      for (const snapshot of snapshotRows(activeDay, people)) {
+        const member = membersByRef.get(snapshot.person_ref);
+        if (member) await sr.SignupDayPerson.update(member.id, snapshot);
+      }
+      // Anyone still waiting for approval on an iPad is refused with the day.
+      for (const member of members.filter((row) => row.approval === 'waiting')) await sr.SignupDayPerson.update(member.id, { approval: 'refused', approval_by: helperName, approval_at: endedAt });
+      await sr.SignupDay.update(activeDay.id, { active: false, ended_at: endedAt, ...counts });
+      let ipads = 0;
+      for (const device of (await sr.KioskDevice.filter({ company_id: companyId, kiosk_type: 'signup' }, '-created_date', 200)).filter((d) => d.company_id === companyId && d.kiosk_type === 'signup' && d.status === 'active')) {
+        await sr.KioskDevice.update(device.id, { status: 'revoked', paired: false, signup_live: null });
+        for (const c of await sr.DeviceCredential.filter({ device_id: device.id }, '-issued_at', 10)) await sr.DeviceCredential.delete(c.id);
+        if (device.paired) ipads++;
+      }
+      await audit(base44, user, { action: 'update', entity: 'SignupDay', record_id: activeDay.id, page: '/admin/signup-day',
+        summary: `Ended sign-up day ${activeDay.name || ''} for ${company.name || 'the hotel'}${ipads ? `, disconnected ${ipads} iPad${ipads === 1 ? '' : 's'}` : ''}` });
+      return Response.json({ ok: true, day: { ...activeDay, active: false, ended_at: endedAt, ...counts }, ipads });
     }
 
     case 'signup_history': {

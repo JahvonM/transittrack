@@ -4,6 +4,7 @@ import { retry429 } from '../_shared/retry429.ts';
 import { reserveAttempt } from '../_shared/atomicOps.ts';
 import { isMainAdmin, MAIN_ADMINS_ONLY } from '../_shared/mainAdmin.ts';
 import { sameOperator } from '../_shared/operators.ts';
+import { cleanCheck, cleanStaffIds, PHOTO_WINDOW_MS, SIGNUP_CONNECTION_MS, SIGNUPS_PER_HOUR, signupDecision } from '../_shared/signupRules.ts';
 
 // Sign-up day iPads (KioskDevice kiosk_type "signup"). Hotel staff sign
 // themselves up on an iPad at the sign-up table; the admin's PC sees what is
@@ -14,12 +15,21 @@ import { sameOperator } from '../_shared/operators.ts';
 //   { action: 'list', company_id }               -> { kiosks: [{ id, label, online, live, screen }] }
 //   { action: 'screen', device_id, screen }      -> show { kind: 'none'|'company_code'|'join_qr'|'message'|'start'|'lock', text }
 //   { action: 'remove', device_id }              -> stop the iPad (it has to be connected again)
+//   { action: 'approve', person_id, approve }    -> let a waiting sign-up go ahead, or refuse it
+//   { action: 'rules', company_id } / { action: 'save_rules', company_id, check, approval, staff_ids }
+//                                                -> the hotel's staff number list and approval setting (shared/signupRules.ts)
+//
+// The iPads only sign people up while the hotel has a sign-up day running,
+// at most SIGNUPS_PER_HOUR each, and stay connected SIGNUP_CONNECTION_MS.
 //   { action: 'videos', company_id }             -> the videos the hotel's iPads play when nobody is using them
 //   { action: 'video_add', company_id, file_uri, name } / { action: 'video_remove', company_id, uri }
 // iPad (device_id + device_token from pairKioskDevice):
 //   { action: 'state' }                          -> { hotel, screen, videos: [short-lived links] }
 //   { action: 'live', step, draft, help }        -> what is on its screen now, for the admin's live view (help: they tapped Call the desk)
-//   { action: 'register', name, email, phone, employee_id } -> { person_ref, sign_in_code | existing, company_code }
+//   { action: 'register', name, email, phone, employee_id } -> { person_ref, sign_in_code | existing, company_code, photo }
+//                                                 or { waiting: true } when the desk has to approve them first
+//   { action: 'check', person_ref }              -> { waiting } | { refused } | the register reply, once approved
+//   { action: 'photo', person_ref, photo_data }  -> their photo, for the account this iPad has just made
 //   { action: 'pickup', person_ref, pickup_name, pickup_lat, pickup_lng }
 // Anyone (the phone's sign-in screen):
 //   { action: 'redeem', code }                   -> { token_hash } (verifyOtp, type 'magiclink')
@@ -36,6 +46,8 @@ const PAIR_MS = 15 * 60_000;
 // Uploaded through the app to the private area (integrations UploadPrivateFile).
 const VIDEO_URI = /^storage:\/\/private\/uploads\/\d{4}-\d{2}\/[0-9a-f-]{36}\.(mp4|m4v|mov|webm)$/i;
 const MAX_VIDEOS = 10;
+// A photo from the iPad, made small on the iPad first.
+const MAX_PHOTO_BYTES = 600 * 1024;
 // Replies turn stored private files into signed links, so the upload's reply
 // (and the video list) hands the browser a link like
 // <project>/storage/v1/object/sign/private/uploads/…?token=…. Back to the
@@ -102,6 +114,8 @@ async function pairedSignupIpad(db: any, body: any) {
  if (!device || device.kiosk_type !== 'signup' || !device.paired || device.status !== 'active' || !device.company_id) return null;
  const credential = (await retry429(async () => db.DeviceCredential.filter({ device_id: device.id }, '-issued_at', 1)))[0];
  if (!credential || !(Date.parse(credential.expires_at) > Date.now())) return null;
+ // A sign-up iPad stays connected for a few days, then needs a new QR.
+ if (!(Date.now() - Date.parse(credential.issued_at) < SIGNUP_CONNECTION_MS)) return null;
  if (credential.company_id !== device.company_id || credential.kiosk_type !== 'signup') return null;
  if (!sameDigest(credential.pairing_code_hash, await digest(device.pairing_code || ''))) return null;
  return sameDigest(credential.token_hash, await digest(token)) ? device : null;
@@ -118,6 +132,82 @@ async function mayRunHotel(db: any, user: any, companyId: string) {
  if (user.role !== 'company') return false;
  const rows = await retry429(async () => db.CompanyMembership.filter({ user_id: user.id, company_id: companyId, scope: 'manager', active: true }, '-updated_date', 20));
  return rows.some((r: any) => r.company_id === companyId && r.active && (!r.expires_at || Date.parse(r.expires_at) > Date.now()));
+}
+
+// The hotel's running sign-up day, if any.
+async function activeDayOf(db: any, companyId: string) {
+ const days = (await retry429(async () => db.SignupDay.filter({ company_id: companyId, active: true }, '-started_at', 5)))
+  .filter((day: any) => day.company_id === companyId && day.active)
+  .sort((a: any, b: any) => Date.parse(b.started_at) - Date.parse(a.started_at));
+ return days[0] || null;
+}
+async function dayRowOf(db: any, company: any, day: any, email: string) {
+ return (await retry429(async () => db.SignupDayPerson.filter({ company_id: company.id, signup_day_id: day.id, person_ref: 'email:' + email }, '-created_date', 5)))
+  .find((p: any) => p.company_id === company.id && p.signup_day_id === day.id && p.person_ref === 'email:' + email) || null;
+}
+// Their row on the day's list, made or updated.
+async function saveDayRow(db: any, company: any, day: any, person: any, extra: any = {}) {
+ const patch = { person_name: person.name, email: person.email, phone: person.phone || '', employee_id: person.employee_id || '', ...extra };
+ const row = await dayRowOf(db, company, day, person.email);
+ if (row) return retry429(async () => db.SignupDayPerson.update(row.id, patch));
+ try {
+  return await retry429(async () => db.SignupDayPerson.create({ company_id: company.id, signup_day_id: day.id, person_ref: 'email:' + person.email, ...patch }));
+ } catch (error) {
+  const again = await dayRowOf(db, company, day, person.email);
+  if (!again) throw error;
+  return retry429(async () => db.SignupDayPerson.update(again.id, patch));
+ }
+}
+
+// A sign-up that goes ahead: their entry on the hotel's list, the day's
+// list, and an account with a one-time sign-in code unless they have one.
+async function finishSignup(db: any, device: any, company: any, day: any, person: any) {
+ const { name, email, phone, employee_id: employeeId } = person;
+ const contacts = (await retry429(async () => db.Contact.filter({ company_id: company.id }, '-updated_date', 5000)))
+  .filter((c: any) => c.company_id === company.id && ['staff', 'passenger'].includes(c.type || 'staff') && emailOf(c.email) === email);
+ let contact = contacts[0];
+ if (contact) await retry429(async () => db.Contact.update(contact.id, { name, phone: phone || contact.phone || '', employee_id: employeeId || contact.employee_id || '' }));
+ else contact = await retry429(async () => db.Contact.create({ name, email, phone, employee_id: employeeId, type: 'staff', company_id: company.id, company_name: company.name || '' }));
+ const doneAt = new Date().toISOString();
+ const row = await saveDayRow(db, company, day, { name, email, phone: phone || contact.phone || '', employee_id: employeeId || contact.employee_id || '' }, { kiosk_device_id: device.id, kiosk_done_at: doneAt });
+ const result: any = { ok: true, person_ref: 'email:' + email, company_code: company.access_code || '' };
+ let accountId = '';
+ // An account for them, unless they have one already.
+ const existing = (await retry429(async () => db.User.filter({ email }, '-updated_date', 5))).filter((u: any) => emailOf(u.email) === email);
+ if (existing.length) {
+  result.existing = true;
+ } else {
+  const api = adminApi();
+  let created = false;
+  if (api) {
+   const res = await fetch(api.url + '/auth/v1/admin/users', { method: 'POST', headers: api.headers, redirect: 'error', signal: AbortSignal.timeout(15000), body: JSON.stringify({ email, email_confirm: true, user_metadata: { full_name: name } }) });
+   await res.body?.cancel().catch(() => {});
+   created = res.ok;
+   if (!res.ok) result.existing = res.status === 422; // a sign-in with this email already exists
+  }
+  // The new sign-in makes its app account (link_app_user); give it a moment.
+  let account = null;
+  for (let i = 0; created && !account && i < 5; i++) {
+   account = (await retry429(async () => db.User.filter({ email }, '-updated_date', 5))).find((u: any) => emailOf(u.email) === email) || null;
+   if (!account) await new Promise((r) => setTimeout(r, 400));
+  }
+  if (account) {
+   if (!['admin', 'company', 'driver', 'mechanic'].includes(account.role)) {
+    await retry429(async () => db.User.update(account.id, { role: 'staff', full_name: name, display_name: name, phone }));
+    await retry429(async () => db.CompanyMembership.create({ user_id: account.id, company_id: company.id, scope: 'passenger', active: true, code_hash: await digest(company.access_code || '') }));
+    const code = randomFrom(CODE_ALPHABET, 8);
+    await retry429(async () => db.VerificationGrant.create({ token_hash: await digest(code), purpose: CODE_PURPOSE, subject: 'user:' + account.id, member_user_id: account.id, company_id: company.id, device_id: device.id, expires_at: new Date(Date.now() + CODE_TTL_MS).toISOString() }));
+    result.sign_in_code = shownCode(code);
+    accountId = account.id;
+   }
+  } else if (!result.existing) result.account_later = true; // they make one on their phone; the list links it
+ }
+ await retry429(async () => db.AuditLog.create({ action: 'create', entity: 'Contact', record_id: contact.id, page: '/signup-kiosk', actor_email: '', actor_name: device.label || 'Sign-up iPad', actor_role: 'kiosk', summary: `Sign-up iPad: ${name} signed up for ${company.name || 'the hotel'}${result.sign_in_code ? ', account made' : ''}` })).catch(() => {});
+ if (result.sign_in_code && accountId) {
+  await retry429(async () => db.SignupDayPerson.update(row.id, { kiosk_account_id: accountId }));
+  result.photo = true;
+ }
+ return result;
 }
 
 function kioskView(d: any) {
@@ -162,7 +252,7 @@ export default async function(req: Request) {
   }
 
   // ---------- the iPad ----------
-  if (['state', 'live', 'register', 'pickup'].includes(action)) {
+  if (['state', 'live', 'register', 'check', 'photo', 'pickup'].includes(action)) {
    const device = await pairedSignupIpad(db, body);
    if (!device) return fail(401, 'This iPad is not connected. Scan a new QR from the admin screen.', { code: 'NOT_PAIRED' });
    const company = await retry429(async () => db.Company.get(device.company_id)).catch(() => null);
@@ -175,7 +265,8 @@ export default async function(req: Request) {
     const shows = ['company_code', 'join_qr'].includes(screen.kind);
     // The videos change rarely: only every few minutes, or when asked (with_videos).
     const videos = body.with_videos ? await signedVideos(base44, company) : undefined;
-    return Response.json({ hotel: { name: company.name || '', logo_url: company.logo_url || '' }, screen: { ...screen, company_code: shows ? company.access_code || '' : undefined }, videos, videos_at: videosOf(company).map((v: any) => v.added_at || '').join('|') });
+    const open = !!(await activeDayOf(db, company.id));
+    return Response.json({ open, hotel: { name: company.name || '', logo_url: company.logo_url || '' }, screen: { ...screen, company_code: shows ? company.access_code || '' : undefined }, videos, videos_at: videosOf(company).map((v: any) => v.added_at || '').join('|') });
    }
 
    if (action === 'live') {
@@ -189,63 +280,54 @@ export default async function(req: Request) {
     const name = text(body.name, 120), email = emailOf(body.email), phone = text(body.phone, 40), employeeId = text(body.employee_id, 40);
     if (!name) return fail(400, 'Type your name');
     if (!email) return fail(400, 'Type your email address');
-    // Their entry on the hotel's sign-up list (the same record Sign-up day adds).
-    const contacts = (await retry429(async () => db.Contact.filter({ company_id: company.id }, '-updated_date', 5000)))
-     .filter((c: any) => c.company_id === company.id && ['staff', 'passenger'].includes(c.type || 'staff') && emailOf(c.email) === email);
-    let contact = contacts[0];
-    if (contact) await retry429(async () => db.Contact.update(contact.id, { name, phone: phone || contact.phone || '', employee_id: employeeId || contact.employee_id || '' }));
-    else contact = await retry429(async () => db.Contact.create({ name, email, phone, employee_id: employeeId, type: 'staff', company_id: company.id, company_name: company.name || '' }));
-    const activeDays = (await retry429(async () => db.SignupDay.filter({ company_id: company.id, active: true }, '-started_at', 5)))
-     .filter((day: any) => day.company_id === company.id && day.active)
-     .sort((a: any, b: any) => Date.parse(b.started_at) - Date.parse(a.started_at));
-    if (activeDays[0]) {
-     const members = (await retry429(async () => db.SignupDayPerson.filter({ company_id: company.id, signup_day_id: activeDays[0].id }, '-created_date', 10)))
-      .filter((person: any) => person.company_id === company.id && person.signup_day_id === activeDays[0].id);
-     if (!members.some((person: any) => person.person_ref === 'email:' + email)) {
-      try {
-       await retry429(async () => db.SignupDayPerson.create({
-        company_id: company.id, signup_day_id: activeDays[0].id, person_ref: 'email:' + email,
-        person_name: name, email, phone: phone || contact.phone || '', employee_id: employeeId || contact.employee_id || '',
-       }));
-      } catch (error) {
-       const existing = (await retry429(async () => db.SignupDayPerson.filter({ company_id: company.id, signup_day_id: activeDays[0].id }, '-created_date', 10)))
-        .some((person: any) => person.company_id === company.id && person.signup_day_id === activeDays[0].id && person.person_ref === 'email:' + email);
-       if (!existing) throw error;
-      }
-     }
+    // Only while the hotel has a sign-up day running (Admin → Sign-up day).
+    const day = await activeDayOf(db, company.id);
+    if (!day) return fail(409, "Sign-up isn't open right now. Please see the desk.", { code: 'DAY_CLOSED' });
+    const decision = signupDecision(company, employeeId);
+    if (decision.outcome === 'refuse') return fail(403, `Your staff number isn't on ${company.name || 'the hotel'}'s list. Check it, or tap Call the desk.`, { code: 'NOT_ON_LIST' });
+    // A lost or misused iPad can't make hundreds of accounts.
+    if (!(await reserveAttempt(base44, 'signup-ipad:' + device.id, SIGNUPS_PER_HOUR, 3600_000))) return fail(429, 'This iPad has signed up a lot of people this hour. Please see the desk.', { code: 'TOO_MANY' });
+    const person = { name, email, phone, employee_id: employeeId };
+    if (decision.outcome === 'wait') {
+     // Nothing is made until the desk approves: the iPad waits (action check).
+     await saveDayRow(db, company, day, person, { approval: 'waiting', approval_reason: decision.reason, approval_by: '', approval_at: null, kiosk_device_id: device.id, kiosk_account_id: '', kiosk_done_at: null });
+     await retry429(async () => db.AuditLog.create({ action: 'create', entity: 'SignupDayPerson', page: '/signup-kiosk', actor_email: '', actor_name: device.label || 'Sign-up iPad', actor_role: 'kiosk', summary: `Sign-up iPad: ${name} is waiting for approval at ${company.name || 'the hotel'}` })).catch(() => {});
+     return Response.json({ ok: true, waiting: true, person_ref: 'email:' + email });
     }
-    const result: any = { ok: true, person_ref: 'email:' + email, company_code: company.access_code || '' };
-    // An account for them, unless they have one already.
-    const existing = (await retry429(async () => db.User.filter({ email }, '-updated_date', 5))).filter((u: any) => emailOf(u.email) === email);
-    if (existing.length) {
-     result.existing = true;
-    } else {
-     const api = adminApi();
-     let created = false;
-     if (api) {
-      const res = await fetch(api.url + '/auth/v1/admin/users', { method: 'POST', headers: api.headers, redirect: 'error', signal: AbortSignal.timeout(15000), body: JSON.stringify({ email, email_confirm: true, user_metadata: { full_name: name } }) });
-      await res.body?.cancel().catch(() => {});
-      created = res.ok;
-      if (!res.ok) result.existing = res.status === 422; // a sign-in with this email already exists
-     }
-     // The new sign-in makes its app account (link_app_user); give it a moment.
-     let account = null;
-     for (let i = 0; created && !account && i < 5; i++) {
-      account = (await retry429(async () => db.User.filter({ email }, '-updated_date', 5))).find((u: any) => emailOf(u.email) === email) || null;
-      if (!account) await new Promise((r) => setTimeout(r, 400));
-     }
-     if (account) {
-      if (!['admin', 'company', 'driver', 'mechanic'].includes(account.role)) {
-       await retry429(async () => db.User.update(account.id, { role: 'staff', full_name: name, display_name: name, phone }));
-       await retry429(async () => db.CompanyMembership.create({ user_id: account.id, company_id: company.id, scope: 'passenger', active: true, code_hash: await digest(company.access_code || '') }));
-       const code = randomFrom(CODE_ALPHABET, 8);
-       await retry429(async () => db.VerificationGrant.create({ token_hash: await digest(code), purpose: CODE_PURPOSE, subject: 'user:' + account.id, member_user_id: account.id, company_id: company.id, device_id: device.id, expires_at: new Date(Date.now() + CODE_TTL_MS).toISOString() }));
-       result.sign_in_code = shownCode(code);
-      }
-     } else if (!result.existing) result.account_later = true; // they make one on their phone; the list links it
-    }
-    await retry429(async () => db.AuditLog.create({ action: 'create', entity: 'Contact', record_id: contact.id, page: '/signup-kiosk', actor_email: '', actor_name: device.label || 'Sign-up iPad', actor_role: 'kiosk', summary: `Sign-up iPad: ${name} signed up for ${company.name || 'the hotel'}${result.sign_in_code ? ', account made' : ''}` })).catch(() => {});
-    return Response.json(result);
+    return Response.json(await finishSignup(db, device, company, day, person));
+   }
+
+   // The iPad waiting for the desk: still waiting, refused, or approved (then
+   // the sign-up finishes here and its codes come back, once).
+   if (action === 'check') {
+    const email = String(body.person_ref || '').startsWith('email:') ? emailOf(String(body.person_ref).slice(6)) : '';
+    const day = email ? await activeDayOf(db, company.id) : null;
+    const row = day ? await dayRowOf(db, company, day, email) : null;
+    if (!row || row.kiosk_device_id !== device.id || !row.approval) return fail(404, 'Start again', { code: 'GONE' });
+    if (row.approval === 'waiting') return Response.json({ waiting: true });
+    if (row.approval === 'refused') return Response.json({ refused: true });
+    if (row.kiosk_done_at) return Response.json({ done: true, person_ref: 'email:' + email, company_code: company.access_code || '' });
+    await retry429(async () => db.SignupDayPerson.update(row.id, { kiosk_done_at: now.toISOString() }));
+    return Response.json(await finishSignup(db, device, company, day, { name: row.person_name || '', email, phone: row.phone || '', employee_id: row.employee_id || '' }));
+   }
+
+   // Their photo, taken on the iPad, for the account this iPad has just made.
+   if (action === 'photo') {
+    const email = String(body.person_ref || '').startsWith('email:') ? emailOf(String(body.person_ref).slice(6)) : '';
+    const day = email ? await activeDayOf(db, company.id) : null;
+    const row = day ? await dayRowOf(db, company, day, email) : null;
+    if (!row || row.kiosk_device_id !== device.id || !row.kiosk_account_id || !(Date.now() - Date.parse(row.kiosk_done_at) < PHOTO_WINDOW_MS)) return fail(403, 'Add your photo in the app instead');
+    const data = String(body.photo_data || '').replace(/^data:image\/jpeg;base64,/, '');
+    if (!data || data.length > Math.ceil(MAX_PHOTO_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]+=*$/.test(data)) return fail(413, 'That photo is too large. Take it again.');
+    let bytes: Uint8Array;
+    try { bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0)); } catch { return fail(400, "That photo couldn't be read. Take it again."); }
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return fail(400, "That photo couldn't be read. Take it again.");
+    const account = await retry429(async () => db.User.get(row.kiosk_account_id)).catch(() => null);
+    if (!account || emailOf(account.email) !== email) return fail(403, 'Add your photo in the app instead');
+    const uploaded = await base44.asServiceRole.integrations.Core.UploadPublicFile({ file: new File([bytes], `profile-${Date.now()}.jpg`, { type: 'image/jpeg' }) });
+    if (typeof uploaded?.file_url !== 'string' || !uploaded.file_url.startsWith('https://')) return fail(502, "That photo didn't save. Try again.");
+    await retry429(async () => db.User.update(account.id, { photo_url: uploaded.file_url }));
+    return Response.json({ ok: true, photo_url: uploaded.file_url });
    }
 
    if (action === 'pickup') {
@@ -301,13 +383,43 @@ export default async function(req: Request) {
    if (action !== 'videos') await retry429(async () => db.Company.update(company.id, { signup_videos: list }));
    return Response.json({ videos: await signedVideos(base44, { signup_videos: list }) });
   }
+  if (['rules', 'save_rules'].includes(action)) {
+   const companyId = text(body.company_id, 80);
+   if (!(await mayRunHotel(db, user, companyId))) return fail(403, "You can only change your own hotel's sign-up rules");
+   let company = await retry429(async () => db.Company.get(companyId)).catch(() => null);
+   if (!company) return fail(404, 'Hotel not found');
+   if (action === 'save_rules') {
+    const patch: any = {};
+    if (body.check !== undefined) patch.signup_check = cleanCheck(body.check);
+    if (body.approval !== undefined) patch.signup_approval = body.approval === true;
+    if (body.staff_ids !== undefined) patch.signup_staff_ids = cleanStaffIds(body.staff_ids);
+    company = await retry429(async () => db.Company.update(company.id, patch));
+    await retry429(async () => db.AuditLog.create({ action: 'update', entity: 'Company', record_id: company.id, page: '/admin/signup-day', actor_email: user.email || '', actor_name: user.display_name || user.full_name || '', actor_role: user.role, summary: `Changed ${company.name || 'the hotel'}'s sign-up iPad rules` })).catch(() => {});
+   }
+   const ids = Array.isArray(company.signup_staff_ids) ? company.signup_staff_ids : [];
+   return Response.json({ check: cleanCheck(company.signup_check), approval: company.signup_approval === true, staff_ids: ids });
+  }
+  if (action === 'approve') {
+   const row = await retry429(async () => db.SignupDayPerson.get(text(body.person_id, 80))).catch(() => null);
+   if (!row || !(await mayRunHotel(db, user, row.company_id))) return fail(404, 'That sign-up is gone');
+   if (row.approval !== 'waiting') return fail(409, row.approval === 'approved' ? 'Already approved' : 'Already refused');
+   const approve = body.approve === true;
+   await retry429(async () => db.SignupDayPerson.update(row.id, { approval: approve ? 'approved' : 'refused', approval_by: text(user.display_name || user.full_name || user.email, 80), approval_at: now.toISOString() }));
+   await retry429(async () => db.AuditLog.create({ action: 'update', entity: 'SignupDayPerson', record_id: row.id, page: '/admin/signup-day', actor_email: user.email || '', actor_name: user.display_name || user.full_name || '', actor_role: user.role, summary: `${approve ? 'Approved' : 'Refused'} ${row.person_name || 'a'} sign-up on an iPad` })).catch(() => {});
+   return Response.json({ ok: true });
+  }
   const device = body.device_id ? await retry429(async () => db.KioskDevice.get(text(body.device_id, 80))).catch(() => null) : null;
   if (action === 'list') {
    const companyId = text(body.company_id, 80);
    if (!(await mayRunHotel(db, user, companyId))) return fail(403, 'You can only see your own hotel');
    const rows = (await retry429(async () => db.KioskDevice.filter({ company_id: companyId, kiosk_type: 'signup' }, '-created_date', 200)))
     .filter((d: any) => d.company_id === companyId && d.kiosk_type === 'signup' && d.status === 'active' && (d.paired || Date.parse(d.pairing_expires_at) > Date.now()));
-   return Response.json({ kiosks: rows.map(kioskView) });
+   // Sign-ups on the iPads waiting for the desk to approve them.
+   const day = await activeDayOf(db, companyId);
+   const waiting = day ? (await retry429(async () => db.SignupDayPerson.filter({ company_id: companyId, signup_day_id: day.id, approval: 'waiting' }, 'created_date', 200)))
+    .filter((p: any) => p.company_id === companyId && p.signup_day_id === day.id && p.approval === 'waiting')
+    .map((p: any) => ({ id: p.id, name: p.person_name || '', email: p.email || '', phone: p.phone || '', employee_id: p.employee_id || '', reason: p.approval_reason || 'approval_on', device_id: p.kiosk_device_id || '' })) : [];
+   return Response.json({ kiosks: rows.map(kioskView), open: !!day, waiting });
   }
   if (!device || device.kiosk_type !== 'signup' || !(await mayRunHotel(db, user, device.company_id))) return fail(404, 'iPad not found');
   if (action === 'screen') {

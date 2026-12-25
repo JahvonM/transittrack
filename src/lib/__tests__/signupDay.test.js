@@ -241,4 +241,21 @@ describe("sign-up day", () => {
     expect((await call(sdk, { action: "signup_start_day", company_id: "a", name: "No access" })).status).toBe(403);
     expect(sdk.writes).toEqual([]);
   });
+
+  it("ends the day: its list goes to history and the hotel's sign-up iPads are disconnected", async () => {
+    const sdk = hotel();
+    await call(sdk, { action: "signup_start_day", company_id: "a", name: "First day" });
+    sdk.tables.KioskDevice = [{ id: "ipad-1", kiosk_type: "signup", company_id: "a", status: "active", paired: true }, { id: "tab-1", kiosk_type: "kiosk", company_id: "a", status: "active", paired: true }];
+    sdk.tables.DeviceCredential = [{ id: "c1", device_id: "ipad-1" }, { id: "c2", device_id: "tab-1" }];
+    const ended = await call(sdk, { action: "signup_end_day", company_id: "a" });
+    expect(ended.status).toBe(200);
+    expect(ended.body.ipads).toBe(1);
+    const state = (await call(sdk, { action: "signup_state", company_id: "a" })).body;
+    expect(state.day).toBeNull();
+    expect(state.history.some((d) => d.name === "First day")).toBe(true);
+    expect(sdk.tables.KioskDevice.find((d) => d.id === "ipad-1")).toMatchObject({ status: "revoked", paired: false });
+    expect(sdk.tables.KioskDevice.find((d) => d.id === "tab-1")).toMatchObject({ status: "active", paired: true });
+    expect(sdk.tables.DeviceCredential.map((c) => c.id)).toEqual(["c2"]);
+    expect((await call(sdk, { action: "signup_end_day", company_id: "a" })).status).toBe(409);
+  });
 });

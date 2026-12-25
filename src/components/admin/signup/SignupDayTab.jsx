@@ -15,6 +15,7 @@ import { AddPersonDialog, ImportListDialog, TableQr } from "./SignupDialogs";
 // The map loads only when someone opens it (the map library is large).
 const SignupPeopleMap = lazy(() => import("./SignupPeopleMap"));
 import SignupKioskPanel from "./SignupKioskPanel";
+import { confirmAction } from "@/components/ConfirmHost";
 import { justSignedUp, typingNow } from "@/lib/signupKiosk";
 
 // Sign-up day at a hotel. Everyone helping opens this page on their own phone,
@@ -212,6 +213,7 @@ export default function SignupDayTab() {
   const setIpadsOpen = (open) => { setIpadsOpenState(open); try { localStorage.setItem("tt-signup-ipads-open", open ? "1" : "0"); } catch { /* storage blocked */ } };
   const ipadsOnline = kiosks.filter((k) => k.paired && k.online).length;
   const ipadsHelp = kiosks.filter((k) => k.paired && k.online && k.live?.help).length;
+  const ipadsWaiting = kiosks.filter((k) => k.paired && k.online && k.live?.step === "waiting").length;
   // "Just signed up" fades after a couple of minutes.
   useEffect(() => {
     if (!Object.keys(fresh).length) return undefined;
@@ -259,6 +261,15 @@ export default function SignupDayTab() {
     } catch (e) {
       toast({ title: "Couldn't start the sign-up day", description: errorText(e, "Check the connection and try again."), variant: "destructive" });
     } finally { setStartingDay(false); }
+  };
+
+  const endDay = async () => {
+    if (!(await confirmAction({ title: "End this sign-up day?", description: "Its list moves to history, the sign-up iPads stop taking sign-ups and are disconnected, and anyone still waiting for approval is refused. Connect the iPads again with a new QR next time.", confirmLabel: "End sign-up day" }))) return;
+    try {
+      const res = await call("signup_end_day", {});
+      toast({ title: "Sign-up day ended", description: res?.ipads ? `${res.ipads} iPad${res.ipads === 1 ? " was" : "s were"} disconnected. The list is saved in history.` : "The list is saved in history." });
+      await load();
+    } catch (e) { toast({ title: "Couldn't end the sign-up day", description: errorText(e, "Check the connection and try again."), variant: "destructive" }); }
   };
 
   const historical = !!selectedDayId;
@@ -359,8 +370,9 @@ export default function SignupDayTab() {
                   ? `Previous sign-up day${dateLabel(day?.ended_at || day?.started_at) ? ` · ${dateLabel(day.ended_at || day.started_at)}` : ""}. Read-only history.`
                   : day
                     ? `Started ${dateLabel(day.started_at)}. This list is separate from previous days.`
-                    : "No named day is active. Start a new sign-up day to save this list as history and begin with an empty list."}
+                    : "No named day is active. Start a new sign-up day to save this list as history and begin with an empty list. The sign-up iPads only take sign-ups during a sign-up day."}
               </p>
+              {!historical && day && <Button size="sm" variant="outline" className="mt-2" onClick={endDay}>End sign-up day</Button>}
             </section>
           )}
           {displayState && !historical && (
@@ -371,6 +383,7 @@ export default function SignupDayTab() {
                 <Tablet className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="flex-1 font-semibold">Sign-up iPads</span>
                 {ipadsHelp > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-caption font-semibold text-warning"><Hand className="h-3.5 w-3.5" aria-hidden="true" />{ipadsHelp === 1 ? "1 needs help" : `${ipadsHelp} need help`}</span>}
+                {ipadsWaiting > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-caption font-semibold text-warning">{ipadsWaiting === 1 ? "1 waiting for approval" : `${ipadsWaiting} waiting for approval`}</span>}
                 <span className="text-caption text-muted-foreground">{kiosks.length ? `${ipadsOnline} of ${kiosks.length} online` : "None added"}</span>
                 <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", !ipadsOpen && "-rotate-90")} aria-hidden="true" />
               </button>

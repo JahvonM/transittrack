@@ -1,10 +1,10 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { ArrowRight, Check, Hand, Loader2, Lock, MapPin, Smartphone, X } from "lucide-react";
+import { ArrowRight, Camera, Check, Hand, Hourglass, Loader2, Lock, MapPin, RotateCcw, Smartphone, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { JoinQrImage } from "@/components/admin/signup/SignupDialogs";
 import { companyJoinUrl } from "@/lib/companyJoin";
-import { DONE_MS, IDLE_MS, KIOSK_KEY, PICKUP_STARTERS, POLL_MS, VIDEO_AFTER_MS, VIDEO_LINKS_MS, emailHelp, liveDraft, looksLikeEmail, readKiosk, screenChanged, signInLink } from "@/lib/signupKiosk";
+import { DONE_MS, IDLE_MS, KIOSK_KEY, CHECK_MS, smallPhoto, PICKUP_STARTERS, POLL_MS, VIDEO_AFTER_MS, VIDEO_LINKS_MS, emailHelp, liveDraft, looksLikeEmail, readKiosk, screenChanged, signInLink } from "@/lib/signupKiosk";
 import useHomeScreenApp from "@/hooks/useHomeScreenApp";
 import { homeScreenPage } from "@/lib/homeScreenPages";
 import { siteOrigin } from "@/lib/appOrigin";
@@ -21,8 +21,8 @@ const QrScanner = lazy(() => import("@/components/kiosk/QrScanner"));
 
 const errorText = (e, fallback) => e?.response?.data?.error || e?.message || fallback;
 const EMPTY = { name: "", email: "", phone: "", employee_id: "" };
-const STEPS = [["details", "Details"], ["codes", "Codes"], ["pickup", "Pickup"]];
-const ORDER = ["details", "codes", "pickup", "done"];
+const STEPS = [["details", "Details"], ["codes", "Codes"], ["photo", "Photo"], ["pickup", "Pickup"]];
+const ORDER = ["details", "waiting", "codes", "photo", "pickup", "done"];
 
 function Brand({ className = "sk-brand" }) {
   return <p className={`${className} sk-wide`}>McSween <span>Transport</span></p>;
@@ -39,8 +39,9 @@ function HelpButton({ help, onHelp, className = "" }) {
   );
 }
 
-function Top({ hotel, step, help, onHelp }) {
+function Top({ hotel, step, help, onHelp, photo = false }) {
   const at = ORDER.indexOf(step);
+  const steps = STEPS.filter(([id]) => photo || id !== "photo");
   return (
     <header className="sk-top">
       <Brand />
@@ -48,8 +49,8 @@ function Top({ hotel, step, help, onHelp }) {
       {onHelp && <HelpButton help={help} onHelp={onHelp} />}
       {at >= 0 && (
         <ol className="sk-steps" aria-label="Sign-up steps">
-          {STEPS.map(([id, label], i) => (
-            <li key={id} aria-current={id === step ? "step" : undefined} className={at > i ? "done" : undefined}><b aria-hidden="true">{i + 1}</b>{label}</li>
+          {steps.map(([id, label], i) => (
+            <li key={id} aria-current={id === step || (step === "waiting" && id === "details") ? "step" : undefined} className={at > ORDER.indexOf(id) ? "done" : undefined}><b aria-hidden="true">{i + 1}</b><span>{label}</span></li>
           ))}
         </ol>
       )}
@@ -225,6 +226,9 @@ export default function SignupKiosk() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [help, setHelp] = useState(false);
+  const [open, setOpen] = useState(true);
+  const [refused, setRefused] = useState(false);
+  const [photo, setPhoto] = useState("");
   const seenScreen = useRef(null);
   const lastTouch = useRef(Date.now());
   const lastStart = useRef(null);
@@ -234,7 +238,7 @@ export default function SignupKiosk() {
   const videoFetched = useRef(0);
 
   const call = useCallback(async (action, extra = {}) => (await base44.functions.invoke("signupKiosk", { action, ...kiosk, ...extra })).data, [kiosk]);
-  const reset = useCallback(() => { setStep("welcome"); setForm(EMPTY); setResult(null); setPickup({ lat: null, lng: null, name: "" }); setError(""); setHelp(false); }, []);
+  const reset = useCallback(() => { setStep("welcome"); setForm(EMPTY); setResult(null); setPickup({ lat: null, lng: null, name: "" }); setError(""); setHelp(false); setRefused(false); setPhoto(""); }, []);
   const paired = (k) => { try { localStorage.setItem(KIOSK_KEY, JSON.stringify(k)); } catch { /* private mode: this visit only */ } setKiosk(k); };
 
   // What the admin has put on screen, every couple of seconds.
@@ -249,6 +253,7 @@ export default function SignupKiosk() {
         if (Array.isArray(data.videos)) { setVideos(data.videos); videoKey.current = data.videos_at; videoFetched.current = Date.now(); }
         else if (data.videos_at !== videoKey.current) videoKey.current = null; // changed: fetch them next time
         setHotel(data.hotel);
+        setOpen(data.open !== false);
         // "Back to start" from the admin clears whoever was half-way through.
         if (data.screen?.kind === "start" && screenChanged(lastStart.current, data.screen)) reset();
         if (data.screen?.kind === "start") lastStart.current = data.screen.at;
@@ -286,14 +291,29 @@ export default function SignupKiosk() {
     return () => clearInterval(id);
   }, [step, videos.length]);
 
+  // Waiting for the desk to approve them: ask every few seconds.
+  useEffect(() => {
+    if (step !== "waiting" || !result?.person_ref) return undefined;
+    let stop = false;
+    const id = setInterval(async () => {
+      try {
+        const data = await call("check", { person_ref: result.person_ref });
+        if (stop || data.waiting) return;
+        if (data.refused) { setRefused(true); return; }
+        setResult(data); setStep("codes");
+      } catch (e) { if (!stop && e?.response?.data?.code === "GONE") reset(); }
+    }, CHECK_MS);
+    return () => { stop = true; clearInterval(id); };
+  }, [step, result?.person_ref, call, reset]);
+
   if (!kiosk) return <Connect onPaired={paired} />;
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const register = async (e) => {
     e.preventDefault();
     setBusy(true); setError("");
-    try { setResult(await call("register", form)); setStep("codes"); }
-    catch (err) { setError(errorText(err, "That didn't save. Check your details and try again.")); }
+    try { const data = await call("register", form); setResult(data); setStep(data.waiting ? "waiting" : "codes"); }
+    catch (err) { if (err?.response?.data?.code === "DAY_CLOSED") setOpen(false); setError(errorText(err, "That didn't save. Check your details and try again.")); }
     finally { setBusy(false); }
   };
   const savePickup = async () => {
@@ -302,25 +322,39 @@ export default function SignupKiosk() {
     catch (err) { setError(errorText(err, "That didn't save. Try again.")); }
     finally { setBusy(false); }
   };
+  const takePhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setBusy(true); setError("");
+    try {
+      const data = await smallPhoto(file);
+      await call("photo", { person_ref: result.person_ref, photo_data: data });
+      setPhoto(data);
+    } catch (err) { setError(errorText(err, "That photo didn't save. Try again.")); }
+    finally { setBusy(false); }
+  };
+  const afterCodes = () => setStep(result?.photo ? "photo" : "pickup");
   const mail = emailHelp(form.email);
   const valid = { name: form.name.trim().length > 1, email: looksLikeEmail(form.email), phone: form.phone.replace(/\D/g, "").length >= 7, employee_id: !!form.employee_id.trim() };
   const first = form.name.trim().split(/\s+/)[0] || "";
   const overlays = (
     <>
       <AdminScreen screen={screen} hotel={hotel} />
-      {idleVideo && step === "welcome" && videos.length > 0 && <IdleVideos videos={videos} onTap={() => { lastTouch.current = Date.now(); setIdleVideo(false); setStep("details"); }} />}
+      {idleVideo && open && step === "welcome" && videos.length > 0 && <IdleVideos videos={videos} onTap={() => { lastTouch.current = Date.now(); setIdleVideo(false); setStep("details"); }} />}
     </>
   );
 
   if (step === "welcome") return (
     <div className="sk-root">
       {overlays}
-      <button type="button" className="sk-welcome" onClick={() => setStep("details")}>
+      <button type="button" className="sk-welcome" onClick={() => { if (open) setStep("details"); }} aria-disabled={!open || undefined}>
         <Brand className="sk-welcome-brand" />
         <span className="sk-welcome-copy sk-enter">
           <span className="sk-title sk-wide" style={{ display: "block" }}>Get your staff bus</span>
           <span className="sk-welcome-lead">Sign up for the bus to and from work. It takes about two minutes</span>
-          <span className="sk-btn sk-btn-primary sk-pulse">Start <ArrowRight className="h-6 w-6" aria-hidden="true" /></span>
+          {open ? <span className="sk-btn sk-btn-primary sk-pulse">Start <ArrowRight className="h-6 w-6" aria-hidden="true" /></span>
+            : <span className="sk-closed" role="status"><Lock className="h-5 w-5" aria-hidden="true" />Sign-up isn't open right now. Please see the desk</span>}
           <span className="sk-how">
             {["Your details", "Your codes", "Your pickup spot"].map((t, i) => <span key={t} style={{ animationDelay: `${600 + i * 140}ms` }}><b>{i + 1}</b>{t}</span>)}
           </span>
@@ -335,7 +369,7 @@ export default function SignupKiosk() {
   return (
     <div className="sk-root">
       {overlays}
-      <Top hotel={hotel} step={step} help={help} onHelp={setHelp} />
+      <Top hotel={hotel} step={step} help={help} onHelp={setHelp} photo={!!result?.photo} />
       <main className="sk-main sk-enter" key={step}>
         {step === "details" && (
           <form onSubmit={register}>
@@ -364,6 +398,44 @@ export default function SignupKiosk() {
               <button type="button" className="sk-btn sk-btn-quiet" onClick={reset}>Start again</button>
             </div>
           </form>
+        )}
+
+        {step === "waiting" && (
+          <div className="sk-wait" aria-live="polite">
+            {refused ? (
+              <>
+                <X className="sk-wait-icon" aria-hidden="true" />
+                <h1 className="sk-title sk-wide">Please see the desk</h1>
+                <p className="sk-lead">The desk couldn't approve this sign-up here. Someone there will help you</p>
+                <div className="sk-actions"><button type="button" className="sk-btn sk-btn-primary" onClick={reset}><RotateCcw className="h-5 w-5" aria-hidden="true" />Start again</button></div>
+              </>
+            ) : (
+              <>
+                <Hourglass className="sk-wait-icon sk-wait-turn" aria-hidden="true" />
+                <h1 className="sk-title sk-wide">{first ? `One moment, ${first}` : "One moment"}</h1>
+                <p className="sk-lead">The desk is checking your details. Your codes show here as soon as they approve you</p>
+                <div className="sk-actions"><button type="button" className="sk-btn sk-btn-quiet" onClick={reset}>Cancel</button></div>
+              </>
+            )}
+          </div>
+        )}
+
+        {step === "photo" && (
+          <div>
+            <h1 className="sk-title sk-wide">Add your photo</h1>
+            <p className="sk-lead">So the driver knows you. Hold the iPad at face height and smile</p>
+            <div className="sk-photo">
+              {photo ? <img src={photo} alt="Your photo" /> : <Camera className="h-14 w-14" aria-hidden="true" />}
+            </div>
+            <label className={`sk-btn sk-btn-primary${busy ? " sk-btn-busy" : ""}`} style={{ marginTop: 20 }}>
+              {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Camera className="h-6 w-6" aria-hidden="true" />}{photo ? "Take it again" : "Take my photo"}
+              <input type="file" accept="image/*" capture="user" className="sr-only" onChange={takePhoto} disabled={busy} aria-label="Take my photo" />
+            </label>
+            {error && <p role="alert" className="sk-error">{error}</p>}
+            <div className="sk-actions">
+              <button type="button" className="sk-btn sk-btn-primary" disabled={busy} onClick={() => { setError(""); setStep("pickup"); }}><MapPin className="h-6 w-6" aria-hidden="true" />{photo ? "Next: your pickup spot" : "Skip"}</button>
+            </div>
+          </div>
         )}
 
         {step === "codes" && result && (
@@ -404,7 +476,7 @@ export default function SignupKiosk() {
               )}
             </div>
             <div className="sk-actions">
-              <button type="button" className="sk-btn sk-btn-primary" onClick={() => setStep("pickup")}><MapPin className="h-6 w-6" aria-hidden="true" />Next: your pickup spot</button>
+              <button type="button" className="sk-btn sk-btn-primary" onClick={afterCodes}>{result?.photo ? <><Camera className="h-6 w-6" aria-hidden="true" />Next: your photo</> : <><MapPin className="h-6 w-6" aria-hidden="true" />Next: your pickup spot</>}</button>
             </div>
           </div>
         )}
