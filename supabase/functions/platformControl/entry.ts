@@ -4,12 +4,13 @@ import { reserveAttempt } from '../_shared/atomicOps.ts';
 import { forOperator } from '../_shared/operators.ts';
 import { isMainAdmin, hasMainAdminSwitch } from '../_shared/mainAdmin.ts';
 import { requestTabletControl } from '../_shared/tabletControlRequest.ts';
+import { groupErrors, monthUsage, tabletHealth } from '../_shared/platformControlData.ts';
 // What the owner's IT dashboard may DO in the bus app. It is reached with one long secret
 // (TT_PLATFORM_CONTROL_TOKEN) plus the email of a real main admin, who is recorded as the person who acted.
 // Only the named operations below exist: there is no way to run anything else. Every change goes into the
 // change history, wrong guesses are limited, and so is how many actions can be sent.
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-const OPS = ['list_tablets', 'tablet_action', 'list_users', 'set_user_disabled'];
+const OPS = ['list_tablets', 'tablet_action', 'list_users', 'set_user_disabled', 'list_errors', 'set_errors_status', 'list_audit', 'fleet_data'];
 const TABLET_ACTIONS = ['reboot', 'app_update']; // the rest of the tablet commands stay in Admin
 async function digest(value: string) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))); }
 async function sameSecret(given: string, expected: string) {
@@ -49,6 +50,7 @@ export default async function (req: Request) {
         paired: d.paired === true, last_report: d.helper_health?.reported_at || null, version: d.helper_health?.native_app_version || '',
         build: d.helper_health?.native_app_code ?? null, update_available: d.helper_health?.native_update_available === true,
         command: d.control_status ? { state: d.control_status.state || '', message: d.control_status.message || '' } : null,
+        health: tabletHealth(d),
       })) });
     }
     if (b.operation === 'tablet_action') {
@@ -65,6 +67,36 @@ export default async function (req: Request) {
       const q = typeof b.query === 'string' ? b.query.trim().toLowerCase().slice(0, 60) : '';
       return reply({ users: rows.filter((u: any) => !q || `${u.display_name || u.full_name || ''} ${u.email || ''}`.toLowerCase().includes(q)).slice(0, 200)
         .map((u: any) => ({ id: u.id, name: u.display_name || u.full_name || '', email: u.email || '', role: u.role || '', disabled: u.disabled === true, main_admin: hasMainAdminSwitch(u), created: u.created_date || null })) });
+    }
+    if (b.operation === 'list_errors') {
+      const rows = await db.ClientError.list('-created_date', 1000).catch(() => []);
+      return reply({ groups: groupErrors(rows) });
+    }
+    if (b.operation === 'set_errors_status') {
+      const ids = Array.isArray(b.ids) ? [...new Set(b.ids.filter((v: unknown) => id(v)))].slice(0, 100) as string[] : [];
+      if (!ids.length || !['new', 'resolved'].includes(b.status)) return reply({ error: 'Choose errors and a status' }, 400);
+      if (!(await reserveAttempt(client, 'platform-control-act', 30, 600_000).catch(() => false))) return reply({ error: 'Too many actions. Wait a few minutes.' }, 429);
+      let done = 0;
+      for (const eid of ids) {
+        const row = await db.ClientError.get(eid).catch(() => null);
+        if (!row) continue;
+        await db.ClientError.update(eid, { status: b.status, resolved_by: b.status === 'resolved' ? (actor.display_name || actor.full_name || actor.email) : '', resolved_at: b.status === 'resolved' ? new Date().toISOString() : null });
+        done++;
+      }
+      await audit('ClientError', ids[0], `Marked ${done} error report${done === 1 ? '' : 's'} ${b.status === 'resolved' ? 'fixed' : 'open again'}`);
+      return reply({ ok: true, updated: done });
+    }
+    if (b.operation === 'list_audit') {
+      const rows = await db.AuditLog.list('-created_date', 100).catch(() => []);
+      return reply({ entries: rows.map((r: any) => ({ at: r.created_date, who: r.actor_email || '', what: String(r.summary || '').slice(0, 200), entity: r.entity || '' })) });
+    }
+    if (b.operation === 'fleet_data') {
+      const [usage, plans] = await Promise.all([scoped.VehicleDataUsage.list('-day', 2000).catch(() => []), scoped.VehicleDataPlan.list('-created_date', 50).catch(() => [])]);
+      const fleet = plans.find((p: any) => p.scope === 'fleet');
+      const vehicles = await scoped.Vehicle.list('-created_date', 300).catch(() => []);
+      const names = new Map(vehicles.map((v: any) => [v.id, v.name || v.registration || v.id]));
+      const out = monthUsage(usage, Number(fleet?.allowance_gb) || 20);
+      return reply({ ...out, vehicles: out.vehicles.map((v) => ({ ...v, name: names.get(v.vehicle_id) || v.vehicle_id })) });
     }
     // set_user_disabled
     if (!id(b.user_id) || typeof b.disabled !== 'boolean') return reply({ error: 'Choose a person' }, 400);

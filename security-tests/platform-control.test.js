@@ -58,4 +58,26 @@ describe("platform control (IT dashboard actions)",()=>{
   expect(f.c.tables.AuditLog.at(-1).summary).toMatch(/Requested tablet control: reboot.*IT dashboard/);
   expect((await f.call({operation:"tablet_action",device_id:"tablet-1",action:"reboot",...who})).status).toBe(409); // already waiting
  });
+ it("lists grouped errors without people's emails, and marks them fixed with a record",async()=>{
+  const f=fixture();const who={actor_email:f.me.email};
+  f.c.tables.ClientError=[{id:"e1",message:"boom",area:"Driver",created_date:new Date().toISOString(),user_email:"leak@example.com",stack:"at x"},{id:"e2",message:"boom",created_date:new Date().toISOString()}];
+  const l=await f.call({operation:"list_errors",...who});
+  expect(l.body.groups[0]).toMatchObject({message:"boom",count:2,ids:["e1","e2"]});expect(JSON.stringify(l.body)).not.toContain("leak@example.com");
+  expect((await f.call({operation:"set_errors_status",ids:["e1","e2"],status:"resolved",...who})).body.updated).toBe(2);
+  expect(f.c.tables.ClientError.every(e=>e.status==="resolved"&&e.resolved_by)).toBe(true);
+  expect(f.c.tables.AuditLog.at(-1).summary).toMatch(/Marked 2 error reports fixed.*IT dashboard/);
+  expect((await f.call({operation:"set_errors_status",ids:[],status:"resolved",...who})).status).toBe(400);
+  expect((await f.call({operation:"set_errors_status",ids:["e1"],status:"deleted",...who})).status).toBe(400);
+  expect((await f.call({operation:"list_errors",...who})).body.groups).toEqual([]);
+ });
+ it("shows the change history and this month's data use",async()=>{
+  const f=fixture();const who={actor_email:f.me.email};
+  f.c.tables.AuditLog=[{id:"a1",created_date:new Date().toISOString(),actor_email:"x@y.co",summary:"Did a thing",entity:"Fault"}];
+  expect((await f.call({operation:"list_audit",...who})).body.entries[0]).toMatchObject({what:"Did a thing"});
+  const day=new Date().toISOString().slice(0,10);
+  f.c.tables.VehicleDataUsage=[{vehicle_id:"bus-a",day,camera_bytes:4e9}];
+  const d=(await f.call({operation:"fleet_data",...who})).body;
+  expect(d.allowance_gb).toBe(20);expect(d.vehicles[0]).toMatchObject({vehicle_id:"bus-a",pct:20});
+ });
 });
+
