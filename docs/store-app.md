@@ -213,8 +213,9 @@ These match `driver-app/ios/App/App/PrivacyInfo.xcprivacy`. If the app collects 
 ## Review notes (for both stores)
 
 Make a code just before you submit: Admin → Kiosk tablets → **Add a driver's
-own phone**, with a driver named *App Review* in a test company with a test
-bus. Codes last 7 days. If review takes longer, make a new one and reply in
+own phone**, with the driver *App Review*. That driver, the bus *Bus 1*
+(plate TEST 1, bus PIN `1234`) and a short test route are in the company
+**App Review (test)**, which has made-up data only. Codes last 7 days. If review takes longer, make a new one and reply in
 the review thread.
 
 > This app is for McSween Transport's drivers; it needs a code from the
@@ -225,9 +226,11 @@ the review thread.
 
 ## Before the first submission
 
-- [x] Privacy policy contact: booking@mcsweenstransport.com and Woodland,
-      St. George, Grenada (base44/shared/contactEmails.ts), until an admin saves
-      others in Admin → Settings → Business details.
+- [x] Privacy policy contact: it.support@mcsweenstransport.com, saved in
+      Admin → Settings → Business details (the fallback when none is saved is
+      in base44/shared/contactEmails.ts). Use the same email in both stores.
+- [x] iPhone Firebase files for notifications (`firebase/GoogleService-Info.plist`).
+      Still needed: the APNs key in Firebase → Project settings → Cloud Messaging.
 - [x] App icon: the McSween bus logo on navy with a steering wheel badge, made
       by `node tools/store-app/make-icon.mjs` (iOS, the Android store flavor's
       launcher icons, and the 512 px Play icon in /tmp/store).

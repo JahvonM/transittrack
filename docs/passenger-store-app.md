@@ -105,4 +105,4 @@ These match `PrivacyInfo.xcprivacy` in `passenger-app/ios/App/App` and `driver-a
 > To try it: sign in, open Rides, choose a pickup spot, then open "Follow the bus". Boarding by QR, Bluetooth and sound needs a bus nearby; the sample company shows a simulated bus.
 > Location is used only to show your pickup spot and the bus near you. You can delete the account from Account → Delete account.
 
-Fill in the test account from the Reviewer sandbox page. Never reuse a real passenger's account.
+The test account belongs to the company **App Review (test)** (made-up data: Bus 1 on a short test route, no real passengers). To make it, open `https://app.mcsweenstransport.com/join#code=ZKBSZDCB3MMG` and sign up with an email you can open and a password you choose, then put both in the note above. Never reuse a real passenger's account.
