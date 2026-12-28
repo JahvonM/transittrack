@@ -162,19 +162,23 @@ export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank,
             <button key={t.label} type="button" disabled={busy} aria-pressed={on || undefined}
               onClick={tap(() => onShow(d, t.layout))}
               className={cn(
-                "flex min-h-[6rem] flex-col items-start justify-between gap-2 rounded-2xl border p-3.5 text-left transition-colors active:scale-[0.98]",
+                // The wall iPad shows every tile and every button on one screen
+                // (1180 x 820 on an iPad Air): its tiles are shorter, and the
+                // one-line description is kept for screen readers only.
+                "flex flex-col items-start justify-between rounded-2xl border text-left transition-colors active:scale-[0.98]",
+                wall ? "min-h-[4.5rem] gap-1.5 p-3" : "min-h-[6rem] gap-2 p-3.5",
                 on ? "border-primary bg-primary/10" : "border-border bg-background hover:bg-accent",
               )}>
-              <Icon className={cn("h-7 w-7", on ? "text-primary" : "text-muted-foreground")} aria-hidden="true" />
-              <span>
-                <span className="block text-lg font-bold leading-tight">{t.label}</span>
-                <span className="block text-body-sm text-muted-foreground">{t.detail}</span>
+              <Icon className={cn(wall ? "h-6 w-6" : "h-7 w-7", on ? "text-primary" : "text-muted-foreground")} aria-hidden="true" />
+              <span className="min-w-0 max-w-full">
+                <span className={cn("block font-bold leading-tight", wall ? "text-base" : "text-lg")}>{t.label}</span>
+                <span className={cn("block text-body-sm text-muted-foreground", wall && "sr-only")}>{t.detail}</span>
               </span>
             </button>
           );
         })}
       </div>
-      <div className={cn("mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3", !wall && "lg:grid-cols-5")}>
+      <div className={cn("mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3", wall ? "lg:grid-cols-4" : "lg:grid-cols-5")}>
         <button type="button" disabled={busy || off} onClick={tap(() => onCommand(d, "previous"))} className={BUTTON}><ChevronLeft className="h-5 w-5" aria-hidden="true" /> Back</button>
         <button type="button" disabled={busy || off} onClick={tap(() => onCommand(d, "next"))} className={BUTTON}>Next <ChevronRight className="h-5 w-5" aria-hidden="true" /></button>
         {onRotation && <button type="button" disabled={busy || off} aria-expanded={panel === "rotate"} onClick={tap(() => toggle("rotate"))} className={cn(BUTTON, panel === "rotate" && "border-primary")}><Repeat className="h-5 w-5" aria-hidden="true" /> Take turns</button>}
