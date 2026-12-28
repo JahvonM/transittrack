@@ -145,13 +145,13 @@ function Home() {
 
   return (
     <>
-      <SearchBox className="mb-6" onSearch={(q) => navigate(q ? `/workshop/search?q=${encodeURIComponent(q)}` : "/workshop/search")} />
-      {/* First on the home, so a fault is never more than one tap away. */}
+      {/* First on the home, above the search, so a fault is never more than one tap away. */}
       {buses.length > 0 && (
         <ul className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <li><Tile onClick={() => setReporting(true)} icon={AlertTriangle} title="Report a fault" lines={["A problem on one of the buses", "It joins the bus's open faults"]} /></li>
         </ul>
       )}
+      <SearchBox className="mb-6" onSearch={(q) => navigate(q ? `/workshop/search?q=${encodeURIComponent(q)}` : "/workshop/search")} />
       {buses.length > 0 && (
         <section aria-labelledby="ws-buses" className="mb-6">
           <h2 id="ws-buses" className="mb-2 text-body font-semibold text-muted-foreground">Buses</h2>
