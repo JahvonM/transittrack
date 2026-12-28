@@ -767,3 +767,54 @@ export function feedBriefing({ jobs = [], checkins = null, alerts = null, dates 
     alerts,
   };
 }
+
+// The morning briefing email (functions morningBriefing): the same figures as
+// the TV's Briefing screen, as plain text the email page lays out (bullets,
+// "Label: value" details, capital section titles; emailProviders.ts).
+const grenadaClock = (iso: unknown) => {
+  const t = ms(iso);
+  return Number.isFinite(t) ? new Date(t).toLocaleTimeString('en-US', { timeZone: 'America/Grenada', hour: 'numeric', minute: '2-digit' }).toLowerCase() : '';
+};
+export const BRIEFING_EMAIL_JOBS = 12;
+export function briefingEmail(b: any, jobs: any[] = [], now = Date.now()) {
+  const day = new Date(now).toLocaleDateString('en-GB', { timeZone: 'America/Grenada', weekday: 'long', day: 'numeric', month: 'long' });
+  const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const lines: string[] = ['Good morning,', '', "Here's today at a glance.", ''];
+  lines.push(`Jobs today: ${b.jobs_today}${b.guests_today ? ` (${s(b.guests_today, 'guest')})` : ''}`);
+  if (b.first_pickup) lines.push(`First pickup: ${[grenadaClock(b.first_pickup.at), b.first_pickup.title, b.first_pickup.bus].filter(Boolean).join(' · ')}`);
+  lines.push(`Buses working: ${b.buses_working}`);
+  const dr = b.drivers;
+  if (dr) {
+    const due = (dr.expected || 0) + (dr.late || 0) + (dr.in || 0);
+    lines.push(`Drivers due: ${due}${dr.in ? ` (${dr.in} in already)` : ''}`);
+  }
+  const a = b.alerts || {};
+  const attention = [
+    a.late?.length ? `${s(a.late.length, 'bus', 'buses')} late for a pickup` : '',
+    a.late_jobs ? `${s(a.late_jobs, 'job')} past its time and not started` : '',
+    a.buses_out_count ? `${(a.buses_out || []).join(', ')}${a.buses_out_count > (a.buses_out || []).length ? ' and more' : ''} out of service` : '',
+    b.services_overdue ? `${s(b.services_overdue, 'service')} overdue` : '',
+    a.inspections_failed_count ? `Failed inspection: ${(a.inspections_failed || []).join(', ')}` : '',
+    b.documents_soon ? `${s(b.documents_soon, 'driver document')} expiring this week` : '',
+    a.bookings_waiting ? `${s(a.bookings_waiting, 'booking request')} waiting for an answer` : '',
+    b.open_todos ? `${s(b.open_todos, 'open to-do')} on the office list` : '',
+  ].filter(Boolean);
+  lines.push('', 'NEEDS ATTENTION');
+  if (attention.length) lines.push(...attention.map((t) => `• ${t}`));
+  else lines.push('Nothing waiting. A quiet start.');
+  if ((b.today || []).length) lines.push('', 'TODAY', ...b.today.map((x: any) => `• ${text(x.text, 80)}`));
+  const upcoming = jobs.filter((j: any) => !DONE.includes(j.status)).slice(0, BRIEFING_EMAIL_JOBS);
+  if (upcoming.length) {
+    lines.push('', 'TODAY\'S JOBS');
+    for (const j of upcoming) {
+      const what = text(j.client_name || j.route_name || j.kind, 60);
+      const where = [j.pickup_name, j.dropoff_name].map((x: any) => text(x, 50)).filter(Boolean).join(' to ');
+      const who = [j.vehicle_name || 'No bus yet', j.driver_name].map((x: any) => text(x, 40)).filter(Boolean).join(', ');
+      lines.push(`• ${[grenadaClock(j.scheduled_time), what].filter(Boolean).join(' ')}${where ? `: ${where}` : ''} (${who}${j.guests ? `, ${s(j.guests, 'guest')}` : ''})`);
+    }
+    const more = jobs.filter((j: any) => !DONE.includes(j.status)).length - upcoming.length;
+    if (more > 0) lines.push(`   – and ${s(more, 'more job')}`);
+  }
+  lines.push('', 'See everything in Admin → Jobs, or on the office TV.');
+  return { subject: `Morning briefing · ${day}`, text: lines.join('\n') };
+}
