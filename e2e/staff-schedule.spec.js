@@ -104,7 +104,9 @@ async function admin(page) {
         }
         const report = hotelMonth({ month: body.month, buses: data.buses, shifts: data.shifts, taps,
           exceptions: [{ kind: 'no_show', person_ref: 'user:ben', person_name: 'Ben Cole', at: `${body.month}-03T10:20:00Z` }],
-          incidents: [{ type: 'breakdown', vehicle_name: 'White bus', occurred_at: `${body.month}-09T11:00:00Z`, details: 'Flat tyre near Grand Roy, spare bus sent.' }] });
+          incidents: [{ type: 'breakdown', vehicle_name: 'White bus', occurred_at: `${body.month}-09T11:00:00Z`, details: 'Flat tyre near Grand Roy, spare bus sent.' }],
+          cases: [5, 5, 4, 5, 3].map((rating, i) => ({ kind: 'feedback', rating, vehicle_id: 'bus-1', vehicle_name: 'White bus', created_date: `${body.month}-0${i + 2}T11:00:00Z`, details: i === 4 ? 'Bus came a bit late but the driver was kind.' : '' })),
+          driverShifts: [{ vehicle_id: 'bus-1', driver_name: 'Kevin Thomas', started_at: `${body.month}-01T09:00:00Z` }] });
         return route.fulfill({ json: { company: data.company, report, settings: data.reportSettings || { email: '', auto: false, last_sent: '' } } });
       }
       if (body.action === 'email_month_report') return route.fulfill({ json: { ok: true } });
@@ -389,6 +391,11 @@ test('the monthly report: a hotel\'s month to print or email', async ({ page }) 
   await expect(report.getByRole('table').first()).toContainText('White bus');
   await expect(report).toContainText('Ben Cole');
   await expect(report).toContainText('Flat tyre near Grand Roy');
+  // Ride ratings: the average and the comments, without driver names.
+  await expect(glance).toContainText('4.4 of 5');
+  const ratings = report.getByRole('region', { name: 'Ride ratings' });
+  await expect(ratings).toContainText('Bus came a bit late but the driver was kind.');
+  await expect(ratings).not.toContainText('Kevin Thomas');
   await shot(page, 'hotel-report');
   await report.getByLabel('Email it to').fill('manager@spicebay.test');
   await report.getByRole('button', { name: 'Send', exact: true }).click();

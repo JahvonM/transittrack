@@ -8,6 +8,7 @@
 // tapped. A run nobody tapped on has no time.
 
 import { addDays, busRunsOn, clockText, SCHEDULE_TIME_ZONE } from './staffSchedule.ts';
+import { ratingSummary, ratingTime } from './rideRatings.ts';
 
 export const ON_TIME_MIN = 10;   // up to this many minutes late counts as on time
 const BEFORE_MIN = 30;           // taps this long before a run's time can belong to it
@@ -36,10 +37,10 @@ const local = (iso: string) => {
 const pct = (n: number, of: number) => (of ? Math.round((n / of) * 100) : null);
 
 /**
- * { month, buses: [{ id, name }], shifts, changes, taps, exceptions, incidents }
- * -> { month, totals, buses, runs, days, no_shows, problems }
+ * { month, buses: [{ id, name }], shifts, changes, taps, exceptions, incidents, cases, driverShifts }
+ * -> { month, totals, buses, runs, days, no_shows, problems, ratings }
  */
-export function hotelMonth({ month, buses = [], shifts = [], changes = [], taps = [], exceptions = [], incidents = [] }: any) {
+export function hotelMonth({ month, buses = [], shifts = [], changes = [], taps = [], exceptions = [], incidents = [], cases = [], driverShifts = [] }: any) {
   const days = monthDays(month);
   const inMonth = new Set(days);
   const boarded = taps.filter((t: any) => t?.boarded_at && (t.status || 'boarded') === 'boarded').map((t: any) => ({ ...t, ...local(t.boarded_at) })).filter((t: any) => inMonth.has(t.date));
@@ -94,6 +95,8 @@ export function hotelMonth({ month, buses = [], shifts = [], changes = [], taps 
     .sort((a: any, b: any) => Date.parse(a.occurred_at) - Date.parse(b.occurred_at))
     .map((i: any) => ({ at: i.occurred_at, date: local(i.occurred_at).date, type: i.type, bus: i.vehicle_name || '', details: String(i.details || '').slice(0, 200), status: i.status || '' }));
 
+  // Ride ratings from the month's riders (shared/rideRatings.ts).
+  const ratings = ratingSummary(cases.filter((c: any) => { const at = ratingTime(c); return at && inMonth.has(local(new Date(at).toISOString()).date); }), driverShifts, { comments: 8 });
   const riders = new Set(boarded.map((t: any) => t.person_key || t.card_tag || t.staff_name));
   const timed = [...busRows.values()].reduce((n, b) => n + b.timed, 0);
   const onTime = [...busRows.values()].reduce((n, b) => n + b.on_time, 0);
@@ -110,12 +113,15 @@ export function hotelMonth({ month, buses = [], shifts = [], changes = [], taps 
       no_shows: noShows.length,
       problems: problems.length,
       sos: problems.filter((p: any) => p.type === 'emergency').length,
+      rating_avg: ratings.average,
+      rating_count: ratings.count,
     },
     buses: [...busRows.values()].filter((b) => b.rides || b.planned).map((b) => ({ id: b.id, name: b.name, rides: b.rides, riders: b.riders.size, runs_planned: b.planned, runs_timed: b.timed, on_time_pct: pct(b.on_time, b.timed), avg_late_min: b.timed ? Math.round(b.late_total / b.timed) : null })).sort((a, b) => b.rides - a.rides),
     runs: [...runs.values()].map((r) => ({ bus_id: r.bus_id, bus_name: r.bus_name, direction: r.direction, time: r.time, shift_name: r.shift_name, planned: r.planned, ran: r.ran, avg_riders: r.ran ? Math.round((r.rides / r.ran) * 10) / 10 : 0, on_time_pct: pct(r.on_time, r.timed), avg_late_min: r.timed ? Math.round(r.late_total / r.timed) : null, depart: r.depart })).sort((a, b) => a.bus_name.localeCompare(b.bus_name) || a.depart - b.depart).map(({ depart, ...r }) => r),
     days: dayRides,
     no_shows: [...byPerson.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 15),
     problems,
+    ratings,
   };
 }
 

@@ -3,8 +3,37 @@ import { base44 } from "@/api/base44Client";
 import AppLayout from "@/components/AppLayout";
 import { TrendingUp, Bus, Clock } from "lucide-react";
 import BusLoader from "@/components/BusLoader";
-import { Kpi, KpiRow } from "@/components/admin/kit";
+import { Kpi, KpiRow, Segmented } from "@/components/admin/kit";
+import RideRatings from "@/components/admin/RideRatings";
 import BarPanel from "@/components/admin/reports/BarPanel";
+
+// Passengers' ride ratings for the last 30, 90 or 365 days, by bus and by
+// driver (functions passengerCases 'ratings', shared/rideRatings.ts).
+function RatingsPanel() {
+  const [days, setDays] = useState(30);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    setData(null); setError("");
+    base44.functions.invoke("passengerCases", { action: "ratings", days })
+      .then(({ data: r }) => { if (live) { if (r?.error) setError(r.error); else setData(r.summary); } })
+      .catch((e) => { if (live) setError(e?.response?.data?.error || e?.message || "Couldn't load the ratings"); });
+    return () => { live = false; };
+  }, [days]);
+  return (
+    <section className="mt-4 rounded-2xl border bg-card p-4" aria-label="Ride ratings">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="mr-auto">
+          <h2 className="font-semibold">Ride ratings</h2>
+          <p className="text-body-sm text-muted-foreground">What passengers gave after their rides. The driver is whoever was on shift on that bus.</p>
+        </div>
+        <Segmented size="sm" label="Ratings period" value={String(days)} onChange={(v) => setDays(Number(v))} options={[{ value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "1 year" }]} />
+      </div>
+      {error ? <p role="alert" className="text-danger">{error}</p> : !data ? <BusLoader className="py-6" /> : <RideRatings summary={data} showDrivers empty="No ride ratings in this period." />}
+    </section>
+  );
+}
 
 export default function FleetAnalytics() {
   const [trips, setTrips] = useState([]);
@@ -73,6 +102,7 @@ export default function FleetAnalytics() {
             <BarPanel title="Peak operating hours" description="Trips by scheduled start hour" data={[...peakHours].sort((a, b) => parseInt(a.hour) - parseInt(b.hour))} x="hour" y="trips" empty="No trips yet." />
             <BarPanel title="Fuel level by vehicle" description="Most recent pre-trip inspection reading, lowest first" data={fuelByVehicle} x="name" y="fuel" unit="%" domain={[0, 100]} empty="No fuel readings recorded yet." />
           </div>
+          <RatingsPanel />
         </div>
       )}
     </AppLayout>
