@@ -425,7 +425,8 @@ describe("emails through Resend", () => {
     expect(await m.core.SendEmail(email)).toEqual({ ok: true, provider: "resend" });
     expect(m.sent).toHaveLength(1);
     expect(m.sent[0].headers.Authorization).toBe("Bearer re_test");
-    expect(m.sent[0].body).toEqual({ from: "McSween Transport <no-reply@mcsweenstransport.com>", to: "pat@test.invalid", subject: "Hello", html: "<p>Hi</p>" });
+    // A bare HTML piece goes out in the McSween page, with a text version (emailLayout.test.js).
+    expect(m.sent[0].body).toEqual({ from: "McSween Transport <no-reply@mcsweenstransport.com>", to: "pat@test.invalid", subject: "Hello", html: expect.stringContaining("<p>Hi</p>"), text: "Hi" });
     expect(m.counted).toEqual({ resend: 1 });
   });
 
