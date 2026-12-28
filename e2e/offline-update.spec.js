@@ -28,6 +28,11 @@ async function newDeploy(context, oldHtml, { brokenFile }) {
     const real = await r.fetch({ url: 'http://localhost:4173' + entry });
     return r.fulfill({ response: real });
   });
+  // A real release publishes its own list of files along with its page.
+  await context.route('**/offline-manifest.json', async (r) => {
+    const real = await (await r.fetch()).json();
+    return r.fulfill({ json: { ...real, files: real.files.map((f) => ('/' + f === entry ? renamed.slice(1) : f)) } });
+  });
   return renamed;
 }
 
@@ -53,6 +58,31 @@ test('a complete update becomes the offline copy and opens with no connection', 
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+});
+
+// A phone kept opening a saved copy from weeks before whose Staff portal
+// file was neither saved nor on the website any more; reloading opened the
+// same broken copy again.
+test('a saved copy missing one of its own screens is forgotten, and the next open comes from the website', async ({ page, context }) => {
+  const oldHtml = await ready(page);
+  const entry = oldHtml.match(/src="(\/assets\/index-[^"]+\.js)"/)[1];
+  const screen = await page.evaluate(async (entry) => '/' + (await (await caches.match(entry)).text()).match(/assets\/StaffPortal-[\w-]+\.js/)[0], entry);
+  await page.evaluate(async (screen) => (await caches.open('tt-assets-v1')).delete(screen), screen);
+  await context.route('**' + screen, (r) => r.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' }));
+  expect(await page.evaluate((screen) => fetch(screen).then((r) => r.status), screen)).toBe(404);
+  expect(await page.evaluate(async (name) => !!(await caches.match('/', { cacheName: name })), SHELL)).toBe(false);
+  await context.unrouteAll();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(async (name) => !!(await caches.match('/', { cacheName: name })), SHELL), { timeout: 30000 }).toBe(true);
+  expect(await page.evaluate(async (screen) => !!(await caches.match(screen)), screen)).toBe(true);
+});
+
+test('a missing file of another version leaves the saved copy alone', async ({ page, context }) => {
+  await ready(page);
+  await context.route('**/assets/StaffPortal-OLDBUILD.js', (r) => r.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' }));
+  expect(await page.evaluate(() => fetch('/assets/StaffPortal-OLDBUILD.js').then((r) => r.status))).toBe(404);
+  expect(await page.evaluate(async (name) => !!(await caches.match('/', { cacheName: name })), SHELL)).toBe(true);
 });
 
 test('the saved copy opens a Home Screen tablet page with its own manifest, and stays the main page', async ({ page }) => {

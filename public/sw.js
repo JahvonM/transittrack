@@ -50,15 +50,50 @@ const assetRefs = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"?#]+)
 // it's never handed to the app as a script or style.
 const pageInstead = (path, response) => path.startsWith("/assets/") && (response?.headers?.get("content-type") || "").includes("text/html");
 
+// The saved version's list of files, kept beside its page in the shell cache.
+const SAVED_FILES = "/__tt-saved-files";
+const pathOf = (req) => new URL(req.url).pathname;
+
+async function savedFiles(shell) {
+  try {
+    const res = await shell.match(SAVED_FILES);
+    const list = res ? await res.json() : null;
+    return Array.isArray(list) ? new Set(list) : null;
+  } catch { return null; }
+}
+
 async function stage(html) {
   const cache = await caches.open(ASSETS);
-  let files = [];
+  const shell = await caches.open(SHELL);
+  // The version's own list of every file, including the screens it opens
+  // later. Without it (the connection dropped, or the list is another
+  // version's) those screens can't be saved: switching anyway left a saved
+  // copy that opened but couldn't open its screens once the website moved
+  // on, so the saved copy stays on the last version that fully worked.
+  let files = null;
   try {
     const res = await fetch("/offline-manifest.json", { cache: "no-store" });
-    if (res.ok) files = (await res.json()).files || [];
-  } catch { /* offline: the page's own files are still required below */ }
-  const wanted = new Set([...assetRefs(html), ...files.map((f) => "/" + f.replace(/^\//, "")), ...STATIC_FILES]);
-  const have = new Set((await cache.keys()).map((r) => new URL(r.url).pathname));
+    if (res.ok) files = (await res.json()).files;
+  } catch { /* offline */ }
+  if (!Array.isArray(files)) return false;
+  const listed = new Set(files.map((f) => "/" + String(f).replace(/^\//, "")));
+  const refs = assetRefs(html);
+  if (refs.some((p) => !listed.has(p))) return false;
+  const wanted = new Set([...refs, ...listed, ...STATIC_FILES]);
+  // Files from updates that never finished belong neither to the saved
+  // version nor to this one: clear them first, so storage can't fill up
+  // with them and stop every later update. The saved version's files stay.
+  // A copy saved before its list was kept: nothing is cleared until it's
+  // replaced (it can't say which files it needs).
+  const savedPage = await shell.match("/");
+  const keep = savedPage ? await savedFiles(shell) : new Set();
+  if (keep) {
+    for (const req of await cache.keys()) {
+      const p = pathOf(req);
+      if (p.startsWith("/assets/") && !wanted.has(p) && !keep.has(p)) await cache.delete(req);
+    }
+  }
+  const have = new Set((await cache.keys()).map(pathOf));
   let missing = 0;
   for (const path of wanted) {
     if (have.has(path)) continue;
@@ -68,14 +103,44 @@ async function stage(html) {
     } catch { missing++; }
   }
   if (missing) return false; // keep the last working version; try again later
-  const shell = await caches.open(SHELL);
   await shell.put("/", new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+  await shell.put(SAVED_FILES, new Response(JSON.stringify([...wanted]), { headers: { "Content-Type": "application/json" } }));
   // Only now drop files the new version no longer uses.
   for (const req of await cache.keys()) {
-    const p = new URL(req.url).pathname;
+    const p = pathOf(req);
     if (p.startsWith("/assets/") && !wanted.has(p)) await cache.delete(req);
   }
   return true;
+}
+
+// A saved copy that can't open one of its own screens: the file is neither
+// saved nor on the website any more (an older worker saved the copy without
+// it). Every reload opened the same copy and failed the same way, for weeks
+// on one phone, so forget it: the next open loads the current version from
+// the website, which is then saved instead. Only when the saved copy's own
+// code names the missing file. A screen still open on an older version
+// leaves a good saved copy alone, and so does a website that can't be
+// reached (this only runs on its "not found").
+async function forgetBrokenCopy(path) {
+  try {
+    const shell = await caches.open(SHELL);
+    const saved = await shell.match("/");
+    if (!saved) return false;
+    const refs = assetRefs(await saved.text());
+    const name = path.slice("/assets/".length);
+    let own = refs.includes(path);
+    for (const ref of refs) {
+      if (own) break;
+      if (!ref.endsWith(".js")) continue;
+      const code = await caches.match(ref, { cacheName: ASSETS, ignoreVary: true });
+      if (code && (await code.text()).includes(name)) own = true;
+    }
+    if (!own) return false;
+    await shell.delete("/");
+    await shell.delete(SAVED_FILES);
+    lastHtml = ""; // the next page served stages straight away
+    return true;
+  } catch { return false; }
 }
 
 // Saves `html` (the page just served) as the offline copy once all of its
@@ -187,7 +252,11 @@ async function cacheFirst(request, cacheName) {
   if (cached) caches.open(cacheName).then((c) => c.delete(request, { ignoreVary: true })).catch(() => {});
   const response = await fetch(request);
   // A file this version no longer has: say so plainly, so the app reloads
-  // into the newest version instead of running a page as a script.
+  // into the newest version instead of running a page as a script. If it's
+  // the saved copy's own file, forget that copy before answering, so the
+  // reload that follows doesn't open it again.
+  const gone = pageInstead(path, response) || (path.startsWith("/assets/") && response.status === 404);
+  if (gone && cacheName === ASSETS && new URL(request.url).origin === self.location.origin) await forgetBrokenCopy(path);
   if (pageInstead(path, response)) return new Response("", { status: 404, statusText: "Not Found" });
   if (response.ok || response.type === "opaque") {
     const cache = await caches.open(cacheName);
