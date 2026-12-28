@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from "react-router-dom";
 import BusArtwork from "@/components/BusArtwork";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
@@ -15,6 +15,8 @@ import VehicleFormDialog from "@/components/VehicleFormDialog";
 import { VehicleModelThumb } from "@/components/VehicleModelPicker";
 import { getModel, modelIdFor } from "@/lib/vehicleModels";
 import VehicleStatusTags from "@/components/admin/VehicleStatusTags";
+import { VehicleDocumentsDialog } from "@/components/admin/DriverDocuments";
+import { expiryState } from "../../../base44/shared/documentExpiry.ts";
 
 const VEHICLE_COLS = [
   { key: "name", label: "Name" },
@@ -45,6 +47,11 @@ export default function VehiclesTab({ vehicles, companies, routes, onChange, fau
   }, [searchParams, setSearchParams]);
   const [editing, setEditing] = useState(null);
   const [historyVehicle, setHistoryVehicle] = useState(null);
+  // Each bus's papers (VehicleDocument): a chip when one has expired or ends within 30 days.
+  const [vehicleDocs, setVehicleDocs] = useState([]);
+  const [docsVehicle, setDocsVehicle] = useState(null);
+  const loadDocs = useCallback(() => base44.entities.VehicleDocument.list("-updated_date", 2000).then(setVehicleDocs).catch(() => {}), []);
+  useEffect(() => { loadDocs(); }, [loadDocs]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 15_000);
@@ -174,6 +181,15 @@ export default function VehiclesTab({ vehicles, companies, routes, onChange, fau
                 <div className="pointer-events-none relative z-10 mt-auto flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
                   {nFaults > 0 && <StatusChip tone="danger" dot={false}><OctagonAlert className="h-3.5 w-3.5" aria-hidden="true" />{nFaults} open fault{nFaults === 1 ? "" : "s"}</StatusChip>}
                   {due && <StatusChip tone={due === "overdue" ? "danger" : "warning"} dot={false}><Wrench className="h-3.5 w-3.5" aria-hidden="true" />Service {due}</StatusChip>}
+                  {(() => {
+                    const states = vehicleDocs.filter((d) => d.vehicle_id === v.id).map((d) => expiryState(d.expiry_date));
+                    const expired = states.filter((x) => x === "expired").length, soon = states.filter((x) => x === "urgent" || x === "soon").length;
+                    return (
+                      <Button type="button" variant="outline" size="sm" className={`pointer-events-auto ${expired ? "border-danger text-danger" : soon ? "border-warning text-warning" : ""}`} onClick={() => setDocsVehicle(v)} aria-label={`Documents for ${v.name}`}>
+                        <FileText className="mr-1.5 h-4 w-4" aria-hidden="true" />{expired ? `${expired} expired` : soon ? `${soon} ending soon` : "Documents"}
+                      </Button>
+                    );
+                  })()}
                   <Button type="button" variant="outline" size="sm" className="pointer-events-auto"
                     aria-pressed={on} title={on ? "Unpick this bus" : "Pick this bus for the other tabs"} onClick={() => pick(v)}>
                     {on ? "Picked" : "Pick for other tabs"}
@@ -199,6 +215,7 @@ export default function VehiclesTab({ vehicles, companies, routes, onChange, fau
           })}
         </ul>
       )}
+      <VehicleDocumentsDialog vehicle={docsVehicle} docs={docsVehicle ? vehicleDocs.filter((d) => d.vehicle_id === docsVehicle.id) : []} open={!!docsVehicle} onOpenChange={(o) => !o && setDocsVehicle(null)} onChanged={loadDocs} />
       <VehicleFormDialog open={formOpen} onOpenChange={setFormOpen} vehicle={editing} companies={companies} routes={routes} onSaved={onChange} />
       <VehicleHistoryDialog
         vehicle={historyVehicle}

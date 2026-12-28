@@ -28,6 +28,7 @@ export const FILE_COLUMNS: Record<string, Record<string, 'public' | 'private'>> 
   Fault: { photo_url: 'private' },
   InspectionResult: { photo_url: 'private' },
   DriverDocument: { file_uri: 'private' },
+  VehicleDocument: { file_uri: 'private' },
 };
 
 const FILE_HOSTS = new Set(['base44.app', 'media.base44.com']);

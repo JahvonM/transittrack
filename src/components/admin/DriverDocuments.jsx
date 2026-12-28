@@ -1,15 +1,23 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/use-toast";
-import { AlertTriangle, CheckCircle2, ExternalLink, FileText, IdCard, Loader2, ShieldCheck, Upload } from "lucide-react";
+import { AlertTriangle, BadgeCheck, CheckCircle2, ClipboardCheck, ExternalLink, FileText, IdCard, Loader2, ScrollText, ShieldCheck, Stamp, Upload } from "lucide-react";
 
+// A driver's papers, and a bus's (labels as in shared/documentExpiry.ts).
 export const DOC_KINDS = [
   { id: "license", label: "Driver's licence", short: "Licence", icon: IdCard, numberLabel: "Licence number" },
+  { id: "badge", label: "Taxi / PSV badge", short: "Badge", icon: BadgeCheck, numberLabel: "Badge number" },
   { id: "insurance", label: "Insurance", short: "Insurance", icon: ShieldCheck, numberLabel: "Policy number" },
+];
+export const VEHICLE_DOC_KINDS = [
+  { id: "insurance", label: "Insurance", short: "Insurance", icon: ShieldCheck, numberLabel: "Policy number" },
+  { id: "road_licence", label: "Vehicle licence", short: "Licence", icon: ScrollText, numberLabel: "Licence number" },
+  { id: "fitness", label: "Certificate of fitness", short: "Fitness", icon: ClipboardCheck, numberLabel: "Certificate number" },
+  { id: "hire_permit", label: "Hire permit", short: "Permit", icon: Stamp, numberLabel: "Permit number" },
 ];
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -44,12 +52,12 @@ function statusText(doc) {
 }
 
 // Compact status chips for a driver card; click to manage.
-export function DocChips({ docs, onOpen }) {
+export function DocChips({ docs, onOpen, kinds = DOC_KINDS }) {
   return (
     <button type="button" onClick={onOpen} className="w-full flex flex-wrap items-center gap-1.5 text-left rounded-xl border px-2.5 py-2 hover:bg-accent transition-colors">
       <FileText className="w-3.5 h-3.5 text-muted-foreground" />
       <span className="text-xs font-medium mr-1">Documents</span>
-      {DOC_KINDS.map((k) => {
+      {kinds.map((k) => {
         const doc = docs.find((d) => d.kind === k.id);
         const s = docStatus(doc);
         const Icon = s === "valid" || s === "no_expiry" ? CheckCircle2 : s === "missing" ? k.icon : AlertTriangle;
@@ -63,21 +71,17 @@ export function DocChips({ docs, onOpen }) {
   );
 }
 
-function DocSection({ kind, driver, doc, onSaved }) {
+function DocSection({ kind, doc, save }) {
   const { toast } = useToast();
   const [number, setNumber] = useState(doc?.document_number || "");
   const [expiry, setExpiry] = useState(doc?.expiry_date || "");
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState(false);
+  const fieldId = useId();
 
   useEffect(() => { setNumber(doc?.document_number || ""); setExpiry(doc?.expiry_date || ""); }, [doc?.id, doc?.document_number, doc?.expiry_date]);
 
-  const upsert = async (patch) => {
-    const data = { driver_id: driver.id, driver_name: driver.full_name || driver.email || "", company_id: driver.company_id || "", kind: kind.id, ...patch };
-    if (doc?.id) await base44.entities.DriverDocument.update(doc.id, data);
-    else await base44.entities.DriverDocument.create(data);
-    onSaved();
-  };
+  const upsert = (patch) => save(kind, doc, patch);
 
   const upload = async (e) => {
     const file = e.target.files?.[0];
@@ -137,12 +141,12 @@ function DocSection({ kind, driver, doc, onSaved }) {
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1">
-          <Label className="text-xs">{kind.numberLabel}</Label>
-          <Input value={number} onChange={(e) => setNumber(e.target.value)} placeholder="Optional" />
+          <Label className="text-xs" htmlFor={`${fieldId}-number`}>{kind.numberLabel}</Label>
+          <Input id={`${fieldId}-number`} value={number} onChange={(e) => setNumber(e.target.value)} placeholder="Optional" />
         </div>
         <div className="space-y-1">
-          <Label className="text-xs">Expiry date</Label>
-          <Input type="date" value={expiry || ""} onChange={(e) => setExpiry(e.target.value)} />
+          <Label className="text-xs" htmlFor={`${fieldId}-expiry`}>Expiry date</Label>
+          <Input id={`${fieldId}-expiry`} type="date" value={expiry || ""} onChange={(e) => setExpiry(e.target.value)} />
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -167,20 +171,48 @@ function DocSection({ kind, driver, doc, onSaved }) {
   );
 }
 
-// Licence + insurance for one driver. Stored in DriverDocument (admins and
-// the driver's own company only) with the files uploaded privately.
+// One record per paper, made or updated (admins and the record's own company
+// only, through entityAccess) with the file uploaded privately.
+const saver = (entity, base, onChanged) => async (kind, doc, patch) => {
+  const data = { ...base, kind: kind.id, ...patch };
+  if (doc?.id) await base44.entities[entity].update(doc.id, data);
+  else await base44.entities[entity].create(data);
+  onChanged();
+};
+
+// A bus's insurance, licence, fitness and hire permit (VehicleDocument).
+export function VehicleDocumentsDialog({ vehicle, docs, open, onOpenChange, onChanged }) {
+  if (!vehicle) return null;
+  const save = saver("VehicleDocument", { vehicle_id: vehicle.id, vehicle_name: vehicle.name || vehicle.plate_number || "", company_id: vehicle.company_id || "" }, onChanged);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{vehicle.name || vehicle.plate_number} · documents</DialogTitle>
+          <DialogDescription>Admins get an email 30 days and 7 days before each expiry date, and on the day. Files open through a link that expires after 5 minutes.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 max-h-[70vh] overflow-y-auto">
+          {VEHICLE_DOC_KINDS.map((k) => <DocSection key={k.id} kind={k} doc={docs.find((d) => d.kind === k.id)} save={save} />)}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Licence, badge and insurance for one driver (DriverDocument).
 export default function DriverDocumentsDialog({ driver, docs, open, onOpenChange, onChanged }) {
   if (!driver) return null;
+  const save = saver("DriverDocument", { driver_id: driver.id, driver_name: driver.full_name || driver.email || "", company_id: driver.company_id || "" }, onChanged);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{driver.full_name || driver.email} · documents</DialogTitle>
-          <DialogDescription>Only admins and this driver's company can see these. Files open through a link that expires after 5 minutes.</DialogDescription>
+          <DialogDescription>Only admins and this driver's company can see these. Admins get an email 30 days and 7 days before each expiry date, and on the day.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 max-h-[70vh] overflow-y-auto">
           {DOC_KINDS.map((k) => (
-            <DocSection key={k.id} kind={k} driver={driver} doc={docs.find((d) => d.kind === k.id)} onSaved={onChanged} />
+            <DocSection key={k.id} kind={k} doc={docs.find((d) => d.kind === k.id)} save={save} />
           ))}
         </div>
       </DialogContent>

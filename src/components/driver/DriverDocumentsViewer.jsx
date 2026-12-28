@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Delete, FileText, IdCard, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-const LABEL = { license: "Driver's licence", insurance: "Insurance" };
+const LABEL = { license: "Driver's licence", badge: "Taxi / PSV badge", insurance: "Insurance" };
 const SHOW_FOR_MS = 60_000;
 
 const expiryNote = (iso) => {

@@ -79,6 +79,7 @@ export const SUPABASE_TABLES: Record<string, string> = {
   Vehicle: "vehicle",
   VehicleDataPlan: "vehicle_data_plan",
   VehicleDataUsage: "vehicle_data_usage",
+  VehicleDocument: "vehicle_document",
   VehicleGuide: "vehicle_guide",
   VerificationAttempt: "verification_attempt",
   VerificationGrant: "verification_grant",

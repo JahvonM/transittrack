@@ -19,8 +19,10 @@
       "type": "string",
       "enum": [
         "license",
+        "badge",
         "insurance"
-      ]
+      ],
+      "description": "license (driver's licence), badge (taxi / PSV badge), insurance. Kinds in shared/documentExpiry.ts."
     },
     "file_uri": {
       "type": "string",
@@ -38,6 +40,14 @@
     },
     "notes": {
       "type": "string"
+    },
+    "alert_stage": {
+      "type": "string",
+      "description": "The last expiry warning sent for expiry_date: 30, 7 or expired (shared/documentExpiry.ts)."
+    },
+    "alert_for": {
+      "type": "string",
+      "description": "The expiry_date alert_stage was sent for; a new date starts the warnings again."
     }
   },
   "required": [

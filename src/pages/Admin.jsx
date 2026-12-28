@@ -120,6 +120,8 @@ const ADMIN_PAGES = {
   "service-history": lazy(() => import("@/pages/ServiceHistory")),
   "incident-reports": lazy(() => import("@/pages/IncidentReports")),
   "safety-standards": lazy(() => import("@/pages/SafetyStandards")),
+  // Drivers' and buses' papers by expiry date (shared/documentExpiry.ts).
+  documents: lazy(() => import("@/components/admin/DocumentsTab")),
   // A team at a hotel signs its staff up together, each on their own device.
   "signup-day": lazy(() => import("@/components/admin/signup/SignupDayTab")),
   "office-displays": lazy(() => import("@/components/admin/displays/OfficeDisplaysTab")),

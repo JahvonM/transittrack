@@ -82,6 +82,7 @@ export const ADMIN_SECTIONS = [
   { id: "fleet", label: "Live fleet", icon: MapPin },
   { id: "vehicles", label: "Vehicles", icon: Bus },
   { id: "drivers", label: "Drivers", icon: Car },
+  { id: "documents", label: "Documents", icon: FileText },
   { id: "health", label: "Fleet health", icon: Activity },
   { id: "kiosks", label: "Kiosk tablets", icon: Smartphone },
   { id: "desktop-app", label: "Desktop app", icon: MonitorDown },

@@ -25,7 +25,7 @@ describe("admin menu", () => {
     expect(ADMIN_HUBS.map((h) => [h.label, h.tabs.map((t) => t.id)])).toEqual([
       // Jobs, and the finished ones with their billing, are one place.
       ["Jobs", ["trips", "billing"]],
-      ["Vehicles & drivers", ["vehicles", "drivers", "shifts"]],
+      ["Vehicles & drivers", ["vehicles", "drivers", "documents", "shifts"]],
       // Support requests and lost items, together.
       ["Passenger help", ["support", "lost-items"]],
       // Every report, the master report first.

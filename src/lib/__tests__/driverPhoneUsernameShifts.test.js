@@ -45,9 +45,9 @@ async function world() {
     const user = { id: 'u-' + driver.id, email: KEY(driver.username), auth_user_id: driver.auth_user_id, role: 'driver' };
     const client = { auth: { me: async () => user }, asServiceRole: { entities: db, integrations: {} } };
     const handler = new Function('exports', 'createClientFromRequest', 'secrets', 'busRoadStops', 'driverKey', 'driverVehicles', 'normEmail',
-      'sendPushToTokens', 'applyLocationUpdate', 'pushWithPolicy', 'passengerPushTokens', 'crypto', entry + '\nreturn exports.default;')(
+      'sendPushToTokens', 'applyLocationUpdate', 'pushWithPolicy', 'passengerPushTokens', 'crypto', 'shiftPaperWarnings', entry + '\nreturn exports.default;')(
       {}, () => client, { get: () => undefined }, async () => null, shared.driverKey, shared.driverVehicles, shared.normEmail,
-      async () => {}, async () => ({}), async () => {}, async () => [], webcrypto);
+      async () => {}, async () => ({}), async () => {}, async () => [], webcrypto, async () => []);
     return async (action, body = {}) => {
       const response = await handler(new Request('https://unit.test/driverPhone', { method: 'POST', body: JSON.stringify({ action, ...body }) }));
       return { status: response.status, body: await response.json() };

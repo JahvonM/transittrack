@@ -1,3 +1,4 @@
+import { showPaperWarnings } from "@/lib/paperWarnings";
 import { stopBackgroundGps } from "@/lib/driverBackground";
 import { useTabletWorkSafety } from "@/lib/nativeTabletControl";
 import { driverWorkSafe } from "@/lib/driverWorkSafety";
@@ -393,6 +394,7 @@ export default function DriverApp() {
           title: then === "start_shift" ? "Shift started" : "Shift ended",
           description: res.queued ? "No connection - it will be saved when WiFi is back." : then === "start_shift" ? "Have a safe drive." : "Your hours have been saved.",
         });
+        if (then === "start_shift") showPaperWarnings(toast, res?.paper_warnings);
         refresh?.();
       } catch {
         toast({ title: then === "start_shift" ? "Couldn't start the shift" : "Couldn't end the shift", description: "Tap the shift button to try again.", variant: "destructive" });

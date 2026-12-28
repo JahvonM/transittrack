@@ -1,3 +1,4 @@
+import { showPaperWarnings } from "@/lib/paperWarnings";
 import { TRANSIT_TIME_ZONE } from "@/lib/localTime";
 import React, { useEffect, useState } from "react";
 import { Clock, Play, Square } from "lucide-react";
@@ -45,6 +46,7 @@ export default function ShiftCard({ session, invoke, refresh, beforeStart, befor
       setShift(res?.shift || null);
       setNow(Date.now());
       toast({ title: "Shift started", description: res?.queued ? "No connection - it will be saved when WiFi is back." : "Have a safe drive." });
+      showPaperWarnings(toast, res?.paper_warnings);
       refresh?.();
     } catch {
       toast({ title: "Couldn't start the shift", description: "Check the connection and try again.", variant: "destructive" });
