@@ -1,0 +1,126 @@
+{
+  "project_info": {
+    "project_number": "411225112950",
+    "project_id": "transit-track-1e9e4",
+    "storage_bucket": "transit-track-1e9e4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:411225112950:android:fc0d88e2f717398c453a57",
+        "android_client_info": {
+          "package_name": "com.mcsweenstransport.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "411225112950-79slmr303ghsfe4h3lf90h6u7midn7ri.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC2Y_yfH0LcZBmDiMmU5RF9t2l5RlU_7J0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "411225112950-79slmr303ghsfe4h3lf90h6u7midn7ri.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:411225112950:android:d029322ce888813c453a57",
+        "android_client_info": {
+          "package_name": "com.mcsweenstransport.driver"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "411225112950-79slmr303ghsfe4h3lf90h6u7midn7ri.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC2Y_yfH0LcZBmDiMmU5RF9t2l5RlU_7J0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "411225112950-79slmr303ghsfe4h3lf90h6u7midn7ri.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:411225112950:android:2d50ce7a9e62d909453a57",
+        "android_client_info": {
+          "package_name": "com.mcsweenstransport.tv"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "411225112950-79slmr303ghsfe4h3lf90h6u7midn7ri.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC2Y_yfH0LcZBmDiMmU5RF9t2l5RlU_7J0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "411225112950-79slmr303ghsfe4h3lf90h6u7midn7ri.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:411225112950:android:428b777def752e9f453a57",
+        "android_client_info": {
+          "package_name": "com.transittrack.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "411225112950-79slmr303ghsfe4h3lf90h6u7midn7ri.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC2Y_yfH0LcZBmDiMmU5RF9t2l5RlU_7J0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "411225112950-79slmr303ghsfe4h3lf90h6u7midn7ri.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
