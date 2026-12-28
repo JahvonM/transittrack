@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
 import BusLoader from "@/components/BusLoader";
+import RideRatings from "@/components/admin/RideRatings";
 import { scheduleToday } from "../../../base44/shared/staffSchedule.ts";
 import { previousMonth } from "../../../base44/shared/hotelReport.ts";
 
@@ -129,6 +130,7 @@ export default function HotelMonthReport({ company, call, onClose }) {
             <Stat label="Runs planned" value={t.runs_planned} />
             <Stat label="No-shows" value={t.no_shows} />
             <Stat label="SOS and problems" value={t.problems} note={t.sos ? `${t.sos} SOS` : undefined} />
+            {t.rating_count > 0 && <Stat label="Ride rating" value={`${t.rating_avg} of 5`} note={`${t.rating_count} rating${t.rating_count === 1 ? "" : "s"} from riders`} />}
           </section>
 
           {t.rides > 0 && <section><h2 className="mb-2 font-semibold">Rides each day</h2><DayBars days={report.days} /></section>}
@@ -151,6 +153,11 @@ export default function HotelMonthReport({ company, call, onClose }) {
                 <tr key={`${r.bus_id}-${r.direction}-${r.time}`} className="border-t"><td className="px-2 py-1.5"><b>{r.bus_name}</b> · {r.direction === "to_work" ? `pickup ${r.time}` : `drop-off ${r.time}`}</td><td className="px-2 py-1.5">{r.shift_name}</td><td className="px-2 py-1.5 text-right tabular-nums">{r.ran} of {r.planned}</td><td className="px-2 py-1.5 text-right tabular-nums">{r.avg_riders}</td><td className="px-2 py-1.5 text-right tabular-nums">{pct(r.on_time_pct)}</td></tr>))}</tbody>
             </table>
           </section>}
+
+          <section aria-label="Ride ratings">
+            <h2 className="mb-2 font-semibold">Ride ratings</h2>
+            <RideRatings summary={report.ratings} empty="No rider rated a ride this month." />
+          </section>
 
           <div className="grid gap-6 md:grid-cols-2">
             <section>

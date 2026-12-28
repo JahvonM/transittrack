@@ -262,6 +262,7 @@ export function hotelReportEmail({ hotel = '', report }: { hotel?: string; repor
     ['Runs left on time', t.on_time_pct == null ? '' : `${t.on_time_pct}% of ${t.runs_timed} runs`],
     ['No-shows', String(t.no_shows ?? 0)],
     ['SOS and problems', String(t.problems ?? 0)],
+    ['Ride rating', t.rating_count ? `${t.rating_avg} of 5 from ${t.rating_count} rating${t.rating_count === 1 ? '' : 's'}` : ''],
   ];
   for (const b of (report?.buses || []).slice(0, 8)) rows.push([b.name, `${b.rides} rides${b.on_time_pct == null ? '' : `, ${b.on_time_pct}% on time`}`]);
   return {

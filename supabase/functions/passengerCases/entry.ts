@@ -1,3 +1,4 @@
+import { ratingSummary } from '../_shared/rideRatings.ts';
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { forOperator, operatorAdmins } from '../_shared/operators.ts';
 import { secrets } from '../_shared/base44-compat.ts';
@@ -135,6 +136,19 @@ export default async function (req) {
     const action = String(body.action || '');
 
     // --- the office ---
+    // Fleet analysis → Ride ratings: the last 30, 90 or 365 days of ratings,
+    // by bus and by driver (shared/rideRatings.ts).
+    if (action === 'ratings') {
+      if (user.role !== 'admin') return json({ error: 'Admins only' }, 403);
+      const days = [30, 90, 365].includes(Number(body.days)) ? Number(body.days) : 30;
+      const since = new Date(Date.now() - days * 86400_000).toISOString();
+      const [cases, shifts] = await Promise.all([
+        db.PassengerCase.filter({ kind: 'feedback', created_date: { $gte: since } }, '-created_date', 5000).catch(() => []),
+        db.DriverShift.filter({ started_at: { $gte: new Date(Date.parse(since) - 86400_000).toISOString() } }, '-started_at', 5000).catch(() => []),
+      ]);
+      return json({ days, summary: ratingSummary(cases, shifts, { comments: 15 }) });
+    }
+
     if (['list', 'set_status'].includes(action) || (action === 'reply' && user.role === 'admin')) {
       if (user.role !== 'admin') return json({ error: 'Admins only' }, 403);
       if (action === 'list') {
