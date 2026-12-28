@@ -101,18 +101,21 @@ const WEBSITE_FOOTER = 'You\'re getting this because a ride was requested with t
 const COMPANY_FOOTER = 'You\'re getting this because your company account asked for this ride in the McSween Transport app.';
 const CLIENT_FOOTER = 'You\'re getting this because this ride was booked for you with McSween Transport.';
 export function emailHtml({ heading, lines = [], rows = [], button = null, footer = WEBSITE_FOOTER }: { heading: string; lines?: string[]; rows?: [string, string][]; button?: { label: string; url: string } | null; footer?: string }) {
-  const table = rows.filter(([, v]) => v).map(([k, v]) => `<tr><td style="padding:6px 16px 6px 0;color:#5b6b70;vertical-align:top;white-space:nowrap">${esc(k)}</td><td style="padding:6px 0;color:#12262c">${esc(v)}</td></tr>`).join('');
-  return `<!doctype html><html><body style="margin:0;background:#eef4f3;font-family:Helvetica,Arial,sans-serif">
-<div style="max-width:560px;margin:0 auto;padding:28px 20px">
-<p style="margin:0 0 18px;font-weight:700;font-size:18px;color:#0e4a5a">McSween Transport</p>
-<div style="background:#ffffff;border-radius:14px;padding:26px 24px">
-<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#12262c">${esc(heading)}</h1>
-${lines.map((l) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.55;color:#12262c">${esc(l)}</p>`).join('')}
-${table ? `<table style="border-collapse:collapse;font-size:15px;margin:8px 0 4px">${table}</table>` : ''}
-${button ? `<p style="margin:22px 0 4px"><a href="${esc(button.url)}" style="display:inline-block;background:#c8322b;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px">${esc(button.label)}</a></p>` : ''}
-</div>
-<p style="margin:16px 4px 0;font-size:12px;color:#5b6b70">McSween's Transport and Reside Co., Grenada. ${esc(footer)}</p>
-</div></body></html>`;
+  // The McSween look (navy and gold, the logo on top), as in accountEmails.ts.
+  const table = rows.filter(([, v]) => v).map(([k, v]) => `<tr><td valign="top" style="padding:9px 16px 9px 0;border-top:1px solid #e6e9ee;font-size:13px;color:#5e6b78;white-space:nowrap">${esc(k)}</td><td style="padding:9px 0;border-top:1px solid #e6e9ee;font-size:15px;color:#1b2430">${esc(v)}</td></tr>`).join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"></head><body style="margin:0;padding:0;background:#eef1f5;font-family:Helvetica,Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef1f5"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dde2e8">
+<tr><td style="padding:18px 24px 14px"><a href="https://mcsweenstransport.com"><img src="https://mcsweenstransport.com/email/signature-logo.png" width="120" height="58" alt="Mc Sween's Transport and Reside Co." style="display:block;width:120px;height:58px;border:0"></a></td></tr>
+<tr><td style="height:4px;line-height:4px;font-size:0;background:#eab12c">&nbsp;</td></tr>
+<tr><td style="padding:24px 24px 8px">
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#01204f">${esc(heading)}</h1>
+${lines.map((l) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#1b2430">${esc(l)}</p>`).join('')}
+${table ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 16px;width:100%;border-bottom:1px solid #e6e9ee">${table}</table>` : ''}
+${button ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 6px"><tr><td style="background:#01204f;border-radius:10px"><a href="${esc(button.url)}" style="display:inline-block;padding:13px 22px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none">${esc(button.label)}</a></td></tr></table>` : ''}
+</td></tr>
+<tr><td style="padding:16px 24px 22px"><p style="margin:0;padding-top:14px;border-top:1px solid #e6e9ee;font-size:12px;line-height:1.5;color:#5e6b78">Mc Sween's Transport and Reside Co., Grenada. ${esc(footer)}</p></td></tr>
+</table></td></tr></table></body></html>`;
 }
 const detailRows = (r: any): [string, string][] => [
   ['Ride', SERVICES[r.service] || 'Ride'],
