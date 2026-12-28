@@ -129,7 +129,7 @@ export const openFaultsFor = (faults = [], vehicle) =>
     .sort((a, b) => String(b.created_date || "").localeCompare(String(a.created_date || "")));
 export const jobForFault = (jobs = [], fault) => jobs.find((j) => j.fault_id === fault?.id && isOpen(j)) || null;
 
-// A fault reported in the Workshop (Report a fault on a bus's Jobs): the same
+// A fault reported in the Workshop (Report a fault on its home or a bus's Jobs): the same
 // Fault a driver's walk-around raises, so it shows in Faults and the admin
 // alerts too. The server fills in the bus's name, its company and who
 // reported it. Cars have jobs only.

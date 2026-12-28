@@ -23,10 +23,11 @@ import SearchPage, { SearchBox } from "@/components/workshop/SearchPage";
 import ReorderPage from "@/components/workshop/ReorderPage";
 import JobsPage from "@/components/workshop/JobsPage";
 import JobPage from "@/components/workshop/JobPage";
+import { ReportFaultSheet } from "@/components/workshop/JobSheets";
 import ServicePage from "@/components/workshop/ServicePage";
 import MaintenanceSection, { MAINTENANCE_ICONS, MaintenanceList } from "@/components/workshop/MaintenancePage";
 import { maintenanceFor, maintenancePath } from "@/lib/workshopMaintenance";
-import { ArrowLeft, BookOpen, Bus, CalendarClock, Car, ClipboardList, LogOut, Package, Plus, RefreshCw, Search, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpen, Bus, CalendarClock, Car, ClipboardList, LogOut, Package, Plus, RefreshCw, Search, Wrench } from "lucide-react";
 
 // The Workshop: app.mcsweenstransport.com/workshop, for the shared tablet in
 // the workshop (and phones), laid out like a parts catalogue. Every vehicle
@@ -107,6 +108,7 @@ function Home() {
   const stock = stockSummary(parts);
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const buses = vehicles.filter((v) => v.kind === "bus");
   const cars = vehicles.filter((v) => v.kind === "car");
 
@@ -144,6 +146,12 @@ function Home() {
   return (
     <>
       <SearchBox className="mb-6" onSearch={(q) => navigate(q ? `/workshop/search?q=${encodeURIComponent(q)}` : "/workshop/search")} />
+      {/* First on the home, so a fault is never more than one tap away. */}
+      {buses.length > 0 && (
+        <ul className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <li><Tile onClick={() => setReporting(true)} icon={AlertTriangle} title="Report a fault" lines={["A problem on one of the buses", "It joins the bus's open faults"]} /></li>
+        </ul>
+      )}
       {buses.length > 0 && (
         <section aria-labelledby="ws-buses" className="mb-6">
           <h2 id="ws-buses" className="mb-2 text-body font-semibold text-muted-foreground">Buses</h2>
@@ -223,6 +231,7 @@ function Home() {
         </section>
       )}
       {adding && <CarSheet onClose={() => setAdding(false)} />}
+      {reporting && <ReportFaultSheet onClose={() => setReporting(false)} />}
     </>
   );
 }

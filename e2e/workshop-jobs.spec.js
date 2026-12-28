@@ -237,6 +237,36 @@ test('a mechanic reports a fault on a bus, sees it with its open faults and star
   expect(errors).toEqual([]);
 });
 
+test('from the Workshop home, a mechanic picks the bus and reports a fault on it', async ({ page }) => {
+  const { errors, server } = await open(page, '/workshop', { cars: [{ id: 'car-1', name: 'BMW X3', make: 'BMW', model: 'X3', year: 2013 }] });
+  // First on the home: above the bus tiles.
+  const report = page.getByRole('button', { name: /Report a fault/ });
+  const buses = page.getByRole('heading', { name: 'Buses' });
+  await expect(buses).toBeVisible();
+  expect((await report.boundingBox()).y).toBeLessThan((await buses.boundingBox()).y);
+  await report.click();
+  const sheet = page.getByRole('dialog', { name: 'Report a fault' });
+  // Which bus comes first, in the home's order; the workshop's own cars aren't offered (they have jobs, not faults).
+  await expect(sheet.getByText('Choose the bus.')).toBeVisible();
+  await expect(sheet.getByLabel('Bus').locator('option')).toHaveText(['Choose…', 'Bus 2', 'St.George']);
+  await sheet.getByLabel("What's wrong").fill('Brake light out');
+  await expect(sheet.getByRole('button', { name: 'Report', exact: true })).toBeDisabled();
+  await sheet.getByLabel('Bus').selectOption({ label: 'St.George' });
+  await expect(sheet.getByRole('button', { name: 'Report', exact: true })).toBeEnabled();
+  await sheet.getByRole('button', { name: 'Report', exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText('Fault reported', { exact: true })).toBeVisible();
+  expect(server.tables.Fault.find((f) => f.title === 'Brake light out')).toMatchObject({
+    vehicle_id: 'bus-a', vehicle_name: 'St.George', severity: 'medium', source: 'manual', status: 'open', reported_by: 'Mo Mechanic',
+  });
+
+  // The bus's tile counts it straight away, and it waits on the bus's Jobs to be started.
+  await expect(page.getByRole('link', { name: /St\.George/ }).first()).toContainText('2 open faults');
+  await page.goto('/workshop/bus/bus-a/jobs');
+  await expect(page.getByRole('region', { name: '2 open faults' }).getByText('Brake light out', { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("a fault that can't be saved keeps the sheet open with the server's words", async ({ page }) => {
   const { errors } = await open(page, '/workshop/bus/bus-a/jobs');
   await page.route('**/api/functions/v1/entityAccess', async (route) => {
