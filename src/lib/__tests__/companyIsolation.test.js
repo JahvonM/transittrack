@@ -229,7 +229,7 @@ describe('company and role access boundaries',()=>{
    if(file==='Advertisement.jsonc') expect(schema.rls.read).toEqual({}); else expect([false,{user_condition:{role:'admin'}},{user_condition:{role:'__server_only__'}}],file+' read').toContainEqual(schema.rls.read);
   }
  });
- for(const name of ['weeklyReport','inspectionAlerts','maintenanceAlerts','learnTravelTimes']) it(`${name} rejects anonymous scheduling impersonation`,async()=>{
+ for(const name of ['weeklyReport','inspectionAlerts','maintenanceAlerts','learnTravelTimes','morningBriefing']) it(`${name} rejects anonymous scheduling impersonation`,async()=>{
   const response=await handler(name,sdk(null))(request({}));
   expect(response.status).toBe(401);
  });

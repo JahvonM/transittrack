@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, feedScoreboard, feedTimeOff, feedWeek, lateJobs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
+import { briefingEmail, briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, feedScoreboard, feedTimeOff, feedWeek, lateJobs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
 
 // Monday 21 December 2026, 11:00 in Grenada (UTC-4).
 const NOW = Date.parse("2026-12-21T15:00:00Z");
@@ -164,5 +164,36 @@ describe("time off and swaps", () => {
     const text = JSON.stringify(t);
     expect(text).not.toMatch(/Kevin|Andre|Ann|Bo Charles/);
     expect(t.upcoming[0]).toMatchObject({ who: "A driver", with: "" });
+  });
+});
+
+describe("the morning briefing email", () => {
+  const brief = { jobs_today: 3, jobs_left: 3, guests_today: 16, buses_working: 2, first_pickup: { at: iso(90), title: "Coyaba", bus: "Bus 1" },
+    drivers: { in: 1, late: 0, expected: 2, finished: 0 }, today: [{ text: "Kevin's birthday", kind: "event" }], documents_soon: 1, services_overdue: 1, open_todos: 2,
+    alerts: { late: [], late_jobs: 0, buses_out: ["Bus 7"], buses_out_count: 1, bookings_waiting: 2, inspections_failed: [], inspections_failed_count: 0 } };
+  const jobs = [
+    { status: "scheduled", scheduled_time: iso(90), client_name: "Coyaba", pickup_name: "Coyaba Beach Resort", dropoff_name: "St. George's", vehicle_name: "Bus 1", driver_name: "Kevin Charles", guests: 12 },
+    { status: "scheduled", scheduled_time: iso(150), kind: "Airport pickup", pickup_name: "Airport", vehicle_name: "", guests: 4 },
+    { status: "completed", scheduled_time: iso(-60), client_name: "Done already" },
+  ];
+  it("gives the day's figures, what needs attention and the jobs in order", () => {
+    const { subject, text } = briefingEmail(brief, jobs, NOW);
+    expect(subject).toBe("Morning briefing · Monday 21 December");
+    expect(text).toContain("Jobs today: 3 (16 guests)");
+    expect(text).toContain("First pickup: 12:30 pm · Coyaba · Bus 1");
+    expect(text).toContain("Drivers due: 3 (1 in already)");
+    expect(text).toContain("• Bus 7 out of service");
+    expect(text).toContain("• 2 booking requests waiting for an answer");
+    expect(text).toContain("• Kevin's birthday");
+    expect(text).toContain("• 12:30 pm Coyaba: Coyaba Beach Resort to St. George's (Bus 1, Kevin Charles, 12 guests)");
+    expect(text).toContain("(No bus yet, 4 guests)");
+    expect(text).not.toContain("Done already");
+    expect(text).toContain("Admin → Jobs");
+  });
+  it("says so on a quiet day", () => {
+    const { text } = briefingEmail({ jobs_today: 0, jobs_left: 0, guests_today: 0, buses_working: 0, first_pickup: null, drivers: null, today: [], documents_soon: 0, services_overdue: 0, open_todos: 0, alerts: {} }, [], NOW);
+    expect(text).toContain("Jobs today: 0");
+    expect(text).toContain("Nothing waiting. A quiet start.");
+    expect(text).not.toContain("TODAY'S JOBS");
   });
 });

@@ -1,0 +1,41 @@
+{
+  "name": "Morning briefing",
+  "description": "Every morning at 6:30 in Grenada (10:30 UTC): today at a glance by email to admins (morningBriefing).",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "recurring",
+      "cron_expression": "30 10 * * *",
+      "one_time_date": null,
+      "timezone": "UTC",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "namespace": "base44",
+      "name": "morning-briefing",
+      "version": "1.0.0"
+    },
+    "do": [
+      {
+        "runMorningBriefing": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "morningBriefing",
+            "payload": {}
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}

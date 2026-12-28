@@ -140,6 +140,29 @@ describe("scheduled emails: each operator's own, to its own people", () => {
     expect(emailsTo(sdk, "caller@test.invalid")).toEqual([]); // an admin of no operator gets no operator's report
   });
 
+  it("morning briefing: each operator's day, to its own admins", async () => {
+    const sdk = twoOperators("admin", "");
+    const soon = (h) => new Date(Date.now() + h * 3_600_000).toISOString();
+    const later = new Date().toISOString(); // today, whatever the time in Grenada
+    sdk.tables.Trip = [
+      { id: "t1", company_id: "a", status: "scheduled", scheduled_time: later, client_name: "Coyaba", vehicle_name: "Bus A", guests: 4, operator_id: "op-a" },
+      { id: "t2", company_id: "a2", status: "scheduled", scheduled_time: later, client_name: "Calabash", guests: 2, operator_id: "op-a" },
+      { id: "t3", company_id: "b", status: "scheduled", scheduled_time: later, client_name: "Sandals", operator_id: "op-b" },
+      { id: "t4", company_id: "b", status: "scheduled", scheduled_time: soon(72), client_name: "Not today", operator_id: "op-b" },
+    ];
+    const res = await run("morningBriefing", sdk);
+    expect(res.status).toBe(200);
+    const [a] = emailsTo(sdk, "a@test.invalid"), [b] = emailsTo(sdk, "b@test.invalid");
+    expect(a.subject).toMatch(/^Morning briefing · /);
+    expect(a.body).toContain("Jobs today: 2 (6 guests)");
+    expect(a.body).toContain("Coyaba");
+    expect(a.body).not.toContain("Sandals");
+    expect(b.body).toContain("Jobs today: 1");
+    expect(b.body).not.toContain("Not today");
+    expect(emailsTo(sdk, "gone@test.invalid")).toEqual([]);
+    expect(emailsTo(sdk, "mb@test.invalid")).toEqual([]);
+  });
+
   it("weekly report run by an admin by hand: their operator's only", async () => {
     const sdk = twoOperators("admin", "op-b");
     sdk.tables.Trip = [{ id: "t1", created_date: new Date().toISOString(), operator_id: "op-a" }];
