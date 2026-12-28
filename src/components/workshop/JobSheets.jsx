@@ -145,20 +145,24 @@ export function NewJobSheet({ onClose, vehicle = null, fault = null, from = null
   );
 }
 
-// Report a fault on a bus from the Workshop. It joins the bus's open faults
+// Report a fault on a bus from the Workshop: on the bus given (its Jobs), or
+// one chosen here (the Workshop's home). It joins the bus's open faults
 // (Start a job) and the Faults lists, like one from a walk-around check.
-export function ReportFaultSheet({ vehicle, onClose }) {
+export function ReportFaultSheet({ vehicle = null, onClose }) {
   const { toast } = useToast();
-  const { put } = useWorkshop();
+  const { vehicles, put } = useWorkshop();
+  const buses = vehicles.filter((v) => v.kind === "bus");
+  const [pick, setPick] = useState("");
+  const chosen = vehicle || buses.find((v) => v.id === pick) || null;
   const [form, setForm] = useState(newFaultForm);
   const [saving, setSaving] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const save = async () => {
     setSaving(true);
     try {
-      const saved = await base44.entities.Fault.create(newFaultRecord(vehicle, form));
+      const saved = await base44.entities.Fault.create(newFaultRecord(chosen, form));
       put("faults", saved);
-      toast({ title: "Fault reported", description: `${form.title.trim()} · ${vehicle.name}` });
+      toast({ title: "Fault reported", description: `${form.title.trim()} · ${chosen.name}` });
       onClose();
     } catch (e) {
       toast({ title: "Couldn't report the fault", description: e?.message, variant: "destructive" });
@@ -167,7 +171,15 @@ export function ReportFaultSheet({ vehicle, onClose }) {
   };
 
   return (
-    <EditSheet open onClose={onClose} title="Report a fault" description={vehicle.name} saveLabel="Report" saving={saving} problem={faultProblem(form)} onSave={save}>
+    <EditSheet open onClose={onClose} title="Report a fault" description={chosen?.name || "On one of the buses"} saveLabel="Report" saving={saving} problem={chosen ? faultProblem(form) : "Choose the bus."} onSave={save}>
+      {!vehicle && (
+        <Field id="fault-bus" label="Bus">
+          <select id="fault-bus" className={FIELD} value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">Choose…</option>
+            {buses.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
+        </Field>
+      )}
       <Field id="fault-title" label="What's wrong" hint="For example: Rear door sticks, or Brake light out">
         <Input id="fault-title" className="h-12 text-body md:text-body" value={form.title} onChange={set("title")} maxLength={FAULT_TEXT_LIMITS.title} />
       </Field>
