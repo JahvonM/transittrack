@@ -43,16 +43,19 @@ import { MIN_PASSWORD_LENGTH } from '../../src/lib/passwordRules.js';
 // Where the app is opened. The Base44 address stays on the list: the tablets,
 // phone app and desktop app open it until they are rebuilt (step 8).
 export const SITES = ['https://new.mcsweenstransport.com', 'https://app.mcsweenstransport.com'];
-export const LOGO_URL = 'https://app.mcsweenstransport.com/brand/icon-192.png?v=mcsween1';
+// The navy and gold logo the other emails use (public/email/signature-logo.png).
+export const LOGO_URL = 'https://mcsweenstransport.com/email/signature-logo.png';
 export const CODE_LENGTH = 6;
 const SENDER_NAME = 'McSween Transport';
 const DEFAULT_FROM = 'no-reply@mcsweenstransport.com';
 
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const MONO = "'SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace";
+// The McSween look (navy and gold, the logo on top), the same as the app's
+// other emails (base44/shared/emailProviders.ts, accountEmails.ts).
 const C = {
-  page: '#eef2f5', card: '#ffffff', ink: '#0f172a', text: '#334155', muted: '#64748b',
-  teal: '#016f83', line: '#e2e8f0', codeBg: '#f1f5f9',
+  page: '#eef1f5', card: '#ffffff', ink: '#01204f', text: '#1b2430', muted: '#5e6b78',
+  teal: '#01204f', gold: '#eab12c', line: '#dde2e8', codeBg: '#f4f6f8',
 };
 
 // "in 1 hour" from Supabase's code lifetime in seconds.
@@ -98,15 +101,15 @@ function page({ title, preheader, heading, body, footnote }) {
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.page};">${preheader}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.page}" style="background:${C.page};">
 <tr><td align="center" style="padding:32px 12px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
-<tr><td align="center" style="padding:0 0 12px;">
-<img src="${LOGO_URL}" width="72" height="72" alt="" style="display:block;width:72px;height:72px;border:0;border-radius:16px;">
-</td></tr>
-<tr><td align="center" style="padding:0 0 20px;font-family:${FONT};font-size:20px;font-weight:800;letter-spacing:-0.2px;color:${C.ink};">McSween <span style="color:${C.teal};">Transport</span></td></tr>
-<tr><td bgcolor="${C.card}" style="background:${C.card};border:1px solid ${C.line};border-radius:16px;padding:32px 28px;">
-<h1 style="margin:0 0 12px;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;color:${C.ink};">${heading}</h1>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.card}" style="max-width:560px;background:${C.card};border:1px solid ${C.line};border-radius:14px;overflow:hidden;">
+<tr><td style="padding:18px 24px 14px;"><img src="${LOGO_URL}" width="120" height="58" alt="Mc Sween&#39;s Transport and Reside Co." style="display:block;width:120px;height:58px;border:0;"></td></tr>
+<tr><td bgcolor="${C.gold}" style="height:4px;line-height:4px;font-size:0;background:${C.gold};">&nbsp;</td></tr>
+<tr><td style="padding:28px 24px 12px;">
+<h1 style="margin:0 0 14px;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;color:${C.ink};">${heading}</h1>
 ${body}
 </td></tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
 <tr><td align="center" style="padding:20px 16px 0;font-family:${FONT};font-size:13px;line-height:1.5;color:${C.muted};">${footnote}</td></tr>
 <tr><td align="center" style="padding:12px 16px 0;font-family:${FONT};font-size:12px;line-height:1.5;color:${C.muted};">McSween Transport &middot; Grenada<br>This message was sent automatically. Replies aren&#39;t read.</td></tr>
 </table>
