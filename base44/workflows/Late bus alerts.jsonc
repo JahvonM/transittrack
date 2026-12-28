@@ -1,0 +1,41 @@
+{
+  "name": "Late bus alerts",
+  "description": "Every 5 minutes, 5:00-22:55 in Grenada: tells passengers when their staff run is 10+ minutes late and the bus hasn't set off (lateBusAlerts).",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "recurring",
+      "cron_expression": "*/5 0-2,9-23 * * *",
+      "one_time_date": null,
+      "timezone": "UTC",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "namespace": "base44",
+      "name": "late-bus-alerts",
+      "version": "1.0.0"
+    },
+    "do": [
+      {
+        "runLateBusAlerts": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "lateBusAlerts",
+            "payload": {}
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}
