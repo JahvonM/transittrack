@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Bus, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, FileText, House, Inbox, IdCard, ListOrdered, Megaphone, Mic, MicOff,
   Moon, MonitorUp, NotebookPen, Plane, Power, Repeat, RotateCw, Users, Video, Wand2, Wrench, Radio,
-  Sunrise, UserCheck, CalendarRange, Trophy, Cake, FileWarning, Fuel, PartyPopper, Youtube, AppWindow,
+  Sunrise, UserCheck, CalendarRange, Trophy, Cake, FileWarning, Fuel, CalendarOff, PartyPopper, Youtube, AppWindow,
 } from "lucide-react";
 import { appFromSpeech, favourites } from "@/lib/tvCatalogue";
 import { cn } from "@/lib/utils";
@@ -39,6 +39,7 @@ export const TILES = [
   { layout: "dispatch", label: "Dispatch", detail: "Jobs under way and late", icon: Radio },
   { layout: "maintenance", label: "Maintenance", detail: "Faults and services due", icon: Wrench },
   { layout: "expiry", label: "Due soon", detail: "Licences and services", icon: FileWarning },
+  { layout: "timeoff", label: "Time off", detail: "Who is off or swapping", icon: CalendarOff },
   { layout: "fuel", label: "Fuel", detail: "Litres and km per bus", icon: Fuel },
   { layout: "cameras", label: "Bus cameras", detail: "Map and live camera views", icon: Video },
   { layout: "notices", label: "Notices", detail: "Birthdays and holidays", icon: Cake },

@@ -5,7 +5,7 @@ import { busSummaries, fleetAlerts, locationState } from "./fleetWorkspace";
 // it can be tested without a browser.
 
 export const LAYOUT_NAMES = { fleet: "Fleet overview", cameras: "Cameras + map", dispatch: "Dispatch board", maintenance: "Maintenance board", calendar: "Today's calendar", bookings: "Booking requests", notes: "Notes", todo: "To-do list", staff: "Staff on shift", drivers: "Who drives which bus", clock: "Clock and next pickups", report: "Day report", pickups: "Today's pickups", flights: "Flights today",
-  briefing: "Morning briefing", checkins: "Driver check-ins", week: "The week ahead", scoreboard: "This month", notices: "Birthdays and notices", expiry: "Documents and services due", fuel: "Fuel and mileage" };
+  briefing: "Morning briefing", checkins: "Driver check-ins", week: "The week ahead", scoreboard: "This month", notices: "Birthdays and notices", expiry: "Documents and services due", fuel: "Fuel and mileage", timeoff: "Time off and swaps" };
 export const TOKEN_KEY = "tt-office-display-v1";
 // A feed older than this is "delayed": the screen says so in plain words.
 export const DELAYED_MS = 45_000;

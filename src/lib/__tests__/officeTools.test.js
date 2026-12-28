@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, feedScoreboard, feedWeek, lateJobs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
+import { briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, feedScoreboard, feedTimeOff, feedWeek, lateJobs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
 
 // Monday 21 December 2026, 11:00 in Grenada (UTC-4).
 const NOW = Date.parse("2026-12-21T15:00:00Z");
@@ -135,5 +135,34 @@ describe("morning briefing and visitor welcome", () => {
     const m = cleanMessage({ kind: "welcome", text: "Coyaba Resort team" }, NOW);
     expect(m).toMatchObject({ kind: "welcome", text: "Coyaba Resort team", until: iso(60) });
     expect(() => cleanMessage({ kind: "welcome", text: "" }, NOW)).toThrow(/who to welcome/);
+  });
+});
+
+describe("time off and swaps", () => {
+  const req = (over) => ({ id: "r", company_id: "a", kind: "day_off", status: "approved", driver_name: "Kevin Charles", start_date: "2026-12-21", end_date: "2026-12-21", note: "Dentist appointment", decision_note: "OK, cover is Andre", ...over });
+  const rows = [
+    req({ id: "today" }),
+    req({ id: "span", driver_name: "Andre Mitchell", start_date: "2026-12-20", end_date: "2026-12-23" }),
+    req({ id: "swap", kind: "swap", driver_name: "Ann Joseph", swap_with_name: "Bo Charles", start_date: "2026-12-24", end_date: "" }),
+    req({ id: "pending", status: "pending" }),
+    req({ id: "declined", status: "declined" }),
+    req({ id: "past", start_date: "2026-12-10", end_date: "2026-12-12" }),
+    req({ id: "far", start_date: "2027-01-20", end_date: "2027-01-21" }),
+    req({ id: "other", company_id: "zzz" }),
+  ];
+  it("shows approved requests on today or in the next 7 days, in this display's companies only", () => {
+    const t = feedTimeOff(D, rows, NOW);
+    expect(t.today.map((r) => r.id)).toEqual(["span", "today"]);
+    expect(t.upcoming.map((r) => r.id)).toEqual(["swap"]);
+    expect(t.upcoming[0]).toMatchObject({ kind: "swap", who: "Ann Joseph", with: "Bo Charles", from: "2026-12-24", until: "2026-12-24" });
+  });
+  it("never sends the reason or the administrator's note", () => {
+    expect(JSON.stringify(feedTimeOff(D, rows, NOW))).not.toMatch(/Dentist|cover is|note/i);
+  });
+  it("hides every name when driver names are off", () => {
+    const t = feedTimeOff({ ...D, show_driver_names: false }, rows, NOW);
+    const text = JSON.stringify(t);
+    expect(text).not.toMatch(/Kevin|Andre|Ann|Bo Charles/);
+    expect(t.upcoming[0]).toMatchObject({ who: "A driver", with: "" });
   });
 });

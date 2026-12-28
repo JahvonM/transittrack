@@ -9,11 +9,11 @@ import { onBoardCount } from './boardingEvents.ts';
 import { clockText, dayTypeOf, holidayOn, scheduleToday, shiftTimes, validTime, weekdayOf } from './staffSchedule.ts';
 
 export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report', 'pickups', 'flights',
-  'briefing', 'checkins', 'week', 'scoreboard', 'notices', 'expiry', 'fuel'];
+  'briefing', 'checkins', 'week', 'scoreboard', 'notices', 'expiry', 'fuel', 'timeoff'];
 
 // The iPad remote's Next and Back step through the screens in this order
 // (cameras only when cameras are chosen for the screen).
-export const REMOTE_ORDER = ['briefing', 'fleet', 'calendar', 'pickups', 'flights', 'checkins', 'bookings', 'staff', 'drivers', 'clock', 'week', 'report', 'scoreboard', 'dispatch', 'maintenance', 'expiry', 'fuel', 'notices', 'notes', 'todo', 'cameras'];
+export const REMOTE_ORDER = ['briefing', 'fleet', 'calendar', 'pickups', 'flights', 'checkins', 'bookings', 'staff', 'drivers', 'clock', 'week', 'report', 'scoreboard', 'dispatch', 'maintenance', 'expiry', 'fuel', 'timeoff', 'notices', 'notes', 'todo', 'cameras'];
 // One-off commands the screen carries out once: reload the page, or (in the
 // McSween TV app) come back to the front.
 export const REMOTE_COMMANDS = ['refresh', 'front', 'home', 'open_app'];
@@ -618,6 +618,30 @@ export function upcomingDates({ events = [], holidays = [] }: any, now = Date.no
 // bus services and inspections due. Driver names only if names are shown.
 export const EXPIRY_DAYS = 30;
 const DOC_LABEL: Record<string, string> = { licence: 'Driving licence', license: 'Driving licence', permit: 'Permit', badge: 'Badge', medical: 'Medical', insurance: 'Insurance', police: 'Police record' };
+// Approved day-off and swap requests (from the driver phone app) that are on
+// today or start within the next 7 days. Names follow the "Driver names"
+// switch; the reason a driver gave and the administrator's note never leave
+// the server.
+export const TIMEOFF_DAYS = 7;
+export function feedTimeOff(d: any, rows: any[], now = Date.now()) {
+  const today = localDate(now), horizon = localDate(now + TIMEOFF_DAYS * DAY_MS);
+  const date = (v: any) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : '');
+  const list = rows.filter((r: any) => r?.status === 'approved' && inScope(d, r.company_id) && ['day_off', 'swap'].includes(r.kind))
+    .map((r: any) => {
+      const from = date(r.start_date), until = date(r.end_date) || from;
+      return {
+        id: r.id, kind: r.kind, from, until,
+        who: nameOk(d) ? text(r.driver_name, 60) || 'A driver' : 'A driver',
+        with: r.kind === 'swap' && nameOk(d) ? text(r.swap_with_name, 60) : '',
+      };
+    })
+    .filter((r: any) => r.from && r.until >= today && r.from <= horizon)
+    .sort((a: any, b: any) => a.from.localeCompare(b.from) || a.who.localeCompare(b.who));
+  const now_ = list.filter((r: any) => r.from <= today).slice(0, 40);
+  const later = list.filter((r: any) => r.from > today).slice(0, 40);
+  return { today: now_, upcoming: later, days: TIMEOFF_DAYS };
+}
+
 export function feedExpiry(d: any, { docs = [], schedules = [], inspections = [] }: any, now = Date.now()) {
   const today = localDate(now), soon = localDate(now + EXPIRY_DAYS * DAY_MS);
   const documents = docs.filter((x: any) => inScope(d, x.company_id) && /^\d{4}-\d{2}-\d{2}/.test(x.expiry_date || '') && String(x.expiry_date).slice(0, 10) <= soon)

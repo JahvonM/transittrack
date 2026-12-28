@@ -7,7 +7,7 @@ import {
   LAYOUT_NAMES, baseFontPx, bannerItems, clock, timetableLayout, connection, forgetToken, readStoredToken, retryDelay, rotation, storeToken,
 } from "@/lib/officeDisplay";
 import { BigButton, Chip, ScreenMessage, WeatherStrip, useNow, useWeather } from "@/components/display/DisplayParts";
-import { BookingsLayout, BriefingLayout, CalendarLayout, CheckinsLayout, ClockLayout, DispatchLayout, DriversLayout, ExpiryLayout, FleetLayout, FlightsLayout, FuelLayout, ReportLayout, MaintenanceLayout, NotesLayout, NoticesLayout, PickupsLayout, ScoreboardLayout, StaffLayout, TodoLayout, WeekLayout } from "@/components/display/DisplayLayouts";
+import { BookingsLayout, BriefingLayout, CalendarLayout, CheckinsLayout, ClockLayout, DispatchLayout, DriversLayout, ExpiryLayout, FleetLayout, FlightsLayout, FuelLayout, ReportLayout, MaintenanceLayout, NotesLayout, NoticesLayout, PickupsLayout, ScoreboardLayout, StaffLayout, TimeOffLayout, TodoLayout, WeekLayout } from "@/components/display/DisplayLayouts";
 import { CamerasLayout } from "@/components/display/DisplayCameras";
 import { cn } from "@/lib/utils";
 import { commandToRun, inTvApp, onTvHome, tvApps, tvGoHome, tvOpenApp, tvOpenFrontSetting, tvSetToken, tvSpeak, tvStatus } from "@/lib/tvApp";
@@ -359,6 +359,7 @@ function DisplayScreen() {
         {layout === "briefing" && <BriefingLayout feed={feed} now={now} />}
         {layout === "checkins" && <CheckinsLayout feed={feed} now={now} />}
         {layout === "week" && <WeekLayout feed={feed} />}
+        {layout === "timeoff" && <TimeOffLayout feed={feed} />}
         {layout === "scoreboard" && <ScoreboardLayout feed={feed} />}
         {layout === "notices" && <NoticesLayout feed={feed} now={now} />}
         {layout === "expiry" && <ExpiryLayout feed={feed} />}

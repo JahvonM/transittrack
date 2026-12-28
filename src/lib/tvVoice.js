@@ -20,6 +20,7 @@ const LAYOUT_WORDS = [
   ["scoreboard", /\b(score ?board|scores?|this month|leader ?board)\b/],
   ["notices", /\b(notices?|birthdays?|holidays?)\b/],
   ["expiry", /\b(due soon|expir\w*|licen[cs]es?|documents?)\b/],
+  ["timeoff", /\b(time ?off|days? off|who'?s off|who is off|off today|swaps?|shift swaps?)\b/],
   ["fuel", /\b(fuel|gas|diesel|mileage)\b/],
   ["pickups", /\b(pick ?ups?|coming up|what'?s next|upcoming)\b/],
   ["clock", /\b(clock|time)\b/],
