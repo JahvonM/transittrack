@@ -175,10 +175,14 @@ authorized backend. Registration failures do not show “Notifications on”.
 
 For the Capacitor Android build:
 
-1. Register the Android package used by that build in the same Firebase project
-   as the current push sender.
-2. Supply its `google-services.json` at `android/app/google-services.json` during
-   the native build, then rebuild/sync. It is not present in this checkout.
+1. Every Android app id the build makes is registered in Firebase project
+   `transit-track-1e9e4`: `com.transittrack.app` (bus tablets),
+   `com.mcsweenstransport.driver`, `com.mcsweenstransport.app` (passengers) and
+   `com.mcsweenstransport.tv`.
+2. `android/app/google-services.json` lists all four (one file for every
+   flavor; a flavor missing from it stops that build with "No matching client
+   found"). It only identifies the project and is not secret. A new flavor:
+   add its app in Firebase, download the file again and replace this one.
 3. On a real device, enable notifications and verify delivery with the app
    open, in the background, and closed. Browser mocks do not verify delivery.
 
