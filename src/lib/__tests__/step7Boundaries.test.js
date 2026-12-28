@@ -12,7 +12,7 @@ describe('Step 7 security boundaries',()=>{
   }
   expect(sdk.reads).toEqual([]);expect(sdk.writes).toEqual([]);
  });
- for(const job of ['weeklyReport','inspectionAlerts','maintenanceAlerts','learnTravelTimes','morningBriefing']) for(const role of [null,'staff','passenger','driver','company']) it(job+' rejects '+String(role)+' before reading data or causing side effects',async()=>{
+ for(const job of ['weeklyReport','inspectionAlerts','maintenanceAlerts','learnTravelTimes','morningBriefing','lateBusAlerts']) for(const role of [null,'staff','passenger','driver','company']) it(job+' rejects '+String(role)+' before reading data or causing side effects',async()=>{
   const sdk=mock(role);
   const response=await load(job,sdk).default(request({role:'admin',scheduled:true,company_id:'b',action:'run'}));
   expect(response.status).toBe(401);
