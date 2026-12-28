@@ -113,7 +113,14 @@ function PairWall({ onPaired }) {
 const TABS = [["notes", "Notes"], ["jobs", "Jobs"], ["buses", "Buses"], ["drivers", "Message drivers"], ["fuel", "Fuel"]];
 
 function WallScreen({ token, onEnded }) {
-  const { toast } = useToast();
+  const { toast: showToast } = useToast();
+  // One note at a time, gone after a few seconds: on the wall, notes that
+  // pile up would cover the office panels.
+  const lastNote = useRef(null);
+  const toast = useCallback((note) => {
+    lastNote.current?.dismiss?.();
+    lastNote.current = showToast({ duration: 3000, ...note });
+  }, [showToast]);
   const [tab, setTab] = useState("notes");
   const now = useClock();
   const [state, setState] = useState(null);
