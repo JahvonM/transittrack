@@ -185,7 +185,7 @@ timetable):
 | Scoreboard | This month: jobs done, guests, % of pickups on time (arrived by 5 min after the time), cancelled; busiest buses and (with names on) drivers | Completed jobs this month |
 | Notices | Today's birthdays/notices/holidays big, then the next 30 days | Dates (wall iPad → Notes → Dates) and public holidays from the staff schedule |
 | Due soon | Driver documents expired or expiring in 30 days; bus services due/overdue | Driver documents' expiry dates, maintenance schedules |
-| Fuel | Per bus over 30 days: litres, cost, km and litres per 100 km; a bus 20% above the fleet average is flagged | Fuel logged on the wall iPad (with the odometer) |
+| Fuel | Per bus over 30 days: litres, cost, km and litres per 100 km; a bus 20% above the fleet average is flagged | Fuel logged on the wall iPad, or by drivers from the driver tablet or their phone (Trip details → Log fuel), with the odometer |
 
 **Morning briefing** (editor → Morning briefing: off, 15 min, 30 min, 1 hour):
 from the office hours' start time (on open days, if office hours are on) the TV

@@ -23,6 +23,7 @@ import { RIDE_MARK_KINDS, recordRideMark, rideOf } from '../../shared/rideMarks.
 import { patternSkips } from '../../shared/ridePattern.ts';
 import { JOB_STEPS, jobForBus, jobStepTime, signJob, tabletTrip } from '../../shared/jobSignature.ts';
 import { stopSharingLeftBus } from '../../shared/busLeft.ts';
+import { driverFuelEntry, movesOdometer } from '../../shared/fuelLog.ts';
 
 
 async function liveMembership(base44, row, companyReads = new Map()) {
@@ -1518,6 +1519,19 @@ export default async function(req) {
           type: allowedTypes.includes(type) ? type : 'other', details: sanitize(details), occurred_at: new Date().toISOString(),
         });
         return Response.json({ incident });
+      }
+
+      // A fill-up for the bus this tablet or phone is signed in to. It shows on
+      // the office TV's Fuel screen and in the wall iPad's Fuel tab.
+      case 'log_fuel': {
+        const vehicle = await loadVehicle(base44, vehicleId);
+        if (!vehicle) return Response.json({ error: 'Choose your bus first.' }, { status: 400 });
+        const { entry, error } = driverFuelEntry(body, vehicle, vehicle.driver_name);
+        if (error) return Response.json({ error }, { status: 400 });
+        if (!(await reserveAttempt(base44, 'driver-fuel:' + device.id, 20, 60 * 60_000))) return Response.json({ error: 'Too many fill-ups logged from this device. Try again later.' }, { status: 429 });
+        const saved = await base44.asServiceRole.entities.FuelEntry.create({ ...entry, company_id: companyId || entry.company_id });
+        if (movesOdometer(entry, vehicle)) await base44.asServiceRole.entities.Vehicle.update(vehicle.id, { current_odometer: entry.odometer }).catch(() => {});
+        return Response.json({ ok: true, fuel: { id: saved.id, litres: entry.litres, cost: entry.cost, odometer: entry.odometer, vehicle_name: entry.vehicle_name } });
       }
 
       case 'send_group_message': {
