@@ -239,7 +239,12 @@ test('a mechanic reports a fault on a bus, sees it with its open faults and star
 
 test('from the Workshop home, a mechanic picks the bus and reports a fault on it', async ({ page }) => {
   const { errors, server } = await open(page, '/workshop', { cars: [{ id: 'car-1', name: 'BMW X3', make: 'BMW', model: 'X3', year: 2013 }] });
-  await page.getByRole('region', { name: 'Work' }).getByRole('button', { name: /Report a fault/ }).click();
+  // First on the home: above the bus tiles.
+  const report = page.getByRole('button', { name: /Report a fault/ });
+  const buses = page.getByRole('heading', { name: 'Buses' });
+  await expect(buses).toBeVisible();
+  expect((await report.boundingBox()).y).toBeLessThan((await buses.boundingBox()).y);
+  await report.click();
   const sheet = page.getByRole('dialog', { name: 'Report a fault' });
   // Which bus comes first, in the home's order; the workshop's own cars aren't offered (they have jobs, not faults).
   await expect(sheet.getByText('Choose the bus.')).toBeVisible();
