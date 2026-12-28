@@ -704,6 +704,32 @@ export function NoticesLayout({ feed, now }) {
 }
 
 // Driver documents expiring and bus services due.
+// Who is off today and who is off or swapping in the next 7 days.
+export function TimeOffLayout({ feed }) {
+  const t = feed?.timeoff;
+  if (!t) return down(feed, "timeoff") ? <Unavailable what="time off" /> : null;
+  const span = (r) => (r.until && r.until !== r.from ? `${DAY_FMT(r.from, { weekday: "short", month: "short", day: "numeric" })} to ${DAY_FMT(r.until, { weekday: "short", month: "short", day: "numeric" })}` : DAY_FMT(r.from, { weekday: "long", month: "short", day: "numeric" }));
+  const row = (r, today) => (
+    <div className={cn("flex items-center justify-between gap-4 rounded-xl border px-4 py-2.5", today ? "border-primary/50 bg-primary/5" : "border-border bg-background/40")}>
+      <div className="min-w-0">
+        <p className="truncate text-[1.35rem] font-bold">{r.who}{r.kind === "swap" && r.with ? <span className="ml-3 text-[1.1rem] font-medium text-muted-foreground">swapping with {r.with}</span> : null}</p>
+        <p className="truncate text-[1.1rem] text-muted-foreground">{today ? (r.until !== r.from ? `Back after ${DAY_FMT(r.until, { weekday: "long" })}` : "Today only") : span(r)}</p>
+      </div>
+      <Chip tone={r.kind === "swap" ? "info" : "neutral"} className="shrink-0">{r.kind === "swap" ? "Swap" : "Day off"}</Chip>
+    </div>
+  );
+  return (
+    <div className="grid h-full min-h-0 grid-cols-2 gap-4">
+      <Panel title="Off today" count={t.today.length} tone={t.today.length ? "info" : undefined}>
+        <FitList items={t.today} empty="Nobody is off today." render={(r) => row(r, true)} />
+      </Panel>
+      <Panel title={`Coming up, next ${t.days} days`} count={t.upcoming.length}>
+        <FitList items={t.upcoming} empty="No time off or swaps coming up." render={(r) => row(r, false)} />
+      </Panel>
+    </div>
+  );
+}
+
 export function ExpiryLayout({ feed }) {
   const e = feed?.expiry;
   if (!e) return down(feed, "documents") ? <Unavailable what="documents" /> : null;

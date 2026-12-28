@@ -31,6 +31,7 @@ export const LAYOUT_HELP = {
   scoreboard: "This month: jobs done, guests carried, how many pickups were on time, busiest buses and drivers.",
   notices: "Birthdays, notices and public holidays today and in the next 30 days (add them under Dates on the iPad).",
   expiry: "Driver licences and documents expiring in the next 30 days, and bus services due.",
+  timeoff: "Approved day-off and swap requests: who is off today and who is off in the next 7 days. Names follow Driver names; reasons are never shown.",
   fuel: "Fuel per bus over 30 days from fuel logged on the wall iPad: litres, cost, km and litres per 100 km.",
 };
 const DAYS = [["1", "Mon"], ["2", "Tue"], ["3", "Wed"], ["4", "Thu"], ["5", "Fri"], ["6", "Sat"], ["0", "Sun"]];

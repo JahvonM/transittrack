@@ -403,6 +403,10 @@ test("the office tools screens: briefing, check-ins, week, scoreboard, notices, 
   await check("notices", "Coming up");
   await check("expiry", "Driver documents, next 30 days");
   await check("fuel", "L/100 km · high");
+  server.state.extra.timeoff = { days: 7, today: [{ id: "t1", kind: "day_off", who: "Kevin Charles", with: "", from: day(0), until: day(1) }], upcoming: [{ id: "t2", kind: "swap", who: "Ann Joseph", with: "Bo Charles", from: day(3), until: day(3) }] };
+  await check("timeoff", "Off today");
+  await expect(page.locator("main")).toContainText("Kevin Charles");
+  await expect(page.locator("main")).toContainText("swapping with Bo Charles");
   expect(errors).toEqual([]);
 });
 

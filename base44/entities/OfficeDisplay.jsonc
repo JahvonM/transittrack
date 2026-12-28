@@ -59,6 +59,7 @@
         "notices",
         "expiry",
         "fuel",
+        "timeoff",
         "flights"
       ],
       "default": "fleet"

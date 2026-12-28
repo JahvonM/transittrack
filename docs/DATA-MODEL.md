@@ -1085,7 +1085,7 @@ An office monitor or TV showing a read-only operations view (Admin → Office di
 | `kind` | text | window: a monitor connected to the Windows computer running McSween Transport Desktop. paired: another computer or a TV browser paired with a code. One of: `window`, `paired`. Required. |
 | `company_ids` | jsonb (list) | Companies whose operations it may show. At least one. |
 | `vehicle_ids` | jsonb (list) | Only these buses (of those companies); empty means all of their buses. |
-| `layout` | text | One of: `fleet`, `cameras`, `dispatch`, `maintenance`, `calendar`, `bookings`, `notes`, `todo`, `staff`, `drivers`, `clock`, `report`, `pickups`, `briefing`, `checkins`, `week`, `scoreboard`, `notices`, `expiry`, `fuel`, `flights`. Default `"fleet"`. |
+| `layout` | text | One of: `fleet`, `cameras`, `dispatch`, `maintenance`, `calendar`, `bookings`, `notes`, `todo`, `staff`, `drivers`, `clock`, `report`, `pickups`, `briefing`, `checkins`, `week`, `scoreboard`, `notices`, `expiry`, `fuel`, `timeoff`, `flights`. Default `"fleet"`. |
 | `rotate` | boolean | Switch between rotate_layouts (never the camera layout). |
 | `rotate_layouts` | jsonb (list) |  |
 | `rotate_seconds` | bigint |  |
