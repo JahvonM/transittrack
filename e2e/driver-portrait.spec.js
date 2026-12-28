@@ -195,3 +195,28 @@ test('SOS hands the driver a WhatsApp message that says who, which bus, and to c
   expect(text).toBe('SOS from Test Driver on Bus A: I need help now. Please call me.');
   expect(text).not.toMatch(/mechanical|backup|dispatched/i);
 });
+test('the driver logs fuel for the bus from trip details',async({page})=>{
+ await page.setViewportSize({width:800,height:1280});
+ await openDriver(page);
+ const logged=[];
+ await page.route('**/functions/v1/driverSession',async route=>{
+  const body=route.request().postDataJSON();
+  if(body?.action!=='log_fuel')return route.fallback();
+  logged.push(body);
+  return route.fulfill({json:{ok:true,fuel:{litres:45.5,cost:330,odometer:50420,vehicle_name:'Bus A'}}});
+ });
+ await page.locator('.dk-details summary').click();
+ await page.getByRole('button',{name:'Log fuel',exact:true}).click();
+ const sheet=page.getByRole('dialog');
+ await expect(sheet.getByRole('heading',{name:'Log fuel · Bus A'})).toBeVisible();
+ await expect(sheet.getByRole('button',{name:'Log fuel'})).toBeDisabled();
+ await sheet.getByLabel('Litres').fill('45.5');
+ await sheet.getByLabel('Cost (XCD)').fill('330');
+ await sheet.getByLabel('Odometer (km)').fill('50420');
+ await page.screenshot({path:'/tmp/driver-fuel.png'});
+ await sheet.getByRole('button',{name:'Log fuel'}).click();
+ await expect(page.getByText('Fuel logged',{exact:true})).toBeVisible();
+ await expect(sheet).toBeHidden();
+ expect(logged).toHaveLength(1);
+ expect(logged[0]).toMatchObject({action:'log_fuel',litres:45.5,cost:330,odometer:50420});
+});

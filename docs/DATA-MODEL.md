@@ -644,7 +644,7 @@ Table `front_desk_sign_ins` · read and changed through entityAccess.
 
 Table `fuel_entry` · server functions only.
 
-Fuel put in a bus, logged on the wall iPad by the office TV (or by an administrator). Server-only: read and written through officeDisplay.
+Fuel put in a bus, logged on the wall iPad by the office TV (or by an administrator) through officeDisplay, or by the driver from the driver tablet or their own phone through driverSession (log_fuel). Server-only.
 
 **Links to:** [Company](#company) (`company_id`), [Vehicle](#vehicle) (`vehicle_id`).
 

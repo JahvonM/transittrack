@@ -37,6 +37,7 @@ import PhoneUnlock from "@/components/driver/PhoneUnlock";
 import { DriverInspectionRunner, DueInspectionsBanner, DriverInspectionList, SentInspectionPrompt, readLocalDone, markLocalDone } from "@/components/driver/DriverInspection";
 import { dueFor, dueNow, sentAndPending, dueAtTime } from "@/lib/driverInspections";
 import DriverTrackingDashboard from "@/components/driver/DriverTrackingDashboard";
+import DriverFuelSheet from "@/components/driver/DriverFuelSheet";
 import DriverChats from "@/components/driver/DriverChats";
 import DriverMessageAlert from "@/components/driver/DriverMessageAlert";
 import NewCheckInAlert from "@/components/driver/NewCheckInAlert";
@@ -46,7 +47,7 @@ import DriverDevicePanel from "@/components/driver/DriverDevicePanel";
 import DriverTrips from "@/components/DriverTrips";
 import ShiftCard from "@/components/driver/ShiftCard";
 import SafetyStandardsContent from "@/components/SafetyStandardsContent";
-import { AlertCircle, AlertTriangle, ArrowLeft, LayoutGrid, Navigation, Users, MapPinned, MessageCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowLeft, Fuel, LayoutGrid, Navigation, Users, MapPinned, MessageCircle } from "lucide-react";
 import DriverStops from "@/components/driver/screens/DriverStops";
 import DriverMessages from "@/components/driver/screens/DriverMessages";
 import StaffRouteList from "@/components/driver/StaffRouteList";
@@ -146,6 +147,7 @@ export default function DriverApp() {
   const [incidentType, setIncidentType] = useState("breakdown");
   const [incidentDetails, setIncidentDetails] = useState("");
   const [isSubmittingIncident, setIsSubmittingIncident] = useState(false);
+  const [isFuelOpen, setIsFuelOpen] = useState(false);
 
   // Broadcast detection — always active regardless of active tab
   const [alert, setAlert] = useState(null);
@@ -600,16 +602,19 @@ export default function DriverApp() {
               {!scheduled.alert && <RunNow runs={scheduled.runs} current={scheduled.current} next={scheduled.next} onOpen={() => selectTab("stops")} />}
               {dueInspections.length > 0 && <DueInspectionsBanner compact due={dueInspections} onStart={(t) => openInspection(t, { from: "unlock" })} />}
             </>) : null}
-            panelBottom={session.trips?.length > 0 ? (
-              <DriverTrips
-                compact
-                trips={session.trips}
-                vehicle={session.vehicle} signingTablet={!!session.has_signing_tablet} onNameSign={showNameSign}
-                invoke={invoke}
-                refresh={refresh}
-                startSharing={() => invoke("start_tracking").catch(() => {})}
-              />
-            ) : null}
+            panelBottom={<>
+              {session.trips?.length > 0 && (
+                <DriverTrips
+                  compact
+                  trips={session.trips}
+                  vehicle={session.vehicle} signingTablet={!!session.has_signing_tablet} onNameSign={showNameSign}
+                  invoke={invoke}
+                  refresh={refresh}
+                  startSharing={() => invoke("start_tracking").catch(() => {})}
+                />
+              )}
+              {session.vehicle && <Button variant="outline" onClick={() => setIsFuelOpen(true)} disabled={offline}><Fuel aria-hidden="true" />Log fuel</Button>}
+            </>}
           />
         </section>
         {activeTab !== "track" && (
@@ -671,6 +676,7 @@ export default function DriverApp() {
       <JobAlert onAccept={async job=>{await invoke("accept_job",{trip_id:job.id});await refresh();}} alert={jobAlerts[0] || null} onDismiss={() => setJobAlerts((previous) => previous.slice(1))} onOpen={() => selectTab("trips")} />
       <SentInspectionPrompt pending={promptPending} onStart={(t) => openInspection(t, { from: "unlock" })} />
 
+      <DriverFuelSheet open={isFuelOpen} onOpenChange={setIsFuelOpen} invoke={invoke} vehicle={session.vehicle} />
       <Sheet open={isReportOpen} onOpenChange={setIsReportOpen}>
         <SheetContent side="bottom" className="max-w-3xl mx-auto rounded-t-2xl max-h-[90dvh] overflow-y-auto">
           <SheetHeader>
