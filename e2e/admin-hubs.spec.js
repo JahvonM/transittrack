@@ -9,7 +9,7 @@ import { mockFleet } from './helpers/fleetFixture.js';
 // Every old address still opens its own screen.
 const HUBS = [
   ['Jobs', [['Jobs', 'trips'], ['Completed & billing', 'billing']]],
-  ['Vehicles & drivers', [['Vehicles', 'vehicles'], ['Drivers', 'drivers'], ['Driver shifts', 'shifts']]],
+  ['Vehicles & drivers', [['Vehicles', 'vehicles'], ['Drivers', 'drivers'], ['Documents', 'documents'], ['Driver shifts', 'shifts']]],
   ['Routes', [['Route planner', 'route-planner'], ['Route explorer', 'route-explorer'], ['Plan pickups', 'plan-pickups'], ['Staff schedule', 'staff-schedule'], ['Travel times', 'travel-times']]],
 ];
 

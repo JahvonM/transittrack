@@ -28,6 +28,7 @@ export const ADMIN_HUBS = [
     tabs: [
       { id: "vehicles", label: "Vehicles" },
       { id: "drivers", label: "Drivers" },
+      { id: "documents", label: "Documents" },
       { id: "shifts", label: "Driver shifts" },
     ],
   },

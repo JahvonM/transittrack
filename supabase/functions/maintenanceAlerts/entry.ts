@@ -2,6 +2,7 @@ import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { forOperator, inOperatorOffice } from '../_shared/operators.ts';
 import { emailWithPolicy } from '../_shared/notificationPolicy.ts';
 import { remindExpiringCards } from '../_shared/cardExpiry.ts';
+import { remindExpiringDocuments } from '../_shared/documentReminders.ts';
 
 // These jobs can be reached over plain HTTP with no login (that's how the
 // scheduler calls them), so outside an admin each one may only run once per
@@ -69,6 +70,9 @@ export default async function (req) {
     // Also each morning: bus cards ending in the next 14 days (their holders
     // get one email each). It never holds up the maintenance reminders.
     const cards = await remindExpiringCards(base44).catch(() => ({ due: 0, sent: 0 }));
+    // And drivers' and buses' papers reaching 30 days, 7 days or their date
+    // (shared/documentExpiry.ts): one email to each operator's admins.
+    const documents = await remindExpiringDocuments(base44).catch(() => ({ due: 0, sent: 0 }));
 
     // The scheduler covers every operator; an admin or mechanic running it by
     // hand covers their own operator only (shared/operators.ts).
@@ -139,7 +143,7 @@ export default async function (req) {
     }
 
     if (dueByCompany.size === 0) {
-      return Response.json({ alerted: false, count: 0, message: 'No maintenance due soon.', cards });
+      return Response.json({ alerted: false, count: 0, message: 'No maintenance due soon.', cards, documents });
     }
 
     const sendResults = [];
@@ -184,6 +188,7 @@ export default async function (req) {
       dueCount: [...dueByCompany.values()].reduce((n, l) => n + l.length, 0),
       recipients: sendResults,
       cards,
+      documents,
     });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });

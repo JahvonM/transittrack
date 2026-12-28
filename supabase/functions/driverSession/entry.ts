@@ -6,6 +6,7 @@ import { durableCreate, operationHash } from '../_shared/durableOperation.ts';
 import { nativeReleaseHealth } from '../_shared/nativeRelease.ts';
 import { controlNotice } from '../_shared/tabletControl.ts';
 import { cleanRequestMetrics } from '../_shared/requestMetrics.ts';
+import { shiftPaperWarnings } from '../_shared/documentReminders.ts';
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { companyOperator, inOperatorOffice } from '../_shared/operators.ts';
 import { passengerPushTokens } from '../_shared/chatPush.ts';
@@ -1058,9 +1059,9 @@ export default async function(req) {
             .find((d) => String(d.email || '').trim().toLowerCase() === email);
         if (!driver) return Response.json({ ok: true, driver_name: vehicle.driver_name || '', documents: [] });
         const docs = (await base44.asServiceRole.entities.DriverDocument.filter({ driver_id: driver.id }, '-updated_date', 20))
-          .filter((d) => d.company_id === companyId && (d.kind === 'license' || d.kind === 'insurance'));
+          .filter((d) => d.company_id === companyId && ['license', 'badge', 'insurance'].includes(d.kind));
         const documents = [];
-        for (const kind of ['license', 'insurance']) {
+        for (const kind of ['license', 'badge', 'insurance']) {
           const d = docs.find((x) => x.kind === kind);
           if (!d) continue;
           let url = '';
@@ -1216,7 +1217,9 @@ export default async function(req) {
         await clearRoadNext(base44, vehicleId);
         return shift;
         },id=>base44.asServiceRole.entities.DriverShift.get(id));
-        return Response.json({ shift });
+        // Papers that have expired or end within 7 days: a warning, never a stop.
+        const paper_warnings = await shiftPaperWarnings(base44.asServiceRole.entities, { vehicle, driverId: ownDevice ? device.driver_id || '' : '' }).catch(() => []);
+        return Response.json({ shift, paper_warnings });
       }
 
       case 'end_shift': {

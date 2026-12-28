@@ -1,3 +1,4 @@
+import { shiftPaperWarnings } from '../_shared/documentReminders.ts';
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { companyOperator, inOperatorOffice } from '../_shared/operators.ts';
 import { secrets } from '../_shared/base44-compat.ts';
@@ -636,7 +637,9 @@ export default async function(req) {
           status: 'claimed', driver_id: driver.id, driver_email: email, driver_name: sanitize(driver.full_name),
           claimed_at: now.toISOString(), shift_id: shift.id,
         });
-        return Response.json({ ok: true, bus: busSummary(bus), shift: shiftSummary(shift, email), resumed: !!open });
+        // Papers that have expired or end within 7 days: a warning, never a stop.
+        const paper_warnings = open ? [] : await shiftPaperWarnings(db, { vehicle: bus, driverId: driver.id }).catch(() => []);
+        return Response.json({ ok: true, bus: busSummary(bus), shift: shiftSummary(shift, email), resumed: !!open, paper_warnings });
       }
 
       case 'end_shift': {

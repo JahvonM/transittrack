@@ -1,3 +1,4 @@
+import { showPaperWarnings } from "@/lib/paperWarnings";
 import useFutureAppearance from "@/hooks/useFutureAppearance";
 import PullToRefresh from "@/components/PullToRefresh";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -273,6 +274,7 @@ export default function DriverPhone() {
     const res = await callDriverPhone("claim_bus", { code });
     if (res.bus?.id) { busRef.current = res.bus.id; setBusId(res.bus.id); store.set(BUS_KEY, res.bus.id); }
     loadToday().catch(() => {});
+    showPaperWarnings(toast, res?.paper_warnings);
     return res;
   };
   const walkaround = async (items) => {

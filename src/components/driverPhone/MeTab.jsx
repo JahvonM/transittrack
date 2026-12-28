@@ -3,7 +3,7 @@ import { Bell, BellOff, CalendarOff, ChevronRight, Clock, FileText, Loader2, Log
 import { cn } from "@/lib/utils";
 import { expiryState, hoursText, weekHours } from "@/lib/driverPhone";
 
-const KIND = { license: "Driving licence", insurance: "Insurance" };
+const KIND = { license: "Driving licence", badge: "Taxi / PSV badge", insurance: "Insurance" };
 const TONE = { success: "text-success", warning: "text-warning", danger: "text-danger", neutral: "text-muted-foreground" };
 
 export default function MeTab({ me, documents, docsLoaded, onLoadDocs, shifts, onLoadHours, onOpenRequests, notifications, onEnableNotifications, onSignOut, onDeleteAccount }) {
