@@ -14,7 +14,7 @@ describe("company mail", () => {
     expect(opened).toEqual([["tab", COMPANY_MAIL_URL]]);
   });
 
-  it("is a secure address", () => {
-    expect(COMPANY_MAIL_URL.startsWith("https://")).toBe(true);
+  it("is the secure company address", () => {
+    expect(COMPANY_MAIL_URL).toBe("https://mail.mcsweenstransport.com/");
   });
 });
