@@ -20,7 +20,9 @@ SIM="$1"; APP="$2"; SITE_B="$3"; SITE_C="$4"
 # A full path: the simulator writes the app's output there itself, and it
 # can't resolve a relative one (the launch then fails as "read-only").
 mkdir -p "$5"; OUT="$(cd "$5" && pwd)"
-ID=com.transittrack.app
+# The id the app was built with (com.mcsweenstransport.app), read from the app
+# itself so this test follows the Xcode project.
+ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
 PORT=8787
 SERVER=""
 
