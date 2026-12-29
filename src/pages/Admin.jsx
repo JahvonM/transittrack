@@ -509,6 +509,7 @@ export default function Admin() {
             companies={companies}
             parts={parts}
             onNavigate={go}
+            onFaultReported={refresh}
             tools={toolsPanel}
           />
         )}

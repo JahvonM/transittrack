@@ -58,7 +58,7 @@ export function MaintenanceList() {
 
 export default function MaintenanceSection() {
   const { section: id } = useParams();
-  const { isAdmin } = useWorkshop();
+  const { isAdmin, vehicles, put } = useWorkshop();
   const section = maintenanceSection(id);
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -118,7 +118,7 @@ export default function MaintenanceSection() {
       {data && (
         <NestedPage>
           {id === "service" && <ServiceQueueTab inspections={data.serviceQueue} onChange={load} hasMore={more} loadingMore={busy} onLoadMore={loadMore} />}
-          {id === "faults" && <FaultsTab faults={data.faults} onChange={load} />}
+          {id === "faults" && <FaultsTab faults={data.faults} vehicles={vehicles.filter((v) => v.kind === "bus")} onReported={(saved) => put("faults", saved)} onChange={load} />}
           {id === "schedule" && <MaintenanceScheduleTab schedules={data.schedules} vehicles={data.vehicles} onChange={load} />}
           {id === "calendar" && <MaintenanceCalendarTab schedules={data.schedules} vehicles={data.vehicles} />}
           {id === "templates" && <InspectionTemplatesTab templates={data.templates} companies={data.companies} vehicles={data.vehicles} onChange={load} />}

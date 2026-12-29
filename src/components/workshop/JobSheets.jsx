@@ -12,11 +12,12 @@ import { findVehicle, visibleParts } from "@/lib/workshop";
 import { STATE_LABEL, odometerOf, odometerValue, reminderDaysFrom, servicesFor, ticksForJob, todayIso } from "@/lib/serviceDue";
 import { markServiceDone, raiseOdometer } from "@/components/workshop/serviceSaves";
 import {
-  FAULT_SEVERITIES, FAULT_TEXT_LIMITS, JOB_TEXT_LIMITS, PART_TEXT_LIMITS, faultOpen, faultProblem, newFaultForm, newFaultRecord, fromShelf, isOpen, jobData, jobForm, jobProblem, jobWhen, newJobRecord,
+  JOB_TEXT_LIMITS, PART_TEXT_LIMITS, faultOpen, fromShelf, isOpen, jobData, jobForm, jobProblem, jobWhen, newJobRecord,
   partLineProblem, partsOnJob, qtyText, shelfChange, shelfProblem, startForm, stepProgress, stockAfter,
 } from "@/lib/workshopJobs";
 import { EditSheet, FIELD, Field, pluralize, useWorkshop } from "@/components/workshop/kit";
 import ScanSheet from "@/components/workshop/ScanSheet";
+import FaultReportSheet from "@/components/FaultReportSheet";
 import { Minus, Package, Pencil, Plus, ScanLine, Search } from "lucide-react";
 
 // The sheets a job is worked with: start one, edit it, mark it done, and add
@@ -146,53 +147,10 @@ export function NewJobSheet({ onClose, vehicle = null, fault = null, from = null
 }
 
 // Report a fault on a bus from the Workshop: on the bus given (its Jobs), or
-// one chosen here (the Workshop's home). It joins the bus's open faults
-// (Start a job) and the Faults lists, like one from a walk-around check.
+// one chosen there (the Workshop's home). The form is FaultReportSheet.
 export function ReportFaultSheet({ vehicle = null, onClose }) {
-  const { toast } = useToast();
   const { vehicles, put } = useWorkshop();
-  const buses = vehicles.filter((v) => v.kind === "bus");
-  const [pick, setPick] = useState("");
-  const chosen = vehicle || buses.find((v) => v.id === pick) || null;
-  const [form, setForm] = useState(newFaultForm);
-  const [saving, setSaving] = useState(false);
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const save = async () => {
-    setSaving(true);
-    try {
-      const saved = await base44.entities.Fault.create(newFaultRecord(chosen, form));
-      put("faults", saved);
-      toast({ title: "Fault reported", description: `${form.title.trim()} · ${chosen.name}` });
-      onClose();
-    } catch (e) {
-      toast({ title: "Couldn't report the fault", description: e?.message, variant: "destructive" });
-      setSaving(false);
-    }
-  };
-
-  return (
-    <EditSheet open onClose={onClose} title="Report a fault" description={chosen?.name || "On one of the buses"} saveLabel="Report" saving={saving} problem={chosen ? faultProblem(form) : "Choose the bus."} onSave={save}>
-      {!vehicle && (
-        <Field id="fault-bus" label="Bus">
-          <select id="fault-bus" className={FIELD} value={pick} onChange={(e) => setPick(e.target.value)}>
-            <option value="">Choose…</option>
-            {buses.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </select>
-        </Field>
-      )}
-      <Field id="fault-title" label="What's wrong" hint="For example: Rear door sticks, or Brake light out">
-        <Input id="fault-title" className="h-12 text-body md:text-body" value={form.title} onChange={set("title")} maxLength={FAULT_TEXT_LIMITS.title} />
-      </Field>
-      <Field id="fault-description" label="Details" hint="Optional: when it happens, what you found">
-        <Textarea id="fault-description" rows={3} className="text-body md:text-body" value={form.description} onChange={set("description")} maxLength={FAULT_TEXT_LIMITS.description} />
-      </Field>
-      <Field id="fault-severity" label="How serious">
-        <select id="fault-severity" className={FIELD} value={form.severity} onChange={set("severity")}>
-          {FAULT_SEVERITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </Field>
-    </EditSheet>
-  );
+  return <FaultReportSheet vehicle={vehicle} buses={vehicles.filter((v) => v.kind === "bus")} onSaved={(saved) => put("faults", saved)} onClose={onClose} />;
 }
 
 // Edit a job's words; an administrator can delete it (its shelf parts go back).

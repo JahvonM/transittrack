@@ -1,6 +1,6 @@
 import { ChoiceSelect } from "@/components/ui/choice-picker";
 import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
-import { Bus, ChevronRight, CircleCheck, Gauge, MapPinOff, OctagonAlert, SatelliteDish, Search, Siren, Smartphone, Plus, Wrench } from "lucide-react";
+import { AlertTriangle, Bus, ChevronRight, CircleCheck, Gauge, MapPinOff, OctagonAlert, SatelliteDish, Search, Siren, Smartphone, Plus, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { computeOccupancyByVehicle } from "@/lib/occupancy";
 import { freshnessOf, formatAge } from "@/components/system/status";
@@ -17,6 +17,7 @@ import { IncidentsPanel, Panel, QuickLinksPanel, TodayRunsPanel, UpcomingJobsPan
 import { DEFAULT_DASHBOARD, DEFAULT_LINKS, cleanDashboard } from "../../../base44/shared/dashboardLayout.ts";
 
 const CustomiseDashboard = lazy(() => import("@/components/admin/CustomiseDashboard"));
+const FaultReportSheet = lazy(() => import("@/components/FaultReportSheet"));
 
 const LiveTransitMap = lazy(() => import("@/components/map3d/LiveTransitMap"));
 
@@ -86,7 +87,7 @@ const FILTERS = [
 const RANK = { sos: 0, speed: 1, lost: 2, stale: 3, out: 4, live: 5, idle: 6 };
 
 
-export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults=[], schedules=[], companies=[], kiosks=[], kiosksReady=false, checkIns=[], checkInsReady=false, onNavigate, tools }) {
+export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults=[], schedules=[], companies=[], kiosks=[], kiosksReady=false, checkIns=[], checkInsReady=false, onNavigate, onFaultReported, tools }) {
  const occupancy=useMemo(()=>computeOccupancyByVehicle(checkIns),[checkIns]);
  const occupancyReady=checkInsReady;
  const [scope,setScope]=useState("all");
@@ -95,6 +96,7 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
  const {operator,my_dashboard:mine,can_edit_look:canEditLook}=operatorInfo;
  const layout=cleanDashboard(mine)||cleanDashboard(operator?.dashboard)||{sections:DEFAULT_DASHBOARD,links:DEFAULT_LINKS};
  const [customising,setCustomising]=useState(false);
+ const [reporting,setReporting]=useState(false);
  const [filter,setFilter]=useState("all");
  const [query,setQuery]=useState("");
  // Needs attention: hidden on this device until the alert changes (never an SOS).
@@ -236,6 +238,7 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
    <label className="sr-only" htmlFor="tt-overview-company">Overview company</label>
    <ChoiceSelect aria-label="Overview company" id="tt-overview-company" value={scope} onChange={e=>setScope(e.target.value)} className="h-10 max-w-[230px] rounded-xl border border-input bg-card px-3 text-sm"><option value="all">All companies</option>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</ChoiceSelect>
    <Button variant="outline" onClick={()=>setCustomising(true)}><Settings2 className="w-4 h-4" />Customise</Button>
+   {vehicles.length>0&&<Button variant="outline" onClick={()=>setReporting(true)}><AlertTriangle className="w-4 h-4" />Report a fault</Button>}
    <Button onClick={()=>onNavigate("vehicles?create=1")}><Plus className="w-4 h-4" />Add vehicle</Button>
   </PageActions>
   {/* Today: the van from above on the coast road, the day's headline and
@@ -261,6 +264,9 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
    {layout.sections.filter(sec=>!sec.hidden).map(sec=>{const body=section(sec.id);return body?<div key={sec.id} className={cn("tt-admin-board-item",sec.wide&&"tt-admin-board-wide")} data-section={sec.id}>{body}</div>:null;})}
   </div>
   {customising&&<Suspense fallback={null}><CustomiseDashboard layout={layout} mine={!!mine} myBanner={operatorInfo.my_banner||""} operator={operator} canEditLook={!!canEditLook} onClose={()=>setCustomising(false)} onSaved={operatorInfo.refresh} /></Suspense>}
+  {/* A fault on any bus, straight from the dashboard: it joins Faults and
+      the bus's open faults in the Workshop. */}
+  {reporting&&<Suspense fallback={null}><FaultReportSheet buses={[...vehicles].sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),undefined,{numeric:true}))} onSaved={()=>onFaultReported?.()} onClose={()=>setReporting(false)} /></Suspense>}
   {tools}
  </div>;
 }
