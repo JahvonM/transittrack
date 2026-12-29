@@ -66,6 +66,8 @@ async function open(page, server, { stored = true } = {}) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/tv-remote");
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", /tv-remote\.webmanifest/);
+  await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "TV Remote");
   return errors;
 }
 

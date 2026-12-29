@@ -8,6 +8,8 @@ import NotesPanel from "@/components/admin/displays/NotesPanel";
 import { BusesPanel, FuelPanel, JobsPanel, LateBanner, MessageDriversPanel } from "@/components/admin/displays/WallPanels";
 import { bannerItems } from "@/lib/officeDisplay";
 import { listenForPokes } from "@/lib/displayPoke";
+import useHomeScreenApp from "@/hooks/useHomeScreenApp";
+import { homeScreenPage } from "@/lib/homeScreenPages";
 import { forgetWallToken, readWallToken, storeWallToken } from "@/lib/wallRemote";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +46,7 @@ function useClock() {
 export default function WallRemote() {
   const [token, setToken] = useState(() => readWallToken(storage()));
   useWakeLock();
+  useHomeScreenApp(homeScreenPage("/tv-remote"));
   return (
     <div className="min-h-[100dvh] bg-background text-foreground">
       {token

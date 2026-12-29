@@ -128,14 +128,17 @@ app.
 
 **Set it up (once):**
 
-1. On the wall iPad open **app.mcsweenstransport.com/tv-remote** in Safari. It
-   shows a 6-character code.
-2. On a computer or iPad signed in as the main admin: Admin → Office displays →
+1. On the wall iPad open **app.mcsweenstransport.com/tv-remote** in Safari and
+   immediately Share → **Add to Home Screen** (it is named **TV Remote** and
+   opens straight to the remote, never the main app). Then **open it from that
+   icon**: an iPad Home Screen app keeps its own storage, apart from Safari, so
+   the pairing must happen inside the icon. It shows a 6-character code.
+2. On a computer or phone signed in as the main admin: Admin → Office displays →
    find the TV → **Pair a wall iPad**, and enter the code.
-3. On the wall iPad: Share → **Add to Home Screen**, open it from there, then
-   turn on **Guided Access** (Settings → Accessibility → Guided Access; triple-click
-   the side/home button to start it) so nobody can leave the remote. Keep the
-   iPad on its charger; the page keeps the screen awake where Safari allows.
+3. On the wall iPad turn on **Guided Access** (Settings → Accessibility → Guided
+   Access; triple-click the side/home button to start it) so nobody can leave
+   the remote. Keep the iPad on its charger; the page keeps the screen awake
+   where Safari allows.
 
 **What it can do**: every remote button (tiles, Back/Next, Take turns, Message,
 Refresh TV, Show on TV, TV home, Screen off/on, Speak), add/tick/delete notes and
