@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { accentShades } from "@/lib/operatorLook";
 import { DASHBOARD_SECTIONS, DEFAULT_DASHBOARD, DEFAULT_LINKS, QUICK_LINKS, cleanDashboard } from "../../../base44/shared/dashboardLayout.ts";
 import { LINK_LABELS } from "@/components/admin/OverviewExtras";
+import { AppThemePicker, OperatorColourPicker } from "@/components/admin/OperatorLookFields";
 
 // Admin → Overview → Customise. Layout: put the sections in order, show or
 // hide them, half or full width; save for yourself, or for everyone in the
@@ -18,7 +19,6 @@ import { LINK_LABELS } from "@/components/admin/OverviewExtras";
 
 const LABEL = Object.fromEntries(DASHBOARD_SECTIONS.map((s) => [s.id, s.label]));
 const EXTRA = new Set(DASHBOARD_SECTIONS.filter((s) => s.extra).map((s) => s.id));
-const SWATCHES = ["#1f8a70", "#0e7490", "#2563eb", "#7c3aed", "#db2777", "#dc2626", "#ea580c", "#ca8a04", "#4d7c0f", "#334155"];
 const errorText = (e, fallback) => e?.response?.data?.error || e?.message || fallback;
 const call = async (body) => { const { data } = await base44.functions.invoke("operators", body); if (data?.error) throw new Error(data.error); return data; };
 
@@ -28,6 +28,7 @@ export default function CustomiseDashboard({ layout, mine, myBanner = "", operat
   const [sections, setSections] = useState(() => layout.sections.map((s) => ({ ...s })));
   const [links, setLinks] = useState(() => [...(layout.links || DEFAULT_LINKS)]);
   const [accent, setAccent] = useState(operator?.accent_color || "");
+  const [theme, setTheme] = useState(operator?.app_theme || "");
   const [banner, setBanner] = useState(myBanner || operator?.banner_url || "");
   const office = operator?.name || "your office";
   const [busy, setBusy] = useState("");
@@ -67,7 +68,7 @@ export default function CustomiseDashboard({ layout, mine, myBanner = "", operat
           <DialogTitle>Customise dashboard</DialogTitle>
           <DialogDescription>Arrange the Overview your way. Save it for yourself, or for everyone in {operator?.name || "your office"}.</DialogDescription>
         </DialogHeader>
-        <Segmented label="Customise" value={tab} onChange={setTab} options={[{ value: "layout", label: "Layout" }, { value: "look", label: canEditLook ? "Colour & picture" : "Picture" }]} />
+        <Segmented label="Customise" value={tab} onChange={setTab} options={[{ value: "layout", label: "Layout" }, { value: "look", label: canEditLook ? "Theme & picture" : "Picture" }]} />
 
         {tab === "layout" && <div className="space-y-4">
           <ol className="space-y-2" aria-label="Dashboard sections">
@@ -106,6 +107,26 @@ export default function CustomiseDashboard({ layout, mine, myBanner = "", operat
         </div>}
 
         {tab === "look" && <div className="space-y-5">
+          {canEditLook && <section className="space-y-3" aria-label="Theme and colour">
+            <div>
+              <h3 className="font-semibold">App theme</h3>
+              <p className="text-body-sm text-muted-foreground">The whole app for everyone in {office}: the admin console, the company portal, the staff and passenger apps, the driver phone and the Workshop. With a theme, everyone sees it and its colour; Account → Appearance stops offering their own.</p>
+            </div>
+            <AppThemePicker value={theme} onChange={setTheme} accent={accent} label="App theme" />
+            <div>
+              <h3 className="font-semibold">Colour</h3>
+              <p className="text-body-sm text-muted-foreground">Buttons and highlights for everyone in {office}, on top of the theme. Light and dark each get a readable shade.{theme ? "" : " Without a theme, people can still pick their own in Account → Appearance."}</p>
+            </div>
+            <OperatorColourPicker value={accent} onChange={setAccent} label="Office colour" />
+            {shade && <div className="flex flex-wrap gap-2 text-body-sm" aria-label="Colour preview">
+              <span className="rounded-xl px-4 py-2 font-semibold" style={{ background: `hsl(${shade.dark})`, color: "hsl(205 55% 5%)" }}>Dark mode button</span>
+              <span className="rounded-xl px-4 py-2 font-semibold" style={{ background: `hsl(${shade.light})`, color: "#fff" }}>Light mode button</span>
+            </div>}
+            <div className="flex justify-end gap-2 border-t pt-3">
+              <Button variant="ghost" onClick={onClose}>Cancel</Button>
+              <Button disabled={!!busy} onClick={() => run("look", { action: "save_look", accent_color: accent, app_theme: theme }, `Theme and colour saved for everyone in ${office}`)}>{busy === "look" ? "Saving…" : "Save theme and colour"}</Button>
+            </div>
+          </section>}
           <section className="space-y-2" aria-label="Dashboard picture">
             <h3 className="font-semibold">Dashboard picture</h3>
             <p className="text-body-sm text-muted-foreground">Across the top of the Overview, on the staff app's home card and on the driver phone. A wide photo works best.</p>
@@ -126,25 +147,6 @@ export default function CustomiseDashboard({ layout, mine, myBanner = "", operat
               <Button disabled={!!busy || (!banner && !myBanner)} onClick={() => run("pic-mine", { action: "save_my_picture", banner_url: banner }, banner ? "Picture saved, only you see it" : "Back to the office picture")}>{busy === "pic-mine" ? "Saving…" : "Save picture for me"}</Button>
             </div>
           </section>
-          {canEditLook && <section className="space-y-2" aria-label="Colour">
-            <h3 className="font-semibold">Colour</h3>
-            <p className="text-body-sm text-muted-foreground">Buttons and highlights for everyone in {office}. Light and dark mode each get a readable shade. People can still pick their own in Account → Appearance.</p>
-            <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Office colour">
-              <button type="button" role="radio" aria-checked={!accent} onClick={() => setAccent("")} className={cn("min-h-[40px] rounded-full border px-3 text-body-sm", !accent && "border-primary bg-primary/10")}>App's own</button>
-              {SWATCHES.map((c) => <button key={c} type="button" role="radio" aria-checked={accent === c} aria-label={`Colour ${c}`} onClick={() => setAccent(c)}
-                className={cn("h-10 w-10 rounded-full border-2", accent === c ? "border-foreground" : "border-transparent")} style={{ background: c }} />)}
-              <label className="flex min-h-[40px] items-center gap-2 rounded-full border px-3 text-body-sm">Other
-                <input type="color" value={accent || "#1f8a70"} onChange={(e) => setAccent(e.target.value)} aria-label="Pick any colour" className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0" /></label>
-            </div>
-            {shade && <div className="flex flex-wrap gap-2 text-body-sm" aria-label="Colour preview">
-              <span className="rounded-xl px-4 py-2 font-semibold" style={{ background: `hsl(${shade.dark})`, color: "hsl(205 55% 5%)" }}>Dark mode button</span>
-              <span className="rounded-xl px-4 py-2 font-semibold" style={{ background: `hsl(${shade.light})`, color: "#fff" }}>Light mode button</span>
-            </div>}
-            <div className="flex justify-end gap-2 border-t pt-3">
-              <Button variant="ghost" onClick={onClose}>Cancel</Button>
-              <Button disabled={!!busy} onClick={() => run("look", { action: "save_look", accent_color: accent }, `Colour saved for everyone in ${office}`)}>{busy === "look" ? "Saving…" : "Save colour"}</Button>
-            </div>
-          </section>}
         </div>}
       </DialogContent>
     </Dialog>

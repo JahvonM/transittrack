@@ -1,5 +1,5 @@
 {
-  "appId": "com.transittrack.app",
+  "appId": "com.mcsweenstransport.app",
   "appName": "McSween Transport",
   "webDir": "../dist",
   "ios": {

@@ -3,7 +3,7 @@ import { hasMainAdminSwitch, isMainAdmin, MAIN_ADMINS_ONLY } from '../../shared/
 import { operatorOf, viewingOperator } from '../../shared/operators.ts';
 import { ACCESS_ROLES, accessGivenEmail, sendAccountEmail } from '../../shared/accountEmails.ts';
 import { billingState, grenadaToday, isDay, monthStart, paidUntilAfter } from '../../shared/operatorBilling.ts';
-import { cleanAccent, cleanDashboard, cleanPicture } from '../../shared/dashboardLayout.ts';
+import { cleanAccent, cleanDashboard, cleanPicture, cleanTheme } from '../../shared/dashboardLayout.ts';
 import { ownerCodeIsSet, requireOwnerCode, setOwnerCode } from '../../shared/ownerCode.ts';
 
 // Transport operators (docs/operators.md), Admin → Transport operators.
@@ -12,13 +12,19 @@ import { ownerCodeIsSet, requireOwnerCode, setOwnerCode } from '../../shared/own
 //                              a main admin, the one they are looking at) and,
 //                              for a main admin, every operator to switch to
 //   list                       main admins: every operator with its counts
-//   create { name, logo_url }  main admins: a new operator
-//   update { operator_id, name, logo_url, status }
-//   switch { operator_id }     main admins: look at another operator ('' = own)
-//   save_look { accent_color, banner_url, dashboard }
+//   create { name, logo_url, accent_color, app_theme }
+//                              main admins: a new operator, with its own
+//                              colour and whole-app theme if given
+//   update { operator_id, name, logo_url, status, accent_color, app_theme }
+//   switch { operator_id, code }
+//                              main admins: look at another operator, with
+//                              the removal code every time ('' = back to
+//                              their own, which never asks)
+//   save_look { accent_color, app_theme, banner_url, dashboard }
 //                              an admin of the operator (or a main admin
-//                              looking at it): its colour, dashboard picture
-//                              and the office's dashboard layout
+//                              looking at it): its colour, whole-app theme,
+//                              dashboard picture and the office's dashboard
+//                              layout
 //   save_my_dashboard { dashboard | null }
 //                              any admin: their own dashboard layout (null =
 //                              back to the office's)
@@ -65,13 +71,13 @@ function logoOf(value: unknown) {
   return url;
 }
 const slugOf = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'operator';
-const publicOperator = (o: any) => o ? { id: o.id, name: o.name || '', slug: o.slug || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true, closed_at: o.status === 'closed' ? o.closed_at || '' : '' } : null;
+const publicOperator = (o: any) => o ? { id: o.id, name: o.name || '', slug: o.slug || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true, accent_color: o.accent_color || '', app_theme: o.app_theme || '', closed_at: o.status === 'closed' ? o.closed_at || '' : '' } : null;
 // What anyone may know of their own operator: its name and logo for the app's
 // logo spots, its colour and dashboard picture, the office's dashboard layout,
 // and whether it is paused.
 const brandOf = (o: any) => o ? {
   id: o.id, name: o.name || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true,
-  accent_color: o.accent_color || '', banner_url: o.banner_url || '', dashboard: cleanDashboard(o.dashboard),
+  accent_color: o.accent_color || '', app_theme: o.app_theme || '', banner_url: o.banner_url || '', dashboard: cleanDashboard(o.dashboard),
 } : null;
 // What main admins see of an operator's billing.
 const billingOf = (o: any, today: string) => ({
@@ -150,6 +156,7 @@ export default async function (req: Request) {
       const row = await load(id);
       const patch: any = {};
       if (body.accent_color !== undefined) patch.accent_color = cleanAccent(body.accent_color);
+      if (body.app_theme !== undefined) patch.app_theme = cleanTheme(body.app_theme);
       if (body.banner_url !== undefined) patch.banner_url = cleanPicture(body.banner_url);
       if (body.dashboard !== undefined) {
         patch.dashboard = body.dashboard == null ? null : cleanDashboard(body.dashboard);
@@ -157,7 +164,7 @@ export default async function (req: Request) {
       }
       if (!Object.keys(patch).length) return json({ operator: brandOf(row) });
       const saved = await db.TransportOperator.update(row.id, patch);
-      const what = [patch.accent_color !== undefined && 'colour', patch.banner_url !== undefined && 'dashboard picture', patch.dashboard !== undefined && 'dashboard layout'].filter(Boolean).join(', ');
+      const what = [patch.accent_color !== undefined && 'colour', patch.app_theme !== undefined && 'theme', patch.banner_url !== undefined && 'dashboard picture', patch.dashboard !== undefined && 'dashboard layout'].filter(Boolean).join(', ');
       await audit(`Changed ${saved.name || row.name}'s look: ${what}`, row.id);
       return json({ operator: brandOf(saved) });
     }
@@ -199,7 +206,11 @@ export default async function (req: Request) {
       const base = slugOf(name);
       let slug = base;
       for (let n = 2; rows.some((o: any) => o.slug === slug); n++) slug = `${base}-${n}`;
-      const created = await db.TransportOperator.create({ name, slug, logo_url: logoOf(body.logo_url), status: 'active', is_default: false });
+      // Its own colour and whole-app theme from the start, when given.
+      const look: any = {};
+      if (body.accent_color) look.accent_color = cleanAccent(body.accent_color);
+      if (body.app_theme) look.app_theme = cleanTheme(body.app_theme);
+      const created = await db.TransportOperator.create({ name, slug, logo_url: logoOf(body.logo_url), status: 'active', is_default: false, ...look });
       await audit(`Added transport operator: ${name}`, created.id);
       return json({ operator: publicOperator(created) });
     }
@@ -214,6 +225,8 @@ export default async function (req: Request) {
         patch.name = name;
       }
       if (body.logo_url !== undefined) patch.logo_url = logoOf(body.logo_url);
+      if (body.accent_color !== undefined) patch.accent_color = cleanAccent(body.accent_color);
+      if (body.app_theme !== undefined) patch.app_theme = cleanTheme(body.app_theme);
       if (body.status !== undefined) {
         if (!['active', 'suspended'].includes(body.status)) fail(400, 'Choose active or paused');
         if (row.status === 'closed') fail(409, 'That operator is closed. Reopen it first.');
@@ -244,7 +257,7 @@ export default async function (req: Request) {
       if (body.billing_note !== undefined) patch.billing_note = clean(body.billing_note, 300);
       if (!Object.keys(patch).length) return json({ operator: publicOperator(row) });
       const saved = await db.TransportOperator.update(row.id, patch);
-      const what = [patch.name !== undefined && 'name', patch.logo_url !== undefined && 'logo', patch.status !== undefined && (patch.status === 'suspended' ? 'paused' : 'active'), billing && 'billing'].filter(Boolean).join(', ');
+      const what = [patch.name !== undefined && 'name', patch.logo_url !== undefined && 'logo', patch.accent_color !== undefined && 'colour', patch.app_theme !== undefined && 'theme', patch.status !== undefined && (patch.status === 'suspended' ? 'paused' : 'active'), billing && 'billing'].filter(Boolean).join(', ');
       await audit(`Changed transport operator ${saved.name || row.name}: ${what}`, row.id);
       return json({ operator: publicOperator(saved) });
     }
@@ -301,6 +314,9 @@ export default async function (req: Request) {
       const looked = body.operator_id === '' || body.operator_id === null || body.operator_id === user.operator_id ? null : await load(body.operator_id);
       if (looked?.status === 'closed') fail(409, 'That operator is closed. Reopen it to look at it.');
       const target = looked ? looked.id : '';
+      // Each move to another operator's records takes the owner's removal
+      // code (the same wrong-try limit as closing one); going back doesn't.
+      if (target && target !== (user.viewing_operator_id || '')) await requireOwnerCode(db, body.code);
       if ((user.viewing_operator_id || '') !== target) await db.User.update(user.id, { viewing_operator_id: target || null });
       await audit(target ? `Looking at another transport operator` : 'Back to their own transport operator', target);
       return json({ ok: true, viewing: target });

@@ -34,6 +34,20 @@
           // stays dark until they do).
           if (chosen) root.classList.add("tt-theme-chosen");
           root.style.colorScheme = t;
+          // Signed in, the whole-app theme this device last had from the
+          // person's transport operator (src/lib/appThemes.js) wins until
+          // the app has checked it.
+          var signedIn = false;
+          for (var i = 0; i < localStorage.length; i++) if (/^sb-.+-auth-token$/.test(localStorage.key(i) || "")) signedIn = true;
+          var th = signedIn ? localStorage.getItem("tt-app-theme") : "";
+          var thMode = { sea: "dark", midnight: "dark", daylight: "light", sand: "light" }[th || ""];
+          if (thMode) {
+            root.setAttribute("data-app-theme", th);
+            root.classList.remove("dark", "light");
+            root.classList.add(thMode, "tt-theme-chosen");
+            root.style.colorScheme = thMode;
+            return;
+          }
           var a = localStorage.getItem("tt-accent");
           if (a) root.setAttribute("data-accent", a);
         } catch (e) {}

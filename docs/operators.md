@@ -87,12 +87,15 @@ Admin → All tools → **Transport operators** (main admins only; the `operator
 function):
 
 - **Add operator**: a name (unique) and, optionally, a logo link.
-- **Look at this operator**, or the operator menu in the header: the whole
+- **Look at this operator**, the row of operators at the top of the main
+  admin's dashboard (Overview), or the operator menu in the header: the whole
   console shows that operator's records, and what a main admin adds there is
-  theirs. A banner says so, with **Back to your own**. Only what they look at
-  changes (`User.viewing_operator_id`): their own account, alerts and emails
-  stay McSween Transport's. Only a main admin's switch counts, and the app can't
-  set it.
+  theirs. **Every move to another operator asks for your removal code** (below;
+  `switch` checks it on the server, with the same 5-wrong-tries wait). Going
+  back to your own never does. A banner says so, with **Back to your own**.
+  Only what they look at changes (`User.viewing_operator_id`): their own
+  account, alerts and emails stay McSween Transport's. Only a main admin's
+  switch counts, and the app can't set it.
 - **Add an admin**: makes an existing account an admin of that operator. For
   someone new, look at the operator and create their account in Users.
 - **Pause**: its admins and mechanics can't use the office screens until it is
@@ -121,6 +124,38 @@ McSween Transport only, on purpose: sign-in, the website, the app stores,
 public ride tracking and shared journeys, the legal pages and the loading
 screen. The logo is a picture uploaded from the device in Admin → Transport operators → Add or Change (PNG, JPG or WebP, under 5 MB), with a preview of how its people will see it.
 
+## App themes and colour
+
+Each operator can have one of four whole-app themes, with its own colour on top
+(`TransportOperator.app_theme`, `accent_color`; `src/lib/appThemes.js`,
+`src/appThemes.css`):
+
+| Theme | Light or dark | Looks like |
+|---|---|---|
+| Sea | Dark | Deep sea-blue, the website's look |
+| Midnight | Dark | Near black |
+| Daylight | Light | White pages |
+| Sand | Light | Warm cream, a warm brown menu and a terracotta highlight when there's no colour |
+
+- **Where it's set**: Admin → Overview → Customise → Theme & picture, by the
+  operator's admins (`save_look`), or by a main admin in Transport operators →
+  Add or Change (`create`, `update`). **Each person chooses** (no theme) keeps
+  things as they were.
+- **Who sees it**: everyone signed in to that operator: the admin console, the
+  company portal, the staff and passenger apps, the driver phone and the
+  Workshop. The driver phone's own screens stay dark in the light themes, as
+  they are now.
+- **The theme beats their own choice**. While it is on, Account → Appearance
+  says the operator sets it, with no mode or colour to pick, and the driver's
+  Dark screens switch goes. Their own choices are kept and come back if the
+  theme is taken off.
+- **McSween Transport only, on purpose**: sign-in, the website and the bus
+  tablets keep McSween Transport's look. The device remembers the last theme
+  (`tt-app-theme`) so a reload starts in it, only while someone is signed in.
+
+`npm test` covers saving in `src/lib/__tests__/operatorAdmin.test.js`, and the
+browser in `e2e/app-themes.spec.js`.
+
 ## Billing (step 6)
 
 Admin → Transport operators shows, for each operator other than McSween
@@ -141,7 +176,8 @@ a local card processor) and the owner's decision on which.
 
 ## Removing an operator (your removal code)
 
-Admin → Transport operators. Every step asks for **your removal code**:
+Admin → Transport operators. Every step asks for **your removal code**, and so
+does looking at another operator:
 - **Set it** once in the Removal code panel. It's kept only as a slow one-way
   scramble (PBKDF2, `base44/shared/ownerCode.ts`, table `owner_code`), never as
   the code, and nothing shows or sends it. Changing it needs the current code,

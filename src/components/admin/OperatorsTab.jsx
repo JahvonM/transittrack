@@ -9,7 +9,9 @@ import { useToast } from "@/components/ui/use-toast";
 import { EmptyState, PageActions, PageIntro, Panel, StatusChip } from "@/components/admin/kit";
 import { confirmAction } from "@/components/ConfirmHost";
 import BusLoader from "@/components/BusLoader";
-import { switchOperator } from "@/hooks/useOperator";
+import { AppThemePicker, OperatorColourPicker } from "@/components/admin/OperatorLookFields";
+import { themeById } from "@/lib/appThemes";
+import { useLookAt } from "@/components/admin/OperatorSwitch";
 import OperatorLogoPicker from "@/components/admin/OperatorLogoPicker";
 import { RemovalCodeDialog, RemoveOperatorDialog } from "@/components/admin/OperatorRemoval";
 import { addMonths, grenadaToday } from "../../../base44/shared/operatorBilling.ts";
@@ -95,15 +97,22 @@ function OperatorForm({ open, onOpenChange, operator, onSaved }) {
   const { toast } = useToast();
   const [name, setName] = useState("");
   const [logo, setLogo] = useState("");
+  // Its whole-app theme and colour (OperatorLookFields), for all its people.
+  const [theme, setTheme] = useState("");
+  const [accent, setAccent] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  useEffect(() => { if (open) { setName(operator?.name || ""); setLogo(operator?.logo_url || ""); } }, [open, operator]);
+  useEffect(() => {
+    if (!open) return;
+    setName(operator?.name || ""); setLogo(operator?.logo_url || "");
+    setTheme(operator?.app_theme || ""); setAccent(operator?.accent_color || "");
+  }, [open, operator]);
   const save = async () => {
     setSaving(true);
     try {
       const { data } = await base44.functions.invoke("operators", operator
-        ? { action: "update", operator_id: operator.id, name: name.trim(), logo_url: logo.trim() }
-        : { action: "create", name: name.trim(), logo_url: logo.trim() });
+        ? { action: "update", operator_id: operator.id, name: name.trim(), logo_url: logo.trim(), app_theme: theme, accent_color: accent }
+        : { action: "create", name: name.trim(), logo_url: logo.trim(), app_theme: theme, accent_color: accent });
       toast({ title: operator ? "Operator saved" : `${data.operator?.name || "Operator"} added` });
       onOpenChange(false);
       onSaved();
@@ -115,7 +124,7 @@ function OperatorForm({ open, onOpenChange, operator, onSaved }) {
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{operator ? `Change ${operator.name}` : "Add a transport operator"}</DialogTitle>
           <DialogDescription>Its admins see only its buses, drivers, tablets, passengers and companies.</DialogDescription>
@@ -126,6 +135,16 @@ function OperatorForm({ open, onOpenChange, operator, onSaved }) {
             <Input id="operator-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Island Shuttles" />
           </div>
           <OperatorLogoPicker name={name.trim()} value={logo} onChange={setLogo} onBusyChange={setUploading} disabled={saving} />
+          <fieldset className="space-y-2">
+            <legend className="text-body-sm font-semibold">App theme</legend>
+            <p className="text-caption text-muted-foreground">The whole app for its people, with its colour on top. Sign-in, the website and the bus tablets stay McSween Transport's.</p>
+            <AppThemePicker value={theme} onChange={setTheme} accent={accent} label="App theme" disabled={saving} />
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-body-sm font-semibold">Company colour</legend>
+            <p className="text-caption text-muted-foreground">Its buttons and highlights. Its admins can change both later in Overview → Customise.</p>
+            <OperatorColourPicker value={accent} onChange={setAccent} label="Company colour" disabled={saving} />
+          </fieldset>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button onClick={save} disabled={saving || uploading || name.trim().length < 2}>{saving ? "Saving…" : operator ? "Save" : "Add operator"}</Button>
@@ -230,10 +249,8 @@ export default function OperatorsTab() {
       load();
     } catch (e) { toast({ title: "Couldn't record it", description: errorOf(e), variant: "destructive" }); }
   };
-  const look = async (operator) => {
-    try { await switchOperator(operator.id === data?.home ? "" : operator.id); }
-    catch (e) { toast({ title: "Couldn't switch", description: errorOf(e), variant: "destructive" }); }
-  };
+  // Another operator asks for the removal code; your own doesn't.
+  const [look, lookDialog] = useLookAt(data?.home || "");
 
   if (!data) return <BusLoader label="Loading operators" />;
   const operators = data.operators || [];
@@ -248,7 +265,7 @@ export default function OperatorsTab() {
         <Button onClick={() => setEditing({})}><Plus className="mr-2 h-4 w-4" aria-hidden="true" /> Add operator</Button>
       </PageActions>
       {error && <p role="alert" className="text-body-sm text-danger">{error}</p>}
-      <Panel title="Removal code" icon={KeyRound} description="Closing, reopening or deleting an operator asks for your own code."
+      <Panel title="Removal code" icon={KeyRound} description="Looking at another operator, and closing, reopening or deleting one, asks for your own code."
         actions={<StatusChip tone={codeSet ? "success" : "warning"}>{codeSet ? "Set" : "Not set yet"}</StatusChip>}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-body-sm text-muted-foreground">{codeSet ? "Only someone who knows the code can use it or change it. Nobody can look it up." : "Set it now, so only you know it."}</p>
@@ -280,6 +297,10 @@ export default function OperatorsTab() {
                   <div><dt className="text-caption text-muted-foreground">Trips this month</dt><dd className="font-semibold">{o.trips_this_month ?? 0}</dd></div>
                 </dl>
               </div>
+              <p className="mt-3 flex items-center gap-2 text-body-sm text-muted-foreground" data-testid="operator-look">
+                {o.accent_color && <span className="h-3.5 w-3.5 shrink-0 rounded-full border border-border" style={{ background: o.accent_color }} aria-hidden="true" />}
+                <span>{themeById(o.app_theme) ? `${themeById(o.app_theme).label} theme` : "Each person picks their own theme"}{o.accent_color ? ", in its own colour" : ""}</span>
+              </p>
               {!o.is_default && (
                 <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/60 px-3 py-2 text-body-sm">
                   <Receipt className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -318,6 +339,7 @@ export default function OperatorsTab() {
       <OperatorForm open={editing !== null} onOpenChange={(v) => !v && setEditing(null)} operator={editing?.id ? editing : null} onSaved={load} />
       <MakeAdminForm operator={adminFor} onOpenChange={(v) => !v && setAdminFor(null)} onSaved={load} />
       <BillingForm operator={billingFor} onOpenChange={(v) => !v && setBillingFor(null)} onSaved={load} />
+      {lookDialog}
       <RemovalCodeDialog open={codeOpen} onOpenChange={setCodeOpen} isSet={codeSet} onSaved={load} />
       <RemoveOperatorDialog operator={removing?.operator} mode={removing?.mode} codeSet={codeSet} onSetCode={() => setCodeOpen(true)}
         onOpenChange={(v) => !v && setRemoving(null)} onDone={load} />

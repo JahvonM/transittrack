@@ -30,6 +30,14 @@ const call = async (name, sdk, body) => {
   const r = await load(name, sdk).default(request(body));
   return { status: r.status, body: await r.json().catch(() => ({})) };
 };
+// The owner's removal code, which looking at another operator asks for.
+const CODE = "harbour-blue-77";
+async function withCode(sdk) {
+  sdk.tables.OwnerCode = [];
+  sdk.tables.VerificationAttempt = [];
+  expect((await call("operators", sdk, { action: "set_code", code: CODE })).status).toBe(200);
+  return sdk;
+}
 const asUser = (sdk, id) => {
   const i = sdk.tables.User.findIndex((u) => u.id === id);
   const [row] = sdk.tables.User.splice(i, 1);
@@ -85,9 +93,13 @@ describe("Admin → Transport operators", () => {
 
 describe("a main admin looks at another operator", () => {
   it("works in that operator until they switch back; their own account stays McSween's", async () => {
-    const sdk = setup();
-    expect((await call("operators", sdk, { action: "switch", operator_id: "op-nope" })).status).toBe(404);
-    expect((await call("operators", sdk, { action: "switch", operator_id: "op-b" })).body).toMatchObject({ ok: true, viewing: "op-b" });
+    const sdk = await withCode(setup());
+    expect((await call("operators", sdk, { action: "switch", operator_id: "op-nope", code: CODE })).status).toBe(404);
+    // Without the removal code, or with a wrong one, nothing changes.
+    expect(await call("operators", sdk, { action: "switch", operator_id: "op-b" })).toMatchObject({ status: 403, body: { error: "That removal code is wrong" } });
+    expect((await call("operators", sdk, { action: "switch", operator_id: "op-b", code: "not-the-code" })).status).toBe(403);
+    expect(sdk.tables.User[0].viewing_operator_id).toBeUndefined();
+    expect((await call("operators", sdk, { action: "switch", operator_id: "op-b", code: CODE })).body).toMatchObject({ ok: true, viewing: "op-b" });
     expect(sdk.tables.User[0]).toMatchObject({ operator_id: "op-mcsween", viewing_operator_id: "op-b" });
     const list = await call("entityAccess", sdk, { entity: "Vehicle", operation: "list" });
     expect(list.body.result.map((v) => v.id)).toEqual(["bus-b"]);
@@ -96,9 +108,27 @@ describe("a main admin looks at another operator", () => {
     expect(sdk.tables.Part.find((p) => p.id === made.body.result.id).operator_id).toBe("op-b");
     const current = await call("operators", sdk, { action: "current" });
     expect(current.body).toMatchObject({ operator: { id: "op-b" }, viewing: "op-b", home: "op-mcsween" });
-    await call("operators", sdk, { action: "switch", operator_id: "" });
+    // Back to their own needs no code.
+    expect((await call("operators", sdk, { action: "switch", operator_id: "" })).status).toBe(200);
     expect(sdk.tables.User[0].viewing_operator_id).toBeNull();
     expect((await call("entityAccess", sdk, { entity: "Vehicle", operation: "list" })).body.result.map((v) => v.id)).toEqual(["bus-a"]);
+    expect(JSON.stringify(sdk.tables.AuditLog)).not.toContain(CODE);
+  });
+
+  it("asks for the code on every move to another operator, and to set one first if there is none", async () => {
+    const sdk = setup();
+    sdk.tables.OwnerCode = [];
+    sdk.tables.VerificationAttempt = [];
+    sdk.tables.TransportOperator.push({ id: "op-c", name: "Coast Cabs", slug: "coast-cabs", status: "active", created_date: "2026-03-01" });
+    expect(await call("operators", sdk, { action: "switch", operator_id: "op-b", code: CODE })).toMatchObject({ status: 409, body: { error: "Set your removal code first (Transport operators → Removal code)" } });
+    await withCode(sdk);
+    expect((await call("operators", sdk, { action: "switch", operator_id: "op-b", code: CODE })).status).toBe(200);
+    // From one operator straight to another asks again.
+    expect((await call("operators", sdk, { action: "switch", operator_id: "op-c" })).status).toBe(403);
+    expect(sdk.tables.User[0].viewing_operator_id).toBe("op-b");
+    expect((await call("operators", sdk, { action: "switch", operator_id: "op-c", code: CODE })).body).toMatchObject({ ok: true, viewing: "op-c" });
+    // Their own operator by its id counts as going back.
+    expect((await call("operators", sdk, { action: "switch", operator_id: "op-mcsween" })).body).toMatchObject({ ok: true, viewing: "" });
   });
 
   it("only a main admin's switch counts", () => {
@@ -122,9 +152,9 @@ describe("a paused operator", () => {
     const list = await call("entityAccess", sdk, { entity: "Vehicle", operation: "list" });
     expect(list).toMatchObject({ status: 403, body: { error: "Your transport operator's account is paused. Contact McSween Transport." } });
     expect((await call("entityAccess", sdk, { entity: "User", operation: "get", id: "me" })).status).toBe(200);
-    const boss = setup();
+    const boss = await withCode(setup());
     boss.tables.TransportOperator[1].status = "suspended";
-    await call("operators", boss, { action: "switch", operator_id: "op-b" });
+    await call("operators", boss, { action: "switch", operator_id: "op-b", code: CODE });
     expect((await call("entityAccess", boss, { entity: "Vehicle", operation: "list" })).status).toBe(200);
   });
 });
@@ -161,9 +191,9 @@ describe("Users → Create account", () => {
   });
 
   it("a main admin looking at another operator makes that operator's account", async () => {
-    const sdk = setup();
+    const sdk = await withCode(setup());
     signInApi(sdk);
-    await call("operators", sdk, { action: "switch", operator_id: "op-b" });
+    await call("operators", sdk, { action: "switch", operator_id: "op-b", code: CODE });
     const res = await call("accessRoles", sdk, { action: "create_account", email: "first.admin@test.invalid", password: "long-enough-1", role: "admin" });
     expect(sdk.tables.User.find((u) => u.id === res.body.user_id)).toMatchObject({ operator_id: "op-b", role: "admin" });
   });
@@ -209,6 +239,37 @@ describe("an operator's own look and dashboard", () => {
     asUser(sdk, "rider");
     expect((await call("operators", sdk, { action: "save_look", accent_color: "#000000" })).status).toBe(403);
     expect((await call("operators", sdk, { action: "save_my_dashboard", dashboard: { sections: [] } })).status).toBe(403);
+  });
+
+  it("sets a whole-app theme for everyone in the operator, and takes it off again", async () => {
+    const sdk = setup("admin", "op-b");
+    const saved = await call("operators", sdk, { action: "save_look", app_theme: "Sand", accent_color: "#0E7490" });
+    expect(saved.body.operator).toMatchObject({ app_theme: "sand", accent_color: "#0e7490" });
+    expect(sdk.tables.AuditLog.at(-1).summary).toMatch(/colour, theme/);
+    // Everyone in the operator learns it, a passenger included.
+    asUser(sdk, "admin-b");
+    sdk.tables.User.push({ id: "rider-b", role: "passenger", email: "rb@test.invalid", operator_id: "op-b" });
+    asUser(sdk, "rider-b");
+    expect((await call("operators", sdk, { action: "current" })).body.operator).toMatchObject({ app_theme: "sand", accent_color: "#0e7490" });
+    asUser(sdk, "admin-b");
+    expect((await call("operators", sdk, { action: "save_look", app_theme: "neon" })).status).toBe(400);
+    expect((await call("operators", sdk, { action: "save_look", app_theme: "" })).body.operator.app_theme).toBe("");
+  });
+
+  it("a main admin gives a new operator its own theme and colour, and changes them later", async () => {
+    const sdk = setup();
+    const made = await call("operators", sdk, { action: "create", name: "Coast Cabs", app_theme: "midnight", accent_color: "#EA580C" });
+    expect(made.status).toBe(200);
+    const row = sdk.tables.TransportOperator.find((o) => o.name === "Coast Cabs");
+    expect(row).toMatchObject({ app_theme: "midnight", accent_color: "#ea580c" });
+    expect(made.body.operator).toMatchObject({ app_theme: "midnight", accent_color: "#ea580c" });
+    expect((await call("operators", sdk, { action: "create", name: "Bad Theme", app_theme: "rainbow" })).status).toBe(400);
+    expect(sdk.tables.TransportOperator.some((o) => o.name === "Bad Theme")).toBe(false);
+    const changed = await call("operators", sdk, { action: "update", operator_id: row.id, app_theme: "daylight", accent_color: "" });
+    expect(changed.body.operator).toMatchObject({ app_theme: "daylight", accent_color: "" });
+    expect(sdk.tables.AuditLog.at(-1).summary).toMatch(/colour, theme/);
+    // McSween Transport's own theme too.
+    expect((await call("operators", sdk, { action: "update", operator_id: "op-mcsween", app_theme: "sea" })).status).toBe(200);
   });
 
   it("keeps each admin's own layout, and goes back to the office's", async () => {

@@ -56,6 +56,7 @@ import {
   PauseCircle,
   Mail,
   ExternalLink,
+  Lock,
 } from "lucide-react";
 import { openCompanyMail } from "@/lib/companyMail";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -67,6 +68,7 @@ import AdminAlerts from "@/components/admin/AdminAlerts";
 import { cn } from "@/lib/utils";
 import { PageSlots } from "@/components/admin/kit";
 import { switchOperator, useOperator } from "@/hooks/useOperator";
+import { operatorChoices, useLookAt } from "@/components/admin/OperatorSwitch";
 import { ADMIN_HUBS, adminMenuFor, carriedSearch, groupOf, hubOf, hubTarget, menuHome, rememberTab } from "@/lib/adminMenu";
 import { MAIN_ADMIN_SECTIONS, isMainAdmin } from "@/lib/mainAdmin";
 
@@ -170,7 +172,7 @@ function NavItem({ item, active, onNavigate, current = active === item.id, targe
 
 // The sidebar, laid out by lib/adminMenu.js: the everyday screens at the top
 // (each hub is one link), then folding groups for the rest.
-function SidebarNav({ active: section, onNavigate, mainAdmin }) {
+function SidebarNav({ active: section, onNavigate, mainAdmin, companyMail = false }) {
  const menu=adminMenuFor(mainAdmin);
  // Card issuing, card design and the sign-in log open on the Passengers page;
  // Fleet workspace and Fleet health open on Live fleet.
@@ -195,11 +197,13 @@ function SidebarNav({ active: section, onNavigate, mainAdmin }) {
  };
  const split=menu.indexOf("divider");
  // Company email sits under Overview: it opens OpenInbox, not an admin page.
- const mail=<button key="company-mail" type="button" onClick={()=>openCompanyMail()} className="relative flex min-h-[40px] w-full items-center gap-3 rounded-lg px-3 text-left text-body-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground">
+ // It is McSween Transport's own mailbox, so only McSween's people get it
+ // (companyMail): another operator's admins don't.
+ const mail=companyMail&&<button key="company-mail" type="button" onClick={()=>openCompanyMail()} className="relative flex min-h-[40px] w-full items-center gap-3 rounded-lg px-3 text-left text-body-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground">
   <Mail className="h-[18px] w-[18px] shrink-0" aria-hidden="true" /><span className="truncate">Mail</span><ExternalLink className="ml-auto h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
  </button>;
  return <nav aria-label="Admin" className="tt-admin-nav space-y-1">
-  {menu.slice(0,split).flatMap((e,i)=>i===0?[entry(e),mail]:[entry(e)])}
+  {menu.slice(0,split).flatMap((e,i)=>i===0&&mail?[entry(e),mail]:[entry(e)])}
   <div className="tt-admin-nav-secondary space-y-1">{menu.slice(split+1).map(entry)}</div>
  </nav>;
 }
@@ -332,12 +336,18 @@ function AccountPicture({ user, initials }) {
 
 // A main admin chooses which transport operator they are looking at
 // (docs/operators.md). Shown only once there is more than one operator.
+// Another operator asks for the removal code; their own doesn't.
 function OperatorSwitcher({ info }) {
-  const operators = info.operators || [];
+  const { operators, home } = operatorChoices(info);
+  const [lookAt, dialog] = useLookAt(home);
+  // The operator picked opens once the menu has finished closing, so the
+  // code dialog gets the focus rather than the menu's button.
+  const picked = useRef(null);
   if (!info.main_admin || operators.length < 2) return null;
   const current = info.operator;
   return (
-    <DropdownMenu>
+    <>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="max-w-[12rem] gap-1.5" aria-label={`Transport operator: ${current?.name || "none"}. Switch operator`}>
           <Network className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -345,17 +355,20 @@ function OperatorSwitcher({ info }) {
           <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuContent align="end" className="w-64" onCloseAutoFocus={(e) => { const o = picked.current; picked.current = null; if (o) { e.preventDefault(); lookAt(o); } }}>
         <DropdownMenuLabel>Look at</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {operators.map((o) => (
-          <DropdownMenuItem key={o.id} disabled={o.id === current?.id} onSelect={() => switchOperator(o.id === info.home ? "" : o.id)}>
+          <DropdownMenuItem key={o.id} disabled={o.id === current?.id} onSelect={() => { picked.current = o; }}>
+            {o.id !== home && o.id !== current?.id ? <Lock className="h-3.5 w-3.5 shrink-0 opacity-70" aria-label="Asks for your removal code" /> : <span className="w-3.5 shrink-0" aria-hidden="true" />}
             <span className="truncate">{o.name}</span>
-            <span className="ml-auto pl-2 text-caption text-muted-foreground">{o.id === info.home ? "Yours" : o.status === "suspended" ? "Paused" : ""}</span>
+            <span className="ml-auto pl-2 text-caption text-muted-foreground">{o.id === home ? "Yours" : o.status === "suspended" ? "Paused" : ""}</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+    {dialog}
+    </>
   );
 }
 
@@ -374,6 +387,10 @@ export default function AdminShell({ active, onNavigate, children, alertVehicles
   const operatorInfo = useOperator({ enabled: !!user });
   const lookingElsewhere = operatorInfo.main_admin && operatorInfo.viewing && operatorInfo.viewing !== operatorInfo.home;
   const paused = !operatorInfo.main_admin && operatorInfo.operator?.status === "suspended";
+  // McSween Transport's people: main admins (wherever they are looking) and
+  // the admins of McSween itself, the main operator. Not known until the
+  // operator has loaded, so Mail waits for it rather than flashing up.
+  const companyMail = operatorInfo.main_admin === true || operatorInfo.operator?.is_default === true;
 
   const sidebar = (
     <div className="flex h-full flex-col">
@@ -382,7 +399,7 @@ export default function AdminShell({ active, onNavigate, children, alertVehicles
         <OperatorName accentClassName="text-sidebar-primary" enabled={!!user} />
       </Link>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-        <SidebarNav active={active} onNavigate={nav} mainAdmin={isMainAdmin(user)} />
+        <SidebarNav active={active} onNavigate={nav} mainAdmin={isMainAdmin(user)} companyMail={companyMail} />
       </div>
       <div className="flex shrink-0 items-center gap-3 border-t border-sidebar-border px-4 py-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-sidebar-primary text-body-sm font-bold text-sidebar-primary-foreground" aria-hidden="true"><AccountPicture user={user} initials={initials} /></span>

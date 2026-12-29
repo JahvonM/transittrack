@@ -19,7 +19,11 @@
     },
     "accent_color": {
       "type": "string",
-      "description": "The operator's colour ('#rrggbb'), the default accent in the admin, staff and driver apps for its people. '' = the app's own."
+      "description": "The operator's colour ('#rrggbb'), the default accent in the admin, staff, driver and passenger apps for its people (always theirs while app_theme is set). '' = the app's own."
+    },
+    "app_theme": {
+      "type": "string",
+      "description": "The operator's whole-app theme for its people: 'sea', 'midnight', 'daylight' or 'sand' (shared/dashboardLayout.ts APP_THEMES), with its colour on top. '' = each person picks their own light/dark mode and colour in Account \u2192 Appearance."
     },
     "banner_url": {
       "type": "string",
