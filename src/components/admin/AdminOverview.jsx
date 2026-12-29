@@ -12,6 +12,7 @@ import { PageActions } from "@/components/admin/kit";
 import { RemoveMenu, useFeedHidden } from "@/components/admin/RemoveMenu";
 import { Button } from "@/components/ui/button";
 import { useOperator } from "@/hooks/useOperator";
+import { OperatorPicker } from "@/components/admin/OperatorSwitch";
 import { Settings2 } from "lucide-react";
 import { IncidentsPanel, Panel, QuickLinksPanel, TodayRunsPanel, UpcomingJobsPanel } from "@/components/admin/OverviewExtras";
 import { DEFAULT_DASHBOARD, DEFAULT_LINKS, cleanDashboard } from "../../../base44/shared/dashboardLayout.ts";
@@ -241,6 +242,9 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
    {vehicles.length>0&&<Button variant="outline" onClick={()=>setReporting(true)}><AlertTriangle className="w-4 h-4" />Report a fault</Button>}
    <Button onClick={()=>onNavigate("vehicles?create=1")}><Plus className="w-4 h-4" />Add vehicle</Button>
   </PageActions>
+  {/* A main admin's operators, first: tap one to look at it (with the
+      removal code), or theirs to go back. */}
+  <OperatorPicker />
   {/* Today: the van from above on the coast road, the day's headline and
       the main numbers. */}
   <section aria-label="Today" className="tt-admin-hero">

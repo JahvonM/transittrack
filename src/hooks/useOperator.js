@@ -44,10 +44,11 @@ export function useOperator({ enabled = true } = {}) {
   return { ...state, banner: bannerOf(state), refresh };
 }
 
-// A main admin looks at another operator. The whole console reloads, so every
-// list, map and count shows that operator's records.
-export async function switchOperator(operatorId) {
-  await base44.functions.invoke("operators", { action: "switch", operator_id: operatorId || "" });
+// A main admin looks at another operator, with the removal code each time
+// ('' goes back to their own and needs none). The whole console reloads, so
+// every list, map and count shows that operator's records.
+export async function switchOperator(operatorId, code = "") {
+  await base44.functions.invoke("operators", { action: "switch", operator_id: operatorId || "", ...(operatorId ? { code } : {}) });
   resetOperatorCache();
   window.location.reload();
 }

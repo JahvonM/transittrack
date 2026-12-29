@@ -48,7 +48,13 @@ async function open(page, path, me, { viewing = '', operator = MCSWEEN, codeSet 
         state.islandStatus = 'deleted';
         return r.fulfill({ json: { ok: true, deleted: 912, sign_ins_left: 0 } });
       }
-      if (body.action === 'switch') { state = { viewing: body.operator_id || '' }; return r.fulfill({ json: { ok: true, viewing: state.viewing } }); }
+      if (body.action === 'switch') {
+        // Another operator takes the removal code; back to their own doesn't.
+        if (body.operator_id && !state.codeSet) return r.fulfill({ status: 409, json: { error: 'Set your removal code first (Transport operators → Removal code)' } });
+        if (body.operator_id && body.code !== 'harbour-blue-77') return r.fulfill({ status: 403, json: { error: 'That removal code is wrong' } });
+        state = { ...state, viewing: body.operator_id || '' };
+        return r.fulfill({ json: { ok: true, viewing: state.viewing } });
+      }
       if (body.action === 'create') return r.fulfill({ json: { operator: { id: 'op-new', name: body.name, status: 'active' } } });
       if (body.action === 'mark_paid') return r.fulfill({ json: { operator: { ...ISLAND, paid_until: '2027-01-13', billing_state: 'paid' } } });
       return r.fulfill({ json: { ok: true } });
@@ -62,7 +68,7 @@ async function open(page, path, me, { viewing = '', operator = MCSWEEN, codeSet 
 }
 
 test('a main admin lists operators, adds one, looks at another and comes back', async ({ page }) => {
-  const calls = await open(page, '/admin/operators', owner);
+  const calls = await open(page, '/admin/operators', owner, { codeSet: true });
   await expect(page.getByRole('heading', { name: 'Transport operators' })).toBeVisible();
   await expect(page.getByText('Island Shuttles').first()).toBeVisible();
   await expect(page.getByText('Default operator (the platform owner)')).toBeVisible();
@@ -84,21 +90,102 @@ test('a main admin lists operators, adds one, looks at another and comes back', 
   await expect.poll(() => calls.find((c) => c.action === 'create')).toMatchObject({ name: 'Isle Tours', logo_url: 'https://logo.test/isle.png' });
 
   await page.getByRole('button', { name: 'Look at this operator' }).last().click();
-  await expect.poll(() => calls.find((c) => c.action === 'switch')).toMatchObject({ operator_id: 'op-b' });
+  // It asks for the removal code first.
+  const ask = page.getByRole('dialog', { name: 'Look at Island Shuttles?' });
+  await ask.getByLabel('Your removal code').fill('harbour-blue-77');
+  await ask.getByRole('button', { name: 'Look at Island Shuttles' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'switch')).toMatchObject({ operator_id: 'op-b', code: 'harbour-blue-77' });
   // The console reloads looking at Island Shuttles, and says so.
   await expect(page.getByText("You're looking at Island Shuttles.")).toBeVisible();
   await expect(page.getByText('Everything you add or change here is theirs.')).toBeVisible();
   await shot(page, 'operators-looking-elsewhere');
   await page.getByRole('button', { name: 'Back to your own' }).click();
   await expect(page.getByText("You're looking at Island Shuttles.")).toHaveCount(0);
-  expect(calls.filter((c) => c.action === 'switch').at(-1)).toMatchObject({ operator_id: '' });
+  expect(calls.filter((c) => c.action === 'switch').at(-1)).toEqual({ action: 'switch', operator_id: '' });
 });
 
-test('the header switcher lists every operator for a main admin', async ({ page }) => {
-  await open(page, '/admin/overview', owner);
+test('the header switcher lists every operator for a main admin, and another asks for the removal code', async ({ page }) => {
+  const calls = await open(page, '/admin/overview', owner, { codeSet: true });
   await page.getByRole('button', { name: /Transport operator: McSween Transport/ }).click();
   await expect(page.getByRole('menuitem', { name: /Island Shuttles/ })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: /McSween Transport/ })).toBeDisabled();
+  await page.getByRole('menuitem', { name: /Island Shuttles/ }).click();
+  const ask = page.getByRole('dialog', { name: 'Look at Island Shuttles?' });
+  await expect(ask.getByLabel('Your removal code')).toBeFocused();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toHaveCount(0);
+  expect(calls.filter((c) => c.action === 'switch')).toEqual([]);
+  // The page still answers after the menu and the dialog.
+  await page.getByRole('button', { name: /Transport operator: McSween Transport/ }).click();
+  await expect(page.getByRole('menuitem', { name: /Island Shuttles/ })).toBeVisible();
+});
+
+// The main admin's dashboard: every operator in a row at the top. Another
+// asks for the removal code each time; their own takes them straight back.
+test("from the dashboard, a main admin looks at another operator with the removal code, and goes back without it", async ({ page }) => {
+  const calls = await open(page, '/admin/overview', owner, { codeSet: true });
+  const row = page.getByRole('region', { name: 'Transport operators' });
+  await expect(row.getByRole('button', { name: /McSween Transport.*looking at it now/ })).toHaveAttribute('aria-current', 'true');
+  // First on the dashboard, above today's numbers.
+  const [rowBox, todayBox] = await Promise.all([row.boundingBox(), page.getByRole('region', { name: 'Today' }).boundingBox()]);
+  expect(rowBox.y).toBeLessThan(todayBox.y);
+  await shot(page, 'operators-dashboard-row');
+
+  await row.getByRole('button', { name: /Look at Island Shuttles/ }).click();
+  const ask = page.getByRole('dialog', { name: 'Look at Island Shuttles?' });
+  await expect(ask.getByLabel('Your removal code')).toBeFocused();
+  await expect(ask.getByText('It asks for your removal code each time.', { exact: false })).toBeVisible();
+  await expect(ask.getByRole('button', { name: 'Look at Island Shuttles' })).toBeDisabled();
+  await ask.getByLabel('Your removal code').fill('not-the-code');
+  await ask.getByRole('button', { name: 'Look at Island Shuttles' }).click();
+  await expect(ask.getByRole('alert')).toHaveText('That removal code is wrong');
+  await expect(ask.getByLabel('Your removal code')).toHaveValue('');
+  await shot(page, 'operators-dashboard-code');
+  await ask.getByLabel('Your removal code').fill('harbour-blue-77');
+  await ask.getByLabel('Your removal code').press('Enter');
+  await expect(page.getByText("You're looking at Island Shuttles.")).toBeVisible();
+  expect(calls.filter((c) => c.action === 'switch').map((c) => c.code)).toEqual(['not-the-code', 'harbour-blue-77']);
+
+  await expect(row.getByRole('button', { name: /Island Shuttles.*looking at it now/ })).toHaveAttribute('aria-current', 'true');
+  await row.getByRole('button', { name: 'Back to McSween Transport, yours' }).click();
+  await expect(page.getByText("You're looking at Island Shuttles.")).toHaveCount(0);
+  expect(calls.filter((c) => c.action === 'switch').at(-1)).toEqual({ action: 'switch', operator_id: '' });
+});
+
+test('with no removal code yet, looking at another operator offers to set one first', async ({ page }) => {
+  const calls = await open(page, '/admin/overview', owner);
+  await page.getByRole('region', { name: 'Transport operators' }).getByRole('button', { name: /Look at Island Shuttles/ }).click();
+  const ask = page.getByRole('dialog', { name: 'Look at Island Shuttles?' });
+  await expect(ask.getByText("This needs your removal code, and it isn’t set yet.")).toBeVisible();
+  await ask.getByRole('button', { name: 'Set your removal code' }).click();
+  const set = page.getByRole('dialog', { name: 'Set your removal code' });
+  await set.getByLabel('Code', { exact: true }).fill('harbour-blue-77');
+  await set.getByLabel('Type it again').fill('harbour-blue-77');
+  await set.getByRole('button', { name: 'Save code' }).click();
+  await expect.poll(() => calls.filter((c) => c.action === 'set_code').length).toBe(1);
+  await ask.getByLabel('Your removal code').fill('harbour-blue-77');
+  await ask.getByRole('button', { name: 'Look at Island Shuttles' }).click();
+  await expect(page.getByText("You're looking at Island Shuttles.")).toBeVisible();
+});
+
+test("on a phone the dashboard's operators fit, and the code dialog too", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/admin/overview', owner, { codeSet: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const row = page.getByRole('region', { name: 'Transport operators' });
+  await expect(row.getByRole('button', { name: /Look at Island Shuttles/ })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await row.getByRole('button', { name: /Look at Island Shuttles/ }).click();
+  const ask = page.getByRole('dialog', { name: 'Look at Island Shuttles?' });
+  await expect(ask.getByRole('button', { name: 'Look at Island Shuttles' })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("another operator's admin has no row of operators on the dashboard", async ({ page }) => {
+  await open(page, '/admin/overview', helper, { operator: ISLAND });
+  await expect(page.locator('.tt-admin-brand').first()).toContainText('Island Shuttles');
+  await expect(page.getByRole('region', { name: 'Today' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Transport operators' })).toHaveCount(0);
 });
 
 test('another admin has no Transport operators section or switcher', async ({ page }) => {

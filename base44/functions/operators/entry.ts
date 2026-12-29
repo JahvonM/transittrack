@@ -14,7 +14,10 @@ import { ownerCodeIsSet, requireOwnerCode, setOwnerCode } from '../../shared/own
 //   list                       main admins: every operator with its counts
 //   create { name, logo_url }  main admins: a new operator
 //   update { operator_id, name, logo_url, status }
-//   switch { operator_id }     main admins: look at another operator ('' = own)
+//   switch { operator_id, code }
+//                              main admins: look at another operator, with
+//                              the removal code every time ('' = back to
+//                              their own, which never asks)
 //   save_look { accent_color, banner_url, dashboard }
 //                              an admin of the operator (or a main admin
 //                              looking at it): its colour, dashboard picture
@@ -301,6 +304,9 @@ export default async function (req: Request) {
       const looked = body.operator_id === '' || body.operator_id === null || body.operator_id === user.operator_id ? null : await load(body.operator_id);
       if (looked?.status === 'closed') fail(409, 'That operator is closed. Reopen it to look at it.');
       const target = looked ? looked.id : '';
+      // Each move to another operator's records takes the owner's removal
+      // code (the same wrong-try limit as closing one); going back doesn't.
+      if (target && target !== (user.viewing_operator_id || '')) await requireOwnerCode(db, body.code);
       if ((user.viewing_operator_id || '') !== target) await db.User.update(user.id, { viewing_operator_id: target || null });
       await audit(target ? `Looking at another transport operator` : 'Back to their own transport operator', target);
       return json({ ok: true, viewing: target });
