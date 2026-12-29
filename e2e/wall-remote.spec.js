@@ -66,8 +66,18 @@ async function open(page, server, { stored = true } = {}) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/tv-remote");
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", /tv-remote\.webmanifest/);
+  await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "TV Remote");
   return errors;
 }
+
+test("when it can't reach the server, the pairing page says so and gives the cause", async ({ page }) => {
+  await page.route("**/functions/v1/officeDisplay", (route) => route.abort("failed"));
+  await page.goto("/tv-remote");
+  const alert = page.getByText(/Can't reach TransitTrack/).first();
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText("(");
+});
 
 test("pairs with a code, then the whole screen is the remote", async ({ page }) => {
   const server = wallServer();

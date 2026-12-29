@@ -8,6 +8,8 @@ import NotesPanel from "@/components/admin/displays/NotesPanel";
 import { BusesPanel, FuelPanel, JobsPanel, LateBanner, MessageDriversPanel } from "@/components/admin/displays/WallPanels";
 import { bannerItems } from "@/lib/officeDisplay";
 import { listenForPokes } from "@/lib/displayPoke";
+import useHomeScreenApp from "@/hooks/useHomeScreenApp";
+import { homeScreenPage } from "@/lib/homeScreenPages";
 import { forgetWallToken, readWallToken, storeWallToken } from "@/lib/wallRemote";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +46,7 @@ function useClock() {
 export default function WallRemote() {
   const [token, setToken] = useState(() => readWallToken(storage()));
   useWakeLock();
+  useHomeScreenApp(homeScreenPage("/tv-remote"));
   return (
     <div className="min-h-[100dvh] bg-background text-foreground">
       {token
@@ -60,7 +63,12 @@ function PairWall({ onPaired }) {
   const start = useCallback(async () => {
     setError("");
     try { setPairing(await fnCall("remote_pair_start")); }
-    catch (e) { setPairing(null); setError(statusOf(e) === 429 ? "Too many codes from this network. Try again in an hour." : "Can't reach TransitTrack. Check the iPad's Wi-Fi."); }
+    catch (e) {
+      setPairing(null);
+      // The cause, in a few words, so a person can tell us what the iPad says.
+      const why = [statusOf(e) || "", e?.originalError?.name || e?.name || "", String(e?.originalError?.message || e?.message || "").slice(0, 80)].filter(Boolean).join(" · ");
+      setError(statusOf(e) === 429 ? "Too many codes from this network. Try again in an hour." : `Can't reach TransitTrack. Check the iPad's Wi-Fi.${why ? ` (${why})` : ""}`);
+    }
   }, []);
   useEffect(() => { start(); }, [start]);
   useEffect(() => {

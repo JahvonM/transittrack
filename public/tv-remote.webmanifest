@@ -1,0 +1,37 @@
+{
+  "id": "/tv-remote",
+  "name": "McSween TV Remote",
+  "short_name": "TV Remote",
+  "description": "The wall iPad by the office TV: tap to change what the TV shows.",
+  "start_url": "/tv-remote",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0D1520",
+  "theme_color": "#0D1520",
+  "icons": [
+    {
+      "src": "/brand/icon-192.png?v=mcsween1",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-512.png?v=mcsween1",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/maskable-192.png?v=mcsween1",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/brand/maskable-512.png?v=mcsween1",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ]
+}

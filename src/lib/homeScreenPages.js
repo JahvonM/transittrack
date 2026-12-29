@@ -10,6 +10,7 @@ export const HOME_SCREEN_PAGES = [
   { path: "/kiosk/signup", manifest: "/signup.webmanifest?v=signup1", title: "Sign-up" },
   { path: "/parts", manifest: "/parts.webmanifest?v=parts1", title: "Parts" },
   { path: "/workshop", manifest: "/workshop.webmanifest?v=workshop1", title: "Workshop" },
+  { path: "/tv-remote", manifest: "/tv-remote.webmanifest?v=tvremote1", title: "TV Remote" },
 ];
 
 export const homeScreenPage = (path) => HOME_SCREEN_PAGES.find((p) => p.path === String(path || "").replace(/\/+$/, "")) || null;
