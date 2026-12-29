@@ -9,7 +9,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.transittrack.app</string>
+	<string>com.mcsweenstransport.app</string>
 	<key>PROJECT_ID</key>
 	<string>transit-track-1e9e4</string>
 	<key>STORAGE_BUCKET</key>
@@ -25,6 +25,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:411225112950:ios:d6698aad807e404b453a57</string>
+	<string>1:411225112950:ios:60cb97eb63d68f8b453a57</string>
 </dict>
 </plist>
