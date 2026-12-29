@@ -1,14 +1,16 @@
-import React, { useState } from "react";
+import React, { Suspense, lazy, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, CircleDot, Hammer, OctagonAlert, RotateCcw, Wrench } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDot, Hammer, OctagonAlert, RotateCcw, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { grenadaToday } from "@/lib/grenadaDay";
-import { EmptyState, Kpi, KpiRow, PageIntro, Segmented, StatusChip } from "@/components/admin/kit";
+import { EmptyState, Kpi, KpiRow, PageActions, PageIntro, Segmented, StatusChip } from "@/components/admin/kit";
 import { RemoveMenu, useHiddenRows } from "@/components/admin/RemoveMenu";
+
+const FaultReportSheet = lazy(() => import("@/components/FaultReportSheet"));
 
 const SEVERITY_BAR = { low: "bg-offline", medium: "bg-warning", high: "bg-danger", critical: "bg-danger" };
 const STATUS_LABEL = { open: "Open", in_progress: "In progress", resolved: "Resolved" };
@@ -17,7 +19,9 @@ const STATUS_LABEL = { open: "Open", in_progress: "In progress", resolved: "Reso
 // severity, a real status workflow, and a link back to the inspection that
 // raised them (see driverSession's submit_inspection, which auto-creates one
 // on a failed pre-trip check unless the company turned that off).
-export default function FaultsTab({ faults: allFaults = [], onChange }) {
+// Given the buses (the Workshop's Maintenance → Faults), it offers Report a
+// fault on any of them; onReported hears about the new one.
+export default function FaultsTab({ faults: allFaults = [], vehicles = [], onChange, onReported }) {
   const { toast } = useToast();
   const { user } = useAuth();
   // A fault can become a job in the Workshop (administrators and mechanics).
@@ -26,6 +30,7 @@ export default function FaultsTab({ faults: allFaults = [], onChange }) {
   const { visible: faults, toggle: hiddenToggle } = useHiddenRows(allFaults, admin);
   const [statusFilter, setStatusFilter] = useState("open");
   const [busy, setBusy] = useState(null);
+  const [reporting, setReporting] = useState(false);
 
   const filtered = statusFilter === "all" ? faults : faults.filter((f) => f.status === statusFilter);
   const sorted = [...filtered].sort((a, b) => (b.created_date || "").localeCompare(a.created_date || ""));
@@ -51,7 +56,20 @@ export default function FaultsTab({ faults: allFaults = [], onChange }) {
 
   return (
     <div>
-      <PageIntro>Vehicle issues from failed inspections or reported directly by a mechanic.</PageIntro>
+      <PageIntro>Vehicle issues from failed inspections or reported directly by a mechanic or an administrator.</PageIntro>
+      {workshop && vehicles.length > 0 && (
+        <PageActions>
+          <Button onClick={() => setReporting(true)}><AlertTriangle className="w-4 h-4" />Report a fault</Button>
+        </PageActions>
+      )}
+      {reporting && (
+        <Suspense fallback={null}>
+          <FaultReportSheet
+            buses={[...vehicles].sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), undefined, { numeric: true }))}
+            onSaved={(saved) => { onReported?.(saved); onChange(); }} onClose={() => setReporting(false)}
+          />
+        </Suspense>
+      )}
       <KpiRow>
         <Kpi label="Open" value={openCount} icon={CircleDot} tone={openCount ? "warning" : undefined} />
         <Kpi label="In progress" value={count("in_progress")} icon={Wrench} tone="info" />
