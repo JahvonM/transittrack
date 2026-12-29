@@ -129,3 +129,4 @@
 .tt-kiosk-phone .tt-board-keypad h2{font-size:23px}
 
 .tt-board-trip>.tt-board-sign{--sign-size:1.25rem}
+.tt-board-ad-media{display:block;width:100%;max-height:150px;object-fit:cover;border-radius:10px;margin:2px 0 6px;background:#000}

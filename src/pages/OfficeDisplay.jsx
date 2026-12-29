@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AdMedia, useAdTurns } from "@/components/ads/AdTurns";
+import { noteAdShown, returnAdViews, takeAdViews } from "@/lib/adViews";
 import { useLocation, useNavigate } from "react-router-dom";
 import { CloudOff, Link2, Loader2, Megaphone, MonitorOff, Pause, Play, Radio, TriangleAlert, WifiOff } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -64,13 +66,17 @@ function useDisplayFeed(token) {
       // A nudge while a check is under way: check again straight after it.
       if (busy) { again = true; return; }
       busy = true;
+      // How often each ad showed since the last update (docs/ads.md); back
+      // into the count if this update doesn't get through.
+      const adViews = takeAdViews();
       try {
-        const data = await fnCall("feed", { display_token: token });
+        const data = await fnCall("feed", { display_token: token, ...(Object.keys(adViews).length ? { ad_views: adViews } : {}) });
         if (!alive) return;
         failures = 0;
         setS({ feed: data, lastOkAt: Date.now(), failures: 0, ended: "" });
         schedule(Math.min(60_000, Math.max(5_000, Number(data?.next_feed_ms) || 15_000)));
       } catch (e) {
+        returnAdViews(adViews);
         if (!alive) return;
         if (statusOf(e) === 401) {
           setS({ feed: null, lastOkAt: 0, failures: 0, ended: e?.data?.error || e?.response?.data?.error || "This screen is no longer connected." });
@@ -379,7 +385,25 @@ function DisplayScreen() {
         {layout === "maintenance" && <MaintenanceLayout feed={feed} />}
         {layout === "cameras" && <CamerasLayout feed={feed} token={token} dark={dark} now={now} />}
       </main>
+      {!display?.message && !display?.video && <OfficeAd ads={feed?.ads} />}
     </ThemeRoot>
+  );
+}
+
+// McSween Transport's ads for office TVs, along the bottom, taking turns
+// (docs/ads.md). A video plays muted.
+function OfficeAd({ ads }) {
+  const ad = useAdTurns(ads, (a) => noteAdShown(a.id));
+  if (!ad) return null;
+  return (
+    <aside aria-label="Advertisement" aria-live="polite" className="mx-5 mb-5 flex h-[8.5rem] shrink-0 items-center gap-5 overflow-hidden rounded-3xl border border-border bg-card pr-6">
+      {(ad.video_url || ad.image_url) && <AdMedia ad={ad} className="h-full aspect-video shrink-0 bg-black object-cover" />}
+      <div className={cn("min-w-0 flex-1", !(ad.video_url || ad.image_url) && "pl-6")}>
+        <p className="text-[0.95rem] font-semibold uppercase tracking-wider text-muted-foreground">Sponsored</p>
+        <p className="truncate font-display text-[2rem] font-bold leading-tight">{ad.title}</p>
+        {ad.message && <p className="line-clamp-2 text-[1.25rem] text-muted-foreground">{ad.message}</p>}
+      </div>
+    </aside>
   );
 }
 

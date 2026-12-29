@@ -13,7 +13,7 @@ test.use({ timezoneId: "America/Grenada", locale: "en-US" });
 function displayServer(overrides = {}) {
   const state = {
     approved: false, blanked: false, ended: false, failing: false, layout: "fleet", rotate: false, rotate_layouts: [],
-    theme: "dark", text_size: "large", density: "comfortable", cameras: [], camera_choices: 2, calls: [], ...overrides,
+    theme: "dark", text_size: "large", density: "comfortable", cameras: [], camera_choices: 2, calls: [], bodies: [], ...overrides,
   };
   const feed = () => {
     const now = Date.now(), at = (ms) => new Date(now + ms).toISOString(), MIN = 60_000;
@@ -74,6 +74,7 @@ function displayServer(overrides = {}) {
     state,
     handle(body) {
       state.calls.push(body.action);
+      state.bodies.push(body);
       if (body.action === "pair_start") return { status: 200, json: { code: "K7Q4MZ", poll_secret: "p".repeat(64), expires_at: new Date(Date.now() + 10 * 60_000).toISOString() } };
       if (body.action === "pair_poll") return state.approved ? { status: 200, json: { status: "paired", display_token: TOKEN } } : { status: 200, json: { status: "waiting" } };
       if (body.display_token !== TOKEN || state.ended) return { status: 401, json: { error: "This screen is no longer connected. Set it up again from Office displays.", code: "access_ended" } };
@@ -202,6 +203,38 @@ test("says when it stops updating, hides old content after 15 minutes, and recov
   await page.clock.fastForward("01:05");
   await expect(page.getByRole("heading", { name: "Under way" })).toBeVisible();
   await expect(page.getByText(/Updated/)).toBeVisible();
+});
+
+test("shows McSween Transport's ads along the bottom, taking turns, and sends how often each showed with its next update", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.clock.install();
+  const server = displayServer({ layout: "dispatch", extra: { ads: [
+    { id: "tv1", title: "Island tours", message: "Saturdays from Grand Anse.", image_url: "https://files.test/poster.webp", video_url: "https://files.test/clip.mp4", seconds: 5 },
+    { id: "tv2", title: "Airport pickups", message: "20% off this month.", image_url: "", seconds: 5 },
+  ] } });
+  // The picture shows while the video loads; this video never does.
+  const poster = fs.readFileSync(new URL("../public/images/boarding-coast.webp", import.meta.url));
+  await page.context().route("https://files.test/**", (r) => r.request().url().endsWith(".webp") ? r.fulfill({ body: poster, headers: { "content-type": "image/webp" } }) : r.fulfill({ status: 404, body: "" }));
+  await open(page, server);
+  const ad = page.getByRole("complementary", { name: "Advertisement" });
+  await expect(ad).toContainText("Island tours");
+  await expect(ad.locator("video")).toHaveJSProperty("muted", true);
+  await expect(page.getByRole("heading", { name: "Under way" })).toBeVisible();
+  expect(await fits(page)).toBe("ok");
+  await shot(page, "office-ad");
+  await page.clock.fastForward(5000);
+  await expect(ad).toContainText("Airport pickups");
+  await expect(ad.locator("video")).toHaveCount(0);
+  const feeds = () => server.state.bodies.filter((b) => b.action === "feed");
+  expect(feeds()[0].ad_views).toBeUndefined();
+  await page.clock.fastForward(11000);
+  await expect.poll(() => feeds().length).toBe(2);
+  expect(feeds()[1].ad_views.tv1).toBeGreaterThanOrEqual(1);
+  expect(feeds()[1].ad_views.tv2).toBeGreaterThanOrEqual(1);
+  // No ads today: the strip goes.
+  server.state.extra.ads = [];
+  await page.clock.fastForward(16000);
+  await expect(ad).toHaveCount(0);
 });
 
 test("clears the screen and forgets its credential when access ends", async ({ page }) => {

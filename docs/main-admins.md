@@ -17,7 +17,7 @@ and running sign-up days and office displays on what is already set up.
 | Office displays: add, change, pair, revoke, delete | Other admins open, blank and close displays and start their cameras | `officeDisplay` `save`, `delete`, `revoke`, `pair_approve` |
 | Data manager | Hidden | Front-desk sign-ins, which only the Data manager shows, are read by main admins only. Its other lists are the ones everyday screens use |
 | Notifications and email settings | Hidden | `notificationSettings` |
-| Ads | Hidden | Advertisement changes by admins (company managers still change their own) |
+| Ads | Hidden | The `ads` function's list and changes (docs/ads.md); company managers can still change their own company's ads through the data layer |
 | Desktop app download | Hidden | — |
 | System checks | — | `checkDurableWrites`, `checkAtomicStore` |
 

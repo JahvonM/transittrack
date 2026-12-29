@@ -177,7 +177,12 @@ Table `advertisement` · read and changed through entityAccess.
 | `link` | text |  |
 | `active` | boolean | Default `true`. |
 | `order` | double precision | Default `0`. |
-| `company_id` | text | → Company. Owning company; missing means admin-managed global content. |
+| `company_id` | text | → Company. Only this company's passengers, buses and office screens see it; missing means everyone (docs/ads.md). |
+| `video_url` | text | An uploaded MP4 or WebM video, shown in place of the picture on bus tablets and office TVs. Not sent to the browser. |
+| `starts_on` | text | First day it shows (YYYY-MM-DD, Grenada time); missing means from now. Not sent to the browser. |
+| `ends_on` | text | Last day it shows (YYYY-MM-DD, Grenada time); missing means until it is hidden. Not sent to the browser. |
+| `placements` | jsonb (list) | Where it shows: passenger, tablet, office_tv. Missing means the passenger app and bus tablets. Not sent to the browser. |
+| `seconds` | double precision | How long it shows before the next ad takes its turn (5 to 60, default 10). Not sent to the browser. |
 
 ### AppSupportSetting
 

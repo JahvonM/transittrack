@@ -9,6 +9,8 @@ import { formatEta } from "@/lib/geo";
 import { nearestStopOf, orderedStops, positionState } from "@/lib/busInfo";
 import { TopStatusBar } from "./BusBoardingKiosk";
 import BoardingSettingsGate, { useHold } from "./BoardingSettingsGate";
+import { AdMedia, useAdTurns } from "@/components/ads/AdTurns";
+import { noteAdShown } from "@/lib/adViews";
 
 const clock = (iso) => new Date(iso).toLocaleTimeString([], { timeZone: TRANSIT_TIME_ZONE, hour: "numeric", minute: "2-digit" });
 
@@ -20,24 +22,19 @@ export default function BusInfoDisplay({ device, online, invoke }) {
   useFutureAppearance();
   const [now, setNow] = useState(() => new Date());
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [adIndex, setAdIndex] = useState(0);
   const hold = useHold(() => setSettingsOpen(true));
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15_000); return () => clearInterval(t); }, []);
   const context = device?.context || {};
   const vehicle = context.vehicle || null;
   const route = context.route || null;
-  const ads = context.ads || [];
-  useEffect(() => {
-    if (ads.length < 2) return undefined;
-    const t = setInterval(() => setAdIndex((i) => (i + 1) % ads.length), 12_000);
-    return () => clearInterval(t);
-  }, [ads.length]);
+  // Ads take turns, each for its own seconds; how often each showed goes
+  // with the next check-in (docs/ads.md).
+  const ad = useAdTurns(context.ads, (a) => noteAdShown(a.id));
   const position = positionState(vehicle, now.getTime());
   const nearest = useMemo(() => (position === "none" ? null : nearestStopOf(vehicle, route)), [vehicle, route, position]);
   const stops = orderedStops(route);
   const occupancy = context.occupancy || 0;
   const capacity = vehicle?.capacity || 0;
-  const ad = ads.length ? ads[adIndex % ads.length] : null;
 
   return (
     <div className="tt-boarding-showcase tt-info-display" data-layout="info">
@@ -81,7 +78,7 @@ export default function BusInfoDisplay({ device, online, invoke }) {
           {ad && (
             <section className="tt-board-panel tt-info-ad" aria-label="Announcement" aria-live="polite">
               <p><Megaphone size={16} aria-hidden="true" /> Announcement</p>
-              {ad.image_url && <img loading="lazy" decoding="async" src={ad.image_url} alt="" />}
+              <AdMedia ad={ad} className="tt-info-ad-media" />
               <strong>{ad.title}</strong>
               {ad.message && <small>{ad.message}</small>}
             </section>

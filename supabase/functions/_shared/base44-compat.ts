@@ -693,6 +693,27 @@ export function createClientFromRequest(req: Request) {
       }
       return res.json();
     },
+    // TransitTrack-only extension: add to an ad's counts for today (tt_ad_count,
+    // one atomic step) and read them back (tt_ad_counts), for docs/ads.md.
+    async countAd(adId: string, place: string, views: number, taps: number) {
+      const res = await runtime.fetch(`${supabaseUrl()}/rest/v1/rpc/tt_ad_count`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+        headers: serverHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ p_ad_id: adId, p_place: place, p_views: views, p_taps: taps }),
+      });
+      if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`tt_ad_count ${res.status}`); }
+      return await res.json().catch(() => false);
+    },
+    async adCounts(adIds: string[]) {
+      const res = await runtime.fetch(`${supabaseUrl()}/rest/v1/rpc/tt_ad_counts`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+        headers: serverHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ p_ad_ids: adIds.slice(0, 500) }),
+      });
+      if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`tt_ad_counts ${res.status}`); }
+      const rows = await res.json().catch(() => []);
+      return Array.isArray(rows) ? rows : [];
+    },
     // TransitTrack-only extension: close, reopen or delete a transport
     // operator, each in one transaction (tt_close_operator, tt_reopen_operator,
     // tt_delete_operator), for the operators function.
