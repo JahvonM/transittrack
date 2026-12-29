@@ -143,10 +143,11 @@ Web Bluetooth (Chrome on Android) or the "show your QR" note.
 
 ## App identity
 
-- The passenger app's `appId` is currently `com.transittrack.app` (in `passenger-app/capacitor.config.json`
-  and the Xcode project), the same id the bus tablet app uses on Android — this is
-  a placeholder. Change it to whatever reverse-domain ID you want to publish under
-  *before* your first store submission; it can't be changed after you publish.
+- The passenger app's id is `com.mcsweenstransport.app` on both stores (in
+  `passenger-app/capacitor.config.json`, the Xcode project and the Android
+  `passenger` flavor). It matches the App Store Connect app (Apple ID 6844784825)
+  and can't change once published. The sign-in link keeps its old address,
+  `com.transittrack.app://signin`, because the website hands sign-ins back to it.
 - Icons/splash screens were generated from the app's existing logo
   (`assets/icon.png`). To regenerate after changing the logo:
   ```bash
@@ -209,8 +210,8 @@ Still to do (needs the Apple Developer account and the Firebase console):
    **Apple Push Notifications service (APNs)** → download the `.p8` file
    (only downloadable once). Note its **Key ID** and your **Team ID**.
 2. Firebase console, project `transit-track-1e9e4` → Project settings →
-   **Add app** → iOS → bundle ID (the final one, `com.transittrack.app`
-   for now) → download `GoogleService-Info.plist` → put it in
+   **Add app** → iOS → bundle ID `com.mcsweenstransport.app` (registered as
+   "McSween Transport (iPhone, store)") → download `GoogleService-Info.plist` → put it in
    `passenger-app/ios/App/App/firebase/`. It isn't a secret and can be committed.
 3. Firebase → Project settings → **Cloud Messaging** → Apple app
    configuration → upload the `.p8` with its Key ID and Team ID.
@@ -231,7 +232,7 @@ Reference: https://capacitorjs.com/docs/v6/apis/push-notifications
 While a passenger's bus is on its way to their pickup, the iPhone lock screen
 (and Dynamic Island) shows "Bus 12 · to Harbour Road" with minutes left. It is
 a Live Activity: `passenger-app/ios/App/BusCountdown/` is the small extension
-that draws it (target **BusCountdown**, bundle id `com.transittrack.app.BusCountdown`),
+that draws it (target **BusCountdown**, bundle id `com.mcsweenstransport.app.BusCountdown`),
 `App/BusCountdownPlugin.swift` starts and ends it, and `src/lib/busCountdown.js`
 tells it when the bus is due. The phone counts down to that time by itself, so
 the app doesn't need to keep running. When the bus is due it says "Arrived", and the app clears finished countdowns each time it opens. iOS 16.2 and newer; older iPhones, Android

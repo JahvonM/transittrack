@@ -9,9 +9,9 @@ import { useToast } from "@/components/ui/use-toast";
 import { EmptyState, PageActions, PageIntro, Panel, StatusChip } from "@/components/admin/kit";
 import { confirmAction } from "@/components/ConfirmHost";
 import BusLoader from "@/components/BusLoader";
-import { switchOperator } from "@/hooks/useOperator";
 import { AppThemePicker, OperatorColourPicker } from "@/components/admin/OperatorLookFields";
 import { themeById } from "@/lib/appThemes";
+import { useLookAt } from "@/components/admin/OperatorSwitch";
 import OperatorLogoPicker from "@/components/admin/OperatorLogoPicker";
 import { RemovalCodeDialog, RemoveOperatorDialog } from "@/components/admin/OperatorRemoval";
 import { addMonths, grenadaToday } from "../../../base44/shared/operatorBilling.ts";
@@ -249,10 +249,8 @@ export default function OperatorsTab() {
       load();
     } catch (e) { toast({ title: "Couldn't record it", description: errorOf(e), variant: "destructive" }); }
   };
-  const look = async (operator) => {
-    try { await switchOperator(operator.id === data?.home ? "" : operator.id); }
-    catch (e) { toast({ title: "Couldn't switch", description: errorOf(e), variant: "destructive" }); }
-  };
+  // Another operator asks for the removal code; your own doesn't.
+  const [look, lookDialog] = useLookAt(data?.home || "");
 
   if (!data) return <BusLoader label="Loading operators" />;
   const operators = data.operators || [];
@@ -267,7 +265,7 @@ export default function OperatorsTab() {
         <Button onClick={() => setEditing({})}><Plus className="mr-2 h-4 w-4" aria-hidden="true" /> Add operator</Button>
       </PageActions>
       {error && <p role="alert" className="text-body-sm text-danger">{error}</p>}
-      <Panel title="Removal code" icon={KeyRound} description="Closing, reopening or deleting an operator asks for your own code."
+      <Panel title="Removal code" icon={KeyRound} description="Looking at another operator, and closing, reopening or deleting one, asks for your own code."
         actions={<StatusChip tone={codeSet ? "success" : "warning"}>{codeSet ? "Set" : "Not set yet"}</StatusChip>}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-body-sm text-muted-foreground">{codeSet ? "Only someone who knows the code can use it or change it. Nobody can look it up." : "Set it now, so only you know it."}</p>
@@ -341,6 +339,7 @@ export default function OperatorsTab() {
       <OperatorForm open={editing !== null} onOpenChange={(v) => !v && setEditing(null)} operator={editing?.id ? editing : null} onSaved={load} />
       <MakeAdminForm operator={adminFor} onOpenChange={(v) => !v && setAdminFor(null)} onSaved={load} />
       <BillingForm operator={billingFor} onOpenChange={(v) => !v && setBillingFor(null)} onSaved={load} />
+      {lookDialog}
       <RemovalCodeDialog open={codeOpen} onOpenChange={setCodeOpen} isSet={codeSet} onSaved={load} />
       <RemoveOperatorDialog operator={removing?.operator} mode={removing?.mode} codeSet={codeSet} onSetCode={() => setCodeOpen(true)}
         onOpenChange={(v) => !v && setRemoving(null)} onDone={load} />

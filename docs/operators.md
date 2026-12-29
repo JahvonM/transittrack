@@ -87,12 +87,15 @@ Admin → All tools → **Transport operators** (main admins only; the `operator
 function):
 
 - **Add operator**: a name (unique) and, optionally, a logo link.
-- **Look at this operator**, or the operator menu in the header: the whole
+- **Look at this operator**, the row of operators at the top of the main
+  admin's dashboard (Overview), or the operator menu in the header: the whole
   console shows that operator's records, and what a main admin adds there is
-  theirs. A banner says so, with **Back to your own**. Only what they look at
-  changes (`User.viewing_operator_id`): their own account, alerts and emails
-  stay McSween Transport's. Only a main admin's switch counts, and the app can't
-  set it.
+  theirs. **Every move to another operator asks for your removal code** (below;
+  `switch` checks it on the server, with the same 5-wrong-tries wait). Going
+  back to your own never does. A banner says so, with **Back to your own**.
+  Only what they look at changes (`User.viewing_operator_id`): their own
+  account, alerts and emails stay McSween Transport's. Only a main admin's
+  switch counts, and the app can't set it.
 - **Add an admin**: makes an existing account an admin of that operator. For
   someone new, look at the operator and create their account in Users.
 - **Pause**: its admins and mechanics can't use the office screens until it is
@@ -173,7 +176,8 @@ a local card processor) and the owner's decision on which.
 
 ## Removing an operator (your removal code)
 
-Admin → Transport operators. Every step asks for **your removal code**:
+Admin → Transport operators. Every step asks for **your removal code**, and so
+does looking at another operator:
 - **Set it** once in the Removal code panel. It's kept only as a slow one-way
   scramble (PBKDF2, `base44/shared/ownerCode.ts`, table `owner_code`), never as
   the code, and nothing shows or sends it. Changing it needs the current code,
