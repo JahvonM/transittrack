@@ -4,6 +4,8 @@ import App from '@/App.jsx'
 import '@/index.css'
 // The website's look for the phone and tablet apps (passenger, driver, boarding).
 import '@/appSea.css'
+// Whole-app themes a transport operator picks (src/lib/appThemes.js).
+import '@/appThemes.css'
 import { installGlobalErrorReporting } from '@/lib/reportError'
 import { installOfflineRunners } from '@/lib/offlineRunners'
 import { captureInstallPrompt, installContext } from '@/lib/appInstall'

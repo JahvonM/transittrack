@@ -1780,7 +1780,8 @@ Table `transport_operator` · server functions only.
 | `name` | text | The operator's trading name, e.g. McSween Transport. Required. |
 | `slug` | text | Short unique name for addresses and logs. |
 | `logo_url` | text | The operator's logo, shown where the app has a logo slot; McSween Transport's when empty. |
-| `accent_color` | text | The operator's colour ('#rrggbb'), the default accent in the admin, staff and driver apps for its people. '' = the app's own. |
+| `accent_color` | text | The operator's colour ('#rrggbb'), the default accent in the admin, staff, driver and passenger apps for its people (always theirs while app_theme is set). '' = the app's own. |
+| `app_theme` | text | The operator's whole-app theme for its people: 'sea', 'midnight', 'daylight' or 'sand' (shared/dashboardLayout.ts APP_THEMES), with its colour on top. '' = each person picks their own light/dark mode and colour in Account → Appearance. |
 | `banner_url` | text | The operator's picture (https link to an uploaded image): the admin dashboard's banner, the staff app's home card and the driver phone's Today. |
 | `dashboard` | jsonb | The office's admin dashboard layout: { sections: [{ id, hidden, wide }], links: [admin tab ids] } (shared/dashboardLayout.ts). |
 | `is_default` | boolean | McSween Transport, the platform owner: every record that existed before operators belongs to it, and a record falls back to it when nothing else names an operator. Default `false`. |
