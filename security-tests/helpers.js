@@ -148,7 +148,17 @@ export function mock(role='staff') {
   }
   refuse(400,'Unknown operator change');
  };
- return {tables,reads,writes,emails,signInsDeleted,auth:{me:async()=>role?structuredClone(tables.User[0]):null},asServiceRole:{entities,integrations:{Core:{SendEmail:async data=>{emails.push(data);return {};}}},deleteSignIn:async id=>{signInsDeleted.push(id);return true;},operatorLifecycle}};
+ // countAd and adCounts stand in for tt_ad_count and tt_ad_counts (docs/ads.md).
+ const adCountRows=[];
+ const countAd=async(adId,place,views,taps)=>{
+  if(!['passenger','tablet','office_tv'].includes(place)||!(views>=0&&views<=1000)||!(taps>=0&&taps<=1000)||views+taps===0)refuse(400,'Invalid ad count');
+  if(!(tables.Advertisement||[]).some(a=>a.id===adId))return false;
+  const row=adCountRows.find(r=>r.ad_id===adId&&r.place===place);
+  if(row){row.views+=views;row.taps+=taps;}else adCountRows.push({ad_id:adId,place,views,taps});
+  return true;
+ };
+ const adCounts=async ids=>adCountRows.filter(r=>ids.includes(r.ad_id)).map(r=>({...r,views_7d:r.views,taps_7d:r.taps}));
+ return {tables,reads,writes,emails,signInsDeleted,auth:{me:async()=>role?structuredClone(tables.User[0]):null},asServiceRole:{entities,integrations:{Core:{SendEmail:async data=>{emails.push(data);return {};}}},deleteSignIn:async id=>{signInsDeleted.push(id);return true;},operatorLifecycle,countAd,adCounts},adCountRows};
 }
 
 export function interleaveReads(client,entity,participants) {

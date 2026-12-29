@@ -1,4 +1,5 @@
 import { cleanHardwareHealth } from '../../shared/tabletHardwareHealth.ts';
+import { cleanViews, countAd, publicAd, servingAds } from '../../shared/ads.ts';
 import { recordingsNotice } from '../../shared/tabletRecordings.ts';
 import { supportNotice } from '../../shared/tabletStreaming.ts';
 import { nativeReleaseHealth } from '../../shared/nativeRelease.ts';
@@ -201,10 +202,15 @@ export default async function(req) {
       const [route, rows, ads] = await Promise.all([
         vehicle.route_id ? base44.asServiceRole.entities.Route.get(vehicle.route_id).catch(() => null) : null,
         tabletCheckIns(base44, device.company_id, device.vehicle_id),
-        base44.asServiceRole.entities.Advertisement.filter({ active: true }, 'order', 500),
+        base44.asServiceRole.entities.Advertisement.filter({ active: true }, 'order', 500).catch(() => []),
       ]);
+      // Ads for bus tablets today, in turn order (docs/ads.md). The tablet says
+      // how many times it showed each since its last check-in.
+      const serving = servingAds(ads, { place: 'tablet', companyIds: [device.company_id] });
+      const shown = cleanViews(body.ad_views, new Set(serving.map((a) => a.id)));
+      await Promise.all(shown.map(([id, n]) => countAd(base44.asServiceRole, id, 'tablet', n, 0)));
       context = { vehicle: tabletVehicle(vehicle), route: tabletRoute(route, device.company_id),
-        ...boardingStats(rows), ads: ads.map((a) => tabletFields(a, ['id', 'title', 'message', 'image_url', 'link', 'order', 'active'])) };
+        ...boardingStats(rows), ads: serving.map((a) => publicAd(a, 'tablet')) };
     }
 
     return Response.json({

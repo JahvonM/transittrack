@@ -804,3 +804,45 @@ test('the top bar shows the tablet battery, red when it runs low', async ({ page
   expect(b.y + b.height).toBeLessThanOrEqual(header.y + header.height);
 });
 
+
+test('the boarding tablet takes turns with its ads, plays a video muted, and sends how often each showed with a later check-in', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.clock.install();
+  const beats = [];
+  let failing = false;
+  const withAds = () => {
+    const d = device();
+    d.context.ads = [
+      { id: 'ad1', title: 'Island tours', message: 'Saturdays from Grand Anse.', image_url: 'https://files.test/poster.webp', video_url: 'https://files.test/clip.mp4', seconds: 5 },
+      { id: 'ad2', title: 'Airport pickups', message: '20% off this month.', image_url: '', seconds: 5 },
+    ];
+    return d;
+  };
+  // The picture shows while the video loads; this video never does.
+  const poster = fs.readFileSync(new URL('../public/images/boarding-coast.webp', import.meta.url));
+  await page.context().route('https://files.test/**', (r) => r.request().url().endsWith('.webp') ? r.fulfill({ body: poster, headers: { 'content-type': 'image/webp' } }) : r.fulfill({ status: 404, body: '' }));
+  await setup(page, { heartbeat: (body) => { beats.push(body); return failing ? { status: 503, json: { error: 'Busy' } } : { json: withAds() }; } });
+  await page.goto('/kiosk');
+  const ad = page.getByRole('region', { name: 'Announcement' });
+  await expect(ad).toContainText('Island tours');
+  await expect(ad.locator('video')).toHaveJSProperty('muted', true);
+  await expect(ad.locator('video')).toHaveAttribute('src', 'https://files.test/clip.mp4');
+  await expect(ad.locator('video')).toHaveAttribute('poster', 'https://files.test/poster.webp');
+  if (process.env.TT_SHOT_DIR) await page.screenshot({ path: `${process.env.TT_SHOT_DIR}/ads-tablet.png` });
+  expect(beats[0].ad_views).toBeUndefined();
+  // Its 5 seconds are up: the next ad, with no video.
+  await page.clock.fastForward(5000);
+  await expect(ad).toContainText('Airport pickups');
+  await expect(ad.locator('video')).toHaveCount(0);
+  // The next check-in carries the counts. It fails, so they wait for the one after.
+  failing = true;
+  await page.clock.fastForward(37000);
+  await expect.poll(() => beats.length).toBe(2);
+  const lost = beats[1].ad_views;
+  expect(lost.ad1).toBeGreaterThanOrEqual(1);
+  expect(lost.ad2).toBeGreaterThanOrEqual(1);
+  failing = false;
+  await page.clock.fastForward(40000);
+  await expect.poll(() => beats.length).toBe(3);
+  for (const id of ['ad1', 'ad2']) expect(beats[2].ad_views[id]).toBeGreaterThanOrEqual(lost[id]);
+});

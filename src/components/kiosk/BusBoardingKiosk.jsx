@@ -1,4 +1,6 @@
 import BusSign from "@/components/BusSign";
+import { AdMedia, useAdTurns } from "@/components/ads/AdTurns";
+import { noteAdShown } from "@/lib/adViews";
 import { useTabletWorkSafety } from "@/lib/nativeTabletControl";
 import "./boardingShowcase.css";
 import "./kioskApple.css";
@@ -91,6 +93,16 @@ export function TopStatusBar({ device, vehicle, route, now, online, holdProps })
   </header>;
 }
 
+// One ad at a time, taking turns (docs/ads.md); a video plays muted.
+function RailAd({ ads }) {
+  const ad = useAdTurns(ads, (a) => noteAdShown(a.id));
+  if (!ad) return null;
+  return <section className="tt-board-panel tt-board-ad-panel" aria-label="Announcement" aria-live="polite"><p>Announcements</p>
+    <AdMedia ad={ad} className="tt-board-ad-media" />
+    <div className="tt-board-ad"><div><strong>{ad.title}</strong>{ad.message && <small>{ad.message}</small>}</div></div>
+  </section>;
+}
+
 function InfoRail({ occupancy, vehicle, nearestStop, ads, todayCount, directoryInfo, now, onList, pendingSyncCount, syncError }) {
   return <aside className="tt-board-rail" aria-label="Bus information">
     <section className="tt-board-panel tt-board-occupancy"><p><Users size={16} /> Occupancy</p>
@@ -109,7 +121,7 @@ function InfoRail({ occupancy, vehicle, nearestStop, ads, todayCount, directoryI
     <section className="tt-board-panel"><p>Local weather</p><WeatherWidget variant="hero" /></section>
     <section className="tt-board-panel"><p><MapPin size={16} /> Nearest stop</p><strong>{nearestStop?.name || "No stop location yet"}</strong>{nearestStop && <small>{formatEta(nearestStop.mins)}</small>}</section>
     <section className="tt-board-panel" role="status"><p><CloudUpload size={16} /> Saved check-ins</p><strong>{pendingSyncCount} waiting to sync</strong>{syncError && <small className="text-warning">{syncError}</small>}</section>
-    {ads.length > 0 && <section className="tt-board-panel"><p>Announcements</p>{ads.map(ad => <div key={ad.id} className="tt-board-ad">{ad.image_url && <img loading="lazy" decoding="async" src={ad.image_url} alt="" />}<div><strong>{ad.title}</strong>{ad.message && <small>{ad.message}</small>}</div></div>)}</section>}
+    <RailAd ads={ads} />
   </aside>;
 }
 

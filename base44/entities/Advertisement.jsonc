@@ -28,7 +28,30 @@
     },
     "company_id": {
       "type": "string",
-      "description": "Owning company; missing means admin-managed global content."
+      "description": "Only this company's passengers, buses and office screens see it; missing means everyone (docs/ads.md)."
+    },
+    "video_url": {
+      "type": "string",
+      "description": "An uploaded MP4 or WebM video, shown in place of the picture on bus tablets and office TVs."
+    },
+    "starts_on": {
+      "type": "string",
+      "description": "First day it shows (YYYY-MM-DD, Grenada time); missing means from now."
+    },
+    "ends_on": {
+      "type": "string",
+      "description": "Last day it shows (YYYY-MM-DD, Grenada time); missing means until it is hidden."
+    },
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Where it shows: passenger, tablet, office_tv. Missing means the passenger app and bus tablets."
+    },
+    "seconds": {
+      "type": "number",
+      "description": "How long it shows before the next ad takes its turn (5 to 60, default 10)."
     }
   },
   "required": [

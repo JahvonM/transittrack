@@ -1,6 +1,7 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { secrets } from '../_shared/base44-compat.ts';
 import { forOperator, forOperatorId } from '../_shared/operators.ts';
+import { cleanViews, countAd, publicAd, servingAds } from '../_shared/ads.ts';
 import { reserveAttempt } from '../_shared/atomicOps.ts';
 import { streamingConfig, supportIce, validateSupportSdp, supportNotice, publicSupport, supportBinding } from '../_shared/tabletStreaming.ts';
 import { supportRequest, SUPPORT_MAX_MS } from '../_shared/tabletSupportPolicy.ts';
@@ -338,6 +339,15 @@ export default async function (req: Request) {
         if (needs('bookings')) out.bookings = bookingList;
         if (needs('dispatch', 'report')) out.exceptions = feedExceptions(d, exceptions, now);
         if (needs('maintenance')) out.maintenance = feedMaintenance(d, { faults, schedules, inspections, vehicles }, now);
+        // McSween Transport's ads for office TVs, for this screen's companies
+        // (docs/ads.md). The screen says how many times it showed each since
+        // its last update. Ads never stop the rest from showing.
+        try {
+          const serving = servingAds(await db.Advertisement.filter({ active: true }, 'order', 500), { place: 'office_tv', companyIds });
+          const shown = cleanViews(body?.ad_views, new Set(serving.map((a: any) => a.id)));
+          await Promise.all(shown.map(([id, n]) => countAd(base44.asServiceRole, id, 'office_tv', n, 0)));
+          out.ads = serving.map((a: any) => publicAd(a, 'office_tv'));
+        } catch { out.ads = []; }
         if (d.layout === 'cameras') {
           const views = [];
           for (const c of d.camera_sessions || []) { const r = await cameraCheck(c.session_id); views.push(cameraView(r.s, c.device_id)); }

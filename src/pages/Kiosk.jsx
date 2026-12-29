@@ -1,4 +1,5 @@
 import { setTabletFullscreen } from "@/lib/tabletRecovery";
+import { returnAdViews, takeAdViews } from "@/lib/adViews";
 import { App } from "@capacitor/app";
 import { handleTabletSupport, handleTabletRecordings } from "@/lib/nativeTabletSupport";
 import { handleTabletControl } from "@/lib/nativeTabletControl";
@@ -144,8 +145,11 @@ export default function Kiosk() {
   const heartbeat = (id) => {
     if (heartbeatBusy.current || !heartbeatBudget.current.allowed()) return;
     heartbeatBusy.current = true;
+    // How often each ad showed since the last check-in (docs/ads.md); back
+    // into the count if this check-in doesn't get through.
+    const adViews = takeAdViews();
     return base44.functions
-      .invoke("kioskHeartbeat", deviceRequest(id, { ...helperHealthPayload(), ...appHealthPayload("boarding"), ...networkAckPayload() }))
+      .invoke("kioskHeartbeat", deviceRequest(id, { ...helperHealthPayload(), ...appHealthPayload("boarding"), ...networkAckPayload(), ...(Object.keys(adViews).length ? { ad_views: adViews } : {}) }))
       .then((rawRes) => {
         heartbeatBudget.current.succeeded();
         void handleTabletControl(id, rawRes.data?.control_notice).catch(() => {});
@@ -173,6 +177,7 @@ export default function Kiosk() {
         setOnline(true);
       })
       .catch((e) => {
+        returnAdViews(adViews);
         heartbeatBudget.current.failed(e);
         // No connection: keep running from the saved setup. A real "no" from
         // the server (e.g. device removed) arrives as res.data.error above,

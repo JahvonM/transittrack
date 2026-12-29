@@ -15,3 +15,4 @@
 .tt-info-ad strong{display:block;font-size:18px}.tt-info-ad small{display:block;color:#a9c7dc;font-size:14px;margin-top:4px}
 @media(max-width:899px){.tt-info-grid{grid-template-columns:1fr;padding:14px}.tt-info-stop,.tt-info-route,.tt-info-side{grid-column:1;grid-row:auto}}
 @media (prefers-reduced-motion:reduce){.tt-info-route li[aria-current=location] .tt-info-dot{box-shadow:none}}
+.tt-info-ad-media{display:block;width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin:6px 0;background:#000}

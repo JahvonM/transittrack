@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Bus, MessageCircle, OctagonAlert, Map as MapIcon, TriangleAlert, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -8,6 +8,7 @@ import useDrivingEta from "@/hooks/useDrivingEta";
 import { freshnessOf } from "@/components/system/status";
 import { STATUS_LABEL } from "@/lib/trip";
 import { busNumber, clock } from "./passengerState";
+import { useAdTurns } from "@/components/ads/AdTurns";
 
 export function SectionHead({ id, title, aside }) {
   return (
@@ -89,24 +90,34 @@ export function BookedRides({ trips, stopName }) {
   );
 }
 
-// Sponsor message, kept quiet and at the bottom. Same ads as before.
+// Sponsor message, kept quiet and at the bottom (docs/ads.md). Today's ads for
+// the passenger app take turns; each counts once as seen, and Learn more as a tap.
 export function SponsorLine() {
-  const [ad, setAd] = useState(null);
+  const [ads, setAds] = useState([]);
   const [hidden, setHidden] = useState(false);
+  const seen = useRef(new Set());
   useEffect(() => {
-    base44.entities.Advertisement.filter({ active: true })
-      .then((ads) => setAd(ads[0] || null))
+    let alive = true;
+    base44.functions.invoke("ads", { action: "feed", place: "passenger" })
+      .then(({ data }) => { if (alive) setAds(Array.isArray(data?.ads) ? data.ads : []); })
       .catch(() => {});
+    return () => { alive = false; };
   }, []);
+  const ad = useAdTurns(hidden ? [] : ads, (a) => {
+    if (seen.current.has(a.id)) return;
+    seen.current.add(a.id);
+    base44.functions.invoke("ads", { action: "seen", place: "passenger", ad_ids: [a.id] }).catch(() => {});
+  });
   if (!ad || hidden) return null;
-  const link = ad.link && /^https?:\/\//i.test(ad.link) ? ad.link : null;
+  const link = ad.link && /^https:\/\//i.test(ad.link) ? ad.link : null;
+  const tapped = () => { base44.functions.invoke("ads", { action: "tap", place: "passenger", ad_id: ad.id }).catch(() => {}); };
   return (
     <aside className="mx-6 mt-10 flex items-start gap-3 border-t border-border pt-4 lg:mx-0" aria-label="Sponsored message">
       {ad.image_url && <Image src={ad.image_url} className="h-10 w-10 shrink-0 rounded-lg" fittingType="fill" alt="" />}
-      <p className="min-w-0 flex-1 text-body-sm text-muted-foreground">
+      <p className="min-w-0 flex-1 text-body-sm text-muted-foreground" aria-live="polite">
         <span className="font-semibold text-foreground">{ad.title || "Sponsored"}</span>
         {ad.message ? ` ${ad.message}` : ""}
-        {link && <> <a href={link} target="_blank" rel="noreferrer" className="font-semibold text-foreground underline underline-offset-4">Learn more</a></>}
+        {link && <> <a href={link} target="_blank" rel="noreferrer" onClick={tapped} className="font-semibold text-foreground underline underline-offset-4">Learn more</a></>}
       </p>
       <button type="button" onClick={() => setHidden(true)} className="-mt-2 grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent" aria-label="Hide sponsored message">
         <X className="h-4 w-4" aria-hidden="true" />
