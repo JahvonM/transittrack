@@ -136,7 +136,9 @@ jobs:
           python3 tools/play/upload.py --package com.mcsweenstransport.driver --aab "$(ls android/app/build/outputs/bundle/storeRelease/*.aab | head -1)" --track internal
   ios:
     if: github.event_name != 'push'
-    runs-on: macos-15
+    # Intel Mac: GitHub's Apple-chip Macs are often full and drop a waiting job
+    # after 15 minutes ("not acquired by Runner ... after multiple attempts").
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5

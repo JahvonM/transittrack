@@ -114,7 +114,9 @@ jobs:
   testflight:
     # A clean store build: only when run by hand with "Send the iPhone build" ticked.
     if: github.event_name == 'workflow_dispatch' && inputs.upload_ios
-    runs-on: macos-15
+    # Intel Mac: GitHub's Apple-chip Macs are often full and drop a waiting job
+    # after 15 minutes ("not acquired by Runner ... after multiple attempts").
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
