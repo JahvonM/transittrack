@@ -149,6 +149,26 @@ test('a McSween admin still sees McSween Transport', async ({ page }) => {
   await expect(brand.getByRole('img', { name: 'McSween Transport' })).toBeVisible();
 });
 
+// Mail is McSween Transport's own mailbox: its admins and the main admins have
+// it in the menu, another operator's admins don't.
+test("Mail is for McSween Transport's people, not another operator's admins", async ({ page }) => {
+  const mail = () => page.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: 'Mail' });
+  await open(page, '/admin/overview', helper, { operator: ISLAND });
+  await expect(page.locator('.tt-admin-brand').first()).toContainText('Island Shuttles');
+  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: 'Overview' }).first()).toBeVisible();
+  await expect(mail()).toHaveCount(0);
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await open(page, '/admin/overview', helper);
+  await expect(mail()).toBeVisible();
+
+  // A main admin keeps it while looking at another operator.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await open(page, '/admin/overview', owner, { viewing: 'op-b' });
+  await expect(page.getByText("You're looking at Island Shuttles.")).toBeVisible();
+  await expect(mail()).toBeVisible();
+});
+
 test('a main admin sees each operator\'s plan, usage and payments, edits billing and records a month paid', async ({ page }) => {
   const calls = await open(page, '/admin/operators', owner);
   await expect(page.getByText('Standard · XCD 500.00 a month')).toBeVisible();
