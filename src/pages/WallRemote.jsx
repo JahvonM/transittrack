@@ -63,7 +63,12 @@ function PairWall({ onPaired }) {
   const start = useCallback(async () => {
     setError("");
     try { setPairing(await fnCall("remote_pair_start")); }
-    catch (e) { setPairing(null); setError(statusOf(e) === 429 ? "Too many codes from this network. Try again in an hour." : "Can't reach TransitTrack. Check the iPad's Wi-Fi."); }
+    catch (e) {
+      setPairing(null);
+      // The cause, in a few words, so a person can tell us what the iPad says.
+      const why = [statusOf(e) || "", e?.originalError?.name || e?.name || "", String(e?.originalError?.message || e?.message || "").slice(0, 80)].filter(Boolean).join(" · ");
+      setError(statusOf(e) === 429 ? "Too many codes from this network. Try again in an hour." : `Can't reach TransitTrack. Check the iPad's Wi-Fi.${why ? ` (${why})` : ""}`);
+    }
   }, []);
   useEffect(() => { start(); }, [start]);
   useEffect(() => {

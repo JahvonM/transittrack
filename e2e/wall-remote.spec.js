@@ -71,6 +71,14 @@ async function open(page, server, { stored = true } = {}) {
   return errors;
 }
 
+test("when it can't reach the server, the pairing page says so and gives the cause", async ({ page }) => {
+  await page.route("**/functions/v1/officeDisplay", (route) => route.abort("failed"));
+  await page.goto("/tv-remote");
+  const alert = page.getByText(/Can't reach TransitTrack/).first();
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText("(");
+});
+
 test("pairs with a code, then the whole screen is the remote", async ({ page }) => {
   const server = wallServer();
   const errors = await open(page, server, { stored: false });
