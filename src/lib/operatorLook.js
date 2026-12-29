@@ -1,4 +1,5 @@
-import { ACCENT_KEY } from "@/lib/accents";
+import { ACCENT_KEY, ACCENTS } from "@/lib/accents";
+import { activeAppTheme } from "@/lib/appThemes";
 
 // The transport operator's own look (Admin → Overview → Customise): its colour
 // becomes the accent for its people in the admin, staff and driver apps, unless
@@ -51,20 +52,30 @@ export const ownAccentChosen = () => {
   try { return !!localStorage.getItem(ACCENT_KEY); } catch { return false; }
 };
 
-// Apply (or take back) the operator's colour on the page.
+const ownAccent = () => {
+  try { const a = localStorage.getItem(ACCENT_KEY); return ACCENTS.some((x) => x.id === a) ? a : ""; } catch { return ""; }
+};
+
+// Apply (or take back) the operator's colour on the page. While the operator
+// has a whole-app theme (lib/appThemes.js) its colour always wins, and with
+// no colour the theme's own highlight shows; the person's own colour is kept
+// for when the theme is taken off.
 export function applyOperatorAccent(hex) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
+  const themed = !!activeAppTheme();
   let style = document.getElementById(STYLE_ID);
   const css = accentCss(hex);
   if (!css) {
     style?.remove();
-    if (root.getAttribute("data-accent") === "operator") root.removeAttribute("data-accent");
+    const own = themed ? "" : ownAccent();
+    if (own) root.setAttribute("data-accent", own);
+    else if (themed || root.getAttribute("data-accent") === "operator") root.removeAttribute("data-accent");
     return;
   }
   if (!style) { style = document.createElement("style"); style.id = STYLE_ID; document.head.appendChild(style); }
   if (style.textContent !== css) style.textContent = css;
-  if (!ownAccentChosen()) root.setAttribute("data-accent", "operator");
+  root.setAttribute("data-accent", themed || !ownAccentChosen() ? "operator" : ownAccent() || "operator");
 }
 
 // "Use my company's colour" in Account → Appearance.

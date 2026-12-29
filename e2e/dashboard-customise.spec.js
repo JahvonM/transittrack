@@ -31,7 +31,7 @@ async function admin(page, { operator = {}, mine = null } = {}) {
       if (body.action === 'save_my_picture') { state.my_banner = body.banner_url; return route.fulfill({ json: { my_banner: body.banner_url } }); }
       if (body.action === 'save_my_dashboard') { state.my_dashboard = body.dashboard; return route.fulfill({ json: { my_dashboard: body.dashboard } }); }
       if (body.action === 'save_look') {
-        for (const k of ['accent_color', 'banner_url', 'dashboard']) if (body[k] !== undefined) state.operator[k] = body[k];
+        for (const k of ['accent_color', 'app_theme', 'banner_url', 'dashboard']) if (body[k] !== undefined) state.operator[k] = body[k];
         return route.fulfill({ json: { operator: state.operator } });
       }
     }
@@ -82,14 +82,14 @@ test("the office's colour and picture show on the dashboard", async ({ page }) =
   await page.goto('/admin');
   await page.getByRole('button', { name: 'Customise' }).click();
   const dialog = page.getByRole('dialog', { name: 'Customise dashboard' });
-  await dialog.getByRole('radio', { name: 'Colour & picture' }).or(dialog.getByRole('button', { name: 'Colour & picture' })).first().click();
+  await dialog.getByRole('radio', { name: 'Theme & picture' }).or(dialog.getByRole('button', { name: 'Theme & picture' })).first().click();
   await dialog.getByRole('radio', { name: 'Colour #2563eb' }).click();
   await expect(dialog.getByLabel('Colour preview')).toContainText('Light mode button');
   await page.route('**/storage/**', (r) => r.fulfill({ json: { file_url: 'https://files.test/beach.webp' } }));
   state.operator.banner_url = '';
   await shot(page, 'dashboard-look');
-  await dialog.getByRole('button', { name: 'Save colour' }).click();
-  await expect.poll(() => calls.find((c) => c.action === 'save_look')).toMatchObject({ accent_color: '#2563eb' });
+  await dialog.getByRole('button', { name: 'Save theme and colour' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'save_look')).toMatchObject({ accent_color: '#2563eb', app_theme: '' });
   // The page now uses the office's colour.
   await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-accent'))).toBe('operator');
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim())).toMatch(/^221 /);
@@ -118,7 +118,7 @@ test('a picture saved for me changes only my dashboard', async ({ page }) => {
   await page.goto('/admin');
   await page.getByRole('button', { name: 'Customise' }).click();
   const dialog = page.getByRole('dialog', { name: 'Customise dashboard' });
-  await dialog.getByRole('radio', { name: 'Colour & picture' }).or(dialog.getByRole('button', { name: 'Colour & picture' })).first().click();
+  await dialog.getByRole('radio', { name: 'Theme & picture' }).or(dialog.getByRole('button', { name: 'Theme & picture' })).first().click();
   await expect(dialog.getByTestId('picture-who')).toHaveText('Everyone in Island Shuttles sees the current picture.');
   await dialog.getByLabel('Upload a dashboard picture').setInputFiles({ name: 'mine.webp', mimeType: 'image/webp', buffer: PICTURE });
   await expect(dialog.getByRole('img', { name: 'Your dashboard picture' })).toHaveAttribute('src', 'https://files.test/mine.webp');
@@ -129,7 +129,7 @@ test('a picture saved for me changes only my dashboard', async ({ page }) => {
   await expect(page.locator('.tt-admin-hero-photo')).toHaveAttribute('src', 'https://files.test/mine.webp');
   // Back to the office picture.
   await page.getByRole('button', { name: 'Customise' }).click();
-  await dialog.getByRole('radio', { name: 'Colour & picture' }).or(dialog.getByRole('button', { name: 'Colour & picture' })).first().click();
+  await dialog.getByRole('radio', { name: 'Theme & picture' }).or(dialog.getByRole('button', { name: 'Theme & picture' })).first().click();
   await expect(dialog.getByTestId('picture-who')).toHaveText('Only you see your current picture.');
   await dialog.getByRole('button', { name: 'Use the office picture' }).click();
   await expect(page.locator('.tt-admin-hero-photo')).toHaveAttribute('src', 'https://files.test/office.webp');

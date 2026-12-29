@@ -211,6 +211,37 @@ describe("an operator's own look and dashboard", () => {
     expect((await call("operators", sdk, { action: "save_my_dashboard", dashboard: { sections: [] } })).status).toBe(403);
   });
 
+  it("sets a whole-app theme for everyone in the operator, and takes it off again", async () => {
+    const sdk = setup("admin", "op-b");
+    const saved = await call("operators", sdk, { action: "save_look", app_theme: "Sand", accent_color: "#0E7490" });
+    expect(saved.body.operator).toMatchObject({ app_theme: "sand", accent_color: "#0e7490" });
+    expect(sdk.tables.AuditLog.at(-1).summary).toMatch(/colour, theme/);
+    // Everyone in the operator learns it, a passenger included.
+    asUser(sdk, "admin-b");
+    sdk.tables.User.push({ id: "rider-b", role: "passenger", email: "rb@test.invalid", operator_id: "op-b" });
+    asUser(sdk, "rider-b");
+    expect((await call("operators", sdk, { action: "current" })).body.operator).toMatchObject({ app_theme: "sand", accent_color: "#0e7490" });
+    asUser(sdk, "admin-b");
+    expect((await call("operators", sdk, { action: "save_look", app_theme: "neon" })).status).toBe(400);
+    expect((await call("operators", sdk, { action: "save_look", app_theme: "" })).body.operator.app_theme).toBe("");
+  });
+
+  it("a main admin gives a new operator its own theme and colour, and changes them later", async () => {
+    const sdk = setup();
+    const made = await call("operators", sdk, { action: "create", name: "Coast Cabs", app_theme: "midnight", accent_color: "#EA580C" });
+    expect(made.status).toBe(200);
+    const row = sdk.tables.TransportOperator.find((o) => o.name === "Coast Cabs");
+    expect(row).toMatchObject({ app_theme: "midnight", accent_color: "#ea580c" });
+    expect(made.body.operator).toMatchObject({ app_theme: "midnight", accent_color: "#ea580c" });
+    expect((await call("operators", sdk, { action: "create", name: "Bad Theme", app_theme: "rainbow" })).status).toBe(400);
+    expect(sdk.tables.TransportOperator.some((o) => o.name === "Bad Theme")).toBe(false);
+    const changed = await call("operators", sdk, { action: "update", operator_id: row.id, app_theme: "daylight", accent_color: "" });
+    expect(changed.body.operator).toMatchObject({ app_theme: "daylight", accent_color: "" });
+    expect(sdk.tables.AuditLog.at(-1).summary).toMatch(/colour, theme/);
+    // McSween Transport's own theme too.
+    expect((await call("operators", sdk, { action: "update", operator_id: "op-mcsween", app_theme: "sea" })).status).toBe(200);
+  });
+
   it("keeps each admin's own layout, and goes back to the office's", async () => {
     const sdk = setup("admin", "op-b");
     const mine = await call("operators", sdk, { action: "save_my_dashboard", dashboard: { sections: [{ id: "incidents" }, { id: "map", hidden: true }] } });

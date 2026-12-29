@@ -193,7 +193,7 @@ const AuthenticatedApp = () => {
   return (
     <>
     {/* The operator's colour, for signed-in people (not tablets or public pages). */}
-    <OperatorLook enabled={isAuthenticated && !publicPage && !tabletPage} />
+    <OperatorLook enabled={isAuthenticated && !publicPage && !tabletPage} signedIn={isAuthenticated} />
     {/* A new screen slides in with CSS (index.css .tt-route-in); the first
         screen after opening the app appears without it. */}
     <div key={pageKey} className={firstScreen.current === false ? 'tt-route-in' : undefined}>

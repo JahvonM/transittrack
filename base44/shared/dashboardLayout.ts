@@ -52,6 +52,16 @@ export function cleanAccent(value: unknown) {
   return v;
 }
 
+// The operator's whole-app theme (docs/operators.md): one of these, or '' to
+// let each person pick their own light/dark mode and colour.
+export const APP_THEMES = ['sea', 'midnight', 'daylight', 'sand'];
+export function cleanTheme(value: unknown) {
+  const v = String(value ?? '').trim().toLowerCase();
+  if (!v) return '';
+  if (!APP_THEMES.includes(v)) throw Object.assign(new Error('Choose Sea, Midnight, Daylight or Sand'), { status: 400 });
+  return v;
+}
+
 // The dashboard picture: an https link (an uploaded picture) or ''.
 export function cleanPicture(value: unknown) {
   const url = String(value ?? '').trim();

@@ -36,7 +36,8 @@ export default function DriverDevicePanel({ session, deviceId, onUnpair, onChang
   const own = session?.personal === true;
   const noun = own ? ownDeviceNoun() : "tablet";
   const Noun = noun[0].toUpperCase() + noun.slice(1);
-  const { toggle } = useTheme();
+  // Not offered while the transport operator's whole-app theme sets the mode.
+  const { toggle, locked } = useTheme();
   const isDark = useIsDark();
 
   const thisTablet = (
@@ -47,9 +48,9 @@ export default function DriverDevicePanel({ session, deviceId, onUnpair, onChang
           <Fact icon={Bus} title={vehicle?.name || "No bus"} detail={[vehicle?.plate_number || "No plate", vehicle?.type].filter(Boolean).join(", ")} />
           <Fact icon={Building2} title={vehicle?.company_name || session?.company_name || "No company"} detail="Company" />
           <Fact icon={Tablet} title={deviceId} detail="Device ID" />
-          <Fact icon={isDark ? Moon : Sun} title={isDark ? "Dark screens" : "Light screens"} detail={`For the driver screens on this ${noun}`}>
+          {!locked && <Fact icon={isDark ? Moon : Sun} title={isDark ? "Dark screens" : "Light screens"} detail={`For the driver screens on this ${noun}`}>
             <Switch checked={isDark} onCheckedChange={toggle} aria-label="Dark screens" />
-          </Fact>
+          </Fact>}
         </div>
         {onChangeBus && (
           <>

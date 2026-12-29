@@ -10,6 +10,9 @@ import ChangePassword from "@/components/ChangePassword";
 import ThemeToggle from "@/components/ThemeToggle";
 import AccentPicker from "@/components/AccentPicker";
 import { useAuth } from "@/lib/AuthContext";
+import { useOperator } from "@/hooks/useOperator";
+import useAppTheme from "@/hooks/useAppTheme";
+import { themeById } from "@/lib/appThemes";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const DRIVER_LINKS = [
@@ -19,6 +22,10 @@ const DRIVER_LINKS = [
 
 export default function Account() {
   const { user, logout } = useAuth();
+  // The transport operator's whole-app theme, when it has one, is everyone's:
+  // nothing to pick here then.
+  const appTheme = themeById(useAppTheme());
+  const { operator } = useOperator({ enabled: !!user });
   return (
     <AppLayout variant="passenger" back={{ to: "/more", label: "More" }} title="Account">
       <div className="grid grid-cols-1 items-start gap-4 px-4 pb-6 md:px-0 lg:grid-cols-2">
@@ -55,6 +62,11 @@ export default function Account() {
             <CardTitle className="text-base">Appearance</CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
+            {appTheme ? (
+              <p className="text-sm" data-testid="operator-theme-note">
+                {operator?.name || "Your transport operator"} uses the <strong>{appTheme.label}</strong> theme{operator?.accent_color ? " in its own colour" : ""} for everyone, so the mode and colour are set for you.
+              </p>
+            ) : <>
             <div>
               <p className="text-sm font-medium mb-1">Mode</p>
               <p className="text-sm text-muted-foreground mb-3">Light or dark. Remembered on this device.</p>
@@ -66,6 +78,7 @@ export default function Account() {
               {/* The passenger app is cyan until a colour is picked; office screens are lime. */}
               <AccentPicker fallback={["admin", "driver", "company", "mechanic"].includes(user?.role) ? "lime" : "cyan"} />
             </div>
+            </>}
           </CardContent>
         </Card>
         </div>

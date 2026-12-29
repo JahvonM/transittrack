@@ -30,7 +30,9 @@ export function currentAccent(fallback = "lime") {
 
 export function applyAccent(id) {
   const accent = ACCENTS.some((x) => x.id === id) ? id : "lime";
-  document.documentElement.setAttribute("data-accent", accent);
+  // While the operator's whole-app theme is on (lib/appThemes.js) its colour
+  // stays; the person's own is kept for when it is taken off.
+  if (!document.documentElement.hasAttribute("data-app-theme")) document.documentElement.setAttribute("data-accent", accent);
   try { localStorage.setItem(ACCENT_KEY, accent); } catch { /* storage blocked */ }
   try { window.dispatchEvent(new Event(ACCENT_EVENT)); } catch { /* non-browser */ }
   return accent;

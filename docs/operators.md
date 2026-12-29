@@ -121,6 +121,38 @@ McSween Transport only, on purpose: sign-in, the website, the app stores,
 public ride tracking and shared journeys, the legal pages and the loading
 screen. The logo is a picture uploaded from the device in Admin → Transport operators → Add or Change (PNG, JPG or WebP, under 5 MB), with a preview of how its people will see it.
 
+## App themes and colour
+
+Each operator can have one of four whole-app themes, with its own colour on top
+(`TransportOperator.app_theme`, `accent_color`; `src/lib/appThemes.js`,
+`src/appThemes.css`):
+
+| Theme | Light or dark | Looks like |
+|---|---|---|
+| Sea | Dark | Deep sea-blue, the website's look |
+| Midnight | Dark | Near black |
+| Daylight | Light | White pages |
+| Sand | Light | Warm cream, a warm brown menu and a terracotta highlight when there's no colour |
+
+- **Where it's set**: Admin → Overview → Customise → Theme & picture, by the
+  operator's admins (`save_look`), or by a main admin in Transport operators →
+  Add or Change (`create`, `update`). **Each person chooses** (no theme) keeps
+  things as they were.
+- **Who sees it**: everyone signed in to that operator: the admin console, the
+  company portal, the staff and passenger apps, the driver phone and the
+  Workshop. The driver phone's own screens stay dark in the light themes, as
+  they are now.
+- **The theme beats their own choice**. While it is on, Account → Appearance
+  says the operator sets it, with no mode or colour to pick, and the driver's
+  Dark screens switch goes. Their own choices are kept and come back if the
+  theme is taken off.
+- **McSween Transport only, on purpose**: sign-in, the website and the bus
+  tablets keep McSween Transport's look. The device remembers the last theme
+  (`tt-app-theme`) so a reload starts in it, only while someone is signed in.
+
+`npm test` covers saving in `src/lib/__tests__/operatorAdmin.test.js`, and the
+browser in `e2e/app-themes.spec.js`.
+
 ## Billing (step 6)
 
 Admin → Transport operators shows, for each operator other than McSween
