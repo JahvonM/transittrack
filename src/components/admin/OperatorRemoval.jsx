@@ -49,7 +49,7 @@ export function RemovalCodeDialog({ open, onOpenChange, isSet, onSaved }) {
         <DialogHeader>
           <DialogTitle>{isSet ? "Change your removal code" : "Set your removal code"}</DialogTitle>
           <DialogDescription>
-            Closing, reopening or deleting a transport operator asks for this code. Only someone who knows it can use it or change it.
+            Looking at another transport operator, and closing, reopening or deleting one, asks for this code. Only someone who knows it can use it or change it.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">

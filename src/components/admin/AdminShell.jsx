@@ -56,6 +56,7 @@ import {
   PauseCircle,
   Mail,
   ExternalLink,
+  Lock,
 } from "lucide-react";
 import { openCompanyMail } from "@/lib/companyMail";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -67,6 +68,7 @@ import AdminAlerts from "@/components/admin/AdminAlerts";
 import { cn } from "@/lib/utils";
 import { PageSlots } from "@/components/admin/kit";
 import { switchOperator, useOperator } from "@/hooks/useOperator";
+import { operatorChoices, useLookAt } from "@/components/admin/OperatorSwitch";
 import { ADMIN_HUBS, adminMenuFor, carriedSearch, groupOf, hubOf, hubTarget, menuHome, rememberTab } from "@/lib/adminMenu";
 import { MAIN_ADMIN_SECTIONS, isMainAdmin } from "@/lib/mainAdmin";
 
@@ -332,12 +334,18 @@ function AccountPicture({ user, initials }) {
 
 // A main admin chooses which transport operator they are looking at
 // (docs/operators.md). Shown only once there is more than one operator.
+// Another operator asks for the removal code; their own doesn't.
 function OperatorSwitcher({ info }) {
-  const operators = info.operators || [];
+  const { operators, home } = operatorChoices(info);
+  const [lookAt, dialog] = useLookAt(home);
+  // The operator picked opens once the menu has finished closing, so the
+  // code dialog gets the focus rather than the menu's button.
+  const picked = useRef(null);
   if (!info.main_admin || operators.length < 2) return null;
   const current = info.operator;
   return (
-    <DropdownMenu>
+    <>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="max-w-[12rem] gap-1.5" aria-label={`Transport operator: ${current?.name || "none"}. Switch operator`}>
           <Network className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -345,17 +353,20 @@ function OperatorSwitcher({ info }) {
           <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuContent align="end" className="w-64" onCloseAutoFocus={(e) => { const o = picked.current; picked.current = null; if (o) { e.preventDefault(); lookAt(o); } }}>
         <DropdownMenuLabel>Look at</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {operators.map((o) => (
-          <DropdownMenuItem key={o.id} disabled={o.id === current?.id} onSelect={() => switchOperator(o.id === info.home ? "" : o.id)}>
+          <DropdownMenuItem key={o.id} disabled={o.id === current?.id} onSelect={() => { picked.current = o; }}>
+            {o.id !== home && o.id !== current?.id ? <Lock className="h-3.5 w-3.5 shrink-0 opacity-70" aria-label="Asks for your removal code" /> : <span className="w-3.5 shrink-0" aria-hidden="true" />}
             <span className="truncate">{o.name}</span>
-            <span className="ml-auto pl-2 text-caption text-muted-foreground">{o.id === info.home ? "Yours" : o.status === "suspended" ? "Paused" : ""}</span>
+            <span className="ml-auto pl-2 text-caption text-muted-foreground">{o.id === home ? "Yours" : o.status === "suspended" ? "Paused" : ""}</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+    {dialog}
+    </>
   );
 }
 
