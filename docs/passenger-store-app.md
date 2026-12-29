@@ -5,7 +5,7 @@ The app passengers (hotel staff) download. It has the passenger screens: boardin
 | | iPhone | Android |
 |---|---|---|
 | Store name | McSween Transport | McSween Transport |
-| App id | `com.transittrack.app` | `com.mcsweenstransport.app` |
+| App id | `com.mcsweenstransport.app` | `com.mcsweenstransport.app` |
 | Built from | `passenger-app/ios` | `android/`, the `passenger` flavor |
 | Built by | GitHub, workflow **Passenger app** (a Mac in GitHub's cloud: no Mac needed) | the same workflow |
 
@@ -26,7 +26,7 @@ Everything below is in a web browser. Type keys and passwords into the store sit
    - `APPSTORE_ISSUER_ID`: the Issuer ID
    - `APPSTORE_KEY_P8`: open the `.p8` file in Notepad and paste all of it, including the BEGIN and END lines
    - `APPLE_TEAM_ID`: the Team ID
-4. **Create the app:** App Store Connect → Apps → **+** → New App: platform iOS, name *McSween Transport*, language English (U.S.), bundle ID `com.transittrack.app` (if it isn't in the list, run the upload below once; it registers it), SKU `mcsween-transport`.
+4. **Create the app:** App Store Connect → Apps → **+** → New App: platform iOS, name *McSween Transport*, language English (U.S.), bundle ID `com.mcsweenstransport.app` (done: the app exists, Apple ID 6844784825), SKU `mcsween-transport`.
 
 ### Google (Play Console)
 
