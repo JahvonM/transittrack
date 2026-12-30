@@ -20,7 +20,7 @@ import { ownerCodeIsSet, requireOwnerCode, setOwnerCode } from '../_shared/owner
 //                              main admins: look at another operator, with
 //                              the removal code every time ('' = back to
 //                              their own, which never asks)
-//   save_look { accent_color, app_theme, banner_url, dashboard }
+//   save_look { accent_color, app_theme, banner_url, dashboard, email_footer }
 //                              an admin of the operator (or a main admin
 //                              looking at it): its colour, whole-app theme,
 //                              dashboard picture and the office's dashboard
@@ -78,6 +78,7 @@ const publicOperator = (o: any) => o ? { id: o.id, name: o.name || '', slug: o.s
 const brandOf = (o: any) => o ? {
   id: o.id, name: o.name || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true,
   accent_color: o.accent_color || '', app_theme: o.app_theme || '', banner_url: o.banner_url || '', dashboard: cleanDashboard(o.dashboard),
+  email_footer: o.email_footer || '',
 } : null;
 // What main admins see of an operator's billing.
 const billingOf = (o: any, today: string) => ({
@@ -158,13 +159,15 @@ export default async function (req: Request) {
       if (body.accent_color !== undefined) patch.accent_color = cleanAccent(body.accent_color);
       if (body.app_theme !== undefined) patch.app_theme = cleanTheme(body.app_theme);
       if (body.banner_url !== undefined) patch.banner_url = cleanPicture(body.banner_url);
+      // One line under every account email (shared/emailBrand.ts), e.g. a phone number.
+      if (body.email_footer !== undefined) patch.email_footer = String(body.email_footer ?? '').replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
       if (body.dashboard !== undefined) {
         patch.dashboard = body.dashboard == null ? null : cleanDashboard(body.dashboard);
         if (body.dashboard != null && !patch.dashboard) fail(400, 'Send the dashboard sections');
       }
       if (!Object.keys(patch).length) return json({ operator: brandOf(row) });
       const saved = await db.TransportOperator.update(row.id, patch);
-      const what = [patch.accent_color !== undefined && 'colour', patch.app_theme !== undefined && 'theme', patch.banner_url !== undefined && 'dashboard picture', patch.dashboard !== undefined && 'dashboard layout'].filter(Boolean).join(', ');
+      const what = [patch.accent_color !== undefined && 'colour', patch.app_theme !== undefined && 'theme', patch.banner_url !== undefined && 'dashboard picture', patch.dashboard !== undefined && 'dashboard layout', patch.email_footer !== undefined && 'email footer'].filter(Boolean).join(', ');
       await audit(`Changed ${saved.name || row.name}'s look: ${what}`, row.id);
       return json({ operator: brandOf(saved) });
     }
