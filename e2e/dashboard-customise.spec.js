@@ -31,7 +31,7 @@ async function admin(page, { operator = {}, mine = null } = {}) {
       if (body.action === 'save_my_picture') { state.my_banner = body.banner_url; return route.fulfill({ json: { my_banner: body.banner_url } }); }
       if (body.action === 'save_my_dashboard') { state.my_dashboard = body.dashboard; return route.fulfill({ json: { my_dashboard: body.dashboard } }); }
       if (body.action === 'save_look') {
-        for (const k of ['accent_color', 'app_theme', 'banner_url', 'dashboard']) if (body[k] !== undefined) state.operator[k] = body[k];
+        for (const k of ['accent_color', 'app_theme', 'banner_url', 'dashboard', 'email_footer']) if (body[k] !== undefined) state.operator[k] = body[k];
         return route.fulfill({ json: { operator: state.operator } });
       }
     }
@@ -133,4 +133,17 @@ test('a picture saved for me changes only my dashboard', async ({ page }) => {
   await expect(dialog.getByTestId('picture-who')).toHaveText('Only you see your current picture.');
   await dialog.getByRole('button', { name: 'Use the office picture' }).click();
   await expect(page.locator('.tt-admin-hero-photo')).toHaveAttribute('src', 'https://files.test/office.webp');
+});
+
+test("an office adds a line under its emails", async ({ page }) => {
+  const { calls } = await admin(page);
+  await page.goto('/admin');
+  await page.getByRole('button', { name: 'Customise' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Customise dashboard' });
+  await dialog.getByRole('radio', { name: 'Theme & picture' }).or(dialog.getByRole('button', { name: 'Theme & picture' })).first().click();
+  const save = dialog.getByRole('button', { name: 'Save footer' });
+  await expect(save).toBeDisabled();
+  await dialog.getByLabel('Email footer line').fill('Office: 473 444 0000');
+  await save.click();
+  await expect.poll(() => calls.find((c) => c.action === 'save_look' && c.email_footer !== undefined)).toMatchObject({ email_footer: 'Office: 473 444 0000' });
 });
