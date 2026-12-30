@@ -27,6 +27,8 @@ const SUPABASE_URL = ((url) => (url.startsWith('/') && typeof window !== 'undefi
   String(import.meta.env.VITE_SUPABASE_URL || 'https://ghqpznxqngvhmkiwcauj.supabase.co')).replace(/\/+$/, '');
 const PUBLISHABLE_KEY = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_XeQJGv6I-Yicnl3WAu659g_Q7AqBc2C');
 const REF = (() => { try { return new URL(SUPABASE_URL).hostname.split('.')[0]; } catch { return 'app'; } })();
+// Where a server function lives (the wall iPad's fallback call uses it).
+export const functionAddress = (name) => `${SUPABASE_URL}/functions/v1/${name}`;
 export const AUTH_STORAGE_KEY = `sb-${REF}-auth-token`;
 // Supabase Realtime's address for public "check now" channels (the office
 // screens, lib/displayPoke.js), or null where there is none (the browser tests).

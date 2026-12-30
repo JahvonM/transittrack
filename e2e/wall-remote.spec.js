@@ -55,13 +55,15 @@ function wallServer() {
   return s;
 }
 
-async function open(page, server, { stored = true } = {}) {
+async function open(page, server, { stored = true, failHeaderCalls = false } = {}) {
   await page.setViewportSize({ width: 1180, height: 820 }); // iPad Air, landscape
   await mockFleet(page, { signedIn: false });
   await page.route("**/functions/v1/officeDisplay", async (route) => {
     const r = server.handle(route.request().postDataJSON());
     await route.fulfill({ status: r.status || 200, json: r.json });
   });
+  // An older iPad that fails any call carrying extra headers ("Load failed").
+  if (failHeaderCalls) await page.route("**/functions/v1/officeDisplay", (route) => (route.request().headers()["apikey"] ? route.abort("failed") : route.fallback()));
   if (stored) await page.addInitScript((t) => localStorage.setItem("tt-wall-remote-v1", JSON.stringify({ token: t, at: Date.now() })), TOKEN);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -77,6 +79,14 @@ test("when it can't reach the server, the pairing page says so and gives the cau
   const alert = page.getByText(/Can't reach TransitTrack/).first();
   await expect(alert).toBeVisible();
   await expect(alert).toContainText("(");
+});
+
+test("an iPad that fails calls with extra headers still pairs, by a plain call", async ({ page }) => {
+  const server = wallServer();
+  await open(page, server, { stored: false, failHeaderCalls: true });
+  await expect(page.getByLabel("Pairing code W 4 L L 2 K")).toBeVisible();
+  server.approved = true;
+  await expect(page.getByRole("heading", { name: "Office TV" })).toBeVisible({ timeout: 10_000 });
 });
 
 test("pairs with a code, then the whole screen is the remote", async ({ page }) => {
