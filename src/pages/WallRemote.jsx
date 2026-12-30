@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Tv, TriangleAlert, WifiOff } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import { functionAddress } from "@/api/backend.supabase";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import TvRemote, { TILES } from "@/components/admin/displays/TvRemote";
@@ -19,7 +20,29 @@ import { cn } from "@/lib/utils";
 // sign-in, no menus, no other pages. Changes show on the TV within a second
 // or two; changes made elsewhere show here the same way.
 
-const fnCall = async (action, extra = {}) => (await base44.functions.invoke("officeDisplay", { action, ...extra })).data;
+// The same call without the extra headers a browser must ask permission for
+// first ("preflight"). Some older iPads fail that step with "Load failed" even
+// though the server answers. This remote's calls carry their own token in the
+// body, so they need no header.
+async function plainCall(action, extra) {
+  const res = await fetch(functionAddress("officeDisplay"), { method: "POST", body: JSON.stringify({ action, ...extra }) });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  if (!res.ok) throw Object.assign(new Error(data?.error || `Request failed (${res.status})`), { status: res.status, response: { status: res.status, data } });
+  return data;
+}
+const fnCall = async (action, extra = {}) => {
+  try { return (await base44.functions.invoke("officeDisplay", { action, ...extra })).data; }
+  catch (e) {
+    if (statusOf(e)) throw e; // the server answered: that is the real result
+    try { return await plainCall(action, extra); }
+    catch (e2) {
+      if (statusOf(e2)) throw e2;
+      throw Object.assign(e, { fallbackError: e2 }); // neither way got through
+    }
+  }
+};
 const statusOf = (e) => e?.status || e?.response?.status || 0;
 const errorText = (e, fallback) => e?.response?.data?.error || e?.data?.error || e?.message || fallback;
 const storage = () => { try { return window.localStorage; } catch { return null; } };
@@ -66,7 +89,8 @@ function PairWall({ onPaired }) {
     catch (e) {
       setPairing(null);
       // The cause, in a few words, so a person can tell us what the iPad says.
-      const why = [statusOf(e) || "", e?.originalError?.name || e?.name || "", String(e?.originalError?.message || e?.message || "").slice(0, 80)].filter(Boolean).join(" · ");
+      const f = e?.fallbackError;
+      const why = [statusOf(e) || "", e?.originalError?.name || e?.name || "", String(e?.originalError?.message || e?.message || "").slice(0, 60), f ? `then: ${f?.name || ""} ${String(f?.message || "").slice(0, 60)}` : ""].filter(Boolean).join(" · ");
       setError(statusOf(e) === 429 ? "Too many codes from this network. Try again in an hour." : `Can't reach TransitTrack. Check the iPad's Wi-Fi.${why ? ` (${why})` : ""}`);
     }
   }, []);
