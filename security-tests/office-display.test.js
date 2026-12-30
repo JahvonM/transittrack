@@ -767,6 +767,12 @@ describe('office tools from the wall iPad', () => {
     ];
     c.tables.GroupMessage = [];
     c.tables.FuelEntry = [];
+    c.tables.Part = [
+      {id: 'part-1', company_id: 'a', part_name: 'Brake pads', quantity_in_stock: 5, min_stock: 2, unit_price: 80, bin_location: 'B2'},
+      {id: 'part-2', part_name: 'Oil filter', quantity_in_stock: 1},
+      {id: 'part-b', company_id: 'b', part_name: 'Other company part', quantity_in_stock: 9},
+    ];
+    c.tables.PartUse = [];
   });
 
   it('shows buses, today\'s jobs, late buses with the driver\'s phone, and nothing from other companies', async () => {
@@ -818,6 +824,30 @@ describe('office tools from the wall iPad', () => {
     expect(c.tables.FuelEntry[0]).toMatchObject({vehicle_id: 'bus-a', litres: 45.5, cost: 330, odometer: 12500, company_id: 'a', entered_by_name: 'Wall remote'});
     expect(c.tables.Vehicle.find((v) => v.id === 'bus-a').current_odometer).toBe(12500);
     expect((await wall(token, {action: 'wall_state'})).body.fuel[0]).toMatchObject({bus: 'Bus A', litres: 45.5});
+  });
+
+  it('marks a part used: stock comes off, the bus is written down, other companies are out of reach, and it can be undone', async () => {
+    const d = await addDisplay();
+    const token = await pairWall(d);
+    expect((await wall(token, {action: 'part_use', part_id: 'part-b', qty: 1})).status).toBe(404);
+    expect((await wall(token, {action: 'part_use', part_id: 'part-1', qty: 1, vehicle_id: 'bus-b'})).status).toBe(400);
+    expect((await wall(token, {action: 'part_use', part_id: 'part-1', qty: 0})).status).toBe(400);
+    expect((await wall(token, {action: 'part_use', part_id: 'part-1', qty: 1.5})).status).toBe(400);
+    expect((await wall(token, {action: 'part_use', part_id: 'part-1', qty: 6})).status).toBe(409);
+    expect(c.tables.Part.find((p) => p.id === 'part-1').quantity_in_stock).toBe(5);
+    const r = await wall(token, {action: 'part_use', part_id: 'part-1', qty: 2, vehicle_id: 'bus-a', note: 'Front brakes'});
+    expect(r.status).toBe(200);
+    expect(c.tables.Part.find((p) => p.id === 'part-1').quantity_in_stock).toBe(3);
+    expect(c.tables.PartUse[0]).toMatchObject({part_id: 'part-1', part_name: 'Brake pads', qty: 2, vehicle_id: 'bus-a', vehicle_name: 'Bus A', note: 'Front brakes', used_by_name: 'Wall remote'});
+    const state = (await wall(token, {action: 'wall_state'})).body;
+    expect(state.parts.map((p) => p.name)).toEqual(['Brake pads', 'Oil filter']);
+    expect(JSON.stringify(state.parts)).not.toMatch(/unit_price|80,/);
+    expect(state.part_uses[0]).toMatchObject({part: 'Brake pads', qty: 2, bus: 'Bus A'});
+    expect((await wall(token, {action: 'part_use_undo', use_id: 'nope'})).status).toBe(404);
+    expect((await wall(token, {action: 'part_use_undo', use_id: c.tables.PartUse[0].id})).status).toBe(200);
+    expect(c.tables.Part.find((p) => p.id === 'part-1').quantity_in_stock).toBe(5);
+    expect((await wall(token, {action: 'part_use_undo', use_id: c.tables.PartUse[0].id})).status).toBe(409);
+    expect((await wall(token, {action: 'wall_state'})).body.part_uses).toEqual([]);
   });
 
   it('adds a date that comes round every year, and staff only see it through the screen', async () => {

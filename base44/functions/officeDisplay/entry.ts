@@ -12,7 +12,7 @@ import {
   NOTES_MAX_PER_KIND, NOTE_KINDS, pokeChannel, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
   feedAlerts, feedBookings, feedTimeOff, feedStaff, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
   publicDisplay, randomToken, sha256Hex, asleep, cleanMessage, ROTATABLE, feedPickups,
-  feedCheckins, upcomingDates, feedExpiry, feedWeek, feedScoreboard, feedFuel, feedStock, feedBriefing, cleanFuel, lateJobs,
+  feedCheckins, upcomingDates, feedExpiry, feedWeek, feedScoreboard, feedFuel, feedStock, feedBriefing, cleanFuel, cleanPartUse, lateJobs,
   cleanTvApps, cleanVideo, APP_ID,
 } from '../../shared/officeDisplay.ts';
 
@@ -41,10 +41,10 @@ const MAX_DISPLAYS = 20;
 const ONLINE_MS = 2 * 60_000;
 const SEEN_WRITE_MS = 45_000;
 const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show', 'command', 'rotation', 'message', 'video', 'notes_list', 'notes_add', 'notes_update', 'notes_delete', 'remote_pair_approve', 'remote_revoke',
-  'drivers_message', 'job_assign', 'job_done', 'fuel_add'];
+  'drivers_message', 'job_assign', 'job_done', 'fuel_add', 'part_use', 'part_use_undo'];
 // What the wall iPad remote may do, for its own screen only. No cameras, no settings.
 const WALL_ACTIONS = ['wall_state', 'show', 'command', 'blank', 'rotation', 'message', 'video', 'notes_add', 'notes_update', 'notes_delete',
-  'drivers_message', 'job_assign', 'job_done', 'fuel_add'];
+  'drivers_message', 'job_assign', 'job_done', 'fuel_add', 'part_use', 'part_use_undo'];
 // A wall remote stays paired 90 days from its last use.
 const WALL_TTL_MS = 90 * 24 * 60 * 60_000;
 const DISPLAY_ACTIONS = ['feed', 'remote', 'tv_apps', 'camera_status', 'camera_viewer', 'camera_answer', 'camera_end'];
@@ -576,7 +576,7 @@ export default async function (req: Request) {
       const inCompanies = { company_id: { $in: companyIds } };
       const from = localDayStart(now);
       const safe = (p: Promise<any[]>) => p.then((r) => (Array.isArray(r) ? r : [])).catch(() => []);
-      const [vehicles, todays, underWay, requests, schedules, inspections, notes, shifts, drivers, fuel] = await Promise.all([
+      const [vehicles, todays, underWay, requests, schedules, inspections, notes, shifts, drivers, fuel, partRows, useRows] = await Promise.all([
         safe(fdb.Vehicle.filter(inCompanies, 'name', 200)),
         safe(fdb.Trip.filter({ ...inCompanies, scheduled_time: { $gte: iso(from), $lt: iso(from + 86_400_000) } }, 'scheduled_time', 300)),
         safe(fdb.Trip.filter({ ...inCompanies, status: { $in: ['on_the_way', 'arrived'] } }, '-scheduled_time', 100)),
@@ -587,6 +587,8 @@ export default async function (req: Request) {
         safe(fdb.DriverShift.filter(inCompanies, '-started_at', 150)),
         safe(fdb.Driver.filter(inCompanies, 'full_name', 300)),
         safe(fdb.FuelEntry.filter({ ...inCompanies, filled_at: { $gte: iso(now - 7 * 86_400_000) } }, '-filled_at', 20)),
+        safe(fdb.Part.filter({}, 'part_name', 400)),
+        safe(fdb.PartUse.filter({}, '-used_at', 40)),
       ]);
       const trips = [...new Map([...todays, ...underWay].map((t: any) => [t.id, t])).values()];
       const jobs = feedJobs(d, trips, now);
@@ -627,6 +629,10 @@ export default async function (req: Request) {
           drivers: drivers.filter((x: any) => inScope(d, x.company_id)).map((x: any) => ({ id: x.id, name: String(x.full_name || 'Driver').slice(0, 60), company_id: x.company_id })),
         },
         fuel: fuel.filter((f: any) => inScope(d, f.company_id)).slice(0, 10).map((f: any) => ({ id: f.id, bus: f.vehicle_name, litres: f.litres, cost: f.cost, odometer: f.odometer, filled_at: f.filled_at })),
+        parts: partRows.filter((p: any) => !p.company_id || inScope(d, p.company_id)).slice(0, 400)
+          .map((p: any) => ({ id: p.id, name: String(p.part_name || 'Part').slice(0, 80), qty: Number(p.quantity_in_stock) || 0, min: Number.isFinite(p.min_stock) ? p.min_stock : null, bin: String(p.bin_location || '').slice(0, 40) })),
+        part_uses: useRows.filter((u: any) => !u.undone_at && (!u.company_id || inScope(d, u.company_id, u.vehicle_id || undefined))).slice(0, 10)
+          .map((u: any) => ({ id: u.id, part: String(u.part_name || 'Part').slice(0, 80), qty: u.qty, bus: String(u.vehicle_name || '').slice(0, 60), note: String(u.note || '').slice(0, 120), at: u.used_at, by: String(u.used_by_name || '').slice(0, 60) })),
         poke_channel: await pokeChannel(d.remote_credential_hash),
         generated_at: iso(now), next_state_ms: FEED_MS,
       });
@@ -694,6 +700,37 @@ export default async function (req: Request) {
       }
       await audit(admin, `Fuel logged · ${entry.vehicle_name}: ${entry.litres} L`, entry.vehicle_id);
       return json({ ok: true, entry: { id: created?.id, bus: entry.vehicle_name, litres: entry.litres, cost: entry.cost, odometer: entry.odometer, filled_at: entry.filled_at } });
+    }
+    // A part used from the shelf: comes off the stock and is written down with the bus.
+    const scopedPart = async (id: unknown) => {
+      const key = idOf(id);
+      const p = key ? await adb.Part.get(key).catch(() => null) : null;
+      if (!p || (p.company_id && !inScope(d, p.company_id))) fail(404, 'That part was not found.');
+      return p;
+    };
+    if (action === 'part_use') {
+      const part = await scopedPart(body.part_id);
+      const buses = (await adb.Vehicle.filter({ company_id: { $in: d.company_ids || [] } }, 'name', 200)).filter((v: any) => inScope(d, v.company_id, v.id));
+      const { entry, left } = cleanPartUse(body, part, buses, now);
+      const who = wall ? 'Wall remote' : String(admin.full_name || '').slice(0, 60);
+      // Write the stock first, then the record; if the record fails the stock goes back.
+      await adb.Part.update(part.id, { quantity_in_stock: left });
+      let created: any;
+      try { created = await adb.PartUse.create({ ...entry, used_by_name: who }); }
+      catch (e) { await adb.Part.update(part.id, { quantity_in_stock: part.quantity_in_stock }).catch(() => {}); throw e; }
+      await audit(admin, `Part used · ${entry.part_name} ×${entry.qty}${entry.vehicle_name ? ` on ${entry.vehicle_name}` : ''} (${left} left)`, part.id, 'Part');
+      return json({ ok: true, use: { id: created?.id, part: entry.part_name, qty: entry.qty, bus: entry.vehicle_name, note: entry.note, at: entry.used_at, by: who }, left });
+    }
+    if (action === 'part_use_undo') {
+      const key = idOf(body.use_id);
+      const use = key ? await adb.PartUse.get(key).catch(() => null) : null;
+      if (!use || (use.company_id && !inScope(d, use.company_id, use.vehicle_id || undefined))) fail(404, 'That entry was not found.');
+      if (use.undone_at) fail(409, 'That was already undone.');
+      const part = await adb.Part.get(use.part_id).catch(() => null);
+      if (part) await adb.Part.update(part.id, { quantity_in_stock: (Number(part.quantity_in_stock) || 0) + (Number(use.qty) || 0) });
+      await adb.PartUse.update(use.id, { undone_at: iso(now) });
+      await audit(admin, `Part use undone · ${use.part_name} ×${use.qty}`, use.part_id, 'Part');
+      return json({ ok: true });
     }
     if (action === 'rotation') {
       // Which screens take turns. Off: the screen stays on its current one.

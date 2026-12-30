@@ -49,6 +49,7 @@ export const SUPABASE_TABLES: Record<string, string> = {
   Part: "part",
   PartDiagram: "part_diagram",
   PartInterchange: "part_interchange",
+  PartUse: "part_use",
   PassengerAccessCredential: "passenger_access_credential",
   PassengerCase: "passenger_case",
   PassengerOneTimeCredential: "passenger_one_time_credential",
