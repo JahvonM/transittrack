@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useMemo } from "react";
-import { ArrowRight, BatteryLow, Cake, CalendarHeart, CircleSlash, ClipboardX, Clock, Fuel, MapPinOff, Plane, Radio, TabletSmartphone, Trophy, TriangleAlert, Users, Wrench } from "lucide-react";
+import { ArrowRight, BatteryLow, Cake, CalendarHeart, CircleSlash, ClipboardX, Clock, Fuel, MapPinOff, Package, Plane, Radio, TabletSmartphone, Trophy, TriangleAlert, Users, Wrench } from "lucide-react";
 import { locationState } from "@/lib/fleetWorkspace";
 import { formatAge } from "@/components/system/status";
 import { JOB_STATUS, clock, dispatchColumns, displayAlerts, fleetCounts, fleetRows, flightRows, nextPickups, progressText, untilText } from "@/lib/officeDisplay";
@@ -791,6 +791,35 @@ export function FuelLayout({ feed }) {
               <p className="text-[1.2rem] tabular-nums">{b.fills ? money(b.cost) : ""}</p>
               <p className="text-[1.2rem] tabular-nums">{b.km !== null ? `${b.km.toLocaleString("en-US")} km` : b.odometer !== null ? `${Math.round(b.odometer).toLocaleString("en-US")} km on clock` : ""}</p>
               <p className={cn("text-[1.2rem] font-semibold tabular-nums", b.high && "text-warning")}>{b.per_100km !== null ? `${b.per_100km} L/100 km${b.high ? " · high" : ""}` : ""}</p>
+            </div>
+          )}
+        />
+      </Panel>
+    </div>
+  );
+}
+
+// Workshop parts at or under their minimum, empty ones first.
+export function StockLayout({ feed }) {
+  const s = feed?.stock;
+  if (!s) return down(feed, "stock") ? <Unavailable what="workshop stock" /> : null;
+  return (
+    <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4">
+      <div className="grid grid-cols-3 gap-4">
+        <Stat label="Running low" value={s.low} />
+        <Stat label="Out of stock" value={s.out} />
+        <Stat label="Parts with a minimum set" value={s.tracked} />
+      </div>
+      <Panel title="Parts to reorder" count={s.low} tone={s.out ? "warning" : undefined}>
+        <FitList
+          items={s.items}
+          empty={s.tracked ? "Nothing is running low." : "No part has a minimum set yet."}
+          render={(p) => (
+            <div className={cn("grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 rounded-xl border px-4 py-2", p.out ? "border-destructive/50 bg-destructive/10" : "border-warning/50 bg-warning/10")}>
+              <p className="flex min-w-0 items-center gap-2 truncate text-[1.35rem] font-bold"><Package className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />{p.name}</p>
+              <p className={cn("text-[1.3rem] font-semibold tabular-nums", p.out && "text-destructive")}>{p.out ? "Out" : `${p.qty} left`}<span className="ml-2 text-[1rem] font-normal text-muted-foreground">min {p.min}</span></p>
+              <p className="truncate text-[1.1rem] text-muted-foreground">{p.bin}</p>
+              <p className="truncate text-[1.1rem] text-muted-foreground">{p.supplier}</p>
             </div>
           )}
         />

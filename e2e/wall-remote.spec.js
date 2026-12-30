@@ -151,6 +151,19 @@ test("tiles, take turns, a message, notes, alerts and screen off; no cameras or 
   expect(errors).toEqual([]);
 });
 
+test("scenes: Opening, Busy day and Closing set the TV in one tap", async ({ page }) => {
+  const server = wallServer();
+  await open(page, server);
+  const scenes = page.getByRole("region", { name: "TV remote" }).getByRole("group", { name: "Scenes" });
+  await expect(scenes.getByRole("button")).toHaveText(["Opening", "Busy day", "Closing"]);
+  await scenes.getByRole("button", { name: "Opening" }).click();
+  await expect.poll(() => server.calls.find((c) => c.action === "show")?.layout).toBe("briefing");
+  await scenes.getByRole("button", { name: "Busy day" }).click();
+  await expect.poll(() => server.calls.find((c) => c.action === "rotation")).toMatchObject({ layouts: ["dispatch", "pickups", "fleet", "calendar"], seconds: 60 });
+  await scenes.getByRole("button", { name: "Closing" }).click();
+  await expect.poll(() => server.calls.filter((c) => c.action === "show").at(-1)?.layout).toBe("report");
+});
+
 test("outside office hours it says when the TV comes back; removed, it asks to pair again", async ({ page }) => {
   const server = wallServer();
   server.display.asleep = { until: new Date(Date.now() + 10 * 3_600_000).toISOString() };

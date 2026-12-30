@@ -440,6 +440,11 @@ test("the office tools screens: briefing, check-ins, week, scoreboard, notices, 
   await check("timeoff", "Off today");
   await expect(page.locator("main")).toContainText("Kevin Charles");
   await expect(page.locator("main")).toContainText("swapping with Bo Charles");
+  server.state.extra.stock = { low: 2, out: 1, tracked: 9, items: [{ id: "p1", name: "Front brake pads", qty: 0, min: 4, bin: "Shelf B2", supplier: "Island Parts", out: true, low: true }, { id: "p2", name: "Oil filter", qty: 2, min: 5, bin: "Shelf A1", supplier: "", out: false, low: true }] };
+  await check("stock", "Parts to reorder");
+  await expect(page.locator("main")).toContainText("Front brake pads");
+  await expect(page.locator("main")).toContainText("Shelf B2");
+  await expect(page.locator("main")).toContainText("2 left");
   expect(errors).toEqual([]);
 });
 
