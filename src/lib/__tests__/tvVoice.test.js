@@ -58,6 +58,7 @@ describe("commandToRun", () => {
     expect(commandToRun(cmd("refresh", 5_000), "", now)).toBe("refresh");
     expect(commandToRun(cmd("refresh", 5_000), "abc", now)).toBeNull();
     expect(commandToRun(cmd("home", 5_000), "", now)).toBe("home");
+    expect(commandToRun(cmd("web", 5_000), "", now)).toBe("web");
     expect(commandToRun(cmd("refresh", 3 * 60_000), "", now)).toBeNull();
     expect(commandToRun(cmd("reboot", 1_000), "", now)).toBeNull();
     expect(commandToRun(null, "", now)).toBeNull();

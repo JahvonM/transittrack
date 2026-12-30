@@ -90,12 +90,26 @@ public class TvRemoteService extends Service {
         while (running) {
             long wait = TvRemotePolicy.DEFAULT_WAIT_MS;
             String token = prefs.getString(KEY_TOKEN, "");
-            if (visible) {
+            // Playback and volume buttons are carried out whatever is showing
+            // (the office screen, YouTube, music), so the check goes on in all cases.
+            if (visible && TvRemotePolicy.validToken(token)) {
+                try {
+                    JSONObject answer = ask(token, prefs.getLong(KEY_LAST_KEY, 0));
+                    doKeys(prefs, answer);
+                    wait = TvRemotePolicy.nextWait(answer);
+                } catch (Unauthorized e) {
+                    prefs.edit().remove(KEY_TOKEN).apply();
+                } catch (Exception e) {
+                    wait = TvRemotePolicy.ERROR_WAIT_MS;
+                }
+                baseline = true;
+            } else if (visible) {
                 baseline = true;
                 wait = TvRemotePolicy.VISIBLE_WAIT_MS;
             } else if (TvRemotePolicy.validToken(token)) {
                 try {
-                    JSONObject answer = ask(token);
+                    JSONObject answer = ask(token, prefs.getLong(KEY_LAST_KEY, 0));
+                    doKeys(prefs, answer);
                     wait = TvRemotePolicy.nextWait(answer);
                     String last = prefs.getString(KEY_LAST, "");
                     JSONObject cmd = TvRemotePolicy.backgroundCommand(answer, last);
@@ -118,8 +132,23 @@ public class TvRemoteService extends Service {
     private void carryOut(JSONObject cmd) {
         String name = cmd.optString("name");
         if ("open_app".equals(name)) { TvApps.open(this, cmd.optString("app")); return; }
+        if ("web".equals(name)) { TvWebActivity.show(this, cmd.optString("board")); return; }
         if ("home".equals(name)) { bringToFront(true); return; }
         bringToFront(false);
+    }
+
+    // Buttons from the iPad's playback pad: this service asks every 4 seconds,
+    // and every second for two minutes after a press (the server's hint).
+    private static final String KEY_LAST_KEY = "last_key";
+
+    private void doKeys(SharedPreferences prefs, JSONObject answer) {
+        long after = prefs.getLong(KEY_LAST_KEY, 0);
+        long top = after;
+        for (TvRemotePolicy.Key k : TvRemotePolicy.keys(answer, after)) {
+            TvKeys.press(this, k.name);
+            top = Math.max(top, k.n);
+        }
+        if (top != after) prefs.edit().putLong(KEY_LAST_KEY, top).apply();
     }
 
     private void bringToFront() { bringToFront(false); }
@@ -136,7 +165,7 @@ public class TvRemoteService extends Service {
 
     static final class Unauthorized extends Exception { }
 
-    private static JSONObject ask(String token) throws Exception {
+    private static JSONObject ask(String token, long afterKey) throws Exception {
         HttpsURLConnection c = (HttpsURLConnection) new URL(URL_REMOTE).openConnection();
         try {
             c.setInstanceFollowRedirects(false);
@@ -146,7 +175,7 @@ public class TvRemoteService extends Service {
             c.setDoOutput(true);
             c.setRequestProperty("X-App-Id", APP_ID);
             c.setRequestProperty("Content-Type", "application/json");
-            byte[] body = new JSONObject().put("action", "remote").put("display_token", token).toString().getBytes(StandardCharsets.UTF_8);
+            byte[] body = new JSONObject().put("action", "remote").put("display_token", token).put("after_key", afterKey).toString().getBytes(StandardCharsets.UTF_8);
             c.setFixedLengthStreamingMode(body.length);
             try (OutputStream out = c.getOutputStream()) { out.write(body); }
             int code = c.getResponseCode();

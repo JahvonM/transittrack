@@ -109,6 +109,14 @@ public class TvBridgePlugin extends Plugin {
         call.resolve(r);
     }
 
+    // An airport board, full screen (one of the known ones; see TvBoards).
+    @PluginMethod
+    public void showBoard(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("opened", TvWebActivity.show(getActivity(), call.getString("board", "")));
+        call.resolve(r);
+    }
+
     // The TV's own settings (Wi-Fi, picture, sound, inputs).
     @PluginMethod
     public void openSettings(PluginCall call) {

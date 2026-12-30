@@ -16,7 +16,16 @@ export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar
 export const REMOTE_ORDER = ['briefing', 'fleet', 'calendar', 'pickups', 'flights', 'checkins', 'bookings', 'staff', 'drivers', 'clock', 'week', 'report', 'scoreboard', 'dispatch', 'maintenance', 'expiry', 'fuel', 'stock', 'timeoff', 'notices', 'notes', 'todo', 'cameras'];
 // One-off commands the screen carries out once: reload the page, or (in the
 // McSween TV app) come back to the front.
-export const REMOTE_COMMANDS = ['refresh', 'front', 'home', 'open_app'];
+export const REMOTE_COMMANDS = ['refresh', 'front', 'home', 'open_app', 'web'];
+// The airport boards the McSween TV app can show full screen (the same list as
+// the links in Admin → Office displays; the app holds the addresses itself).
+export const TV_BOARDS = ['fr24', 'flightaware', 'flightstats-arr', 'flightstats-dep'];
+// Playback and volume buttons the iPad remote can press on the TV.
+export const TV_KEYS = ['play_pause', 'previous', 'next', 'rewind', 'forward', 'volume_up', 'volume_down', 'mute'];
+export const KEY_TTL_MS = 15_000;
+export const KEYS_FAST_MS = 120_000;
+export const REMOTE_SLOW_MS = 4_000;
+export const REMOTE_FAST_MS = 1_000;
 export const REMOTE_COMMAND_TTL_MS = 2 * 60_000;
 
 export function stepLayout(d: any, dir: number) {
@@ -33,8 +42,27 @@ export function remoteCommand(d: any, now = Date.now()) {
   const at = Date.parse(c.at);
   if (!(at > now - REMOTE_COMMAND_TTL_MS) || at > now + 60_000) return null;
   if (c.name === 'open_app' && !APP_ID.test(c.app || '')) return null;
-  return { id: c.id, name: c.name, at: c.at, ...(c.name === 'open_app' ? { app: c.app } : {}) };
+  if (c.name === 'web' && !TV_BOARDS.includes(c.board)) return null;
+  return { id: c.id, name: c.name, at: c.at, ...(c.name === 'open_app' ? { app: c.app } : {}), ...(c.name === 'web' ? { board: c.board } : {}) };
 }
+
+// A button pressed on the iPad: kept (with the earlier ones, newest 12) so
+// quick presses are not lost, and the TV app checks every second for a while.
+export function queueKey(d: any, key: string, now = Date.now()) {
+  const keep = (Array.isArray(d?.remote_keys) ? d.remote_keys : []).filter((x: any) => Number.isFinite(x?.n) && TV_KEYS.includes(x?.k) && now - (x.t || 0) < KEY_TTL_MS);
+  const n = Math.max(now, ...keep.map((x: any) => x.n + 1));
+  return { remote_keys: [...keep, { n, k: key, t: now }].slice(-12), remote_fast_until: new Date(now + KEYS_FAST_MS).toISOString() };
+}
+
+// What the TV app has not done yet: presses newer than the last it carried out.
+export function remoteKeys(d: any, after: unknown, now = Date.now()) {
+  const done = Number.isFinite(Number(after)) ? Number(after) : 0;
+  return (Array.isArray(d?.remote_keys) ? d.remote_keys : [])
+    .filter((x: any) => Number.isFinite(x?.n) && x.n > done && TV_KEYS.includes(x?.k) && now - (x.t || 0) < KEY_TTL_MS)
+    .sort((a: any, b: any) => a.n - b.n).map((x: any) => ({ n: x.n, k: x.k }));
+}
+
+export const remoteWaitMs = (d: any, now = Date.now()) => (Date.parse(d?.remote_fast_until || '') > now ? REMOTE_FAST_MS : REMOTE_SLOW_MS);
 
 // The apps installed on a TV running the McSween TV app, as it reports them
 // (package and name only), so the iPad can open them on the TV.

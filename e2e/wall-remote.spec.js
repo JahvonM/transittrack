@@ -6,6 +6,8 @@ import { mockFleet } from "./helpers/fleetFixture.js";
 
 const SHOTS = process.env.SHOTS || "";
 const TOKEN = "a1".repeat(32);
+// The iPad Air (landscape) by default; the office iPad is a 9.7-inch (1024 x 768, or 768 x 1024 upright).
+const VIEW = { ipad: { width: 1024, height: 768 }, portrait: { width: 768, height: 1024 } }[process.env.WALL_VIEW || ""] || { width: 1180, height: 820 };
 test.use({ timezoneId: "America/Grenada", locale: "en-US" });
 
 function wallServer() {
@@ -42,6 +44,7 @@ function wallServer() {
       case "fuel_add": { const f = { id: `f${s.calls.length}`, bus: s.assign.buses.find((b) => b.id === body.vehicle_id).name, litres: Number(body.litres), cost: Number(body.cost), filled_at: new Date().toISOString() }; s.fuel = [f, ...s.fuel]; return { json: { ok: true, entry: f } }; }
       case "part_use": { const p = s.parts.find((x) => x.id === body.part_id); if (!p || body.qty > p.qty) return { status: 409, json: { error: `Only ${p?.qty ?? 0} in stock.` } }; p.qty -= body.qty; s.part_uses = [{ id: `u${s.calls.length}`, part: p.name, qty: body.qty, bus: s.assign.buses.find((b) => b.id === body.vehicle_id)?.name || "", note: body.note || "", at: new Date().toISOString() }, ...s.part_uses]; return { json: { ok: true } }; }
       case "part_use_undo": { const u = s.part_uses.find((x) => x.id === body.use_id); s.parts.find((x) => x.name === u.part).qty += u.qty; s.part_uses = s.part_uses.filter((x) => x !== u); return { json: { ok: true } }; }
+      case "tv_key": return { json: { ok: true } };
       case "show": d.layout = body.layout; d.rotate = false; return { json: { display: d } };
       case "command": if (body.command === "next") d.layout = "calendar"; return { json: { display: d } };
 
@@ -58,8 +61,11 @@ function wallServer() {
   return s;
 }
 
+// The bottom bar: Home, Screens, Remote and Office.
+const section = (page, name) => page.getByRole("tab", { name, exact: true }).click();
+
 async function open(page, server, { stored = true, failHeaderCalls = false } = {}) {
-  await page.setViewportSize({ width: 1180, height: 820 }); // iPad Air, landscape
+  await page.setViewportSize(VIEW);
   await mockFleet(page, { signedIn: false });
   await page.route("**/functions/v1/officeDisplay", async (route) => {
     const r = server.handle(route.request().postDataJSON());
@@ -114,13 +120,20 @@ test("tiles, take turns, a message, notes, alerts and screen off; no cameras or 
   await expect(page.getByRole("status", { name: "Alerts" })).toContainText("Service overdue: Bus 4");
   await expect(remote.getByRole("button", { name: /^Bus cameras/ })).toHaveCount(0);
   await expect(page.getByRole("navigation")).toHaveCount(0);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/wall-remote.png` });
+  if (SHOTS) {
+    for (const name of ["Home", "Screens", "Remote", "Office"]) {
+      await section(page, name);
+      await page.screenshot({ path: `${SHOTS}/wall-${name.toLowerCase()}.png` });
+    }
+    await section(page, "Home");
+  }
 
+  await section(page, "Screens");
   await remote.getByRole("button", { name: /^Pickups/ }).click();
   await expect(remote.getByRole("button", { name: /^Pickups/ })).toHaveAttribute("aria-pressed", "true");
   expect(server.calls.find((c) => c.action === "show")).toMatchObject({ layout: "pickups", remote_token: TOKEN });
 
-  await remote.getByRole("button", { name: "Take turns" }).click();
+  await remote.getByRole("button", { name: /Pick screens to show in turn/ }).click();
   const turns = remote.getByRole("group", { name: "Screens that take turns" });
   await turns.getByRole("button", { name: "Calendar" }).click();
   await turns.getByRole("button", { name: "Staff" }).click();
@@ -128,14 +141,17 @@ test("tiles, take turns, a message, notes, alerts and screen off; no cameras or 
   await turns.getByRole("button", { name: /^Take turns \(3\)/ }).click();
   expect(server.calls.find((c) => c.action === "rotation")).toMatchObject({ layouts: ["pickups", "calendar", "staff"], seconds: 120 });
 
-  await remote.getByRole("button", { name: "Message" }).click();
+  await section(page, "Remote");
+  await remote.getByRole("button", { name: /^Message/ }).click();
   await remote.getByLabel("Message to show big on Office TV").fill("Bus 4 is running 20 minutes late");
   await remote.getByRole("button", { name: "5 min", exact: true }).click();
-  await remote.getByRole("button", { name: "Show on the TV" }).click();
+  await remote.getByRole("button", { name: "Show on the TV", exact: true }).click();
+  await section(page, "Home");
   await expect(remote.getByText(/On the TV until .*Bus 4 is running 20 minutes late/)).toBeVisible();
   await remote.getByRole("button", { name: "Take it down" }).click();
   await expect(remote.getByText(/On the TV until/)).toHaveCount(0);
 
+  await section(page, "Office");
   const notes = page.getByRole("region", { name: "Notes and to-do" });
   await notes.getByLabel("New to-do").fill("Fuel bus 2");
   await notes.getByRole("button", { name: "Add", exact: true }).click();
@@ -144,6 +160,7 @@ test("tiles, take turns, a message, notes, alerts and screen off; no cameras or 
   await notes.getByRole("button", { name: "Delete: Fuel bus 2" }).click();
   await expect(notes.getByText("Fuel bus 2")).toHaveCount(0);
 
+  await section(page, "Home");
   await remote.getByRole("button", { name: "Screen off" }).click();
   await expect(remote.getByText("Office TV is turned off: it shows nothing.")).toBeVisible();
   await remote.getByRole("button", { name: "Turn screen on" }).click();
@@ -158,7 +175,7 @@ test("scenes: Opening, Busy day and Closing set the TV in one tap", async ({ pag
   const server = wallServer();
   await open(page, server);
   const scenes = page.getByRole("region", { name: "TV remote" }).getByRole("group", { name: "Scenes" });
-  await expect(scenes.getByRole("button")).toHaveText(["Opening", "Busy day", "Closing"]);
+  await expect(scenes.getByRole("button")).toHaveText([/^Opening/, /^Busy day/, /^Closing/]);
   await scenes.getByRole("button", { name: "Opening" }).click();
   await expect.poll(() => server.calls.find((c) => c.action === "show")?.layout).toBe("briefing");
   await scenes.getByRole("button", { name: "Busy day" }).click();
@@ -170,6 +187,7 @@ test("scenes: Opening, Busy day and Closing set the TV in one tap", async ({ pag
 test("mark a part as used on a bus from the wall iPad, and undo a mistake", async ({ page }) => {
   const server = wallServer();
   await open(page, server);
+  await section(page, "Office");
   const office = page.getByRole("region", { name: "Office" });
   await office.getByRole("tab", { name: "Parts" }).click();
   await office.getByLabel("Find the part").fill("brake");
@@ -198,6 +216,7 @@ test("outside office hours it says when the TV comes back; removed, it asks to p
   await remote.getByRole("button", { name: "Turn screen on" }).click();
   await expect(remote.getByText(/is off outside office hours/)).toHaveCount(0);
   expect(server.calls.find((c) => c.action === "blank")).toMatchObject({ blanked: false });
+  await section(page, "Screens");
   server.ended = true;
   await remote.getByRole("button", { name: /^Calendar/ }).click();
   await expect(page.getByRole("heading", { name: "This iPad is no longer the TV remote" })).toBeVisible();
@@ -212,6 +231,7 @@ test("late bus with a call button, jobs (assign and done), buses, a message to t
   const late = page.getByRole("region", { name: "Late buses" });
   await expect(late).toContainText("Bus 1 is 20 min late for Airport pickup at Airport");
   await expect(late.getByRole("link", { name: "Call Kevin" })).toHaveAttribute("href", "tel:+14735550101");
+  await section(page, "Office");
   const office = page.getByRole("region", { name: "Office" });
 
   await office.getByRole("tab", { name: /^Jobs/ }).click();
@@ -260,7 +280,8 @@ test("welcome a visitor from the message panel", async ({ page }) => {
   const server = wallServer();
   await open(page, server);
   const remote = page.getByRole("region", { name: "TV remote" });
-  await remote.getByRole("button", { name: "Message" }).click();
+  await section(page, "Remote");
+  await remote.getByRole("button", { name: /^Message/ }).click();
   await remote.getByRole("button", { name: "Welcome a visitor" }).click();
   await remote.getByLabel("Who to welcome on Office TV").fill("The Coyaba Resort team");
   await remote.getByRole("button", { name: "Show the welcome" }).click();
@@ -272,16 +293,41 @@ test("open an app on the TV and play YouTube from a link", async ({ page }) => {
   server.display.tv_apps = [{ package: "com.google.android.youtube.tv", label: "YouTube" }, { package: "com.spotify.tv.android", label: "Spotify" }, { package: "org.videolan.vlc", label: "VLC" }];
   await open(page, server);
   const remote = page.getByRole("region", { name: "TV remote" });
+  await section(page, "Remote");
   const apps = remote.getByRole("group", { name: "Apps on the TV" });
   await expect(apps.getByRole("button")).toHaveText(["YouTube", "Spotify", "VLC"]);
   await apps.getByRole("button", { name: "Spotify" }).click();
   expect(server.calls.find((c) => c.action === "command" && c.command === "open_app")).toMatchObject({ app: "com.spotify.tv.android" });
-  await remote.getByRole("button", { name: "YouTube", exact: true, expanded: false }).click();
+  await remote.getByRole("button", { name: /^YouTube link/ }).click();
   await remote.getByLabel("YouTube link: a song, a playlist or a video").fill("https://youtu.be/dQw4w9WgXcQ");
   await remote.getByRole("button", { name: "1 hour" }).click();
   await remote.getByRole("button", { name: "Play on the TV" }).click();
   expect(server.calls.find((c) => c.action === "video")).toMatchObject({ url: "https://youtu.be/dQw4w9WgXcQ", hours: 1 });
+  await section(page, "Home");
   await expect(remote.getByText(/YouTube is playing on the TV until/)).toBeVisible();
   await remote.getByRole("button", { name: "Stop the video" }).click();
   await expect(remote.getByText(/YouTube is playing on the TV until/)).toHaveCount(0);
+});
+
+test("the playback pad presses play, skip, seek and volume on the TV", async ({ page }) => {
+  const server = wallServer();
+  await open(page, server);
+  await section(page, "Remote");
+  const play = page.getByRole("region", { name: "TV remote" }).getByRole("region", { name: "Playback" });
+  const keys = () => server.calls.filter((c) => c.action === "tv_key").map((c) => c.key);
+  for (const name of ["Play or pause", "Next", "Previous", "Rewind", "Fast-forward", "Volume up", "Volume up", "Volume down", "Mute"]) await play.getByRole("button", { name, exact: true }).click();
+  await expect.poll(keys).toEqual(["play_pause", "next", "previous", "rewind", "forward", "volume_up", "volume_up", "volume_down", "mute"]);
+  // Pressing never locks the pad and never opens a pop-up.
+  await expect(play.getByRole("button", { name: "Volume up" })).toBeEnabled();
+  expect(server.calls.every((c) => c.remote_token === TOKEN)).toBe(true);
+});
+
+test("an airport board goes on the TV full screen", async ({ page }) => {
+  const server = wallServer();
+  await open(page, server);
+  await section(page, "Remote");
+  const boards = page.getByRole("region", { name: "TV remote" }).getByRole("group", { name: "Airport boards on the TV" });
+  await expect(boards.getByRole("button")).toHaveCount(4);
+  await boards.getByRole("button", { name: /^Flightradar24/ }).click();
+  expect(server.calls.find((c) => c.action === "command")).toMatchObject({ command: "web", board: "fr24" });
 });

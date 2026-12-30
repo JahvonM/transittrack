@@ -4,7 +4,8 @@ import { base44 } from "@/api/base44Client";
 import { functionAddress } from "@/api/backend.supabase";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
-import TvRemote, { TILES } from "@/components/admin/displays/TvRemote";
+import { TILES } from "@/components/admin/displays/TvRemote";
+import HomeRemote from "@/components/admin/displays/HomeRemote";
 import NotesPanel from "@/components/admin/displays/NotesPanel";
 import { BusesPanel, FuelPanel, JobsPanel, LateBanner, MessageDriversPanel, PartsPanel } from "@/components/admin/displays/WallPanels";
 import { bannerItems } from "@/lib/officeDisplay";
@@ -201,6 +202,16 @@ function WallScreen({ token, onEnded }) {
     } finally { setBusy(false); }
   };
 
+  // The playback pad's buttons: no waiting for the last one, no pop-up, so
+  // quick presses (volume) all get through.
+  const press = async (key) => {
+    try { await api("tv_key", { key }); }
+    catch (e) {
+      if (statusOf(e) === 401) { setEnded(true); return; }
+      toast({ title: "Couldn't press that", description: errorText(e, "Try again."), variant: "destructive" });
+    }
+  };
+
   if (ended) {
     return (
       <main className="grid min-h-[100dvh] place-items-center p-8 text-center">
@@ -249,18 +260,18 @@ function WallScreen({ token, onEnded }) {
           ))}
         </div>
       )}
-      <div className="grid flex-1 gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        <TvRemote wall displays={[d]} busyId={busy ? d.id : ""}
+      <section aria-label="TV remote" className="flex min-h-0 flex-1 flex-col">
+        <HomeRemote d={d} busy={busy} onKey={press}
           onShow={(x, layout) => send("show", { layout }, { title: layout === "auto" ? "Following the timetable" : `Showing ${LABELS[layout] || layout}` })}
-          onCommand={(x, command, extra = {}) => send("command", { command, ...(extra.app ? { app: extra.app } : {}) }, {
-            title: { next: "Next screen", previous: "Previous screen", refresh: "Refreshing the TV", front: "Bringing McSween TV to the front", home: "Going to the TV's home screen", open_app: `Opening ${extra.label || "the app"} on the TV` }[command] || "Done",
+          onCommand={(x, command, extra = {}) => send("command", { command, ...(extra.app ? { app: extra.app } : {}), ...(extra.board ? { board: extra.board } : {}) }, {
+            title: { next: "Next screen", previous: "Previous screen", refresh: "Refreshing the TV", front: "Bringing McSween TV to the front", home: "Going to the TV's home screen", open_app: `Opening ${extra.label || "the app"} on the TV`, web: `Showing ${extra.label || "the airport board"} on the TV` }[command] || "Done",
           })}
           onVideo={(x, opts) => send("video", opts, { title: opts.clear ? "Video stopped" : "Playing on the TV" })}
           onBlank={(x, blanked) => send("blank", { blanked }, { title: blanked ? "Screen turned off" : "Screen turned on" })}
           onRotation={(x, opts) => send("rotation", opts, { title: opts.on === false ? "Stopped taking turns" : "Taking turns", description: opts.layouts ? opts.layouts.map((l) => LABELS[l] || l).join(", ") : undefined })}
           onMessage={(x, opts) => send("message", opts, { title: opts.clear ? "Message taken down" : "Message on the TV", description: opts.text })}
-        />
-        <section aria-label="Office" className="flex min-h-0 flex-col rounded-2xl border border-border bg-card p-4">
+          office={
+        <section aria-label="Office" className="flex min-h-0 flex-col rounded-3xl border border-border bg-card p-4">
           <div role="tablist" aria-label="Office" className="mb-3 flex flex-wrap gap-2">
             {TABS.map(([k, label]) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
@@ -295,7 +306,9 @@ function WallScreen({ token, onEnded }) {
             )}
           </div>
         </section>
-      </div>
+          }
+        />
+      </section>
     </main>
   );
 }

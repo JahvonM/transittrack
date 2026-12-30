@@ -510,7 +510,7 @@ describe('the iPad remote and the McSween TV app', () => {
     const small = await call({action: 'remote', display_token: token}, null);
     expect(small.status).toBe(200);
     expect(small.body.command.id).toBe(sent.id);
-    expect(Object.keys(small.body).sort()).toEqual(['blanked', 'command', 'next_remote_ms']);
+    expect(Object.keys(small.body).sort()).toEqual(['blanked', 'command', 'keys', 'next_remote_ms']);
     vi.setSystemTime(NOW + 3 * MIN);
     expect((await call({action: 'remote', display_token: token}, null)).body.command).toBeNull();
     expect((await feed(token)).body.display.remote_command).toBeNull();
@@ -593,6 +593,15 @@ describe('nudging a screen to check now (live channel)', () => {
     await openWindow(d.id);
     expect((await call({action: 'command', display_id: d.id, command: 'refresh'}, 'admin-1')).status).toBe(200);
     expect(row(d.id).remote_command).toMatchObject({name: 'refresh'});
+  });
+
+  it('an airport board goes on the TV only if it is one of ours', async () => {
+    const d = await addDisplay();
+    const token = await openWindow(d.id);
+    expect((await call({action: 'command', display_id: d.id, command: 'web', board: 'https://evil.example'}, 'admin-1')).status).toBe(400);
+    expect((await call({action: 'command', display_id: d.id, command: 'web'}, 'admin-1')).status).toBe(400);
+    expect((await call({action: 'command', display_id: d.id, command: 'web', board: 'fr24'}, 'admin-1')).status).toBe(200);
+    expect((await call({action: 'remote', display_token: token}, null)).body.command).toMatchObject({name: 'web', board: 'fr24'});
   });
 
   it('the TV app asks every 4 s while in the background', async () => {
@@ -858,6 +867,30 @@ describe('office tools from the wall iPad', () => {
     const screen = await openWindow(d.id);
     const f = (await feed(screen)).body;
     expect(f.dates).toEqual([expect.objectContaining({date: '2026-11-03', text: "Dana's birthday", kind: 'event', yearly: true})]);
+  });
+
+  it('playback buttons from the wall iPad: only known ones, in order, once each, for a short while, and the TV app checks every second meanwhile', async () => {
+    const d = await addDisplay();
+    const wallToken = await pairWall(d);
+    const token = await openWindow(d.id);
+    expect((await wall(wallToken, {action: 'tv_key', key: 'format_disk'})).status).toBe(400);
+    expect((await wall(wallToken, {action: 'tv_key'})).status).toBe(400);
+    expect((await call({action: 'remote', display_token: token}, null)).body.keys).toEqual([]);
+    for (const key of ['volume_up', 'play_pause', 'next']) expect((await wall(wallToken, {action: 'tv_key', key})).status).toBe(200);
+    const all = (await call({action: 'remote', display_token: token}, null)).body;
+    expect(all.keys.map((k) => k.k)).toEqual(['volume_up', 'play_pause', 'next']);
+    expect(all.next_remote_ms).toBe(1000);
+    // Only what the TV app has not done yet.
+    const after = all.keys[1].n;
+    expect((await call({action: 'remote', display_token: token, after_key: after}, null)).body.keys.map((k) => k.k)).toEqual(['next']);
+    expect((await call({action: 'remote', display_token: token, after_key: 'x'}, null)).body.keys).toHaveLength(3);
+    // Old presses are dropped, and the fast checks stop after a couple of minutes.
+    vi.setSystemTime(NOW + 20 * 1000);
+    expect((await call({action: 'remote', display_token: token}, null)).body.keys).toEqual([]);
+    vi.setSystemTime(NOW + 3 * MIN);
+    expect((await call({action: 'remote', display_token: token}, null)).body.next_remote_ms).toBe(4000);
+    // A display credential can't press them.
+    expect((await call({action: 'tv_key', key: 'mute', display_token: token}, null)).status).toBeGreaterThanOrEqual(400);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { briefingEmail, briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, cleanPartUse, feedScoreboard, feedStock, feedTimeOff, feedWeek, lateJobs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
+import { briefingEmail, briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, cleanPartUse, feedScoreboard, feedStock, feedTimeOff, feedWeek, lateJobs, queueKey, remoteCommand, remoteKeys, remoteWaitMs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
 
 // Monday 21 December 2026, 11:00 in Grenada (UTC-4).
 const NOW = Date.parse("2026-12-21T15:00:00Z");
@@ -241,5 +241,32 @@ describe("marking a part used", () => {
     for (const qty of [0, -1, 1.5, "x", 1000]) fails(() => cleanPartUse({ qty }, part, buses, NOW), 400);
     fails(() => cleanPartUse({ qty: 6 }, part, buses, NOW), 409);
     fails(() => cleanPartUse({ qty: 1 }, { ...part, quantity_in_stock: 0 }, buses, NOW), 409);
+  });
+});
+
+describe("the iPad remote's playback buttons and airport boards", () => {
+  const now = Date.parse("2026-12-30T12:00:00Z");
+  it("queues buttons in order, keeps twelve, and asks the TV to check every second for a while", () => {
+    let d = {};
+    for (let i = 0; i < 14; i += 1) d = { ...d, ...queueKey(d, i % 2 ? "volume_up" : "volume_down", now + i) };
+    expect(d.remote_keys).toHaveLength(12);
+    expect(d.remote_keys.map((k) => k.n)).toEqual([...d.remote_keys.map((k) => k.n)].sort((a, b) => a - b));
+    expect(new Set(d.remote_keys.map((k) => k.n)).size).toBe(12);
+    expect(remoteWaitMs(d, now + 100)).toBe(1000);
+    expect(remoteWaitMs(d, now + 3 * 60_000)).toBe(4000);
+    expect(remoteWaitMs({}, now)).toBe(4000);
+  });
+  it("hands over only new, known, recent buttons", () => {
+    const d = { remote_keys: [{ n: 1, k: "mute", t: now - 60_000 }, { n: 2, k: "reboot", t: now }, { n: 3, k: "next", t: now }, { n: 4, k: "play_pause", t: now }] };
+    expect(remoteKeys(d, 0, now)).toEqual([{ n: 3, k: "next" }, { n: 4, k: "play_pause" }]);
+    expect(remoteKeys(d, 3, now)).toEqual([{ n: 4, k: "play_pause" }]);
+    expect(remoteKeys(d, "junk", now).map((k) => k.n)).toEqual([3, 4]);
+    expect(remoteKeys({}, 0, now)).toEqual([]);
+  });
+  it("shows an airport board only if it is one of ours", () => {
+    const at = new Date(now).toISOString();
+    expect(remoteCommand({ remote_command: { id: "a", name: "web", board: "fr24", at } }, now)).toEqual({ id: "a", name: "web", at, board: "fr24" });
+    expect(remoteCommand({ remote_command: { id: "a", name: "web", board: "https://evil.example", at } }, now)).toBeNull();
+    expect(remoteCommand({ remote_command: { id: "a", name: "web", at } }, now)).toBeNull();
   });
 });

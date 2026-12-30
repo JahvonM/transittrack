@@ -12,7 +12,7 @@ import {
   NOTES_MAX_PER_KIND, NOTE_KINDS, pokeChannel, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
   feedAlerts, feedBookings, feedTimeOff, feedStaff, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
   publicDisplay, randomToken, sha256Hex, asleep, cleanMessage, ROTATABLE, feedPickups,
-  feedCheckins, upcomingDates, feedExpiry, feedWeek, feedScoreboard, feedFuel, feedStock, feedBriefing, cleanFuel, cleanPartUse, lateJobs,
+  feedCheckins, upcomingDates, feedExpiry, feedWeek, feedScoreboard, feedFuel, feedStock, feedBriefing, cleanFuel, cleanPartUse, lateJobs, queueKey, remoteKeys, remoteWaitMs, TV_BOARDS, TV_KEYS,
   cleanTvApps, cleanVideo, APP_ID,
 } from '../../shared/officeDisplay.ts';
 
@@ -41,10 +41,10 @@ const MAX_DISPLAYS = 20;
 const ONLINE_MS = 2 * 60_000;
 const SEEN_WRITE_MS = 45_000;
 const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show', 'command', 'rotation', 'message', 'video', 'notes_list', 'notes_add', 'notes_update', 'notes_delete', 'remote_pair_approve', 'remote_revoke',
-  'drivers_message', 'job_assign', 'job_done', 'fuel_add', 'part_use', 'part_use_undo'];
+  'drivers_message', 'job_assign', 'job_done', 'fuel_add', 'part_use', 'part_use_undo', 'tv_key'];
 // What the wall iPad remote may do, for its own screen only. No cameras, no settings.
 const WALL_ACTIONS = ['wall_state', 'show', 'command', 'blank', 'rotation', 'message', 'video', 'notes_add', 'notes_update', 'notes_delete',
-  'drivers_message', 'job_assign', 'job_done', 'fuel_add', 'part_use', 'part_use_undo'];
+  'drivers_message', 'job_assign', 'job_done', 'fuel_add', 'part_use', 'part_use_undo', 'tv_key'];
 // A wall remote stays paired 90 days from its last use.
 const WALL_TTL_MS = 90 * 24 * 60 * 60_000;
 const DISPLAY_ACTIONS = ['feed', 'remote', 'tv_apps', 'camera_status', 'camera_viewer', 'camera_answer', 'camera_end'];
@@ -360,7 +360,7 @@ export default async function (req: Request) {
       }
       // The McSween TV app checks this small call in the background, so the
       // iPad's "Show on TV" can bring it back to the front (src/tv in android/).
-      if (action === 'remote') return json({ command: remoteCommand(d, now), blanked: !!d.blanked, next_remote_ms: 4_000 });
+      if (action === 'remote') return json({ command: remoteCommand(d, now), keys: remoteKeys(d, body.after_key, now), blanked: !!d.blanked, next_remote_ms: remoteWaitMs(d, now) });
       // The McSween TV app says which apps the TV has (package and name), so
       // the iPad can offer "Open YouTube". Written only when the list changes.
       if (action === 'tv_apps') {
@@ -701,6 +701,14 @@ export default async function (req: Request) {
       await audit(admin, `Fuel logged · ${entry.vehicle_name}: ${entry.litres} L`, entry.vehicle_id);
       return json({ ok: true, entry: { id: created?.id, bus: entry.vehicle_name, litres: entry.litres, cost: entry.cost, odometer: entry.odometer, filled_at: entry.filled_at } });
     }
+    // Playback and volume buttons: the McSween TV app presses them on the TV.
+    if (action === 'tv_key') {
+      const key = String(body.key || '');
+      if (!TV_KEYS.includes(key)) fail(400, 'Choose a playback or volume button.');
+      const patch = queueKey(d, key, now);
+      await adb.OfficeDisplay.update(d.id, patch);
+      return json({ ok: true });
+    }
     // A part used from the shelf: comes off the stock and is written down with the bus.
     const scopedPart = async (id: unknown) => {
       const key = idOf(id);
@@ -843,10 +851,13 @@ export default async function (req: Request) {
       // Open an app: only one the TV said it has.
       const app = command === 'open_app' ? String(body.app || '') : '';
       if (command === 'open_app' && !(APP_ID.test(app) && cleanTvApps(d.tv_apps).some((a: any) => a.package === app))) fail(400, "That app isn't on this TV.");
-      const remote_command = { id: crypto.randomUUID(), name: command, at: iso(now), ...(app ? { app } : {}) };
+      // Show an airport board full screen: only one of the boards we know.
+      const board = command === 'web' ? String(body.board || '') : '';
+      if (command === 'web' && !TV_BOARDS.includes(board)) fail(400, 'Choose one of the airport boards.');
+      const remote_command = { id: crypto.randomUUID(), name: command, at: iso(now), ...(app ? { app } : {}), ...(board ? { board } : {}) };
       await adb.OfficeDisplay.update(d.id, { remote_command });
       const appName = app ? cleanTvApps(d.tv_apps).find((a: any) => a.package === app)?.label : '';
-      await audit(admin, `Office display ${command === 'front' ? 'brought to the front' : command === 'home' ? "sent to the TV's home screen" : command === 'open_app' ? `opened ${appName}` : 'refreshed'} · ${d.name}`, d.id);
+      await audit(admin, `Office display ${command === 'front' ? 'brought to the front' : command === 'home' ? "sent to the TV's home screen" : command === 'open_app' ? `opened ${appName}` : command === 'web' ? `showed the ${board} airport board` : 'refreshed'} · ${d.name}`, d.id);
       return json({ display: await view({ ...d, remote_command }) });
     }
     if (action === 'revoke') {
