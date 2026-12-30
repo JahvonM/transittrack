@@ -1,4 +1,5 @@
 import { emailWithPolicy } from './notificationPolicy.ts';
+import { brandEmail, emailBrandFor } from './emailBrand.ts';
 
 // Emails to a person about their own account, card and requests: welcome,
 // sign-up day setup link, password changed, request replies and card changes.
@@ -281,9 +282,12 @@ export async function sendAccountEmail(base44: any, key: string, to: unknown, em
   const address = deliverableEmail(to);
   if (!address || !email) return { sent: 0, failed: 0, skipped: 1, results: [] };
   try {
+    // In the look of the operator the hotel or person belongs to (emailBrand.ts).
+    const brand = await emailBrandFor(base44, { companyId, email: address });
+    const branded = brandEmail(email, brand);
     return await emailWithPolicy(base44, key, [{ email: address }],
-      () => base44.asServiceRole.integrations.Core.SendEmail({ to: address, subject: email.subject, body: email.body, from_name: 'McSween Transport' }),
-      { title: email.subject, companyId });
+      () => base44.asServiceRole.integrations.Core.SendEmail({ to: address, subject: branded.subject, body: branded.body, from_name: brand.name }),
+      { title: branded.subject, companyId });
   } catch {
     return { sent: 0, failed: 1, skipped: 0, results: [] };
   }

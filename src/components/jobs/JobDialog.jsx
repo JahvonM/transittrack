@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
+import CustomFieldInputs from "@/components/CustomFieldInputs";
+import { useOperator } from "@/hooks/useOperator";
+import { cleanCustomValues, fieldsFor, missingRequired } from "../../../base44/shared/customFields.ts";
 import { AlertTriangle, ArrowDown, ArrowLeftRight, ArrowUp, Copy, Plus, Trash2, XCircle } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
@@ -64,6 +67,7 @@ function blankForm(day, job, draft, preset) {
       pickup: placeOf(job, "pickup"), dropoff: placeOf(job, "dropoff"), stops: (job.stops || []).map((s) => ({ ...s })),
       guests: job.guests ?? "", luggage: job.luggage ?? "", passenger_name: job.passenger_name || "", passenger_phone: job.passenger_phone || "",
       notes: job.notes || "", price: job.price ?? "", currency: job.currency || "XCD", shared: job.shared_with_company === true,
+      custom: { ...(job.custom_values || {}) },
     };
   }
   const start = day ? `${day}T09:00` : "";
@@ -71,7 +75,7 @@ function blankForm(day, job, draft, preset) {
     job_type: "airport_pickup", client_id: "", vehicle_id: "", start, startTouched: false,
     end: start ? addMinutesToInput(start, defaultMinutes("airport_pickup")) : "", endTouched: false,
     flight_number: "", flight_time: "", pickup: null, dropoff: null, stops: [], guests: "", luggage: "",
-    passenger_name: "", passenger_phone: "", notes: "", price: "", currency: "XCD", shared: false,
+    passenger_name: "", passenger_phone: "", notes: "", price: "", currency: "XCD", shared: false, custom: {},
   };
 }
 
@@ -82,6 +86,8 @@ function blankForm(day, job, draft, preset) {
 export default function JobDialog({ open, onOpenChange, job, draft = null, preset = null, day, vehicles = [], places = [], clients = [], trips = [], onSaved, onStartNew, onPlaceSaved, onClientSaved }) {
   const { toast } = useToast();
   const [form, setForm] = useState(() => blankForm(day, job, draft, preset));
+  // The office's own job fields (Admin → Settings → Your own fields).
+  const customFields = useOperator().custom_fields;
   const [repeat, setRepeat] = useState(NO_REPEAT);
   const [saving, setSaving] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -151,6 +157,7 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, prese
   const endIso = fromLocalInput(form.end);
   const tour = form.job_type === "hotel_tour";
   const clashes = findClashes({ id: job?.id, vehicle_id: form.vehicle_id, job_type: form.job_type, scheduled_time: scheduled, end_time: endIso }, trips);
+  const missingCustom = missingRequired(customFields, "job", form.custom);
   const problems = [
     !scheduled && "the pickup time",
     !form.pickup && "the pickup place",
@@ -158,6 +165,7 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, prese
     !companyId && "a bus",
     endIso && scheduled && Date.parse(endIso) <= Date.parse(scheduled) && "a finish time after the pickup",
     tour && form.stops.length === 0 && "at least one tour stop",
+    ...missingCustom,
   ].filter(Boolean);
   const locked = job && ["completed", "cancelled"].includes(job.status);
 
@@ -213,6 +221,7 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, prese
         price: form.price === "" ? null : Number(form.price), currency: form.currency,
         // Shown in the bus company's portal, with the bus while the job is under way.
         shared_with_company: !!(form.shared && companyId),
+        ...(fieldsFor(customFields, "job").length || job?.custom_values ? { custom_values: cleanCustomValues(customFields, "job", form.custom, job?.custom_values) } : {}),
       };
       const saved = job ? await base44.entities.Trip.update(job.id, data) : await base44.entities.Trip.create({ ...data, status: "scheduled" });
       // Your own change doesn't pop up for you (Admin notices).
@@ -448,6 +457,7 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, prese
             <Label htmlFor="job-notes">Notes for the driver</Label>
             <Textarea id="job-notes" value={form.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="e.g. Hold a sign with the guest's name; child seat needed" maxLength={2000} rows={2} />
           </div>
+          <CustomFieldInputs fields={customFields} place="job" values={form.custom || {}} onChange={(custom) => set({ custom })} idPrefix="job-cf" />
           {canRepeat && (
             <RepeatSection value={repeat} onChange={setRepeat} firstDay={firstDay} base={repeatBase} trips={trips} busName={vehicle?.name} />
           )}

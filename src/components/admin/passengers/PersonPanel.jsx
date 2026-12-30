@@ -5,9 +5,11 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusChip } from "@/components/admin/kit";
-import { BellOff, Bus, ClipboardList, Clock, IdCard, ImageIcon, LogIn, LogOut, MapPin, MessageCircle, Pencil, Trash2 } from "lucide-react";
+import { BellOff, Bus, ClipboardList, ListPlus, Clock, IdCard, ImageIcon, LogIn, LogOut, MapPin, MessageCircle, Pencil, Trash2 } from "lucide-react";
 import { cardArtwork, DEFAULT_CARD_DESIGN } from "@/lib/cardArtwork";
 import ListSkeleton from "@/components/ListSkeleton";
+import { useOperator } from "@/hooks/useOperator";
+import { customValueText, fieldsFor } from "../../../../base44/shared/customFields.ts";
 import { BusLink, CardProgrammer, CardStateChip, CardStopButtons, initials, useCardStops } from "@/components/admin/cardIssuing";
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—");
@@ -54,6 +56,7 @@ export default function PersonPanel({
   const [boardings, setBoardings] = useState(null);
   const key = person?.key || "";
   const passenger = person?.type === "staff";
+  const passengerFields = fieldsFor(useOperator({ enabled: !!canEdit }).custom_fields, "passenger");
   useEffect(() => {
     if (!open || !key || !passenger) return undefined;
     let live = true;
@@ -93,6 +96,16 @@ export default function PersonPanel({
             {canEdit && passenger && <Button size="sm" variant="ghost" className="text-danger hover:text-danger" onClick={() => onRemove(person)} disabled={busy} aria-label={`Remove ${person.name}`}><Trash2 className="h-4 w-4" /> Remove</Button>}
           </div>
         </SheetHeader>
+
+        {passengerFields.length > 0 && person.contact_id && (
+          <Section icon={ListPlus} title="Your own fields">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-body-sm">
+              {passengerFields.map((f) => (
+                <React.Fragment key={f.id}><dt className="text-muted-foreground">{f.label}</dt><dd className="truncate">{customValueText(f, person.custom_values?.[f.id]) || "—"}</dd></React.Fragment>
+              ))}
+            </dl>
+          </Section>
+        )}
 
         {passenger && (
           <Section icon={Bus} title="Company, bus and pickup">

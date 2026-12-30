@@ -376,6 +376,7 @@ Table `company` · read and changed through entityAccess.
 | `report_email` | text | Where the hotel's monthly staff transport report goes on the 1st (functions hotelReports). Set in Staff schedule → Monthly report. Not sent to the browser. |
 | `report_auto` | boolean | Send last month's report to report_email on the 1st of each month. Not sent to the browser. |
 | `report_sent_month` | text | The last month ('YYYY-MM') whose report was emailed by itself, so each month goes once. Not sent to the browser. |
+| `staff_home` | jsonb (list) | The cards on this company's staff app home, in order, each {id, hidden} (shared/staffHome.ts). Empty = the default. Not sent to the browser. |
 | `signup_approval` | boolean | Every sign-up on the hotel's iPads waits for the desk to approve it. Not sent to the browser. |
 | `name` | text | Required. |
 | `logo_url` | text |  |
@@ -430,6 +431,7 @@ Table `contact` · belongs to a company through `vehicle_id`, then `company_id` 
 
 | Field | Type | Notes |
 |---|---|---|
+| `custom_values` | jsonb | This passenger's answers to the operator's custom fields, by field id (shared/customFields.ts). |
 | `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `name` | text | Required. |
 | `phone` | text |  |
@@ -1811,6 +1813,8 @@ Table `transport_operator` · server functions only.
 | `accent_color` | text | The operator's colour ('#rrggbb'), the default accent in the admin, staff, driver and passenger apps for its people (always theirs while app_theme is set). '' = the app's own. |
 | `app_theme` | text | The operator's whole-app theme for its people: 'sea', 'midnight', 'daylight' or 'sand' (shared/dashboardLayout.ts APP_THEMES), with its colour on top. '' = each person picks their own light/dark mode and colour in Account → Appearance. |
 | `banner_url` | text | The operator's picture (https link to an uploaded image): the admin dashboard's banner, the staff app's home card and the driver phone's Today. |
+| `custom_fields` | jsonb (list) | This operator's own fields on jobs and passengers: {id, label, type, place, required, options} (shared/customFields.ts). |
+| `email_footer` | text | One line added under every account email this operator's people and hotels get (shared/emailBrand.ts), e.g. the office phone number. |
 | `dashboard` | jsonb | The office's admin dashboard layout: { sections: [{ id, hidden, wide }], links: [admin tab ids] } (shared/dashboardLayout.ts). |
 | `is_default` | boolean | McSween Transport, the platform owner: every record that existed before operators belongs to it, and a record falls back to it when nothing else names an operator. Default `false`. |
 | `status` | text | One of: `active`, `suspended`, `closed`. Default `"active"`. |
@@ -1837,6 +1841,7 @@ Table `trip` · belongs to a company through `vehicle_id`, then `company_id` · 
 
 | Field | Type | Notes |
 |---|---|---|
+| `custom_values` | jsonb | This job's answers to the operator's custom fields, by field id (shared/customFields.ts). |
 | `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. Not sent to the browser. |
 | `hidden_at` | timestamptz | When an administrator hid this from the admin lists (the record is kept). Empty: shown. Not sent to the browser. |
 | `vehicle_id` | text | → Vehicle. |

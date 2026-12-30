@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, GripVertical, ImagePlus, RotateCcw, Trash2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/use-toast";
 import { Segmented } from "@/components/admin/kit";
@@ -29,6 +30,7 @@ export default function CustomiseDashboard({ layout, mine, myBanner = "", operat
   const [links, setLinks] = useState(() => [...(layout.links || DEFAULT_LINKS)]);
   const [accent, setAccent] = useState(operator?.accent_color || "");
   const [theme, setTheme] = useState(operator?.app_theme || "");
+  const [emailFooter, setEmailFooter] = useState(operator?.email_footer || "");
   const [banner, setBanner] = useState(myBanner || operator?.banner_url || "");
   const office = operator?.name || "your office";
   const [busy, setBusy] = useState("");
@@ -125,6 +127,15 @@ export default function CustomiseDashboard({ layout, mine, myBanner = "", operat
             <div className="flex justify-end gap-2 border-t pt-3">
               <Button variant="ghost" onClick={onClose}>Cancel</Button>
               <Button disabled={!!busy} onClick={() => run("look", { action: "save_look", accent_color: accent, app_theme: theme }, `Theme and colour saved for everyone in ${office}`)}>{busy === "look" ? "Saving…" : "Save theme and colour"}</Button>
+            </div>
+          </section>}
+          {canEditLook && <section className="space-y-2" aria-label="Emails">
+            <h3 className="font-semibold">Emails</h3>
+            <p className="text-body-sm text-muted-foreground">Welcome emails, invitations, card and ride changes and hotel reports go out with {office}'s name, logo and colour. Add a line for the bottom of each one, such as your office phone number.</p>
+            <label htmlFor="email-footer" className="text-body-sm font-medium">Email footer line</label>
+            <Input id="email-footer" maxLength={200} value={emailFooter} placeholder="Office: 473 444 0000" onChange={(e) => setEmailFooter(e.target.value)} />
+            <div className="flex justify-end">
+              <Button variant="outline" disabled={!!busy || emailFooter === (operator?.email_footer || "")} onClick={() => run("footer", { action: "save_look", email_footer: emailFooter }, "Email footer saved")}>{busy === "footer" ? "Saving…" : "Save footer"}</Button>
             </div>
           </section>}
           <section className="space-y-2" aria-label="Dashboard picture">

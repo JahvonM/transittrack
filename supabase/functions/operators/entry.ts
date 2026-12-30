@@ -5,6 +5,7 @@ import { ACCESS_ROLES, accessGivenEmail, sendAccountEmail } from '../_shared/acc
 import { billingState, grenadaToday, isDay, monthStart, paidUntilAfter } from '../_shared/operatorBilling.ts';
 import { cleanAccent, cleanDashboard, cleanPicture, cleanTheme } from '../_shared/dashboardLayout.ts';
 import { ownerCodeIsSet, requireOwnerCode, setOwnerCode } from '../_shared/ownerCode.ts';
+import { cleanCustomFields } from '../_shared/customFields.ts';
 
 // Transport operators (docs/operators.md), Admin → Transport operators.
 //
@@ -20,7 +21,8 @@ import { ownerCodeIsSet, requireOwnerCode, setOwnerCode } from '../_shared/owner
 //                              main admins: look at another operator, with
 //                              the removal code every time ('' = back to
 //                              their own, which never asks)
-//   save_look { accent_color, app_theme, banner_url, dashboard }
+//   save_look { accent_color, app_theme, banner_url, dashboard, email_footer }
+//   save_fields { fields }: the operator's own fields on jobs and passengers
 //                              an admin of the operator (or a main admin
 //                              looking at it): its colour, whole-app theme,
 //                              dashboard picture and the office's dashboard
@@ -78,6 +80,7 @@ const publicOperator = (o: any) => o ? { id: o.id, name: o.name || '', slug: o.s
 const brandOf = (o: any) => o ? {
   id: o.id, name: o.name || '', logo_url: o.logo_url || '', status: o.status || 'active', is_default: o.is_default === true,
   accent_color: o.accent_color || '', app_theme: o.app_theme || '', banner_url: o.banner_url || '', dashboard: cleanDashboard(o.dashboard),
+  email_footer: o.email_footer || '',
 } : null;
 // What main admins see of an operator's billing.
 const billingOf = (o: any, today: string) => ({
@@ -125,6 +128,7 @@ export default async function (req: Request) {
       const result: any = { operator: brandOf(mine), main_admin: isMainAdmin(user), my_banner: user.my_banner_url || '' };
       if (user.role === 'admin') {
         result.my_dashboard = cleanDashboard(user.dashboard_layout);
+        result.custom_fields = cleanCustomFields(mine?.custom_fields);
         result.can_edit_look = !!mine && (operatorOf(user) === mine.id || (isMainAdmin(user) && !operatorOf(user)));
       }
       if (isMainAdmin(user)) {
@@ -149,6 +153,20 @@ export default async function (req: Request) {
       return json({ my_banner: banner });
     }
 
+    // The operator's own fields on jobs and passengers (shared/customFields.ts).
+    if (action === 'save_fields') {
+      if (user.role !== 'admin') return json({ error: 'Administrators only' }, 403);
+      const id = operatorOf(user) || (isMainAdmin(user) ? (await all()).find((o: any) => o.is_default === true)?.id : '');
+      if (!id) fail(403, 'Your account has no transport operator');
+      const row = await load(id);
+      if (!Array.isArray(body.fields)) fail(400, 'Send the fields');
+      const fields = cleanCustomFields(body.fields);
+      if (body.fields.length && fields.length < body.fields.filter((f: any) => f && typeof f === 'object').length) fail(400, 'Each field needs a name, and a list needs at least one choice');
+      await db.TransportOperator.update(row.id, { custom_fields: fields });
+      await audit(`Changed ${row.name}'s custom fields: ${fields.map((f) => f.label).join(', ') || 'none'}`, row.id);
+      return json({ custom_fields: fields });
+    }
+
     if (action === 'save_look') {
       if (user.role !== 'admin') return json({ error: 'Administrators only' }, 403);
       const id = operatorOf(user) || (isMainAdmin(user) ? (await all()).find((o: any) => o.is_default === true)?.id : '');
@@ -158,13 +176,15 @@ export default async function (req: Request) {
       if (body.accent_color !== undefined) patch.accent_color = cleanAccent(body.accent_color);
       if (body.app_theme !== undefined) patch.app_theme = cleanTheme(body.app_theme);
       if (body.banner_url !== undefined) patch.banner_url = cleanPicture(body.banner_url);
+      // One line under every account email (shared/emailBrand.ts), e.g. a phone number.
+      if (body.email_footer !== undefined) patch.email_footer = String(body.email_footer ?? '').replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
       if (body.dashboard !== undefined) {
         patch.dashboard = body.dashboard == null ? null : cleanDashboard(body.dashboard);
         if (body.dashboard != null && !patch.dashboard) fail(400, 'Send the dashboard sections');
       }
       if (!Object.keys(patch).length) return json({ operator: brandOf(row) });
       const saved = await db.TransportOperator.update(row.id, patch);
-      const what = [patch.accent_color !== undefined && 'colour', patch.app_theme !== undefined && 'theme', patch.banner_url !== undefined && 'dashboard picture', patch.dashboard !== undefined && 'dashboard layout'].filter(Boolean).join(', ');
+      const what = [patch.accent_color !== undefined && 'colour', patch.app_theme !== undefined && 'theme', patch.banner_url !== undefined && 'dashboard picture', patch.dashboard !== undefined && 'dashboard layout', patch.email_footer !== undefined && 'email footer'].filter(Boolean).join(', ');
       await audit(`Changed ${saved.name || row.name}'s look: ${what}`, row.id);
       return json({ operator: brandOf(saved) });
     }
