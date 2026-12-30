@@ -12,7 +12,7 @@
 .tt-driver-inspection .tt-xr svg{max-height:calc(100dvh - 210px);width:100%;object-fit:contain}
 .tt-driver-inspection .tt-inspection-step{min-height:0;padding:12px;display:flex;flex-direction:column;gap:8px;overflow:auto}
 .tt-driver-inspection .tt-inspection-step>*{margin-top:0!important;flex-shrink:0}
-.tt-driver-inspection .tt-inspection-step h3{font-size:20px;line-height:1.2}
+.tt-driver-inspection .tt-inspection-step h3{font-size:calc(20px * var(--tt-text, 1));line-height:1.2}
 .tt-driver-inspection .tt-inspection-step button{min-height:44px}
 .tt-driver-inspection .tt-inspection-step button.min-h-\[64px\]{min-height:48px}
 .tt-driver-inspection .tt-inspection-step textarea{min-height:56px}

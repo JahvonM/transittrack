@@ -130,22 +130,22 @@ html.tt-admin-sea .tt-admin-shell main h1 {
 }
 html.tt-admin-sea .tt-admin-shell main :is(h2.text-title-sm, .tt-admin-card h2),
 html.tt-admin-sea .tt-admin-shell .tt-surface .font-semibold.leading-none.tracking-tight {
-  font-stretch: 125%; font-weight: 800; text-transform: uppercase; letter-spacing: 0.01em; font-size: 15px; line-height: 1.2;
+  font-stretch: 125%; font-weight: 800; text-transform: uppercase; letter-spacing: 0.01em; font-size: calc(15px * var(--tt-text, 1)); line-height: 1.2;
 }
 html.tt-admin-sea .tt-admin-shell :is(th, .tt-admin-breadcrumb) { font-stretch: 125%; letter-spacing: 0.05em; }
-html.tt-admin-sea .tt-admin-shell th { text-transform: uppercase; font-size: 10.5px; font-weight: 600; }
+html.tt-admin-sea .tt-admin-shell th { text-transform: uppercase; font-size: calc(10.5px * var(--tt-text, 1)); font-weight: 600; }
 
 /* ---- Buttons: pills, as on the website ---- */
 html.tt-admin-sea :is(button, a).inline-flex.whitespace-nowrap:is(.rounded-md, .rounded-lg) { border-radius: 999px; }
 html.tt-admin-sea :is(button, a).inline-flex.whitespace-nowrap.bg-primary { font-stretch: 112%; letter-spacing: 0.01em; }
 
 /* ---- The menu: the website's deep sea; the open section a white pill ---- */
-html.tt-admin-sea .tt-admin-brand { font-stretch: 125%; font-weight: 800; font-size: 14px; letter-spacing: 0.02em; text-transform: uppercase; }
+html.tt-admin-sea .tt-admin-brand { font-stretch: 125%; font-weight: 800; font-size: calc(14px * var(--tt-text, 1)); letter-spacing: 0.02em; text-transform: uppercase; }
 html.tt-admin-sea .tt-admin-brand span span { color: inherit; font-weight: 400; }
 html.tt-admin-sea .tt-admin-nav :is(button, .tt-admin-group-toggle) {
-  border-radius: 999px; min-height: 42px; font-stretch: 125%; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;
+  border-radius: 999px; min-height: 42px; font-stretch: 125%; font-size: calc(11px * var(--tt-text, 1)); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;
 }
-html.tt-admin-sea .tt-admin-nav .tt-admin-group-items button { font-size: 10.5px; }
+html.tt-admin-sea .tt-admin-nav .tt-admin-group-items button { font-size: calc(10.5px * var(--tt-text, 1)); }
 html.tt-admin-sea .tt-admin-nav button[aria-current="page"] { background: #ffffff; color: #0b1f2e; }
 html.tt-admin-sea .tt-admin-nav button[aria-current="page"] svg { color: inherit; }
 html.tt-admin-sea .tt-admin-nav button[aria-current="page"] > span.absolute { display: none; }
@@ -153,7 +153,7 @@ html.tt-admin-sea .tt-admin-group-current { color: #ffffff; background: #ffffff1
 /* The company portal's menu (CompanyShell) is links rather than buttons: the
    same pills and wide capitals, and the open page on the same soft pill. */
 html.tt-admin-sea .tt-company-shell .tt-admin-nav a {
-  border-radius: 999px; min-height: 42px; font-stretch: 125%; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;
+  border-radius: 999px; min-height: 42px; font-stretch: 125%; font-size: calc(11px * var(--tt-text, 1)); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;
 }
 html.tt-admin-sea .tt-company-shell .tt-admin-nav a[aria-current="page"] { background: hsl(var(--primary) / .16); color: hsl(var(--sidebar-foreground)); }
 html.tt-admin-sea .tt-company-shell .tt-admin-nav a[aria-current="page"] svg { color: hsl(var(--primary)); }
@@ -164,7 +164,7 @@ html.tt-admin-sea .tt-admin-shell nav.tt-admin-hub-tabs [aria-current="page"] {
   background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); box-shadow: none;
 }
 html.tt-admin-sea .tt-admin-shell nav.tt-admin-hub-tabs > div { background: transparent; border: 1px solid hsl(var(--border)); border-radius: 999px; }
-html.tt-admin-sea .tt-admin-shell nav.tt-admin-hub-tabs a { border-radius: 999px; font-stretch: 125%; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; }
+html.tt-admin-sea .tt-admin-shell nav.tt-admin-hub-tabs a { border-radius: 999px; font-stretch: 125%; font-size: calc(11px * var(--tt-text, 1)); letter-spacing: 0.05em; text-transform: uppercase; }
 
 /* Cards: rounder, with a fine edge. */
 html.tt-admin-sea .tt-admin-shell :is(section.rounded-2xl, div.rounded-2xl.border, .tt-surface.rounded-2xl) { border-color: hsl(var(--border)); border-radius: 24px; }
@@ -186,9 +186,9 @@ html.tt-admin-sea .tt-admin-shell :is(section.rounded-2xl, div.rounded-2xl.borde
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(90deg, rgba(6,19,29,0.9) 0%, rgba(6,19,29,0.62) 38%, rgba(6,19,29,0.06) 72%), linear-gradient(0deg, rgba(6,19,29,0.82), rgba(6,19,29,0) 58%);
 }
-.tt-admin-hero-date { margin: 0 0 12px; font-size: 12px; font-weight: 600; font-stretch: 125%; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(242,246,248,0.86); }
+.tt-admin-hero-date { margin: 0 0 12px; font-size: calc(12px * var(--tt-text, 1)); font-weight: 600; font-stretch: 125%; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(242,246,248,0.86); }
 .tt-admin-hero-title { margin: 0; font-size: clamp(2.6rem, 5vw, 4.6rem); line-height: 0.9; font-weight: 850; font-stretch: 125%; letter-spacing: -0.015em; text-transform: uppercase; }
-.tt-admin-hero-sum { margin: 14px 0 0; max-width: 46ch; font-size: 16px; line-height: 1.55; color: rgba(242,246,248,0.9); }
+.tt-admin-hero-sum { margin: 14px 0 0; max-width: 46ch; font-size: calc(16px * var(--tt-text, 1)); line-height: 1.55; color: rgba(242,246,248,0.9); }
 .tt-admin-hero .tt-admin-stats { display: flex; flex-wrap: wrap; gap: 12px; }
 .tt-admin-hero .tt-admin-stats > button.tt-admin-tile {
   flex: 1 1 170px; min-height: 112px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 12px;
@@ -199,9 +199,9 @@ html.tt-admin-sea .tt-admin-shell :is(section.rounded-2xl, div.rounded-2xl.borde
 }
 .tt-admin-hero .tt-admin-stats > button.tt-admin-tile:hover { background: rgba(255,255,255,0.2); }
 .tt-admin-hero .tt-admin-stats > button.tt-admin-tile:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
-.tt-admin-tile-value { font-size: 44px; line-height: 1; font-weight: 300; font-stretch: 125%; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.tt-admin-tile-label { display: block; font-size: 11px; line-height: 1.3; font-weight: 600; font-stretch: 125%; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255,255,255,0.9); }
-.tt-admin-tile-detail { display: block; margin-top: 2px; font-size: 12px; color: rgba(255,255,255,0.78); }
+.tt-admin-tile-value { font-size: calc(44px * var(--tt-text, 1)); line-height: 1; font-weight: 300; font-stretch: 125%; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tt-admin-tile-label { display: block; font-size: calc(11px * var(--tt-text, 1)); line-height: 1.3; font-weight: 600; font-stretch: 125%; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255,255,255,0.9); }
+.tt-admin-tile-detail { display: block; margin-top: 2px; font-size: calc(12px * var(--tt-text, 1)); color: rgba(255,255,255,0.78); }
 .tt-admin-tile-warn .tt-admin-tile-value { color: #ffc56b; }
 .tt-admin-tile-alert .tt-admin-tile-value { color: #ff9b8f; }
 .tt-admin-hero .tt-admin-totals { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; border: 0; }
@@ -213,7 +213,7 @@ html.tt-admin-sea .tt-admin-shell :is(section.rounded-2xl, div.rounded-2xl.borde
   .tt-admin-hero-photo { object-position: 86% 40%; }
   .tt-admin-hero::before { background: linear-gradient(0deg, rgba(6,19,29,0.92) 30%, rgba(6,19,29,0.35) 100%); }
   .tt-admin-hero .tt-admin-stats > button.tt-admin-tile { flex-basis: calc(50% - 6px); min-height: 96px; padding: 14px; }
-  .tt-admin-tile-value { font-size: 34px; }
+  .tt-admin-tile-value { font-size: calc(34px * var(--tt-text, 1)); }
 }
 @media (prefers-reduced-motion: reduce) { .tt-admin-hero .tt-admin-stats > button.tt-admin-tile { transition: none; } }
 
@@ -236,7 +236,7 @@ html.tt-admin-sea .tt-admin-shell :is(section.rounded-2xl, div.rounded-2xl.borde
 .tt-admin-card-go:hover { color: hsl(var(--foreground)); background: hsl(var(--accent)); }
 .tt-admin-chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 14px; border-radius: 999px;
-  border: 1px solid hsl(var(--border)); font-size: 12px; color: hsl(var(--muted-foreground));
+  border: 1px solid hsl(var(--border)); font-size: calc(12px * var(--tt-text, 1)); color: hsl(var(--muted-foreground));
 }
 .tt-admin-chip strong { color: hsl(var(--foreground)); font-weight: 600; }
 .tt-admin-chip:hover { border-color: hsl(var(--ring) / .6); color: hsl(var(--foreground)); }
@@ -246,7 +246,7 @@ html.tt-admin-sea .tt-admin-shell :is(section.rounded-2xl, div.rounded-2xl.borde
 .tt-admin-split-bar > span { min-width: 4px; }
 .tt-admin-split-row {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 8px; border-radius: 12px;
-  font-size: 13px; text-align: left;
+  font-size: calc(13px * var(--tt-text, 1)); text-align: left;
 }
 .tt-admin-split-row:hover { background: hsl(var(--accent) / .6); }
 .tt-admin-split-swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
@@ -270,7 +270,7 @@ html.tt-admin-sea .tt-admin-shell :is(section.rounded-2xl, div.rounded-2xl.borde
 .tt-admin-segments::-webkit-scrollbar { display: none; }
 .tt-admin-segments button {
   display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; min-height: 36px; padding: 0 14px; border-radius: 999px;
-  border: 1px solid hsl(var(--border)); font-size: 11px; font-weight: 600; font-stretch: 125%; letter-spacing: 0.04em; text-transform: uppercase;
+  border: 1px solid hsl(var(--border)); font-size: calc(11px * var(--tt-text, 1)); font-weight: 600; font-stretch: 125%; letter-spacing: 0.04em; text-transform: uppercase;
   color: hsl(var(--foreground));
 }
 .tt-admin-segments button > span { opacity: .7; }
@@ -287,7 +287,7 @@ html.tt-admin-sea .tt-admin-shell :is(section.rounded-2xl, div.rounded-2xl.borde
   background: hsl(var(--secondary));
 }
 .tt-admin-bus-thumb img { width: 52px; height: 36px; object-fit: contain; filter: none; }
-.tt-admin-bus-name { font-stretch: 125%; font-weight: 700; text-transform: uppercase; font-size: 13px; letter-spacing: 0.02em; white-space: nowrap; }
+.tt-admin-bus-name { font-stretch: 125%; font-weight: 700; text-transform: uppercase; font-size: calc(13px * var(--tt-text, 1)); letter-spacing: 0.02em; white-space: nowrap; }
 
 /* Tablet health: tablets side by side. */
 .tt-admin-tablet-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
