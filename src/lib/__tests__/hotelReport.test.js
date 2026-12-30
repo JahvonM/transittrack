@@ -103,6 +103,17 @@ describe("sending the report every month", () => {
     expect((await schedule({ action: "report_settings", company_id: "b", email: "x@hotel.test", auto: true })).status).toBe(403);
     expect((await schedule({ action: "month_report", month: "2026-11" })).body.settings.auto).toBe(true);
   });
+  it("a hotel's manager lays out their staff app home", async () => {
+    const { sdk, schedule } = setup("company");
+    expect((await schedule({ action: "home_layout" })).status).toBe(400);
+    const all = ["notice", "map", "journey", "flags", "alerts", "quick", "message"].map((id) => ({ id, hidden: true }));
+    expect((await schedule({ action: "home_layout", sections: all })).status).toBe(400);
+    const r = await schedule({ action: "home_layout", sections: [{ id: "message" }, { id: "map", hidden: true }] });
+    expect(r.body.staff_home.slice(0, 3)).toEqual([{ id: "notice", hidden: false }, { id: "message", hidden: false }, { id: "map", hidden: true }]);
+    expect(sdk.tables.Company.find((c) => c.id === "a").staff_home).toEqual(r.body.staff_home);
+    expect((await schedule({ action: "home_layout", company_id: "b", sections: [] })).status).toBe(403);
+    expect((await schedule({ action: "load" })).body.company.staff_home).toEqual(r.body.staff_home);
+  });
   it("sends last month's report once to each hotel that asked", async () => {
     const { sdk, monthly } = setup("admin");
     const a = sdk.tables.Company.find((c) => c.id === "a");
