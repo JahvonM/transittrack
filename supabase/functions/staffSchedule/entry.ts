@@ -9,6 +9,7 @@ import { secrets } from '../_shared/base44-compat.ts';
 import { validMonth } from '../_shared/hotelReport.ts';
 import { hotelReportSettings, monthReport } from '../_shared/hotelReportData.ts';
 import { hotelReportEmail, sendAccountEmail } from '../_shared/accountEmails.ts';
+import { cleanStaffHome } from '../_shared/staffHome.ts';
 
 // Staff shift schedule (see shared/staffSchedule.ts).
 //
@@ -30,6 +31,8 @@ import { hotelReportEmail, sendAccountEmail } from '../_shared/accountEmails.ts'
 //  action 'email_month_report' { month, to }: that report by email.
 //  action 'report_settings' { email, auto }: send last month's report to that
 //    address on the 1st of every month (functions hotelReports).
+//  action 'home_layout' { sections }: the cards on this hotel's staff app
+//    home, in order, each shown or hidden (shared/staffHome.ts).
 //  action 'mine' (staff / passenger): their next 7 days: shift, pickup time
 //    and stop, drop-off time. Only their own stop, never anyone else's.
 
@@ -108,7 +111,7 @@ async function load(db, companyId) {
   const year = Number(scheduleToday().slice(0, 4));
   const shiftIds = new Set(rows.shifts.map((s) => s.id));
   return {
-    company: { id: company.id, name: company.name || 'Company' },
+    company: { id: company.id, name: company.name || 'Company', staff_home: cleanStaffHome(company.staff_home) },
     shifts: rows.shifts,
     previews: await shiftPreviews(db, rows.shifts, myBuses),
     people: people.map((p) => {
@@ -324,6 +327,15 @@ export default async function(req) {
       const saved = await db.Company.update(company.id, { report_email: email, report_auto: auto });
       await db.AuditLog.create({ action: 'update', entity: 'Company', record_id: company.id, page: '/admin/staff-schedule', actor_email: user.email || '', actor_name: user.display_name || user.full_name || '', actor_role: user.role, summary: auto ? `${company.name || 'The company'}'s monthly transport report now goes to ${email}` : `Stopped ${company.name || 'the company'}'s monthly transport report email` }).catch(() => {});
       return Response.json({ settings: hotelReportSettings(saved) });
+    }
+
+    if (body.action === 'home_layout') {
+      if (!Array.isArray(body.sections)) fail(400, 'Send the home screen cards');
+      const staffHome = cleanStaffHome(body.sections);
+      if (staffHome.every((s) => s.hidden)) fail(400, 'Keep at least one card on the home screen');
+      await db.Company.update(company.id, { staff_home: staffHome });
+      await db.AuditLog.create({ action: 'update', entity: 'Company', record_id: company.id, page: '/admin/staff-schedule', actor_email: user.email || '', actor_name: user.display_name || user.full_name || '', actor_role: user.role, summary: `Changed ${company.name || 'the company'}'s staff app home screen` }).catch(() => {});
+      return Response.json({ staff_home: staffHome });
     }
 
     if (body.action === 'month_report' || body.action === 'email_month_report') {

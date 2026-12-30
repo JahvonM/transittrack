@@ -18,6 +18,7 @@ import { CaseList, CaseSheet, RequestForm, RideFeedback } from "./PassengerReque
 import { ETA_QUALITY_TEXT, STAGES, alertKey, etaQuality, firstTime, journeyStage, stopsLeftTo } from "@/lib/journeyStage";
 import { routeProgress } from "@/components/TripProgress";
 import { patternSkips } from "../../../base44/shared/ridePattern.ts";
+import { cleanStaffHome } from "../../../base44/shared/staffHome.ts";
 import { accountName, nameInitials } from "@/lib/userName";
 import { arrivalClock, clock, lastSeen } from "./passengerState";
 import { fetchDrivingRoute, haversineKm } from "@/lib/geo";
@@ -271,29 +272,36 @@ export default function PassengerExperience({view,user,company,workplace,myVehic
   <button type="button" aria-pressed={skip} onClick={()=>{tick();toggleSkip();}}><BellOff aria-hidden="true" /><span><strong>{skip?"Skipping today":"Skip today"}</strong>{skip && <small>Back on tomorrow</small>}</span></button>
  </div>;
  // reducedMotion="user": with the phone's reduce-motion setting on, the
+ // The cards under the next bus, in the order this hotel chose (Staff
+ // schedule → Staff app home; shared/staffHome.ts).
+ const homeLayout=cleanStaffHome(company?.staff_home);
+ const homeCards={
+  notice:notice && <Link className="px-notice" to="/notifications"><Megaphone /><span><strong>{notice.title || "Company update"}</strong><small>{notice.message}</small></span><ChevronRight /></Link>,
+  map:<><button type="button" className="px-message" onClick={()=>setMapOpen(!mapOpen)} aria-expanded={mapOpen}><Map />{mapOpen?"Hide live map":"View live map"}<ChevronRight /></button>
+   <AnimatePresence initial={false}>{mapOpen && <motion.section key="map" className="px-map-view" aria-label="Live journey map" initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}} transition={SPRING}>{renderMap()}</motion.section>}</AnimatePresence></>,
+  journey:journeyPanel,
+  flags:flagsPanel,
+  alerts:alertPanel,
+  quick:<div className="px-quick"><Link to="/journey"><Map />View journey</Link><Link to="/my-card"><QrCode />Boarding pass</Link></div>,
+  message:<button className="px-message" onClick={()=>setSheet("chat")}><MessageCircle />Need anything? Message us{chatUnread>0 && <b className="px-count">{chatUnread}</b>}<ChevronRight /></button>,
+ };
  // springs below become fades.
  return <MotionConfig reducedMotion="user"><div className="px-experience">
   {view==="home" && <>
    <header className="px-top"><p>McSween <span>Transport</span></p><div><Link to="/notifications" aria-label="Messages and announcements"><Bell /></Link><Link to="/account" aria-label="Account"><Portrait user={user} /></Link></div></header>
    <CompanyBanner name={company.name} logoUrl={company.logo_url} compact />
    <h1 className="px-greeting">{returning?"To home":"To work"}</h1>
-   {notice && <Link className="px-notice" to="/notifications"><Megaphone /><span><strong>{notice.title || "Company update"}</strong><small>{notice.message}</small></span><ChevronRight /></Link>}
+   {!homeLayout.find((h)=>h.id==="notice")?.hidden && homeCards.notice}
    <section className="px-hero" aria-label="Your next bus">
     <div className="px-hero-copy"><p role="status" aria-live="polite" className={live || riding?"px-service live":"px-service"}><span />{hero?hero.status:status}</p><h2 style={{"--px-word":Math.max(...String(estimate).split(/\s+/).map(w=>w.length))}}>{estimate}</h2><p>{hero?hero.detail:live?(arrival?.detail || `Until pickup ${returning?"at work":"near home"}`):kind==="unassigned"?"Your company assigns your bus":kind==="signal_lost"?"Waiting for a fresh location":kind==="choose"?"Choose a stop to see your ETA":"Your next trip will appear here"}</p>{myVehicle && !["exited","completed","not_travelling"].includes(stage) && <small className={`px-eta-quality ${quality}`}>{qualityText}</small>}{myVehicle ? <span className="px-hero-bus-line"><BusSign text={myVehicle.name} />{routeName && <strong>{routeName}</strong>}</span> : <strong>No bus assigned</strong>}</div>
     {myVehicle && <BusArtwork vehicle={myVehicle} className="px-hero-bus" width={260} />}
     {!riding && etaDetails}
     {STAGES.includes(stage) && <JourneySteps stage={stage} />}
    </section>
-   <button type="button" className="px-message" onClick={()=>setMapOpen(!mapOpen)} aria-expanded={mapOpen}><Map />{mapOpen?"Hide live map":"View live map"}<ChevronRight /></button>
-   <AnimatePresence initial={false}>{mapOpen && <motion.section key="map" className="px-map-view" aria-label="Live journey map" initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}} transition={SPRING}>{renderMap()}</motion.section>}</AnimatePresence>
    {["exited","completed"].includes(stage) && <RideFeedback rideId={stageInfo.rideId} send={cases.send} sending={cases.sending} />}
    {pickupPrompt}
    {findPickup}
-   {journeyPanel}
-   {flagsPanel}
-   {alertPanel}
-   <div className="px-quick"><Link to="/journey"><Map />View journey</Link><Link to="/my-card"><QrCode />Boarding pass</Link></div>
-   <button className="px-message" onClick={()=>setSheet("chat")}><MessageCircle />Need anything? Message us{chatUnread>0 && <b className="px-count">{chatUnread}</b>}<ChevronRight /></button>
+   {homeLayout.map((h)=>h.hidden || h.id==="notice"?null:<React.Fragment key={h.id}>{homeCards[h.id]}</React.Fragment>)}
    <SponsorLine />
   </>}
   {view==="journey" && <>

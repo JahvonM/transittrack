@@ -110,6 +110,7 @@ async function admin(page) {
         return route.fulfill({ json: { company: data.company, report, settings: data.reportSettings || { email: '', auto: false, last_sent: '' } } });
       }
       if (body.action === 'email_month_report') return route.fulfill({ json: { ok: true } });
+      if (body.action === 'home_layout') return route.fulfill({ json: { staff_home: body.sections } });
       if (body.action === 'report_settings') { data.reportSettings = { email: body.email, auto: body.auto, last_sent: '' }; return route.fulfill({ json: { settings: data.reportSettings } }); }
       if (body.action === 'save_shift') {
         data.shifts = data.shifts.map((s) => (s.id === body.shift.id ? body.shift : s));
@@ -409,4 +410,24 @@ test('the monthly report: a hotel\'s month to print or email', async ({ page }) 
   await expect(monthly).toContainText("On the 1st of each month, last month's report goes to gm@spicebay.test.");
   await monthly.getByRole('button', { name: 'Stop' }).click();
   await expect.poll(() => calls.filter((c) => c.action === 'report_settings').at(-1)?.auto).toBe(false);
+});
+
+test('the hotel lays out its staff app home', async ({ page }) => {
+  const calls = await admin(page);
+  await page.goto('/admin/staff-schedule');
+  await page.getByRole('button', { name: 'Staff app home' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Staff app home' });
+  const cards = dialog.getByRole('list', { name: 'Home screen cards' }).getByRole('listitem');
+  await expect(cards).toHaveCount(7);
+  await expect(dialog.getByRole('button', { name: 'Move Company update down' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Move Live map button up' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Move Message us up' }).click();
+  await dialog.getByRole('switch', { name: /^Tell your driver/ }).click();
+  await page.waitForTimeout(400);
+  await shot(page, 'staff-home-layout', false);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const saved = calls.find((c) => c.action === 'home_layout').sections;
+  expect(saved.map((s) => s.id)).toEqual(['notice', 'map', 'journey', 'flags', 'alerts', 'message', 'quick']);
+  expect(saved.find((s) => s.id === 'flags').hidden).toBe(true);
 });

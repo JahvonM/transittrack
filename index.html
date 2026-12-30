@@ -2,6 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- Opened on plain http://, the server refuses the page's calls ("Load failed"): go to https first. Only our own site; the apps and local testing are untouched. -->
+    <script id="https-redirect">if (location.protocol === "http:" && /(^|\.)mcsweenstransport\.com$/.test(location.hostname)) location.replace("https://" + location.host + location.pathname + location.search + location.hash);</script>
     <link rel="icon" type="image/x-icon" href="/brand/favicon.ico?v=mcsween1" />
     <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png?v=mcsween1" />
     <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=mcsween1" />

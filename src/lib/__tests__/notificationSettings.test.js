@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import fs from "node:fs";
 import ts from "typescript";
 import { inlineShared, load, mock, request } from "../../../security-tests/helpers.js";
@@ -241,6 +241,22 @@ describe("company switches and passengers' own choices", () => {
     expect(r).toMatchObject({ sent: 0, skipped: 1 });
   });
 
+  it("quiet hours hold back chat but never ride alerts", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-30T03:00:00Z")); // 11pm Tuesday in Grenada
+    try {
+      const sdk = setup();
+      sdk.tables.User.push({ id: "u-ann", role: "staff", email: "ann@test.invalid", quiet_hours: { on: true, from: "22:00", to: "06:00", days: [2] } });
+      const s = sender();
+      await P.pushWithPolicy(sdk, "chat_message", ["tok-ann", "tok-bob"], { title: "x" }, s.send);
+      await P.pushWithPolicy(sdk, "bus_approaching_push", ["tok-ann", "tok-bob"], { title: "x" }, s.send);
+      expect(s.calls).toEqual([["tok-bob"], ["tok-ann", "tok-bob"]]);
+      vi.setSystemTime(new Date("2026-12-30T12:00:00Z")); // 8am: quiet hours are over
+      await P.pushWithPolicy(sdk, "chat_message", ["tok-ann"], { title: "x" }, s.send);
+      expect(s.calls[2]).toEqual(["tok-ann"]);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("the pickup email isn't sent when its company is switched off", async () => {
     const { sdk } = adminSetup();
     sdk.tables.NotificationSetting.push({ id: "s", key: "bus_approaching_email", enabled: true, blocked_emails: [], blocked_company_ids: ["a"] });
@@ -287,6 +303,18 @@ describe("myNotifications (passenger's own choices)", () => {
     expect(sdk.tables.User[0].notification_opt_out).toEqual([]);
     expect((await mine(sdk, { action: "set", key: "sos", on: false })).status).toBe(400);
     expect((await mine(sdk, { action: "set", key: "weekly_report", on: false })).status).toBe(400);
+  });
+  it("saves quiet hours and refuses ones that can't work", async () => {
+    const sdk = mock("passenger");
+    sdk.tables.NotificationSetting = [];
+    const got = await mine(sdk, { action: "get" });
+    expect(got.body.quiet_hours).toEqual({ on: false, from: "22:00", to: "06:00", days: [0, 1, 2, 3, 4, 5, 6] });
+    expect(got.body.choices.filter((c) => c.quiet).map((c) => c.key)).toEqual(["case_update", "chat_message", "schedule_changed"]);
+    const saved = await mine(sdk, { action: "set_quiet", quiet_hours: { on: true, from: "21:30", to: "05:00", days: [5, 6, 6, 9] } });
+    expect(saved.body.quiet_hours).toEqual({ on: true, from: "21:30", to: "05:00", days: [5, 6] });
+    expect(sdk.tables.User[0].quiet_hours).toEqual(saved.body.quiet_hours);
+    expect((await mine(sdk, { action: "set_quiet", quiet_hours: { on: true, days: [] } })).status).toBe(400);
+    expect((await mine(sdk, { action: "set_quiet", quiet_hours: { on: true, from: "22:00", to: "22:00" } })).status).toBe(400);
   });
   it("shows a kind as unavailable when the admin switched it off for them, their company or everyone", async () => {
     const sdk = mock("passenger");

@@ -8,6 +8,7 @@ import BoardingPass from "@/components/staff/BoardingPass";
 import MyNotifications from "@/components/staff/MyNotifications";
 import ChangePassword from "@/components/ChangePassword";
 import ThemeToggle from "@/components/ThemeToggle";
+import TextSizePicker from "@/components/TextSizePicker";
 import AccentPicker from "@/components/AccentPicker";
 import { useAuth } from "@/lib/AuthContext";
 import { useOperator } from "@/hooks/useOperator";
@@ -79,6 +80,11 @@ export default function Account() {
               <AccentPicker fallback={["admin", "driver", "company", "mechanic"].includes(user?.role) ? "lime" : "cyan"} />
             </div>
             </>}
+            <div>
+              <p className="text-sm font-medium mb-1">Text size</p>
+              <p className="text-sm text-muted-foreground mb-3">Bigger words and buttons. Remembered on this device.</p>
+              <TextSizePicker />
+            </div>
           </CardContent>
         </Card>
         </div>

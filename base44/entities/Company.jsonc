@@ -36,6 +36,11 @@
       "type": "string",
       "description": "The last month ('YYYY-MM') whose report was emailed by itself, so each month goes once."
     },
+    "staff_home": {
+      "type": "array",
+      "items": { "type": "object" },
+      "description": "The cards on this company's staff app home, in order, each {id, hidden} (shared/staffHome.ts). Empty = the default."
+    },
     "signup_approval": {
       "type": "boolean",
       "description": "Every sign-up on the hotel's iPads waits for the desk to approve it."
