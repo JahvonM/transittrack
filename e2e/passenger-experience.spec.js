@@ -25,7 +25,7 @@ async function session(page,role) {
  });
  return {calls,direct};
 }
-async function passengerShowcase(page, { stale = false, light = false, parked = false, assigned = { current: true }, pickup = 'Grand Anse', extra = {}, sharedStop = null, busExtra = {}, routeList = null, driveSecs = 180 } = {}) {
+async function passengerShowcase(page, { stale = false, light = false, parked = false, assigned = { current: true }, pickup = 'Grand Anse', extra = {}, sharedStop = null, busExtra = {}, routeList = null, driveSecs = 180, companyExtra = {} } = {}) {
   await session(page,'staff');
   await page.addInitScript(({light,pickup}) => {
     localStorage.setItem('tt_company_access_grant','a'.repeat(64));
@@ -39,7 +39,7 @@ async function passengerShowcase(page, { stale = false, light = false, parked = 
   const stops=[{name:"St. George's",lat:12.05,lng:-61.75,order:0},{name:'True Blue',lat:12.02,lng:-61.76,order:1},{name:'Grand Anse',lat:12.01,lng:-61.77,order:2},{name:'Morne Rouge',lat:12,lng:-61.78,order:3}];
   const bus={...vehicles[0],name:'TT-102',route_id:'route-a',current_lat:12.022,current_lng:-61.758,tracking_active:!parked,status:parked ? 'active' : 'on_trip',speed:parked ? 0 : 25,driver_name:'K. Thomas',last_location_update:new Date(Date.now()-(stale ? 600000 : 20000)).toISOString(),...busExtra};
   // The bus Admin → Passengers put this passenger on; null once it's removed.
-  await page.route('**/functions/v1/companyAccess',r=>r.fulfill({json:{company:{id:'a',name:'Grenada Transport Co.'},my_bus:assigned.current ? {id:bus.id,name:bus.name} : null}}));
+  await page.route('**/functions/v1/companyAccess',r=>r.fulfill({json:{company:{id:'a',name:'Grenada Transport Co.',...companyExtra},my_bus:assigned.current ? {id:bus.id,name:bus.name} : null}}));
   const buses=[bus,{...bus,id:'bus-c',name:'TT-108'}];
   const routes=routeList || [{id:'route-a',company_id:'a',name:'Coastal route',active:true,stops}];
   const state={workplace:null};
@@ -126,6 +126,19 @@ test('the passenger can tell their driver they are running late or skipping toda
  await flags.evaluate(el=>el.scrollIntoView({block:'center'}));
  await flags.screenshot({path:'/tmp/passenger-running-late.png'});
 });
+test('the hotel chooses which cards the staff home shows, and in what order',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await passengerShowcase(page,{companyExtra:{staff_home:[{id:'message'},{id:'flags',hidden:true},{id:'map',hidden:true}]}});
+ await expect(page.getByRole('group',{name:'Tell your driver'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'View live map'})).toHaveCount(0);
+ const message=page.getByRole('button',{name:/Need anything\? Message us/});
+ const journey=page.getByLabel('Pickup and drop-off');
+ await expect(message).toBeVisible();
+ // Message us now comes before the pickup and drop-off card.
+ const [m,j]=await Promise.all([message.boundingBox(),journey.first().boundingBox()]);
+ expect(m.y).toBeLessThan(j.y);
+});
+
 test('passenger sheets follow the finger: pulled down they close, pulled up they stay',async({page})=>{
  await page.setViewportSize({width:390,height:844});await passengerShowcase(page);
  const open=async()=>{
