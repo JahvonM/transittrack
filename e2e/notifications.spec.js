@@ -142,6 +142,7 @@ test.describe('passenger account',()=>{
  test.use({viewport:{width:390,height:844}});
  test('a passenger turns off chat alerts for themselves',async({page})=>{
   const saved=[];
+  let quiet={on:false,from:'22:00',to:'06:00',days:[0,1,2,3,4,5,6]};
   let choices=[
    {key:'chat_message',channel:'push',label:'Messages in my bus chat',when:"A phone alert when someone posts in your bus's chat.",on:true,available:true},
    {key:'bus_approaching_push',channel:'push',label:'My bus is approaching',when:'A phone alert when the office or driver says your bus is near.',on:true,available:true},
@@ -154,7 +155,8 @@ test.describe('passenger account',()=>{
    if(url.includes('/functions/v1/myNotifications')){
     const body=route.request().postDataJSON();
     if(body.action==='set'){ saved.push(body); choices=choices.map(c=>c.key===body.key?{...c,on:body.on}:c); }
-    return route.fulfill({json:{choices}});
+    if(body.action==='set_quiet'){ saved.push(body); quiet=body.quiet_hours; return route.fulfill({json:{quiet_hours:quiet}}); }
+    return route.fulfill({json:{choices,quiet_hours:quiet}});
    }
    if(url.includes('/functions/v1/companyAccess')) return route.fulfill({json:{company:{id:'a',name:'Coyaba Transport'}}});
    if(url.includes('/functions/v1/entityAccess')){
@@ -175,6 +177,16 @@ test.describe('passenger account',()=>{
   await expect(card.getByRole('switch').first()).not.toBeChecked();
   await card.evaluate(el=>el.scrollIntoView({block:'center'}));
   await shot(page,'n-06-passenger');
+  // Quiet hours: switch on, drop Sunday, save.
+  await page.getByRole('switch',{name:/Quiet hours/}).click();
+  await expect.poll(()=>saved.at(-1)).toEqual({action:'set_quiet',quiet_hours:{on:true,from:'22:00',to:'06:00',days:[0,1,2,3,4,5,6]}});
+  await page.getByRole('group',{name:'Quiet days'}).getByRole('button',{name:'Sun'}).click();
+  await page.getByLabel('From').fill('21:30');
+  await page.getByRole('button',{name:'Save quiet hours'}).click();
+  await expect.poll(()=>saved.at(-1)).toEqual({action:'set_quiet',quiet_hours:{on:true,from:'21:30',to:'06:00',days:[1,2,3,4,5,6]}});
+  await expect(page.getByRole('button',{name:'Save quiet hours'})).toHaveCount(0);
+  await page.getByRole('switch',{name:/Quiet hours/}).evaluate(el=>el.scrollIntoView({block:'center'}));
+  await shot(page,'n-07-quiet-hours');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
  });
 });
