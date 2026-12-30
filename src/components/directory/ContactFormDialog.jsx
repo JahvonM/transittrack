@@ -14,6 +14,9 @@ import LocationPicker from "./LocationPicker";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { formatUid } from "@/lib/cardReader";
+import CustomFieldInputs from "@/components/CustomFieldInputs";
+import { useOperator } from "@/hooks/useOperator";
+import { cleanCustomValues, fieldsFor, missingRequired } from "../../../base44/shared/customFields.ts";
 
 const empty = {
   name: "",
@@ -33,24 +36,29 @@ const empty = {
 export default function ContactFormDialog({ open, onClose, onSave, contact }) {
   const [form, setForm] = useState(empty);
   const { user } = useAuth();
+  // The office's own passenger fields (Admin → Settings → Your own fields).
+  const customFields = useOperator({ enabled: user?.role === "admin" }).custom_fields;
   const [codeBusy, setCodeBusy] = useState(false);
   const [codeError, setCodeError] = useState("");
 
   useEffect(() => {
     if (open) {
-      setForm({ ...empty, ...(contact || {}) });
+      // A passenger row says its directory kind in directory_type.
+      setForm({ ...empty, ...(contact || {}), ...(contact?.directory_type ? { type: contact.directory_type } : {}), custom_values: { ...(contact?.custom_values || {}) } });
       setCodeError("");
     }
   }, [open, contact]);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
+  const missing = missingRequired(customFields, "passenger", form.custom_values);
   const submit = () => {
-    if (!form.name?.trim()) return;
+    if (!form.name?.trim() || missing.length) return;
     // Cards are issued (and replaced / revoked) only in Admin > Card issuing,
     // so saving this form never touches the card on file.
     const { nfc_card_tag: _card, access_code: _code, dropoff_name: _dropoff, dropoff_lat: _dropLat, dropoff_lng: _dropLng, ...rest } = form;
-    onSave(rest);
+    const hasFields = fieldsFor(customFields, "passenger").length > 0;
+    onSave({ ...rest, ...(hasFields || contact?.custom_values ? { custom_values: cleanCustomValues(customFields, "passenger", form.custom_values, contact?.custom_values) } : { custom_values: undefined }) });
   };
 
   const generateAccessCode = async () => {
@@ -198,11 +206,13 @@ export default function ContactFormDialog({ open, onClose, onSave, contact }) {
           </div>
         </div>
 
+        <div className="mt-4"><CustomFieldInputs fields={customFields} place="passenger" values={form.custom_values || {}} onChange={(v) => set("custom_values", v)} idPrefix="contact-cf" /></div>
+        {missing.length > 0 && <p className="text-sm text-muted-foreground">Fill in {missing.join(", ")} to save.</p>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={!form.name?.trim()}>
+          <Button onClick={submit} disabled={!form.name?.trim() || missing.length > 0}>
             {contact ? "Save changes" : "Add contact"}
           </Button>
         </DialogFooter>

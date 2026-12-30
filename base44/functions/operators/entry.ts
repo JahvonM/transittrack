@@ -5,6 +5,7 @@ import { ACCESS_ROLES, accessGivenEmail, sendAccountEmail } from '../../shared/a
 import { billingState, grenadaToday, isDay, monthStart, paidUntilAfter } from '../../shared/operatorBilling.ts';
 import { cleanAccent, cleanDashboard, cleanPicture, cleanTheme } from '../../shared/dashboardLayout.ts';
 import { ownerCodeIsSet, requireOwnerCode, setOwnerCode } from '../../shared/ownerCode.ts';
+import { cleanCustomFields } from '../../shared/customFields.ts';
 
 // Transport operators (docs/operators.md), Admin → Transport operators.
 //
@@ -21,6 +22,7 @@ import { ownerCodeIsSet, requireOwnerCode, setOwnerCode } from '../../shared/own
 //                              the removal code every time ('' = back to
 //                              their own, which never asks)
 //   save_look { accent_color, app_theme, banner_url, dashboard }
+//   save_fields { fields }: the operator's own fields on jobs and passengers
 //                              an admin of the operator (or a main admin
 //                              looking at it): its colour, whole-app theme,
 //                              dashboard picture and the office's dashboard
@@ -125,6 +127,7 @@ export default async function (req: Request) {
       const result: any = { operator: brandOf(mine), main_admin: isMainAdmin(user), my_banner: user.my_banner_url || '' };
       if (user.role === 'admin') {
         result.my_dashboard = cleanDashboard(user.dashboard_layout);
+        result.custom_fields = cleanCustomFields(mine?.custom_fields);
         result.can_edit_look = !!mine && (operatorOf(user) === mine.id || (isMainAdmin(user) && !operatorOf(user)));
       }
       if (isMainAdmin(user)) {
@@ -147,6 +150,20 @@ export default async function (req: Request) {
       const banner = cleanPicture(body.banner_url);
       await db.User.update(user.id, { my_banner_url: banner });
       return json({ my_banner: banner });
+    }
+
+    // The operator's own fields on jobs and passengers (shared/customFields.ts).
+    if (action === 'save_fields') {
+      if (user.role !== 'admin') return json({ error: 'Administrators only' }, 403);
+      const id = operatorOf(user) || (isMainAdmin(user) ? (await all()).find((o: any) => o.is_default === true)?.id : '');
+      if (!id) fail(403, 'Your account has no transport operator');
+      const row = await load(id);
+      if (!Array.isArray(body.fields)) fail(400, 'Send the fields');
+      const fields = cleanCustomFields(body.fields);
+      if (body.fields.length && fields.length < body.fields.filter((f: any) => f && typeof f === 'object').length) fail(400, 'Each field needs a name, and a list needs at least one choice');
+      await db.TransportOperator.update(row.id, { custom_fields: fields });
+      await audit(`Changed ${row.name}'s custom fields: ${fields.map((f) => f.label).join(', ') || 'none'}`, row.id);
+      return json({ custom_fields: fields });
     }
 
     if (action === 'save_look') {

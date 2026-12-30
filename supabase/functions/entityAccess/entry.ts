@@ -1,4 +1,5 @@
 import { durableCreate } from '../_shared/durableOperation.ts';
+import { validStoredValues } from '../_shared/customFields.ts';
 import { ADMIN_READ_SPECS } from '../_shared/adminReadSpecs.ts';
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { assignedAccessRole } from '../_shared/accessRoles.ts';
@@ -35,6 +36,8 @@ ENTITY_FIELDS.Incident.push('photo_uris','source');
 // Admin lists: hide a record without deleting it (administrators only, below).
 const HIDEABLE=['Fault','Incident','Trip','InspectionResult','Broadcast','LostItemReport'];
 for(const name of HIDEABLE) ENTITY_FIELDS[name].push('hidden_at');
+// The operator's own fields on jobs and passengers (shared/customFields.ts).
+for(const name of ['Trip','Contact']) ENTITY_FIELDS[name].push('custom_values');
 ENTITY_FIELDS.DriverShift.push('started_with','ended_with');
 ENTITY_FIELDS.Vehicle.push('backup_gps_driver_email','backup_gps_since','road_next_stop','driver_id');
 // The latest Wi-Fi/hotspot command's status for Admin → Kiosk tablets (never the command itself, which can hold a Wi-Fi password).
@@ -767,6 +770,7 @@ async function prepare(db,ctx,name,input,existing=null) {
   await checkOperatorLinks(db,ctx.operatorId,data);
   if(!existing) data.operator_id=ctx.operatorId;
  }
+ if(data.custom_values!==undefined && !validStoredValues(data.custom_values)) fail(400,'Invalid custom field answers');
  if(name==='KioskDevice' && data.display_layout!==undefined && !['auto','tablet','phone','validator','info'].includes(data.display_layout)) fail(400,'Invalid kiosk layout');
  if(name==='KioskDevice' && data.nfc_spot!==undefined && !['auto','above_screen','back_top','back_middle','external'].includes(data.nfc_spot)) fail(400,'Invalid card reader position');
  if(name==='KioskDevice' && data.reader_mode!==undefined && !['both','boarding','exit'].includes(data.reader_mode)) fail(400,'Invalid reader mode');

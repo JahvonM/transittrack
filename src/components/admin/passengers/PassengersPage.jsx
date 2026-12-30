@@ -283,8 +283,12 @@ export default function PassengersPage({ mode = "directory", refreshTick = 0 }) 
     finally { setBusyKey(""); }
   };
   const save = async (data) => {
-    const payload = { ...data, company_id: data.company_id || user?.company_id, company_name: data.company_name || user?.company_name };
-    if (editing) await base44.entities.Contact.update(editing.id, payload);
+    // Only the directory record's own fields (a passenger row also carries its
+    // card, account and bus details, which the record doesn't have).
+    const own = ["name", "phone", "email", "type", "employee_id", "pickup_name", "pickup_lat", "pickup_lng", "custom_values"];
+    const payload = { ...Object.fromEntries(own.filter((k) => data[k] !== undefined).map((k) => [k, data[k]])),
+      company_id: data.company_id || user?.company_id, company_name: data.company_name || user?.company_name };
+    if (editing) await base44.entities.Contact.update(editing.contact_id || editing.id, payload);
     else await base44.entities.Contact.create(payload);
     setFormOpen(false);
     load();

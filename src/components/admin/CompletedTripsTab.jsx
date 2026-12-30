@@ -10,6 +10,8 @@ import JobTypeIcon from "@/components/jobs/JobTypeIcon";
 import JobRecordDialog from "@/components/jobs/JobRecordDialog";
 import InvoicesPanel from "@/components/jobs/InvoicesPanel";
 import { exportToCSV, exportToPDF } from "@/lib/exporters";
+import { useOperator } from "@/hooks/useOperator";
+import { customValueText, fieldsFor } from "../../../base44/shared/customFields.ts";
 import { JOB_TYPES, dropoffSigned, formatMoney, jobTypeLabel, jobTypeOf, pickupSigned, signerLabel } from "@/lib/jobs";
 import { localDayKey } from "@/lib/localDay";
 
@@ -45,6 +47,8 @@ const NONE = "__none";
 // pulls the next one rather than a thousand rows up front.
 export default function CompletedTripsTab({ trips, clients = [], invoices = [], companies = [], hasMore = false, loadingMore = false, onLoadMore, onChange }) {
   const [view, setView] = useState("jobs");
+  // The office's own job fields go in the Excel file too.
+  const jobFields = fieldsFor(useOperator().custom_fields, "job");
   const [filters, setFilters] = useState({ type: ALL, client: ALL, driver: ALL, from: "", to: "", q: "" });
   const [open, setOpen] = useState(null);
   const set = (patch) => setFilters((f) => ({ ...f, ...patch }));
@@ -66,9 +70,11 @@ export default function CompletedTripsTab({ trips, clients = [], invoices = [], 
   });
   const current = open ? trips.find((t) => t.id === open) || null : null;
 
-  const rows = shown.map((t) => ({ ...t, job_label: jobTypeLabel(t), pickup_signed_as: signerLabel(t.pickup_signed_role), dropoff_signed_as: signerLabel(t.dropoff_signed_role) }));
+  const rows = shown.map((t) => ({ ...t, job_label: jobTypeLabel(t), pickup_signed_as: signerLabel(t.pickup_signed_role), dropoff_signed_as: signerLabel(t.dropoff_signed_role),
+    ...Object.fromEntries(jobFields.map((f) => [`cf_${f.id}`, customValueText(f, t.custom_values?.[f.id])])) }));
+  const csvCols = [...TRIP_COLS, ...jobFields.map((f) => ({ key: `cf_${f.id}`, label: f.label }))];
   const stamp = new Date().toISOString().slice(0, 10);
-  const exportCsv = () => exportToCSV(`job-records-${stamp}`, TRIP_COLS, rows);
+  const exportCsv = () => exportToCSV(`job-records-${stamp}`, csvCols, rows);
   const exportPdf = () => exportToPDF(`job-records-${stamp}`, "Completed jobs", TRIP_COLS.filter((c) => !["company_name", "plate_number", "started_at", "currency"].includes(c.key)), rows);
   const fmt = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "—");
   const filtered = filters.type !== ALL || filters.client !== ALL || filters.driver !== ALL || filters.from || filters.to || q;

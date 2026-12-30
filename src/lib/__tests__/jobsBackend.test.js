@@ -168,6 +168,15 @@ describe("who can see and change jobs, places, clients and invoices", () => {
     expect(row).toMatchObject({ company_id: "a", client_name: "Grand Hotel", guests: 6, price: 100, stops: [{ name: "Fort George", address: "", lat: 12.05, lng: -61.75 }] });
   });
 
+  it("saves answers to the office's own job fields, and refuses badly shaped ones", async () => {
+    const { sdk, call } = gateway("admin");
+    expect((await call({ entity: "Trip", operation: "update", id: "job-1", data: { custom_values: { child_seat: true, bags: 2, room: "12" } } })).status).toBe(200);
+    expect(sdk.tables.Trip.find((t) => t.id === "job-1").custom_values).toEqual({ child_seat: true, bags: 2, room: "12" });
+    for (const custom_values of [{ "Bad key": 1 }, { a: { b: 1 } }, ["x"], "text"]) {
+      expect((await call({ entity: "Trip", operation: "update", id: "job-1", data: { custom_values } })).status).toBe(400);
+    }
+  });
+
   it("refuses bad job details", async () => {
     const { call } = gateway("admin");
     for (const data of [{ job_type: "rocket" }, { guests: -1 }, { price: -5 }, { currency: "EUR" }, { client_id: "nobody" }, { stops: [{ name: "" }] }, { flight_time: "soon" }, { pickup_lat: 12 }]) {
