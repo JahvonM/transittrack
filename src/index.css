@@ -1218,3 +1218,9 @@ html.tt-workshop body { background: hsl(var(--background)); }
   html.tt-printing .tt-print-run, html.tt-printing .tt-print-day h2 { break-inside: avoid; }
   @page { margin: 12mm; }
 }
+
+/* Text size (lib/textSize.js): everything in rem grows with the root; the app
+   screens' pixel sizes use calc(Npx * var(--tt-text)). */
+:root { --tt-text: 1; }
+html[data-text-size="large"] { font-size: 115%; --tt-text: 1.15; }
+html[data-text-size="xl"] { font-size: 130%; --tt-text: 1.3; }
