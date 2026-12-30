@@ -216,9 +216,12 @@ booking requests waiting are listed, accepted in Admin → Bookings because that
 sets the price and emails the customer), **Buses** (tap for driver, phone, job,
 speed and last position), **Message drivers** (to one bus or every bus in
 service; it goes to that bus's dispatch chat on the driver tablet), **Fuel**
-(bus, litres, cost, odometer; a higher odometer moves the bus's mileage on).
+(bus, litres, cost, odometer; a higher odometer moves the bus's mileage on) and
+**Parts** (find a part, say how many and which bus it went on, and what for:
+it comes off the stock and is kept as a `PartUse` record; **Undo** on the list
+of recent uses puts it back; it can't take more than is on the shelf).
 All of these are wall actions (`drivers_message`, `job_assign`, `job_done`,
-`fuel_add`), checked on the server against the screen's companies and buses.
+`fuel_add`, `part_use`, `part_use_undo`), checked on the server against the screen's companies and buses.
 
 ## McSween TV app (Android TV)
 

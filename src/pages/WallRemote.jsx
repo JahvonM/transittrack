@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import TvRemote, { TILES } from "@/components/admin/displays/TvRemote";
 import NotesPanel from "@/components/admin/displays/NotesPanel";
-import { BusesPanel, FuelPanel, JobsPanel, LateBanner, MessageDriversPanel } from "@/components/admin/displays/WallPanels";
+import { BusesPanel, FuelPanel, JobsPanel, LateBanner, MessageDriversPanel, PartsPanel } from "@/components/admin/displays/WallPanels";
 import { bannerItems } from "@/lib/officeDisplay";
 import { listenForPokes } from "@/lib/displayPoke";
 import useHomeScreenApp from "@/hooks/useHomeScreenApp";
@@ -142,7 +142,7 @@ function PairWall({ onPaired }) {
   );
 }
 
-const TABS = [["notes", "Notes"], ["jobs", "Jobs"], ["buses", "Buses"], ["drivers", "Message drivers"], ["fuel", "Fuel"]];
+const TABS = [["notes", "Notes"], ["jobs", "Jobs"], ["buses", "Buses"], ["drivers", "Message drivers"], ["fuel", "Fuel"], ["parts", "Parts"]];
 
 function WallScreen({ token, onEnded }) {
   const { toast: showToast } = useToast();
@@ -283,6 +283,11 @@ function WallScreen({ token, onEnded }) {
             {tab === "drivers" && (
               <MessageDriversPanel buses={state.buses || []} busy={busy}
                 onSend={(x) => send("drivers_message", x, { title: "Sent to the drivers", description: x.text })} />
+            )}
+            {tab === "parts" && (
+              <PartsPanel parts={state.parts || []} buses={state.assign?.buses || []} recent={state.part_uses || []} busy={busy}
+                onUse={(x) => send("part_use", x, { title: "Marked as used", description: "It came off the stock." })}
+                onUndo={(u) => send("part_use_undo", { use_id: u.id }, { title: "Put back", description: `${u.qty} × ${u.part}` })} />
             )}
             {tab === "fuel" && (
               <FuelPanel buses={state.assign?.buses || []} recent={state.fuel || []} busy={busy}

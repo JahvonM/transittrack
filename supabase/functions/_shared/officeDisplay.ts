@@ -720,6 +720,26 @@ export function feedStock(d: any, parts: any[] = []) {
   return { items: rows.slice(0, STOCK_ROWS), low: rows.length, out: rows.filter((r: any) => r.out).length, tracked: tracked.length };
 }
 
+// Marking a part used from the wall iPad: how many, which bus (optional) and
+// what for. It can't take more than is on the shelf. Returns the record to
+// save and the stock left.
+export function cleanPartUse(input: any, part: any, buses: any[], now = Date.now()) {
+  const qty = Number(input?.qty);
+  if (!(Number.isInteger(qty) && qty >= 1 && qty <= 999)) fail(400, 'Enter how many were used (a whole number).');
+  const have = num(part?.quantity_in_stock) ?? 0;
+  if (qty > have) fail(409, have > 0 ? `Only ${have} in stock. Fix the count in the workshop first.` : 'None in stock. Fix the count in the workshop first.');
+  const busId = typeof input?.vehicle_id === 'string' ? input.vehicle_id : '';
+  const bus = busId ? buses.find((x: any) => x.id === busId) : null;
+  if (busId && !bus) fail(400, 'Choose one of your buses, or leave the bus empty.');
+  return {
+    left: have - qty,
+    entry: {
+      part_id: part.id, part_name: text(part.part_name, 80) || 'Part', qty, company_id: part.company_id || bus?.company_id || '',
+      vehicle_id: bus?.id || '', vehicle_name: bus ? text(bus.name, 60) : '', note: text(input?.note, 120), used_at: new Date(now).toISOString(),
+    },
+  };
+}
+
 // Fuel: litres, cost and distance per bus over the last 30 days, from the
 // fuel logged on the wall iPad (with the odometer at each fill). A bus using
 // 20% more than the fleet's average per 100 km is flagged.

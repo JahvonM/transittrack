@@ -1,0 +1,76 @@
+{
+  "name": "PartUse",
+  "type": "object",
+  "description": "A part taken off the shelf and marked as used, from the wall iPad by the office TV (or by an administrator) through officeDisplay (part_use). It comes off the Part's stock when saved and goes back if it is undone (part_use_undo), which sets undone_at. Server-only.",
+  "required": [
+    "part_id",
+    "qty",
+    "used_at"
+  ],
+  "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app."
+    },
+    "company_id": {
+      "type": "string"
+    },
+    "part_id": {
+      "type": "string",
+      "description": "The Part that was used."
+    },
+    "part_name": {
+      "type": "string",
+      "description": "The part's name at the time (copied from the Part by the server)."
+    },
+    "qty": {
+      "type": "number",
+      "description": "How many were used."
+    },
+    "vehicle_id": {
+      "type": "string",
+      "description": "The bus it was used on; empty when it was not for a bus."
+    },
+    "vehicle_name": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string",
+      "description": "What it was used for, in a few words."
+    },
+    "used_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "used_by_name": {
+      "type": "string"
+    },
+    "undone_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When it was undone and the stock put back. Empty: it stands."
+    }
+  },
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

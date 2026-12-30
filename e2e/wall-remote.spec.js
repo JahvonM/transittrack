@@ -15,6 +15,7 @@ function wallServer() {
       message: null, auto_schedule: [], auto_on: true, connected: true, online: true, remote_command: null },
     notes: [{ id: "n1", kind: "todo", text: "Wash bus 3", done: false }],
     late: [], bookings: [], fuel: [],
+    parts: [{ id: "p1", name: "Front brake pads", qty: 4, min: 2, bin: "Shelf B2" }, { id: "p2", name: "Oil filter", qty: 0, min: 3, bin: "Shelf A1" }], part_uses: [],
     buses: [
       { id: "v1", name: "Bus 1", plate_number: "HB 123", in_service: true, speed: 12, last_location_update: new Date().toISOString(), tracking_active: true, driver_name: "Kevin Charles", driver_phone: "+1 473 555 0101", shift_started_at: new Date(Date.now() - 3 * 3_600_000).toISOString(), current_job: { id: "j9", title: "Coyaba", status: "on_the_way", to: "Airport" }, next_job: null },
       { id: "v2", name: "Bus 2", in_service: true, speed: 0, last_location_update: null, driver_name: "", driver_phone: "", shift_started_at: null, current_job: null, next_job: { id: "j2", at: new Date(Date.now() + 45 * 60_000).toISOString(), title: "Sandals", from: "Sandals Grenada" } },
@@ -34,11 +35,13 @@ function wallServer() {
     const d = s.display;
     switch (body.action) {
       case "wall_state": return { json: { display: d, alerts: s.alerts, notes: s.notes, poke_channel: null, next_state_ms: 15_000,
-        late: s.late, buses: s.buses, jobs: s.jobs, bookings: s.bookings, assign: s.assign, fuel: s.fuel } };
+        late: s.late, buses: s.buses, jobs: s.jobs, bookings: s.bookings, assign: s.assign, fuel: s.fuel, parts: s.parts, part_uses: s.part_uses } };
       case "job_assign": { const j = s.jobs.find((x) => x.id === body.trip_id); if (body.vehicle_id !== undefined) j.bus = s.assign.buses.find((b) => b.id === body.vehicle_id)?.name || ""; if (body.driver_id) j.driver = s.assign.drivers.find((x) => x.id === body.driver_id).name; return { json: { ok: true } }; }
       case "job_done": s.jobs = s.jobs.filter((x) => x.id !== body.trip_id); return { json: { ok: true } };
       case "drivers_message": return { json: { ok: true, sent: body.vehicle_id ? 1 : 2 } };
       case "fuel_add": { const f = { id: `f${s.calls.length}`, bus: s.assign.buses.find((b) => b.id === body.vehicle_id).name, litres: Number(body.litres), cost: Number(body.cost), filled_at: new Date().toISOString() }; s.fuel = [f, ...s.fuel]; return { json: { ok: true, entry: f } }; }
+      case "part_use": { const p = s.parts.find((x) => x.id === body.part_id); if (!p || body.qty > p.qty) return { status: 409, json: { error: `Only ${p?.qty ?? 0} in stock.` } }; p.qty -= body.qty; s.part_uses = [{ id: `u${s.calls.length}`, part: p.name, qty: body.qty, bus: s.assign.buses.find((b) => b.id === body.vehicle_id)?.name || "", note: body.note || "", at: new Date().toISOString() }, ...s.part_uses]; return { json: { ok: true } }; }
+      case "part_use_undo": { const u = s.part_uses.find((x) => x.id === body.use_id); s.parts.find((x) => x.name === u.part).qty += u.qty; s.part_uses = s.part_uses.filter((x) => x !== u); return { json: { ok: true } }; }
       case "show": d.layout = body.layout; d.rotate = false; return { json: { display: d } };
       case "command": if (body.command === "next") d.layout = "calendar"; return { json: { display: d } };
 
@@ -162,6 +165,28 @@ test("scenes: Opening, Busy day and Closing set the TV in one tap", async ({ pag
   await expect.poll(() => server.calls.find((c) => c.action === "rotation")).toMatchObject({ layouts: ["dispatch", "pickups", "fleet", "calendar"], seconds: 60 });
   await scenes.getByRole("button", { name: "Closing" }).click();
   await expect.poll(() => server.calls.filter((c) => c.action === "show").at(-1)?.layout).toBe("report");
+});
+
+test("mark a part as used on a bus from the wall iPad, and undo a mistake", async ({ page }) => {
+  const server = wallServer();
+  await open(page, server);
+  const office = page.getByRole("region", { name: "Office" });
+  await office.getByRole("tab", { name: "Parts" }).click();
+  await office.getByLabel("Find the part").fill("brake");
+  await expect(office.getByRole("list", { name: "Parts" }).getByRole("button")).toHaveCount(1);
+  await office.getByRole("button", { name: /Front brake pads/ }).click();
+  await office.getByRole("button", { name: "One more" }).click();
+  await expect(office.getByLabel("Quantity used")).toHaveText("2");
+  await office.getByLabel("Used on which bus").selectOption("v2");
+  await office.getByLabel("What for (optional)").fill("Front brakes");
+  await office.getByRole("button", { name: "Mark as used" }).click();
+  expect(server.calls.find((c) => c.action === "part_use")).toMatchObject({ part_id: "p1", qty: 2, vehicle_id: "v2", note: "Front brakes" });
+  await expect(office.getByText(/2 × Front brake pads on Bus 2 · Front brakes/)).toBeVisible();
+  await expect(office.getByText("2 left")).toBeVisible();
+  await office.getByRole("button", { name: "Undo 2 Front brake pads" }).click();
+  expect(server.calls.find((c) => c.action === "part_use_undo")).toMatchObject({ use_id: expect.any(String) });
+  await expect(office.getByText("Used recently")).toHaveCount(0);
+  await expect(office.getByText("4 left")).toBeVisible();
 });
 
 test("outside office hours it says when the TV comes back; removed, it asks to pair again", async ({ page }) => {

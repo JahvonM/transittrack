@@ -104,6 +104,7 @@ Changing records through entityAccess:
 | [Part](#part) | `part` | entityAccess | — | — | own company | all companies | all |
 | [PartDiagram](#partdiagram) | `part_diagram` | entityAccess | — | — | — | all companies | all |
 | [PartInterchange](#partinterchange) | `part_interchange` | entityAccess | — | — | — | all companies | all |
+| [PartUse](#partuse) | `part_use` | server only | — | — | — | — | through other functions |
 | [PassengerAccessCredential](#passengeraccesscredential) | `passenger_access_credential` | server only | — | — | — | — | through other functions |
 | [PassengerCase](#passengercase) | `passenger_case` | server only | — | — | — | — | through other functions |
 | [PassengerOneTimeCredential](#passengeronetimecredential) | `passenger_one_time_credential` | server only | — | — | — | — | through other functions |
@@ -362,7 +363,7 @@ Table `client_error` · read and changed through entityAccess.
 
 Table `company` · read and changed through entityAccess.
 
-**Linked from:** [Advertisement](#advertisement).company_id, [BookingRequest](#bookingrequest).company_id, [Broadcast](#broadcast).company_id, [CardHolder](#cardholder).company_id, [Client](#client).company_id, [CompanyAccessGrant](#companyaccessgrant).company_id, [CompanyMembership](#companymembership).company_id, [Contact](#contact).company_id, [DeviceCredential](#devicecredential).company_id, [Driver](#driver).company_id, [DriverDocument](#driverdocument).company_id, [DriverPinCredential](#driverpincredential).company_id, [DriverRequest](#driverrequest).company_id, [DriverShift](#drivershift).company_id, [DrivingEvent](#drivingevent).company_id, [Fault](#fault).company_id, [FuelEntry](#fuelentry).company_id, [GroupMessage](#groupmessage).company_id, [Incident](#incident).company_id, [Inspection](#inspection).company_id, [InspectionResult](#inspectionresult).company_id, [InspectionTemplate](#inspectiontemplate).company_id, [Invoice](#invoice).company_id, [KioskDevice](#kioskdevice).company_id, [LocationPing](#locationping).company_id, [LostItemReport](#lostitemreport).company_id, [MaintenanceSchedule](#maintenanceschedule).company_id, [NfcCard](#nfccard).company_id, [NotificationLog](#notificationlog).company_id, [Part](#part).company_id, [PassengerAccessCredential](#passengeraccesscredential).company_id, [PassengerCase](#passengercase).company_id, [PassengerOneTimeCredential](#passengeronetimecredential).company_id, [PhoneUnlock](#phoneunlock).company_id, [Place](#place).company_id, [PushToken](#pushtoken).company_id, [RideException](#rideexception).company_id, [Route](#route).company_id, [RouteTravelTimes](#routetraveltimes).company_id, [ScheduleHoliday](#scheduleholiday).company_id, [SignupDay](#signupday).company_id, [SignupDayPerson](#signupdayperson).company_id, [SignupHelp](#signuphelp).company_id, [StaffCheckIn](#staffcheckin).company_id, [StaffShift](#staffshift).company_id, [StaffShiftAssignment](#staffshiftassignment).company_id, [TabletRecordingSession](#tabletrecordingsession).company_id, [TabletSupportSession](#tabletsupportsession).company_id, [Trip](#trip).company_id, [User](#user).company_id, [Vehicle](#vehicle).company_id, [VehicleDataPlan](#vehicledataplan).company_id, [VehicleDataUsage](#vehicledatausage).company_id, [VehicleDocument](#vehicledocument).company_id, [VerificationGrant](#verificationgrant).company_id, [Workplace](#workplace).company_id.
+**Linked from:** [Advertisement](#advertisement).company_id, [BookingRequest](#bookingrequest).company_id, [Broadcast](#broadcast).company_id, [CardHolder](#cardholder).company_id, [Client](#client).company_id, [CompanyAccessGrant](#companyaccessgrant).company_id, [CompanyMembership](#companymembership).company_id, [Contact](#contact).company_id, [DeviceCredential](#devicecredential).company_id, [Driver](#driver).company_id, [DriverDocument](#driverdocument).company_id, [DriverPinCredential](#driverpincredential).company_id, [DriverRequest](#driverrequest).company_id, [DriverShift](#drivershift).company_id, [DrivingEvent](#drivingevent).company_id, [Fault](#fault).company_id, [FuelEntry](#fuelentry).company_id, [GroupMessage](#groupmessage).company_id, [Incident](#incident).company_id, [Inspection](#inspection).company_id, [InspectionResult](#inspectionresult).company_id, [InspectionTemplate](#inspectiontemplate).company_id, [Invoice](#invoice).company_id, [KioskDevice](#kioskdevice).company_id, [LocationPing](#locationping).company_id, [LostItemReport](#lostitemreport).company_id, [MaintenanceSchedule](#maintenanceschedule).company_id, [NfcCard](#nfccard).company_id, [NotificationLog](#notificationlog).company_id, [Part](#part).company_id, [PartUse](#partuse).company_id, [PassengerAccessCredential](#passengeraccesscredential).company_id, [PassengerCase](#passengercase).company_id, [PassengerOneTimeCredential](#passengeronetimecredential).company_id, [PhoneUnlock](#phoneunlock).company_id, [Place](#place).company_id, [PushToken](#pushtoken).company_id, [RideException](#rideexception).company_id, [Route](#route).company_id, [RouteTravelTimes](#routetraveltimes).company_id, [ScheduleHoliday](#scheduleholiday).company_id, [SignupDay](#signupday).company_id, [SignupDayPerson](#signupdayperson).company_id, [SignupHelp](#signuphelp).company_id, [StaffCheckIn](#staffcheckin).company_id, [StaffShift](#staffshift).company_id, [StaffShiftAssignment](#staffshiftassignment).company_id, [TabletRecordingSession](#tabletrecordingsession).company_id, [TabletSupportSession](#tabletsupportsession).company_id, [Trip](#trip).company_id, [User](#user).company_id, [Vehicle](#vehicle).company_id, [VehicleDataPlan](#vehicledataplan).company_id, [VehicleDataUsage](#vehicledatausage).company_id, [VehicleDocument](#vehicledocument).company_id, [VerificationGrant](#verificationgrant).company_id, [Workplace](#workplace).company_id.
 
 **Everyone except admins and company managers gets only:** `name`, `phone`, `logo_url`, `service_types`, `description`.
 
@@ -1181,7 +1182,7 @@ Table `part` · belongs to a company through `company_id` · read and changed th
 
 **Links to:** [Company](#company) (`company_id`).
 
-**Linked from:** [WorkshopJobPart](#workshopjobpart).part_id.
+**Linked from:** [PartUse](#partuse).part_id, [WorkshopJobPart](#workshopjobpart).part_id.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -1243,6 +1244,28 @@ Parts catalogue: another part number that can be used in place of one (a newer g
 | `status` | text | unchecked until a mechanic confirms the part fits; wrong keeps it visible as a warning. One of: `unchecked`, `checked`, `wrong`. Default `"unchecked"`. |
 | `checked_by` | text | Who marked it checked or wrong (set by the server). |
 | `checked_at` | timestamptz | When it was marked checked or wrong (set by the server). |
+
+### PartUse
+
+Table `part_use` · server functions only.
+
+A part taken off the shelf and marked as used, from the wall iPad by the office TV (or by an administrator) through officeDisplay (part_use). It comes off the Part's stock when saved and goes back if it is undone (part_use_undo), which sets undone_at. Server-only.
+
+**Links to:** [Company](#company) (`company_id`), [Part](#part) (`part_id`), [Vehicle](#vehicle) (`vehicle_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
+| `company_id` | text | → Company. |
+| `part_id` | text | → Part. The Part that was used. Required. |
+| `part_name` | text | The part's name at the time (copied from the Part by the server). |
+| `qty` | double precision | How many were used. Required. |
+| `vehicle_id` | text | → Vehicle. The bus it was used on; empty when it was not for a bus. |
+| `vehicle_name` | text |  |
+| `note` | text | What it was used for, in a few words. |
+| `used_at` | timestamptz | Required. |
+| `used_by_name` | text |  |
+| `undone_at` | timestamptz | When it was undone and the stock put back. Empty: it stands. |
 
 ### PassengerAccessCredential
 
@@ -1940,7 +1963,7 @@ Table `vehicle` · belongs to a company through `driver_id`, then `company_id` �
 
 **Links to:** [Driver](#driver) (`driver_id`), [Company](#company) (`company_id`), [Route](#route) (`route_id`).
 
-**Linked from:** [Broadcast](#broadcast).vehicle_id, [CatalogueGroup](#cataloguegroup).vehicle_id, [CompanyMembership](#companymembership).vehicle_id, [Contact](#contact).vehicle_id, [DeviceCredential](#devicecredential).vehicle_id, [DriverPinCredential](#driverpincredential).vehicle_id, [DriverShift](#drivershift).vehicle_id, [DrivingEvent](#drivingevent).vehicle_id, [Fault](#fault).vehicle_id, [FuelEntry](#fuelentry).vehicle_id, [GroupMessage](#groupmessage).vehicle_id, [Incident](#incident).vehicle_id, [Inspection](#inspection).vehicle_id, [InspectionResult](#inspectionresult).vehicle_id, [KioskDevice](#kioskdevice).vehicle_id, [LocationPing](#locationping).vehicle_id, [MaintenanceSchedule](#maintenanceschedule).vehicle_id, [PassengerCase](#passengercase).vehicle_id, [PhoneUnlock](#phoneunlock).vehicle_id, [RideException](#rideexception).vehicle_id, [SignupDayPerson](#signupdayperson).vehicle_id, [StaffCheckIn](#staffcheckin).vehicle_id, [TabletRecordingSession](#tabletrecordingsession).vehicle_id, [TabletSupportSession](#tabletsupportsession).vehicle_id, [Trip](#trip).vehicle_id, [VehicleDataPlan](#vehicledataplan).vehicle_id, [VehicleDataUsage](#vehicledatausage).vehicle_id, [VehicleDocument](#vehicledocument).vehicle_id, [VerificationGrant](#verificationgrant).vehicle_id, [WorkshopJob](#workshopjob).vehicle_id.
+**Linked from:** [Broadcast](#broadcast).vehicle_id, [CatalogueGroup](#cataloguegroup).vehicle_id, [CompanyMembership](#companymembership).vehicle_id, [Contact](#contact).vehicle_id, [DeviceCredential](#devicecredential).vehicle_id, [DriverPinCredential](#driverpincredential).vehicle_id, [DriverShift](#drivershift).vehicle_id, [DrivingEvent](#drivingevent).vehicle_id, [Fault](#fault).vehicle_id, [FuelEntry](#fuelentry).vehicle_id, [GroupMessage](#groupmessage).vehicle_id, [Incident](#incident).vehicle_id, [Inspection](#inspection).vehicle_id, [InspectionResult](#inspectionresult).vehicle_id, [KioskDevice](#kioskdevice).vehicle_id, [LocationPing](#locationping).vehicle_id, [MaintenanceSchedule](#maintenanceschedule).vehicle_id, [PartUse](#partuse).vehicle_id, [PassengerCase](#passengercase).vehicle_id, [PhoneUnlock](#phoneunlock).vehicle_id, [RideException](#rideexception).vehicle_id, [SignupDayPerson](#signupdayperson).vehicle_id, [StaffCheckIn](#staffcheckin).vehicle_id, [TabletRecordingSession](#tabletrecordingsession).vehicle_id, [TabletSupportSession](#tabletsupportsession).vehicle_id, [Trip](#trip).vehicle_id, [VehicleDataPlan](#vehicledataplan).vehicle_id, [VehicleDataUsage](#vehicledatausage).vehicle_id, [VehicleDocument](#vehicledocument).vehicle_id, [VerificationGrant](#verificationgrant).vehicle_id, [WorkshopJob](#workshopjob).vehicle_id.
 
 **Everyone except admins, company managers and mechanics gets only:** `name`, `type`, `company_id`, `company_name`, `capacity`, `route_id`, `current_lat`, `current_lng`, `speed`, `heading`, `status`, `driver_name`, `image_url`, `model_3d`, `tracking_active`, `last_location_update`, `trip_direction`, `return_pickup_state`, `road_next_stop`.
 

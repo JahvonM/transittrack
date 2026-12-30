@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Bus, CheckCircle2, ChevronDown, Fuel, Mic, MicOff, Phone, Send, TriangleAlert, UserRound } from "lucide-react";
+import { Bus, CheckCircle2, ChevronDown, Fuel, Mic, MicOff, Minus, Package, Phone, Plus, Send, TriangleAlert, Undo2, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
 import { clock, untilText } from "@/lib/officeDisplay";
@@ -198,6 +198,76 @@ export function FuelPanel({ buses, recent, busy, onAdd }) {
         <ul className="mt-4 divide-y divide-border text-body-sm">
           {recent.map((f) => <li key={f.id} className="flex justify-between gap-3 py-1.5"><span>{f.bus}</span><span className="tabular-nums text-muted-foreground">{f.litres} L{f.cost != null ? ` · $${f.cost}` : ""} · {new Date(f.filled_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span></li>)}
         </ul>
+      )}
+    </div>
+  );
+}
+
+// Parts used from the shelf: find the part, say how many and which bus it went
+// on, and it comes off the stock. A mistake is undone from the list below.
+export function PartsPanel({ parts, buses, recent, busy, onUse, onUndo }) {
+  const [q, setQ] = useState("");
+  const [picked, setPicked] = useState(null);
+  const [qty, setQty] = useState(1);
+  const [bus, setBus] = useState("");
+  const [note, setNote] = useState("");
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = (words.length ? parts.filter((p) => words.every((w) => `${p.name} ${p.bin}`.toLowerCase().includes(w))) : parts).slice(0, 8);
+  const part = picked ? parts.find((p) => p.id === picked) : null;
+  const pick = (p) => { haptics.tap?.(); setPicked(p.id); setQty(1); };
+  return (
+    <div>
+      <label className="text-body-sm font-semibold">Find the part
+        <input className={FIELD} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Brake pads, oil filter…" aria-label="Find the part" />
+      </label>
+      <ul aria-label="Parts" className="mt-3 grid gap-2 sm:grid-cols-2">
+        {shown.map((p) => (
+          <li key={p.id}>
+            <button type="button" aria-pressed={picked === p.id} onClick={() => pick(p)}
+              className={cn("flex min-h-[56px] w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left", picked === p.id ? "border-primary bg-primary/10" : "border-border bg-background hover:bg-accent")}>
+              <span className="min-w-0"><span className="block truncate font-semibold">{p.name}</span>{p.bin && <span className="block truncate text-body-sm text-muted-foreground">{p.bin}</span>}</span>
+              <span className={cn("shrink-0 tabular-nums font-semibold", p.qty <= 0 && "text-destructive", p.min != null && p.qty > 0 && p.qty <= p.min && "text-warning")}>{p.qty} left</span>
+            </button>
+          </li>
+        ))}
+        {shown.length === 0 && <li className="text-body-sm text-muted-foreground">{parts.length ? "No part matches." : "No parts yet. Add them in the workshop."}</li>}
+      </ul>
+      {part && (
+        <form aria-label="Mark as used" className="mt-4 grid gap-3 rounded-2xl border border-primary/40 bg-primary/5 p-3 sm:grid-cols-2" onSubmit={async (e) => {
+          e.preventDefault();
+          haptics.tap?.();
+          if (await onUse({ part_id: part.id, qty, vehicle_id: bus, note })) { setPicked(null); setQty(1); setNote(""); }
+        }}>
+          <p className="flex items-center gap-2 font-bold sm:col-span-2"><Package className="h-5 w-5" aria-hidden="true" />{part.name}<span className="font-normal text-muted-foreground">· {part.qty} on the shelf</span></p>
+          <div role="group" aria-label="How many" className="flex items-center gap-2">
+            <button type="button" aria-label="One fewer" disabled={qty <= 1} onClick={() => setQty((n) => Math.max(1, n - 1))} className={BTN}><Minus className="h-5 w-5" aria-hidden="true" /></button>
+            <output aria-label="Quantity used" className="min-w-[3rem] text-center text-2xl font-bold tabular-nums">{qty}</output>
+            <button type="button" aria-label="One more" disabled={qty >= part.qty} onClick={() => setQty((n) => Math.min(part.qty, n + 1))} className={BTN}><Plus className="h-5 w-5" aria-hidden="true" /></button>
+          </div>
+          <label className="text-body-sm font-semibold">Used on which bus
+            <select className={FIELD} value={bus} onChange={(e) => setBus(e.target.value)}>
+              <option value="">Not on a bus</option>
+              {buses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </label>
+          <label className="text-body-sm font-semibold sm:col-span-2">What for (optional)
+            <input className={FIELD} value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="Front brakes, oil change…" />
+          </label>
+          <button type="submit" disabled={busy || part.qty < 1} className={cn(PRIMARY, "sm:col-span-2")}><CheckCircle2 className="h-5 w-5" aria-hidden="true" />Mark as used</button>
+        </form>
+      )}
+      {recent?.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-1 text-body-sm font-semibold">Used recently</p>
+          <ul className="divide-y divide-border text-body-sm">
+            {recent.map((u) => (
+              <li key={u.id} className="flex items-center justify-between gap-3 py-1.5">
+                <span className="min-w-0 truncate">{u.qty} × {u.part}{u.bus ? ` on ${u.bus}` : ""}{u.note ? ` · ${u.note}` : ""}<span className="text-muted-foreground"> · {formatAge(u.at)}</span></span>
+                <button type="button" disabled={busy} onClick={() => { haptics.tap?.(); onUndo(u); }} className={BTN} aria-label={`Undo ${u.qty} ${u.part}`}><Undo2 className="h-4 w-4" aria-hidden="true" />Undo</button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

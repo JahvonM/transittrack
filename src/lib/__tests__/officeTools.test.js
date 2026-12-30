@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { briefingEmail, briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, feedScoreboard, feedStock, feedTimeOff, feedWeek, lateJobs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
+import { briefingEmail, briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, cleanPartUse, feedScoreboard, feedStock, feedTimeOff, feedWeek, lateJobs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
 
 // Monday 21 December 2026, 11:00 in Grenada (UTC-4).
 const NOW = Date.parse("2026-12-21T15:00:00Z");
@@ -221,5 +221,25 @@ describe("workshop stock", () => {
   });
   it("is empty and honest when no part has a minimum", () => {
     expect(feedStock(D, [{ id: "1", company_id: "a", part_name: "x", quantity_in_stock: 0 }])).toEqual({ items: [], low: 0, out: 0, tracked: 0 });
+  });
+});
+
+describe("marking a part used", () => {
+  const part = { id: "p1", company_id: "a", part_name: "Brake pads", quantity_in_stock: 5 };
+  const buses = [{ id: "v1", company_id: "a", name: "Bus 1" }];
+  const fails = (fn, status) => { try { fn(); } catch (e) { expect(e.status).toBe(status); return; } throw new Error("did not fail"); };
+  it("takes the quantity off the shelf and writes down the bus and the reason", () => {
+    const r = cleanPartUse({ qty: 2, vehicle_id: "v1", note: "  Front brakes " }, part, buses, NOW);
+    expect(r.left).toBe(3);
+    expect(r.entry).toMatchObject({ part_id: "p1", part_name: "Brake pads", qty: 2, vehicle_id: "v1", vehicle_name: "Bus 1", note: "Front brakes", company_id: "a" });
+  });
+  it("works with no bus, and refuses a bus that isn't yours", () => {
+    expect(cleanPartUse({ qty: 1 }, part, buses, NOW).entry.vehicle_id).toBe("");
+    fails(() => cleanPartUse({ qty: 1, vehicle_id: "other" }, part, buses, NOW), 400);
+  });
+  it("refuses zero, fractions, huge numbers and more than is in stock", () => {
+    for (const qty of [0, -1, 1.5, "x", 1000]) fails(() => cleanPartUse({ qty }, part, buses, NOW), 400);
+    fails(() => cleanPartUse({ qty: 6 }, part, buses, NOW), 409);
+    fails(() => cleanPartUse({ qty: 1 }, { ...part, quantity_in_stock: 0 }, buses, NOW), 409);
   });
 });
