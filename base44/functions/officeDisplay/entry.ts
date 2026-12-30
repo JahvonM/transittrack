@@ -12,7 +12,7 @@ import {
   NOTES_MAX_PER_KIND, NOTE_KINDS, pokeChannel, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
   feedAlerts, feedBookings, feedTimeOff, feedStaff, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
   publicDisplay, randomToken, sha256Hex, asleep, cleanMessage, ROTATABLE, feedPickups,
-  feedCheckins, upcomingDates, feedExpiry, feedWeek, feedScoreboard, feedFuel, feedBriefing, cleanFuel, lateJobs,
+  feedCheckins, upcomingDates, feedExpiry, feedWeek, feedScoreboard, feedFuel, feedStock, feedBriefing, cleanFuel, lateJobs,
   cleanTvApps, cleanVideo, APP_ID,
 } from '../../shared/officeDisplay.ts';
 
@@ -276,7 +276,7 @@ export default async function (req: Request) {
         const local = new Date(now + 4 * 3600_000 * -1);
         const monthStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) + 4 * 3600_000;
         const [companies, vehicles, kiosks, checkIns, shifts, todays, underWay, exceptions, faults, schedules, inspections, requests, noteRows,
-          driverRows, weekTrips, monthTrips, docRows, eventRows, holidayRows, fuelRows, timeOffRows, todoRows] = await Promise.all([
+          driverRows, weekTrips, monthTrips, docRows, eventRows, holidayRows, fuelRows, timeOffRows, stockRows, todoRows] = await Promise.all([
           Promise.all(companyIds.map((id: string) => fdb.Company.get(id).catch(() => null))),
           source('vehicles', true, () => fdb.Vehicle.filter(inCompanies, 'name', 200)),
           source('tablets', needs('fleet', 'cameras', 'drivers'), () => fdb.KioskDevice.filter({ ...inCompanies, status: 'active' }, '-last_seen', 300)),
@@ -298,6 +298,7 @@ export default async function (req: Request) {
           source('dates', needs('notices', 'week', 'briefing'), () => fdb.ScheduleHoliday.filter({ ...inCompanies, date: { $gte: new Date(from).toISOString().slice(0, 10) } }, 'date', 100)),
           source('fuel', needs('fuel'), () => fdb.FuelEntry.filter({ ...inCompanies, filled_at: { $gte: iso(now - 31 * 86_400_000) } }, 'filled_at', 1500)),
           source('timeoff', needs('timeoff'), () => fdb.DriverRequest.filter({ ...inCompanies, status: 'approved' }, '-start_date', 300)),
+          source('stock', needs('stock'), () => fdb.Part.filter({}, 'part_name', 1500)),
           source('notes', needs('briefing'), () => fdb.OfficeNote.filter({ kind: 'todo', done: false }, '-created_date', NOTES_MAX_PER_KIND)),
         ]);
         const trips = [...new Map([...todays, ...underWay].map((t: any) => [t.id, t])).values()];
@@ -333,6 +334,7 @@ export default async function (req: Request) {
         if (needs('scoreboard')) out.scoreboard = feedScoreboard(d, monthTrips, now);
         if (needs('timeoff')) out.timeoff = feedTimeOff(d, timeOffRows, now);
         if (needs('fuel')) out.fuel = feedFuel(d, { entries: fuelRows, vehicles }, now);
+        if (needs('stock')) out.stock = feedStock(d, stockRows);
         if (needs('briefing')) out.briefing = feedBriefing({ jobs: jobList, checkins, alerts: out.alerts, dates, expiry, todos: todoRows.length }, now);
         out.unavailable = [...new Set(unavailable)];
         if (needs('notes', 'todo')) out.notes = feedNotes(noteRows);

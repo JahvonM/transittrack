@@ -31,6 +31,7 @@ export const LAYOUT_HELP = {
   scoreboard: "This month: jobs done, guests carried, how many pickups were on time, busiest buses and drivers.",
   notices: "Birthdays, notices and public holidays today and in the next 30 days (add them under Dates on the iPad).",
   expiry: "Driver licences and documents expiring in the next 30 days, and bus services due.",
+  stock: "Workshop parts at or under their minimum (set a minimum on the part in the workshop): empty ones first, with where each is kept and the supplier. Prices are never shown.",
   timeoff: "Approved day-off and swap requests: who is off today and who is off in the next 7 days. Names follow Driver names; reasons are never shown.",
   fuel: "Fuel per bus over 30 days from fuel logged on the wall iPad: litres, cost, km and litres per 100 km.",
 };

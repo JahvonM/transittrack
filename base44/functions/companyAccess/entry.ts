@@ -42,7 +42,7 @@ async function recordPassengerMembership(base44,user,company,codeHash) {
  await retry429(async ()=>base44.asServiceRole.entities.CompanyMembership.create({user_id:user.id,company_id:company.id,scope:'passenger',active:true,code_hash:codeHash}));
 }
 
-const displayCompany = company => Object.fromEntries(['id','name','phone','logo_url','service_types'].filter(k => company[k] !== undefined).map(k => [k,company[k]]));
+const displayCompany = company => Object.fromEntries(['id','name','phone','logo_url','service_types','staff_home'].filter(k => company[k] !== undefined).map(k => [k,company[k]]));
 
 // The company behind a saved pass — or null when the pass is unknown, belongs to
 // a removed member, or was issued against a code the operator has since changed.

@@ -243,6 +243,13 @@ describe("an operator's own look and dashboard", () => {
     expect((await call("operators", sdk, { action: "save_fields", fields: [] })).status).toBe(403);
   });
 
+  it("saves a one-line email footer for the operator's emails", async () => {
+    const sdk = setup("admin", "op-b");
+    const saved = await call("operators", sdk, { action: "save_look", email_footer: "  Office <b>473</b>\n444 0000 " });
+    expect(saved.body.operator.email_footer).toBe("Office  b 473 /b  444 0000".replace(/\s+/g, " "));
+    expect(sdk.tables.AuditLog.at(-1).summary).toMatch(/email footer/);
+  });
+
   it("refuses bad colours and pictures, and anyone who isn't an admin", async () => {
     const sdk = setup("admin", "op-b");
     expect((await call("operators", sdk, { action: "save_look", accent_color: "red" })).status).toBe(400);

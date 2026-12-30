@@ -9,11 +9,11 @@ import { onBoardCount } from './boardingEvents.ts';
 import { clockText, dayTypeOf, holidayOn, scheduleToday, shiftTimes, validTime, weekdayOf } from './staffSchedule.ts';
 
 export const LAYOUTS = ['fleet', 'cameras', 'dispatch', 'maintenance', 'calendar', 'bookings', 'notes', 'todo', 'staff', 'drivers', 'clock', 'report', 'pickups', 'flights',
-  'briefing', 'checkins', 'week', 'scoreboard', 'notices', 'expiry', 'fuel', 'timeoff'];
+  'briefing', 'checkins', 'week', 'scoreboard', 'notices', 'expiry', 'fuel', 'timeoff', 'stock'];
 
 // The iPad remote's Next and Back step through the screens in this order
 // (cameras only when cameras are chosen for the screen).
-export const REMOTE_ORDER = ['briefing', 'fleet', 'calendar', 'pickups', 'flights', 'checkins', 'bookings', 'staff', 'drivers', 'clock', 'week', 'report', 'scoreboard', 'dispatch', 'maintenance', 'expiry', 'fuel', 'timeoff', 'notices', 'notes', 'todo', 'cameras'];
+export const REMOTE_ORDER = ['briefing', 'fleet', 'calendar', 'pickups', 'flights', 'checkins', 'bookings', 'staff', 'drivers', 'clock', 'week', 'report', 'scoreboard', 'dispatch', 'maintenance', 'expiry', 'fuel', 'stock', 'timeoff', 'notices', 'notes', 'todo', 'cameras'];
 // One-off commands the screen carries out once: reload the page, or (in the
 // McSween TV app) come back to the front.
 export const REMOTE_COMMANDS = ['refresh', 'front', 'home', 'open_app'];
@@ -704,6 +704,20 @@ export function feedScoreboard(d: any, trips: any[] = [], now = Date.now()) {
     top_drivers: nameOk(d) ? tally((t) => text(t.driver_name, 60)) : [],
     top_buses: tally((t) => text(t.vehicle_name, 30)),
   };
+}
+
+// Workshop stock running low: parts that have a minimum set and are at or
+// under it, the empty ones first. Quantities, bin and supplier only; prices
+// are never sent. Parts with no company belong to the whole operator.
+export const STOCK_ROWS = 40;
+export function feedStock(d: any, parts: any[] = []) {
+  const tracked = parts.filter((p: any) => (!p.company_id || inScope(d, p.company_id)) && num(p.min_stock) !== null);
+  const rows = tracked.map((p: any) => {
+    const qty = num(p.quantity_in_stock) ?? 0, min = num(p.min_stock) as number;
+    return { id: p.id, name: text(p.part_name, 80) || 'Part', qty, min, bin: text(p.bin_location, 40), supplier: text(p.supplier, 60), out: qty <= 0, low: qty <= min };
+  }).filter((r: any) => r.low);
+  rows.sort((a: any, b: any) => (Number(b.out) - Number(a.out)) || ((a.qty / Math.max(a.min, 1)) - (b.qty / Math.max(b.min, 1))) || a.name.localeCompare(b.name));
+  return { items: rows.slice(0, STOCK_ROWS), low: rows.length, out: rows.filter((r: any) => r.out).length, tracked: tracked.length };
 }
 
 // Fuel: litres, cost and distance per bus over the last 30 days, from the

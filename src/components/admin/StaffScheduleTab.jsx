@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, BellRing, Bus, CalendarDays, CalendarPlus, Clock, Gauge, Printer, X, Minus, Pencil, Plus, Search, Trash2, TriangleAlert, Users } from "lucide-react";
+import { BarChart3, BellRing, LayoutList, Bus, CalendarDays, CalendarPlus, Clock, Gauge, Printer, X, Minus, Pencil, Plus, Search, Trash2, TriangleAlert, Users } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import BusLoader from "@/components/BusLoader";
 import { EmptyState, PageIntro, Panel, Segmented, StatusChip } from "@/components/admin/kit";
 import { clockText, DAY_TYPES, scheduleToday } from "../../../base44/shared/staffSchedule.ts";
 import HotelMonthReport from "@/components/admin/HotelMonthReport";
+import StaffHomeLayout from "@/components/admin/StaffHomeLayout";
 
 import RefreshButton from "@/components/RefreshButton";
 // Admin → Routes → Staff schedule: shifts with their pickup and drop-off runs
@@ -34,6 +35,7 @@ export default function StaffScheduleTab({ companyId: fixedCompanyId = "" }) {
   const [editing, setEditing] = useState(null); // shift being edited, {} for new
   const [printing, setPrinting] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [homeLayout, setHomeLayout] = useState(false);
 
   const call = useCallback(async (body) => {
     const { data: r } = await base44.functions.invoke("staffSchedule", { ...(companyId ? { company_id: companyId } : {}), ...body });
@@ -79,6 +81,7 @@ export default function StaffScheduleTab({ companyId: fixedCompanyId = "" }) {
           <RefreshButton onRefresh={load} />
           {data.buses.length > 0 && <Button variant="outline" onClick={() => setPrinting(true)}><Printer className="mr-2 h-4 w-4" />Print timetable</Button>}
           <Button variant="outline" onClick={() => setReporting(true)}><BarChart3 className="mr-2 h-4 w-4" />Monthly report</Button>
+          <Button variant="outline" onClick={() => setHomeLayout(true)}><LayoutList className="mr-2 h-4 w-4" />Staff app home</Button>
           {view === "shifts" && <Button onClick={() => setEditing({})}><Plus className="mr-2 h-4 w-4" />New shift</Button>}
         </div>
       </div>
@@ -88,6 +91,7 @@ export default function StaffScheduleTab({ companyId: fixedCompanyId = "" }) {
         : <div className="grid items-start gap-4 xl:grid-cols-2">{data.shifts.map((s) => <ShiftCard key={s.id} shift={s} preview={data.previews?.[s.id]} people={data.people} call={call} onEdit={() => setEditing(s)} onDelete={() => deleteShift(s)} onSave={saveShift} />)}</div>)}
       {view === "staff" && <StaffWeeks data={data} call={call} onSaved={(key, patch, notices) => setData((prev) => ({ ...prev, notices: notices || prev.notices, people: prev.people.map((p) => (p.key === key ? { ...p, ...patch } : p)) }))} />}
       {view === "holidays" && <Holidays data={data} call={call} apply={apply} />}
+      {homeLayout && <StaffHomeLayout company={data.company} call={call} onClose={() => setHomeLayout(false)} onSaved={(staff_home) => setData((prev) => ({ ...prev, company: { ...prev.company, staff_home } }))} />}
       {reporting && <HotelMonthReport company={data.company} call={call} onClose={() => setReporting(false)} />}
       {printing && <PrintTimetable buses={data.buses} shifts={data.shifts} company={data.company} call={call} onClose={() => setPrinting(false)} />}
       {editing && <ShiftDialog shift={editing} buses={data.buses} workplaces={data.workplaces} onClose={() => setEditing(null)} onSave={async (s) => { await saveShift(s); setEditing(null); }} />}

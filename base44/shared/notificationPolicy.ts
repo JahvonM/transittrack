@@ -1,3 +1,5 @@
+import { inQuietHours } from './quietHours.ts';
+
 // Who gets which notification, as chosen in Admin → Notifications and by
 // passengers themselves in their app.
 //
@@ -15,7 +17,8 @@
 // "Who gets it"; `locked` alerts can't be switched off and always reach
 // somebody, even if every name was unticked. `perCompany` kinds are about one
 // company's buses and can be switched off company by company. `selfService`
-// kinds are ones passengers may turn off for themselves.
+// kinds are ones passengers may turn off for themselves. `quiet` kinds are held
+// back during a person's quiet hours (shared/quietHours.ts); ride alerts never are.
 export const NOTIFICATION_TYPES = [
   { key:'job_progress',channel:'push',label:'Job progress',when:'Driver accepts a job, arrives, confirms pickup or drop-off, or completes it.',audiences:['admin'],perCompany:true },
   { key: 'return_pickup_push', channel: 'push', label: 'Going home: company pickup', when: 'Your assigned bus approaches or arrives at the company for the return journey.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'Going home: company pickup', passengerWhen: 'A phone alert when my bus is near or at work to take me home.' },
@@ -23,7 +26,7 @@ export const NOTIFICATION_TYPES = [
 
   { key: 'booking_request', channel: 'email', label: 'Website ride request', when: 'Someone asks for a ride on the website (mcsweenstransport.com).', audiences: ['admin'] },
   { key: 'passenger_case', channel: 'email', label: 'Passenger request or problem', when: 'A passenger asks for a change (time, pickup, cancelling a ride) or reports a problem in the app. Answer it in Passenger support.', audiences: ['admin'] },
-  { key: 'case_update', channel: 'push', label: 'Reply to my request', when: 'The office replies to a passenger\'s request or changes its status. Goes to that passenger\'s phone.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'Replies to my requests', passengerWhen: 'A phone alert when the office answers one of your requests.' },
+  { key: 'case_update', channel: 'push', quiet: true, label: 'Reply to my request', when: 'The office replies to a passenger\'s request or changes its status. Goes to that passenger\'s phone.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'Replies to my requests', passengerWhen: 'A phone alert when the office answers one of your requests.' },
   { key: 'case_update_email', channel: 'email', label: 'Reply to my request (email)', when: 'The office replies to a passenger\'s request or changes its status. Goes to that passenger by email.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'Replies to my requests (email)', passengerWhen: 'An email when the office answers one of your requests.' },
   { key: 'ride_confirmed', channel: 'push', label: 'Boarding and exit confirmed', when: 'A passenger\'s card, QR or code tap on the boarding tablet is recorded: "Boarding confirmed" or "Exit confirmed". Goes to that passenger\'s phone. Not sent for taps a tablet saved offline and sent later.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'Boarding and exit confirmed', passengerWhen: 'A phone alert when your tap on the bus is recorded.' },
   { key: 'company_job_request', channel: 'email', label: 'Company job request', when: 'A company asks for a job (an airport pickup, a transfer…) from its portal.', audiences: ['admin'] },
@@ -40,10 +43,10 @@ export const NOTIFICATION_TYPES = [
   { key: 'driver_account', channel: 'email', label: 'Driver app account created', when: 'The office creates a driver\'s phone app account. Goes to the driver (only if their record has a real email): their username and how to sign in, never the password.', audiences: ['driver'] },
   { key: 'new_sign_in', channel: 'email', label: 'New sign-in', when: 'An account signs in on a phone or browser it hasn\'t used before. Not for an account\'s first device or its first day, and not for the same kind of phone or browser again (cleared browser data). Goes to that person.', audiences: ['passenger', 'driver', 'company', 'mechanic', 'admin'] },
   { key: 'sos', channel: 'push', label: 'SOS alert', when: 'A driver holds the SOS button on the bus tablet.', audiences: ['admin'], locked: true },
-  { key: 'chat_message', channel: 'push', label: 'Chat messages', when: 'Someone posts in a bus chat: passengers, drivers, managers, mechanics or dispatch.', audiences: ['admin', 'company', 'mechanic', 'passenger', 'driver'], perCompany: true, selfService: true, passengerLabel: 'Messages in my bus chat', passengerWhen: 'A phone alert when someone posts in your bus\'s chat.' },
+  { key: 'chat_message', channel: 'push', quiet: true, label: 'Chat messages', when: 'Someone posts in a bus chat: passengers, drivers, managers, mechanics or dispatch.', audiences: ['admin', 'company', 'mechanic', 'passenger', 'driver'], perCompany: true, selfService: true, passengerLabel: 'Messages in my bus chat', passengerWhen: 'A phone alert when someone posts in your bus\'s chat.' },
   { key: 'stop_ahead', channel: 'push', label: 'Bus one stop away', when: 'A bus leaves the stop before a passenger\'s favourite stop. Passengers also switch this on or off themselves, where they choose their pickup stop.', audiences: ['passenger'], perCompany: true },
   { key: 'bus_approaching_push', channel: 'push', label: 'Your bus is approaching', when: 'Dispatch, a manager or the driver tablet tells a passenger their bus is near.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'My bus is approaching', passengerWhen: 'A phone alert when the office or driver says your bus is near.' },
-  { key: 'schedule_changed', channel: 'push', label: 'Bus times changed', when: 'An administrator or company manager presses "Tell staff" in Staff schedule after changing shifts or bus times. Goes to each staff member whose next two weeks changed.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'My bus times changed', passengerWhen: 'A phone alert when the office changes my shifts or bus times.' },
+  { key: 'schedule_changed', channel: 'push', quiet: true, label: 'Bus times changed', when: 'An administrator or company manager presses "Tell staff" in Staff schedule after changing shifts or bus times. Goes to each staff member whose next two weeks changed.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'My bus times changed', passengerWhen: 'A phone alert when the office changes my shifts or bus times.' },
   { key: 'bus_late', channel: 'push', label: 'Bus running late', when: 'A staff run is 10 or more minutes past its time and its bus hasn\'t set off (no driver shift open). Goes once to the passengers booked on that run. Passengers also switch this on or off themselves.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'My bus is running late', passengerWhen: 'A phone alert when my bus hasn\'t set off 10 minutes after its time.' },
   { key: 'pickup_moved', channel: 'push', label: 'Pickup moved by the driver', when: 'A driver moves a pickup on the bus road to where the bus can stop. Goes to the passengers who meet there.', audiences: ['passenger'], perCompany: true },
   { key: 'driver_problem', channel: 'push', label: 'Driver problem report', when: 'A driver reports a problem from the driver phone app.', audiences: ['admin'], perCompany: true },
@@ -60,6 +63,7 @@ export const NOTIFICATION_TYPES = [
   { key: 'inspection_reminder', channel: 'email', label: 'Inspection reminder', when: 'A recurring inspection is due soon or overdue.', audiences: ['admin', 'mechanic'] },
   { key: 'bus_approaching_email', channel: 'email', label: 'Your bus is approaching', when: 'Dispatch, a manager or the driver tablet tells a passenger their bus is near.', audiences: ['passenger'], perCompany: true, selfService: true, passengerLabel: 'My bus is approaching (email)', passengerWhen: 'An email when the office or driver says your bus is near.' },
 ];
+export const QUIET_KEYS = new Set(NOTIFICATION_TYPES.filter((t) => t.quiet).map((t) => t.key));
 export const NOTIFICATION_KEYS = new Set(NOTIFICATION_TYPES.map((t) => t.key));
 
 const ntfNorm = (value) => String(value || '').trim().toLowerCase();
@@ -72,7 +76,7 @@ export async function notificationPolicy(base44, key) {
   catch { row = null; }
   const blocked = new Set((Array.isArray(row?.blocked_emails) ? row.blocked_emails : []).map(ntfNorm).filter(Boolean));
   const blockedCompanies = new Set(type?.perCompany && Array.isArray(row?.blocked_company_ids) ? row.blocked_company_ids.filter((id) => typeof id === 'string' && id) : []);
-  return { key, locked: !!type?.locked, selfService: !!type?.selfService, enabled: type?.locked ? true : row?.enabled !== false, blocked, blockedCompanies };
+  return { key, locked: !!type?.locked, selfService: !!type?.selfService, quiet: !!type?.quiet, enabled: type?.locked ? true : row?.enabled !== false, blocked, blockedCompanies };
 }
 
 // Is this send switched off, either everywhere or for the company it's about?
@@ -81,12 +85,15 @@ function ntfOff(policy, companyId) {
   return !policy.enabled || (!!companyId && policy.blockedCompanies.has(companyId));
 }
 
-// People who turned this kind off in their own app.
-async function ntfOptedOut(base44, policy, emails) {
+// People who turned this kind off in their own app, or who are in their quiet
+// hours for a kind that can wait.
+async function ntfOptedOut(base44, policy, emails, now = Date.now()) {
   if (!policy.selfService || !emails.length) return new Set();
   try {
     const users = await base44.asServiceRole.entities.User.filter({ email: { $in: emails } }, '-created_date', 2000);
-    return new Set(users.filter((u) => Array.isArray(u.notification_opt_out) && u.notification_opt_out.includes(policy.key)).map((u) => ntfNorm(u.email)));
+    const off = (u) => (Array.isArray(u.notification_opt_out) && u.notification_opt_out.includes(policy.key))
+      || (policy.quiet && inQuietHours(u.quiet_hours, now));
+    return new Set(users.filter(off).map((u) => ntfNorm(u.email)));
   } catch { return new Set(); }
 }
 

@@ -34,6 +34,10 @@
       "items": { "type": "object" },
       "description": "This operator's own fields on jobs and passengers: {id, label, type, place, required, options} (shared/customFields.ts)."
     },
+    "email_footer": {
+      "type": "string",
+      "description": "One line added under every account email this operator's people and hotels get (shared/emailBrand.ts), e.g. the office phone number."
+    },
     "dashboard": {
       "type": "object",
       "description": "The office's admin dashboard layout: { sections: [{ id, hidden, wide }], links: [admin tab ids] } (shared/dashboardLayout.ts)."

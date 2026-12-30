@@ -375,6 +375,7 @@ Table `company` · read and changed through entityAccess.
 | `report_email` | text | Where the hotel's monthly staff transport report goes on the 1st (functions hotelReports). Set in Staff schedule → Monthly report. Not sent to the browser. |
 | `report_auto` | boolean | Send last month's report to report_email on the 1st of each month. Not sent to the browser. |
 | `report_sent_month` | text | The last month ('YYYY-MM') whose report was emailed by itself, so each month goes once. Not sent to the browser. |
+| `staff_home` | jsonb (list) | The cards on this company's staff app home, in order, each {id, hidden} (shared/staffHome.ts). Empty = the default. Not sent to the browser. |
 | `signup_approval` | boolean | Every sign-up on the hotel's iPads waits for the desk to approve it. Not sent to the browser. |
 | `name` | text | Required. |
 | `logo_url` | text |  |
@@ -1091,7 +1092,7 @@ An office monitor or TV showing a read-only operations view (Admin → Office di
 | `kind` | text | window: a monitor connected to the Windows computer running McSween Transport Desktop. paired: another computer or a TV browser paired with a code. One of: `window`, `paired`. Required. |
 | `company_ids` | jsonb (list) | Companies whose operations it may show. At least one. |
 | `vehicle_ids` | jsonb (list) | Only these buses (of those companies); empty means all of their buses. |
-| `layout` | text | One of: `fleet`, `cameras`, `dispatch`, `maintenance`, `calendar`, `bookings`, `notes`, `todo`, `staff`, `drivers`, `clock`, `report`, `pickups`, `briefing`, `checkins`, `week`, `scoreboard`, `notices`, `expiry`, `fuel`, `timeoff`, `flights`. Default `"fleet"`. |
+| `layout` | text | One of: `fleet`, `cameras`, `dispatch`, `maintenance`, `calendar`, `bookings`, `notes`, `todo`, `staff`, `drivers`, `clock`, `report`, `pickups`, `briefing`, `checkins`, `week`, `scoreboard`, `notices`, `expiry`, `fuel`, `timeoff`, `flights`, `stock`. Default `"fleet"`. |
 | `rotate` | boolean | Switch between rotate_layouts (never the camera layout). |
 | `rotate_layouts` | jsonb (list) |  |
 | `rotate_seconds` | bigint |  |
@@ -1790,6 +1791,7 @@ Table `transport_operator` · server functions only.
 | `app_theme` | text | The operator's whole-app theme for its people: 'sea', 'midnight', 'daylight' or 'sand' (shared/dashboardLayout.ts APP_THEMES), with its colour on top. '' = each person picks their own light/dark mode and colour in Account → Appearance. |
 | `banner_url` | text | The operator's picture (https link to an uploaded image): the admin dashboard's banner, the staff app's home card and the driver phone's Today. |
 | `custom_fields` | jsonb (list) | This operator's own fields on jobs and passengers: {id, label, type, place, required, options} (shared/customFields.ts). |
+| `email_footer` | text | One line added under every account email this operator's people and hotels get (shared/emailBrand.ts), e.g. the office phone number. |
 | `dashboard` | jsonb | The office's admin dashboard layout: { sections: [{ id, hidden, wide }], links: [admin tab ids] } (shared/dashboardLayout.ts). |
 | `is_default` | boolean | McSween Transport, the platform owner: every record that existed before operators belongs to it, and a record falls back to it when nothing else names an operator. Default `false`. |
 | `status` | text | One of: `active`, `suspended`, `closed`. Default `"active"`. |
@@ -1923,6 +1925,7 @@ Table `app_user` · read and changed through entityAccess.
 | `favorite_stop` | text | Name of the passenger's usual pickup stop (matches a Route stop name). |
 | `stop_alerts` | boolean | Send a push when a bus leaves the stop before favorite_stop. Switched on by the database when an account becomes staff (tt_new_staff_stop_alerts); they can turn it off. Default `false`. |
 | `notification_opt_out` | jsonb (list) | Notifications this person turned off for themselves (Account → Notifications), by key from base44/shared/notificationPolicy.ts. Not sent to the browser. |
+| `quiet_hours` | jsonb | This person's quiet hours {on, from, to, days} in Grenada time (shared/quietHours.ts). Chat, request replies and bus-time changes don't go to their phone then; ride alerts and SOS still do. Not sent to the browser. |
 | `dashboard_layout` | jsonb | This admin's own dashboard layout (shared/dashboardLayout.ts); empty = their operator's. Not sent to the browser. |
 | `my_banner_url` | text | This person's own dashboard picture, seen only by them; empty = their operator's (TransportOperator.banner_url). Not sent to the browser. |
 | `theme_accent` | text | Chosen colour theme (see src/lib/accents.js), e.g. lime, ocean, sunset. |
