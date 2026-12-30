@@ -1,15 +1,15 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Bus, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, FileText, House, Inbox, IdCard, ListOrdered, Megaphone, Mic, MicOff,
   Moon, MonitorUp, NotebookPen, Plane, Power, Repeat, RotateCw, Users, Video, Wand2, Wrench, Radio,
   Sunrise, UserCheck, CalendarRange, Trophy, Cake, FileWarning, Fuel, CalendarOff, Package, PartyPopper, Youtube, AppWindow,
 } from "lucide-react";
-import { appFromSpeech, favourites } from "@/lib/tvCatalogue";
+import { favourites } from "@/lib/tvCatalogue";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
 import { useToast } from "@/components/ui/use-toast";
 import { speechSupported } from "@/lib/officeNotes";
-import { describeTvAction, parseTvCommand } from "@/lib/tvVoice";
+import { SpeakRemote } from "@/components/admin/displays/useSpeakRemote";
 import { clock } from "@/lib/officeDisplay";
 
 // The iPad's "Home" for the TV: big tiles, one tap changes what the screen
@@ -50,7 +50,7 @@ export const TILES = [
 ];
 const ROTATING = TILES.filter((t) => !["cameras", "auto"].includes(t.layout));
 // One tap sets the screen for part of the day (using the same actions as the tiles).
-const SCENES = [
+export const SCENES = [
   { label: "Opening", layout: "briefing" },
   { label: "Busy day", layouts: ["dispatch", "pickups", "fleet", "calendar"], seconds: 60 },
   { label: "Closing", layout: "report" },
@@ -58,15 +58,13 @@ const SCENES = [
 const MINUTES = [5, 15, 60];
 const SECONDS = [30, 60, 120];
 
-const BUTTON = "flex min-h-[3.5rem] items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-border bg-background px-4 text-base font-semibold hover:bg-accent disabled:opacity-50 active:scale-[0.98]";
-const CHIP = "min-h-[44px] rounded-full border px-4 text-sm font-semibold";
+export const BUTTON = "flex min-h-[3.5rem] items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-border bg-background px-4 text-base font-semibold hover:bg-accent disabled:opacity-50 active:scale-[0.98]";
+export const CHIP = "min-h-[44px] rounded-full border px-4 text-sm font-semibold";
 
 export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank, onRotation, onMessage, onVideo, wall = false, className }) {
   const { toast } = useToast();
   const usable = displays.filter((d) => d.connected && d.status !== "revoked");
-  const [listening, setListening] = useState(false);
   const [panel, setPanel] = useState("");
-  const rec = useRef(null);
   const [pick, setPick] = useState(usable[0]?.id || "");
   useEffect(() => { if (!usable.some((d) => d.id === pick)) setPick(usable[0]?.id || ""); }, [usable.map((d) => d.id).join(), pick]);
   const d = usable.find((x) => x.id === pick);
@@ -84,35 +82,6 @@ export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank,
     if (a.type === "blank") return onBlank(d, a.blanked);
     if (a.type === "message") return onMessage?.(d, { text: a.text, minutes: 15 });
     return onCommand(d, a.command);
-  };
-  // The mic: Safari turns speech into text, the words pick one action.
-  const listen = () => {
-    if (listening) { rec.current?.stop(); return; }
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return;
-    const r = new SR();
-    r.lang = navigator.language || "en-US";
-    r.interimResults = false;
-    r.maxAlternatives = 3;
-    r.onresult = (ev) => {
-      const heard = [...(ev.results?.[0] || [])].map((x) => x.transcript);
-      // "Open YouTube" / "play Spotify": an app on the TV, before anything else.
-      const app = heard.map((h) => appFromSpeech(h, d.tv_apps || [])).find(Boolean);
-      const action = app ? { type: "app", app } : heard.map((h) => parseTvCommand(h, { hasCameras, hasTimetable })).find(Boolean);
-      if (!action) { toast({ title: "Didn't catch that", description: `Heard "${heard[0] || ""}". Try "show the pickups" or "next screen".` }); return; }
-      if (off && !["blank", "message"].includes(action.type)) { toast({ title: "The screen is off", description: 'Say "turn the screen on" first.' }); return; }
-      toast({ title: action.type === "app" ? `Opening ${action.app.label}` : describeTvAction(action, labels), description: `Heard "${heard[0]}"` });
-      run(action);
-    };
-    r.onend = () => setListening(false);
-    r.onerror = (ev) => {
-      setListening(false);
-      if (ev?.error === "not-allowed" || ev?.error === "service-not-allowed") toast({ title: "Microphone is off", description: "Allow the microphone for this site in Safari settings, then try again.", variant: "destructive" });
-    };
-    rec.current = r;
-    setListening(true);
-    haptics.tap?.();
-    try { r.start(); } catch { setListening(false); }
   };
   const tap = (fn) => () => { haptics.tap?.(); fn(); };
   const toggle = (name) => setPanel((p) => (p === name ? "" : name));
@@ -206,10 +175,14 @@ export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank,
         <button type="button" disabled={busy} onClick={tap(() => onCommand(d, "home"))} className={BUTTON} title="Leaves the office screen for the TV's home screen (McSween TV app)"><House className="h-5 w-5" aria-hidden="true" /> TV home</button>
         {!off && <button type="button" disabled={busy} onClick={tap(() => onBlank(d, true))} className={BUTTON}><Power className="h-5 w-5" aria-hidden="true" /> Screen off</button>}
         {speechSupported() && (
-          <button type="button" onClick={listen} aria-pressed={listening} className={cn(BUTTON, listening && "border-primary bg-primary text-primary-foreground hover:bg-primary")}>
-            {listening ? <MicOff className="h-5 w-5" aria-hidden="true" /> : <Mic className="h-5 w-5" aria-hidden="true" />}
-            {listening ? "Listening…" : "Speak"}
-          </button>
+          <SpeakRemote d={d} run={run} off={off} labels={labels} hasCameras={hasCameras} hasTimetable={hasTimetable} toast={toast}>
+            {({ listening, listen }) => (
+              <button type="button" onClick={listen} aria-pressed={listening} className={cn(BUTTON, listening && "border-primary bg-primary text-primary-foreground hover:bg-primary")}>
+                {listening ? <MicOff className="h-5 w-5" aria-hidden="true" /> : <Mic className="h-5 w-5" aria-hidden="true" />}
+                {listening ? "Listening…" : "Speak"}
+              </button>
+            )}
+          </SpeakRemote>
         )}
       </div>
       {apps.length > 0 && (
@@ -239,7 +212,7 @@ function dayClock(iso) {
   return day.format(t) === day.format(Date.now()) ? clock(iso) : `${day.format(t)} ${clock(iso)}`;
 }
 
-function RotationPanel({ d, busy, onRotation, onDone }) {
+export function RotationPanel({ d, busy, onRotation, onDone }) {
   const [picked, setPicked] = useState(() => (d.rotate && (d.rotate_layouts || []).length >= 2 ? d.rotate_layouts : [d.layout].filter((l) => ROTATING.some((t) => t.layout === l))));
   const [seconds, setSeconds] = useState(SECONDS.includes(d.rotate_seconds) ? d.rotate_seconds : 60);
   const flip = (l) => setPicked((p) => (p.includes(l) ? p.filter((x) => x !== l) : [...p, l]));
@@ -270,7 +243,7 @@ function RotationPanel({ d, busy, onRotation, onDone }) {
   );
 }
 
-function MessagePanel({ d, busy, onMessage, onDone }) {
+export function MessagePanel({ d, busy, onMessage, onDone }) {
   const [text, setText] = useState("");
   const [minutes, setMinutes] = useState(15);
   const [welcome, setWelcome] = useState(false);
@@ -322,7 +295,7 @@ function MessagePanel({ d, busy, onMessage, onDone }) {
 }
 
 // A YouTube link (a song, a playlist, a clip) to play on the office screen.
-function VideoPanel({ d, busy, onVideo, onDone }) {
+export function VideoPanel({ d, busy, onVideo, onDone }) {
   const [url, setUrl] = useState("");
   const [hours, setHours] = useState(2);
   const paste = async () => { try { const t = await navigator.clipboard.readText(); if (t) setUrl(t.trim().slice(0, 300)); } catch { /* not allowed */ } };

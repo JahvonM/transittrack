@@ -98,6 +98,8 @@ layout tile to show it straight away, or use the buttons under the tiles.
 |---|---|
 | Back / Next | Steps through the screens (Fleet, Calendar, Bookings, Staff, Drivers, Clock, Report, Dispatch, Maintenance, Notes, To-do; Cameras only where the display has cameras). Picking a screen stops rotation and the timetable; the Auto tile turns the timetable back on. |
 | Scenes: Opening / Busy day / Closing | One tap for part of the day: **Opening** shows the morning briefing, **Busy day** takes turns between Dispatch, Pickups, Fleet and Calendar (60 s each), **Closing** shows the day report. |
+| Playback and volume pad (wall iPad: **Remote** section) | Play/pause, previous, next, rewind, fast-forward, volume up/down and mute, pressed on the TV through its media keys, so they work inside YouTube, music and other apps. Needs the McSween TV app (a copy built after this was added). The TV app checks every second for two minutes after a press, otherwise every 4 s, so allow about a second. **Arrow keys and OK inside another app can't be pressed**: Android doesn't let one app do that. Use the TV's own remote for menus. |
+| Airport boards (wall iPad **Remote**, and Admin → Office displays → Live airport boards) | **Show on TV** opens Flightradar24, FlightAware or FlightStats full screen in the McSween TV app's own web view (their sites refuse to be framed inside the office screen). Back on the TV remote closes it; it also closes itself after 2 hours and reloads every 2 minutes. The app holds the addresses; the iPad sends only the board's id. |
 | Low stock tile | Workshop parts at or under their minimum (set the minimum on the part), empty ones first, with bin and supplier. Prices are never sent. |
 | Refresh TV | Reloads the page on the TV once, within about 15 s. |
 | Show on TV | The McSween TV app comes back to the front, even if someone opened YouTube or another input app on the TV. Only for a TV running the McSween TV app (below). |
@@ -221,7 +223,14 @@ service; it goes to that bus's dispatch chat on the driver tablet), **Fuel**
 it comes off the stock and is kept as a `PartUse` record; **Undo** on the list
 of recent uses puts it back; it can't take more than is on the shelf).
 All of these are wall actions (`drivers_message`, `job_assign`, `job_done`,
-`fuel_add`, `part_use`, `part_use_undo`), checked on the server against the screen's companies and buses.
+`fuel_add`, `part_use`, `part_use_undo`, `tv_key`), checked on the server against the screen's companies and buses.
+
+The wall iPad is laid out like a smart-home app: a bar along the bottom with
+**Home** (what the TV shows now, Back/Next, screen on/off, scenes, quick
+controls), **Screens** (every screen, grouped: Operations, People, Workshop,
+Reports, Office), **Remote** (playback pad, apps, YouTube link, message, airport
+boards) and **Office** (notes, jobs, buses, drivers, fuel, parts). It is laid
+out for the 9.7-inch iPad, upright or sideways.
 
 ## McSween TV app (Android TV)
 

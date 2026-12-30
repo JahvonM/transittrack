@@ -42,6 +42,7 @@ final class TvRemotePolicy {
         if (id.isEmpty() || id.length() > 64 || id.equals(lastId)) return null;
         String name = c.optString("name");
         if ("front".equals(name) || "home".equals(name)) return c;
+        if ("web".equals(name) && TvBoards.valid(c.optString("board", ""))) return c;
         if ("open_app".equals(name) && APP.matcher(c.optString("app", "")).matches() && c.optString("app").length() <= 120) return c;
         return null;
     }
@@ -53,9 +54,38 @@ final class TvRemotePolicy {
         return id.isEmpty() || id.length() > 64 ? null : id;
     }
 
-    /** How long to wait before asking again: the server's hint, kept between 3 s and 60 s. */
+    /** How long to wait before asking again: the server's hint, kept between 1 s and 60 s (1 s while the iPad's playback pad is in use). */
     static long nextWait(JSONObject answer) {
         long ms = answer == null ? DEFAULT_WAIT_MS : answer.optLong("next_remote_ms", DEFAULT_WAIT_MS);
-        return Math.max(3_000, Math.min(60_000, ms));
+        return Math.max(1_000, Math.min(60_000, ms));
+    }
+
+    static final java.util.List<String> KEY_NAMES = java.util.Arrays.asList(
+        "play_pause", "previous", "next", "rewind", "forward", "volume_up", "volume_down", "mute");
+
+    /** One playback or volume button pressed on the iPad: its number (they only go up) and name. */
+    static final class Key {
+        final long n;
+        final String name;
+        Key(long n, String name) { this.n = n; this.name = name; }
+    }
+
+    /**
+     * The buttons the iPad pressed that this app hasn't carried out (a number
+     * above `after`), oldest first, only the known names, at most 12.
+     */
+    static java.util.List<Key> keys(JSONObject answer, long after) {
+        java.util.List<Key> out = new java.util.ArrayList<>();
+        org.json.JSONArray rows = answer == null ? null : answer.optJSONArray("keys");
+        if (rows == null) return out;
+        for (int i = 0; i < rows.length() && out.size() < 12; i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) continue;
+            long n = row.optLong("n", 0);
+            String name = row.optString("k", "");
+            if (n > after && KEY_NAMES.contains(name)) out.add(new Key(n, name));
+        }
+        java.util.Collections.sort(out, (a, b) -> Long.compare(a.n, b.n));
+        return out;
     }
 }

@@ -38,10 +38,11 @@ public class TvRemotePolicyTest {
         assertNull("refresh is the page's job", TvRemotePolicy.backgroundCommand(answer("c12", "refresh"), ""));
     }
 
-    @Test public void waitsBetweenThreeSecondsAndAMinute() throws Exception {
+    @Test public void waitsBetweenOneSecondAndAMinute() throws Exception {
         assertEquals(15000, TvRemotePolicy.nextWait(answer(null, null)));
         assertEquals(4000, TvRemotePolicy.nextWait(new JSONObject().put("next_remote_ms", 4000)));
-        assertEquals(3000, TvRemotePolicy.nextWait(new JSONObject().put("next_remote_ms", 10)));
+        assertEquals(1000, TvRemotePolicy.nextWait(new JSONObject().put("next_remote_ms", 10)));
+        assertEquals(1000, TvRemotePolicy.nextWait(new JSONObject().put("next_remote_ms", 1000)));
         assertEquals(60000, TvRemotePolicy.nextWait(new JSONObject().put("next_remote_ms", 999999)));
         assertEquals(TvRemotePolicy.DEFAULT_WAIT_MS, TvRemotePolicy.nextWait(null));
     }
@@ -51,5 +52,31 @@ public class TvRemotePolicyTest {
         assertFalse(TvRemotePolicy.validToken("A".repeat(64)));
         assertFalse(TvRemotePolicy.validToken("abc"));
         assertFalse(TvRemotePolicy.validToken(null));
+    }
+
+    @Test public void showsOnlyKnownAirportBoards() throws Exception {
+        JSONObject web = new JSONObject().put("command", new JSONObject().put("id", "w1").put("name", "web").put("board", "fr24"));
+        assertEquals("fr24", TvRemotePolicy.backgroundCommand(web, "").optString("board"));
+        JSONObject other = new JSONObject().put("command", new JSONObject().put("id", "w2").put("name", "web").put("board", "https://evil.example"));
+        assertNull(TvRemotePolicy.backgroundCommand(other, ""));
+        assertNull(TvBoards.url("https://evil.example"));
+        assertTrue(TvBoards.sameSite("fr24", "https://data-live.flightradar24.com/zones"));
+        assertFalse(TvBoards.sameSite("fr24", "https://www.flightaware.com/"));
+        assertFalse(TvBoards.sameSite("fr24", "http://www.flightradar24.com/"));
+        assertFalse(TvBoards.sameSite("fr24", "https://flightradar24.com.evil.example/"));
+    }
+
+    @Test public void keepsOnlyNewKnownRemoteButtonsInOrder() throws Exception {
+        org.json.JSONArray rows = new org.json.JSONArray()
+            .put(new JSONObject().put("n", 30).put("k", "next"))
+            .put(new JSONObject().put("n", 10).put("k", "play_pause"))
+            .put(new JSONObject().put("n", 20).put("k", "format_disk"))
+            .put(new JSONObject().put("n", 5).put("k", "mute"));
+        java.util.List<TvRemotePolicy.Key> keys = TvRemotePolicy.keys(new JSONObject().put("keys", rows), 5);
+        assertEquals(2, keys.size());
+        assertEquals("play_pause", keys.get(0).name);
+        assertEquals("next", keys.get(1).name);
+        assertEquals(0, TvRemotePolicy.keys(null, 0).size());
+        assertEquals(0, TvRemotePolicy.keys(new JSONObject(), 0).size());
     }
 }

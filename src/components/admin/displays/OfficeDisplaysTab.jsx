@@ -313,12 +313,13 @@ export default function OfficeDisplaysTab() {
   const command = async (d, name, extra = {}) => {
     setBusyId(d.id);
     try {
-      const r = await call("command", { display_id: d.id, command: name, ...(extra.app ? { app: extra.app } : {}) });
+      const r = await call("command", { display_id: d.id, command: name, ...(extra.app ? { app: extra.app } : {}), ...(extra.board ? { board: extra.board } : {}) });
       replace(r.display);
       if (name === "refresh") toast({ title: `Refreshing ${d.name}`, description: "It reloads within a few seconds." });
       if (name === "front") toast({ title: `Bringing McSween TV to the front`, description: "Works on a TV running the McSween TV app." });
       if (name === "home") toast({ title: `Going to the TV's home screen`, description: "Works on a TV running the McSween TV app." });
       if (name === "open_app") toast({ title: `Opening ${extra.label || "the app"} on ${d.name}` });
+      if (name === "web") toast({ title: `Showing ${extra.label || "the airport board"} on ${d.name}`, description: "Press Back on the TV remote to close it. Works on a TV running the McSween TV app." });
       await load();
       if (r.display?.layout === "cameras" && (name === "next" || name === "previous")) await act("camera_start", r.display);
     } catch (e) {
@@ -400,7 +401,7 @@ export default function OfficeDisplaysTab() {
       )}
       {data && <TvRemote displays={data.displays} busyId={busyId} onShow={show} onCommand={command} onBlank={blank} onRotation={rotation} onMessage={message} onVideo={video} />}
       {data && <NotesPanel />}
-      {data && <LiveBoards />}
+      {data && <LiveBoards displays={data.displays} busyId={busyId} onShow={(d, b) => command(d, "web", { board: b.id, label: b.name })} />}
       {data && !data.displays.length ? (
         <EmptyState icon={MonitorX} title="No office displays yet" action={canManage ? <Button onClick={() => setEditing({})}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />Add display</Button> : null}>
           Add one for a TV on this computer or for a screen elsewhere in the office.

@@ -35,7 +35,7 @@ function adminServer() {
       case "command": {
         const order = ["fleet", "calendar", "bookings", "staff", "drivers", "clock", "report", "dispatch", "maintenance", "notes", "todo"];
         if (body.command === "next" || body.command === "previous") { d.layout = order[(order.indexOf(d.layout || "fleet") + (body.command === "next" ? 1 : order.length - 1)) % order.length]; d.rotate = false; d.auto_on = false; }
-        else d.remote_command = { id: `c${++s.seq}`, name: body.command, at: new Date().toISOString() };
+        else d.remote_command = { id: `c${++s.seq}`, name: body.command, at: new Date().toISOString(), ...(body.board ? { board: body.board } : {}) };
         return { display: view(d) };
       }
       case "revoke": d.token = null; d.status = "revoked"; return { display: view(d) };
@@ -196,6 +196,20 @@ test("live airport boards are plain links that open in a new tab", async ({ page
   await expect(fr).toHaveAttribute("href", "https://www.flightradar24.com/data/airports/gnd");
   await expect(fr).toHaveAttribute("target", "_blank");
   await expect(fr).toHaveAttribute("rel", /noopener/);
+});
+
+test("a live airport board can be put on the TV, or opened here", async ({ page }) => {
+  const server = adminServer();
+  await openPage(page, server);
+  await addDisplay(page, { name: "Lobby TV", paired: true, layout: "Fleet overview" });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Code shown on the screen").fill("k7q4mz");
+  await dialog.getByRole("button", { name: "Pair screen" }).click();
+  await expect(page.getByText("Screen paired", { exact: true })).toBeVisible();
+  const boards = page.getByRole("region", { name: "Live airport boards" });
+  await boards.getByRole("button", { name: "Show FlightAware on the TV" }).click();
+  await expect(page.getByText("Showing FlightAware on Lobby TV")).toBeVisible();
+  expect(server.calls.find((c) => c.action === "command" && c.command === "web")).toMatchObject({ board: "flightaware" });
 });
 
 test("notes and to-do from the iPad: add, tick off, delete, and the TV tiles are on", async ({ page }) => {

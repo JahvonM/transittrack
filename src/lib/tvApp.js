@@ -60,6 +60,12 @@ export async function tvOpenApp(pkg) {
   if (!inTvApp() || !/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(pkg || "")) return false;
   try { return (await TvBridge.openApp({ package: pkg }))?.opened === true; } catch { return false; }
 }
+// An airport board full screen on the TV (the McSween TV app's own web view:
+// those sites don't allow being framed inside the office screen's page).
+export async function tvShowBoard(board) {
+  if (!inTvApp() || !/^[a-z0-9-]{2,24}$/.test(board || "")) return false;
+  try { return (await TvBridge.showBoard({ board }))?.opened === true; } catch { return false; }
+}
 export async function tvOpenSettings() {
   if (!inTvApp()) return false;
   try { return (await TvBridge.openSettings())?.opened === true; } catch { return false; }
@@ -77,5 +83,5 @@ export function commandToRun(command, lastRunId, now = Date.now()) {
   if (!command || typeof command.id !== "string" || command.id === lastRunId) return null;
   const at = Date.parse(command.at);
   if (!(at > now - 2 * 60_000)) return null;
-  return ["refresh", "front", "home", "open_app"].includes(command.name) ? command.name : null;
+  return ["refresh", "front", "home", "open_app", "web"].includes(command.name) ? command.name : null;
 }

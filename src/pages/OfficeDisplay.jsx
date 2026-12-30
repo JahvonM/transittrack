@@ -12,7 +12,7 @@ import { BigButton, Chip, ScreenMessage, WeatherStrip, useNow, useWeather } from
 import { StockLayout, BookingsLayout, BriefingLayout, CalendarLayout, CheckinsLayout, ClockLayout, DispatchLayout, DriversLayout, ExpiryLayout, FleetLayout, FlightsLayout, FuelLayout, ReportLayout, MaintenanceLayout, NotesLayout, NoticesLayout, PickupsLayout, ScoreboardLayout, StaffLayout, TimeOffLayout, TodoLayout, WeekLayout } from "@/components/display/DisplayLayouts";
 import { CamerasLayout } from "@/components/display/DisplayCameras";
 import { cn } from "@/lib/utils";
-import { commandToRun, inTvApp, onTvHome, tvApps, tvGoHome, tvOpenApp, tvOpenFrontSetting, tvSetToken, tvSpeak, tvStatus } from "@/lib/tvApp";
+import { commandToRun, inTvApp, onTvHome, tvApps, tvGoHome, tvOpenApp, tvOpenFrontSetting, tvSetToken, tvShowBoard, tvSpeak, tvStatus } from "@/lib/tvApp";
 import { announcementFor, lateFlashText, newAnnouncements } from "@/lib/officeAnnounce";
 import { listenForPokes } from "@/lib/displayPoke";
 
@@ -258,6 +258,7 @@ function DisplayScreen() {
     // In the McSween TV app, "TV home" is its own home screen (the TV's apps).
     if (run === "home") { if (inTvApp()) navigate("/tv-home"); else tvGoHome(); }
     if (run === "open_app") tvOpenApp(remote.app);
+    if (run === "web") tvShowBoard(remote.board);
   }, [remote?.id]);
 
   // McSween TV: Home on the TV remote (when it's the TV's home screen) opens
