@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Bus, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, FileText, House, Inbox, IdCard, ListOrdered, Megaphone, Mic, MicOff,
   Moon, MonitorUp, NotebookPen, Plane, Power, Repeat, RotateCw, Users, Video, Wand2, Wrench, Radio,
-  Sunrise, UserCheck, CalendarRange, Trophy, Cake, FileWarning, Fuel, CalendarOff, PartyPopper, Youtube, AppWindow,
+  Sunrise, UserCheck, CalendarRange, Trophy, Cake, FileWarning, Fuel, CalendarOff, Package, PartyPopper, Youtube, AppWindow,
 } from "lucide-react";
 import { appFromSpeech, favourites } from "@/lib/tvCatalogue";
 import { cn } from "@/lib/utils";
@@ -41,6 +41,7 @@ export const TILES = [
   { layout: "expiry", label: "Due soon", detail: "Licences and services", icon: FileWarning },
   { layout: "timeoff", label: "Time off", detail: "Who is off or swapping", icon: CalendarOff },
   { layout: "fuel", label: "Fuel", detail: "Litres and km per bus", icon: Fuel },
+  { layout: "stock", label: "Low stock", detail: "Workshop parts running low", icon: Package },
   { layout: "cameras", label: "Bus cameras", detail: "Map and live camera views", icon: Video },
   { layout: "notices", label: "Notices", detail: "Birthdays and holidays", icon: Cake },
   { layout: "notes", label: "Notes", detail: "Your notes, big on the TV", icon: NotebookPen },
@@ -48,6 +49,12 @@ export const TILES = [
   { layout: "auto", label: "Auto", detail: "Follow the timetable", icon: Wand2, needsTimetable: true },
 ];
 const ROTATING = TILES.filter((t) => !["cameras", "auto"].includes(t.layout));
+// One tap sets the screen for part of the day (using the same actions as the tiles).
+const SCENES = [
+  { label: "Opening", layout: "briefing" },
+  { label: "Busy day", layouts: ["dispatch", "pickups", "fleet", "calendar"], seconds: 60 },
+  { label: "Closing", layout: "report" },
+];
 const MINUTES = [5, 15, 60];
 const SECONDS = [30, 60, 120];
 
@@ -179,6 +186,15 @@ export default function TvRemote({ displays, busyId, onShow, onCommand, onBlank,
           );
         })}
       </div>
+      {!off && (
+        <div role="group" aria-label="Scenes" className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-body-sm font-semibold text-muted-foreground">Scenes</span>
+          {SCENES.filter((x) => x.layout || onRotation).map((x) => (
+            <button key={x.label} type="button" disabled={busy} className={cn(CHIP, "border-border hover:bg-accent")}
+              onClick={tap(() => (x.layouts ? onRotation(d, { layouts: x.layouts, seconds: x.seconds }) : onShow(d, x.layout)))}>{x.label}</button>
+          ))}
+        </div>
+      )}
       <div className={cn("mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3", wall ? "lg:grid-cols-4" : "lg:grid-cols-5")}>
         <button type="button" disabled={busy || off} onClick={tap(() => onCommand(d, "previous"))} className={BUTTON}><ChevronLeft className="h-5 w-5" aria-hidden="true" /> Back</button>
         <button type="button" disabled={busy || off} onClick={tap(() => onCommand(d, "next"))} className={BUTTON}>Next <ChevronRight className="h-5 w-5" aria-hidden="true" /></button>

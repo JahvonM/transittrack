@@ -97,6 +97,8 @@ layout tile to show it straight away, or use the buttons under the tiles.
 | Button | What the TV does |
 |---|---|
 | Back / Next | Steps through the screens (Fleet, Calendar, Bookings, Staff, Drivers, Clock, Report, Dispatch, Maintenance, Notes, To-do; Cameras only where the display has cameras). Picking a screen stops rotation and the timetable; the Auto tile turns the timetable back on. |
+| Scenes: Opening / Busy day / Closing | One tap for part of the day: **Opening** shows the morning briefing, **Busy day** takes turns between Dispatch, Pickups, Fleet and Calendar (60 s each), **Closing** shows the day report. |
+| Low stock tile | Workshop parts at or under their minimum (set the minimum on the part), empty ones first, with bin and supplier. Prices are never sent. |
 | Refresh TV | Reloads the page on the TV once, within about 15 s. |
 | Show on TV | The McSween TV app comes back to the front, even if someone opened YouTube or another input app on the TV. Only for a TV running the McSween TV app (below). |
 | TV home | The McSween TV app leaves the office screen for the TV's home screen, like the Home button on the TV's own remote. |

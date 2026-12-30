@@ -22,6 +22,7 @@ const LAYOUT_WORDS = [
   ["expiry", /\b(due soon|expir\w*|licen[cs]es?|documents?)\b/],
   ["timeoff", /\b(time ?off|days? off|who'?s off|who is off|off today|swaps?|shift swaps?)\b/],
   ["fuel", /\b(fuel|gas|diesel|mileage)\b/],
+  ["stock", /\b(stock|low stock|parts|spares|workshop stock|running low)\b/],
   ["pickups", /\b(pick ?ups?|coming up|what'?s next|upcoming)\b/],
   ["clock", /\b(clock|time)\b/],
   ["report", /\b(report|day report|summary|today so far)\b/],

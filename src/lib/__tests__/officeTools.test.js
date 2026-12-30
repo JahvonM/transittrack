@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { briefingEmail, briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, feedScoreboard, feedTimeOff, feedWeek, lateJobs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
+import { briefingEmail, briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, feedScoreboard, feedStock, feedTimeOff, feedWeek, lateJobs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
 
 // Monday 21 December 2026, 11:00 in Grenada (UTC-4).
 const NOW = Date.parse("2026-12-21T15:00:00Z");
@@ -195,5 +195,31 @@ describe("the morning briefing email", () => {
     expect(text).toContain("Jobs today: 0");
     expect(text).toContain("Nothing waiting. A quiet start.");
     expect(text).not.toContain("TODAY'S JOBS");
+  });
+});
+
+describe("workshop stock", () => {
+  const parts = [
+    { id: "1", company_id: "a", part_name: "Brake pads", quantity_in_stock: 0, min_stock: 4, bin_location: "B2", supplier: "Island Parts", unit_price: 80 },
+    { id: "2", company_id: "a", part_name: "Oil filter", quantity_in_stock: 2, min_stock: 5 },
+    { id: "3", company_id: "a", part_name: "Wiper blades", quantity_in_stock: 9, min_stock: 4 },
+    { id: "4", company_id: "a", part_name: "No minimum set", quantity_in_stock: 0 },
+    { id: "5", company_id: "zzz", part_name: "Another company", quantity_in_stock: 0, min_stock: 3 },
+    { id: "6", part_name: "Shared with the whole operator", quantity_in_stock: 1, min_stock: 3 },
+  ];
+  it("lists parts at or under their minimum, empty first, and counts the rest", () => {
+    const s = feedStock(D, parts);
+    expect(s.items.map((p) => p.name)).toEqual(["Brake pads", "Shared with the whole operator", "Oil filter"]);
+    expect(s).toMatchObject({ low: 3, out: 1, tracked: 4 });
+    expect(s.items[0]).toMatchObject({ out: true, qty: 0, min: 4, bin: "B2", supplier: "Island Parts" });
+  });
+  it("never sends prices, and keeps the list short", () => {
+    expect(JSON.stringify(feedStock(D, parts))).not.toMatch(/unit_price|"price"|80/);
+    const many = Array.from({ length: 80 }, (_, i) => ({ id: String(i), company_id: "a", part_name: "P" + i, quantity_in_stock: 0, min_stock: 2 }));
+    expect(feedStock(D, many).items).toHaveLength(40);
+    expect(feedStock(D, many).low).toBe(80);
+  });
+  it("is empty and honest when no part has a minimum", () => {
+    expect(feedStock(D, [{ id: "1", company_id: "a", part_name: "x", quantity_in_stock: 0 }])).toEqual({ items: [], low: 0, out: 0, tracked: 0 });
   });
 });
