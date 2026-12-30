@@ -15,8 +15,11 @@ import { readHomeScreenCode } from '@/lib/homeScreenSignIn'
 import { storedAccessToken } from 'tt-backend'
 import { base44 } from '@/api/base44Client'
 import { isBundledApp } from '@/lib/appOrigin'
+import { applyTextSize } from '@/lib/textSize'
 
 installGlobalErrorReporting()
+// Text size chosen on this device (Account → Appearance; lib/textSize.js).
+applyTextSize()
 installOfflineRunners()
 installKeyboardHandling(window)
 // Chrome offers to install the app just after load; keep that offer for the

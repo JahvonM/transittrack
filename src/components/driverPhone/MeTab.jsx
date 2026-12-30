@@ -1,3 +1,4 @@
+import TextSizePicker from "@/components/TextSizePicker";
 import React, { useEffect, useState } from "react";
 import { Bell, BellOff, CalendarOff, ChevronRight, Clock, FileText, Loader2, LogOut, Mail, Phone, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -109,6 +110,12 @@ export default function MeTab({ me, documents, docsLoaded, onLoadDocs, shifts, o
             })}
           </ul>
         )}
+      </section>
+
+      <section className="rounded-2xl border border-border bg-card p-4" aria-label="Text size">
+        <h2 className="mb-1 text-title-sm font-bold">Text size</h2>
+        <p className="mb-3 text-body-sm text-muted-foreground">Bigger words and buttons on this phone.</p>
+        <TextSizePicker />
       </section>
 
       <section className="rounded-2xl border border-border bg-card p-4" aria-label="Notifications">

@@ -1920,6 +1920,7 @@ Table `app_user` · read and changed through entityAccess.
 | `favorite_stop` | text | Name of the passenger's usual pickup stop (matches a Route stop name). |
 | `stop_alerts` | boolean | Send a push when a bus leaves the stop before favorite_stop. Switched on by the database when an account becomes staff (tt_new_staff_stop_alerts); they can turn it off. Default `false`. |
 | `notification_opt_out` | jsonb (list) | Notifications this person turned off for themselves (Account → Notifications), by key from base44/shared/notificationPolicy.ts. Not sent to the browser. |
+| `quiet_hours` | jsonb | This person's quiet hours {on, from, to, days} in Grenada time (shared/quietHours.ts). Chat, request replies and bus-time changes don't go to their phone then; ride alerts and SOS still do. Not sent to the browser. |
 | `dashboard_layout` | jsonb | This admin's own dashboard layout (shared/dashboardLayout.ts); empty = their operator's. Not sent to the browser. |
 | `my_banner_url` | text | This person's own dashboard picture, seen only by them; empty = their operator's (TransportOperator.banner_url). Not sent to the browser. |
 | `theme_accent` | text | Chosen colour theme (see src/lib/accents.js), e.g. lime, ocean, sunset. |
