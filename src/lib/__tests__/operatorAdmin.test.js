@@ -231,6 +231,18 @@ describe("an operator's own look and dashboard", () => {
     expect(sdk.tables.AuditLog.at(-1).summary).toMatch(/colour, dashboard picture, dashboard layout/);
   });
 
+  it("saves the operator's own fields for jobs and passengers, and its admins see them", async () => {
+    const sdk = setup("admin", "op-b");
+    expect((await call("operators", sdk, { action: "save_fields", fields: [{ label: "", type: "text", place: "job" }] })).status).toBe(400);
+    const saved = await call("operators", sdk, { action: "save_fields", fields: [{ label: "Room number", type: "text", place: "passenger", required: true }, { label: "Size", type: "list", place: "job", options: ["S", "L"] }] });
+    expect(saved.body.custom_fields.map((f) => f.id)).toEqual(["room_number", "size"]);
+    expect(sdk.tables.TransportOperator.find((o) => o.id === "op-b").custom_fields).toEqual(saved.body.custom_fields);
+    expect((await call("operators", sdk, { action: "current" })).body.custom_fields).toEqual(saved.body.custom_fields);
+    expect(sdk.tables.AuditLog.at(-1).summary).toMatch(/custom fields: Room number, Size/);
+    asUser(sdk, "rider");
+    expect((await call("operators", sdk, { action: "save_fields", fields: [] })).status).toBe(403);
+  });
+
   it("saves a one-line email footer for the operator's emails", async () => {
     const sdk = setup("admin", "op-b");
     const saved = await call("operators", sdk, { action: "save_look", email_footer: "  Office <b>473</b>\n444 0000 " });

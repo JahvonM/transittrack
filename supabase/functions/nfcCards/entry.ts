@@ -138,7 +138,8 @@ async function loadPeople(base44, companyFilter) {
       vehicle_id: c.vehicle_id || '', assigned_vehicle: (c.vehicle_id && vehicleName.get(c.vehicle_id)) || c.vehicle_name || '',
       legacy_tag: (useAccount ? u.nfc_tag_id : c.nfc_card_tag) || '', access_code: c.access_code || '',
       late_active: flagActive(u.late_snooze_active, u.late_until), late_until: u.late_until || null,
-      skip_active: flagActive(u.skip_pickup_today, u.skip_pickup_until), skip_until: u.skip_pickup_until || null });
+      skip_active: flagActive(u.skip_pickup_today, u.skip_pickup_until), skip_until: u.skip_pickup_until || null,
+      contact_id: c.id, custom_values: c.custom_values && typeof c.custom_values === 'object' ? c.custom_values : {} });
   }
   for (const [email, u] of staffUsers) {
     if (contactEmails.has(u.company_id + ':' + email) || !inCompany(u.company_id)) continue;

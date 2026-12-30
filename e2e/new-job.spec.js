@@ -26,7 +26,7 @@ const today = dayKey(new Date());
 const plusDays = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return dayKey(d); };
 
 // Admin → Jobs with the buses and jobs above; saves are recorded, not sent.
-async function open(page, { width = 1440, height = 1000 } = {}) {
+async function open(page, { width = 1440, height = 1000, customFields = null } = {}) {
   const saves = [];
   await page.addInitScript(() => {
     localStorage.setItem('sb-localhost-auth-token', JSON.stringify({ access_token: 'isolated-test-session', refresh_token: 'test-refresh-token', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user: { id: 'test-user' } }));
@@ -36,6 +36,10 @@ async function open(page, { width = 1440, height = 1000 } = {}) {
   await page.route('https://api.mapbox.com/**', (r) => r.fulfill({ status: 404, body: '' }));
   await page.route('**/api/**', (r) => {
     const body = r.request().postDataJSON(), url = r.request().url();
+    if (customFields && url.includes('/functions/v1/operators')) {
+      if (body.action === 'save_fields') { saves.push(body); customFields = body.fields.map((f) => ({ ...f, id: f.id || f.label.toLowerCase().replace(/\W+/g, '_') })); return r.fulfill({ json: { custom_fields: customFields } }); }
+      return r.fulfill({ json: { operator: { id: 'op', name: 'Island Transit' }, custom_fields: customFields } });
+    }
     if (url.includes('/functions/v1/entityAccess')) {
       if (body.entity === 'User') return r.fulfill({ json: { result: { id: 'admin-test', role: 'admin', full_name: 'Test Admin' } } });
       if (body.entity === 'AdminBootstrap') {
@@ -182,4 +186,49 @@ test('repeat makes the same job on the chosen weekdays when saved', async ({ pag
     expect(c).toMatchObject({ status: 'scheduled', vehicle_id: 'bus2', pickup_name: 'Grand Hotel', dropoff_name: 'Grenville', guests: 14 });
   }
   await expect(page.getByRole('region', { name: /Notifications/ }).getByText(`Also ${expected} more jobs on the days you chose.`)).toBeVisible();
+});
+
+test("the office's own job fields show in the job form, and a required one must be filled in", async ({ page }) => {
+  const saves = await open(page, { customFields: [
+    { id: 'child_seat', label: 'Child seat', type: 'yes_no', place: 'job', required: true, options: [] },
+    { id: 'room', label: 'Room number', type: 'text', place: 'job', required: false, options: [] },
+    { id: 'desk', label: 'Front desk note', type: 'text', place: 'passenger', required: false, options: [] },
+  ] });
+  await page.getByRole('region', { name: 'Grenville' }).getByRole('button', { name: /Staff run/ }).click();
+  const d = dialog(page);
+  await expect(d.getByLabel('Front desk note')).toHaveCount(0);
+  const save = d.getByRole('button', { name: 'Save changes' });
+  await expect(save).toBeDisabled();
+  await d.getByLabel('Child seat *').selectOption('yes');
+  await d.getByLabel('Room number').fill('214');
+  await expect(save).toBeEnabled();
+  await shot(page, 'nj-custom-fields');
+  await save.click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0].data.custom_values).toEqual({ child_seat: true, room: '214' });
+});
+
+test("an admin adds the office's own fields in Settings", async ({ page }) => {
+  const saves = await open(page, { customFields: [] });
+  await page.goto('/admin/profile');
+  const card = page.getByRole('region', { name: 'Your own fields' });
+  const passengers = card.getByRole('group', { name: 'Passengers', exact: true });
+  const jobs = card.getByRole('group', { name: 'Jobs', exact: true });
+  await passengers.getByRole('button', { name: 'Add a passenger field' }).click();
+  const save = card.getByRole('button', { name: 'Save fields' });
+  await expect(save).toBeDisabled();
+  await passengers.getByLabel('Name').fill('Room number');
+  await passengers.getByRole('switch', { name: 'Must be filled in' }).click();
+  await jobs.getByRole('button', { name: 'Add a job field' }).click();
+  await jobs.getByLabel('Name').fill('Vehicle size');
+  await jobs.getByLabel('Kind').selectOption('list');
+  await expect(save).toBeDisabled();
+  await jobs.getByLabel('Choices, separated by commas').fill('Small, Large');
+  await shot(page, 'custom-fields-setting');
+  await save.click();
+  await expect(card.getByRole('status')).toHaveText(/Saved/);
+  expect(saves.at(-1).fields).toEqual([
+    { id: '', label: 'Room number', type: 'text', place: 'passenger', required: true, options: [] },
+    { id: '', label: 'Vehicle size', type: 'list', place: 'job', required: false, options: ['Small', 'Large'] },
+  ]);
 });
