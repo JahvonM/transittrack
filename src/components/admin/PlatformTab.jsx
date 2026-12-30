@@ -9,6 +9,7 @@ import BusLoader from "@/components/BusLoader";
 import { IT_SUPPORT_EMAIL } from "../../../base44/shared/contactEmails.ts";
 import { errorSummary, healthLevel, tabletSummary } from "@/lib/platformOverview";
 
+import RefreshButton from "@/components/RefreshButton";
 const LEVEL = {
   ok: { tone: "success", text: "All clear" },
   watch: { tone: "warning", text: "Worth a look" },
@@ -49,7 +50,7 @@ function Overview({ onOpen }) {
       <div className="flex flex-wrap items-center gap-3">
         <StatusChip tone={level.tone}>{level.text}</StatusChip>
         <span className="text-body-sm text-muted-foreground">Updated {new Date(loadedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
-        <Button variant="outline" size="sm" onClick={load}><RefreshCw className="h-4 w-4" /> Refresh</Button>
+        <RefreshButton size="sm" onRefresh={load} />
         <a className="text-body-sm font-semibold text-primary hover:underline" href={`mailto:${IT_SUPPORT_EMAIL}?subject=${encodeURIComponent("McSween platform issue")}`}>Email IT support · {IT_SUPPORT_EMAIL}</a>
       </div>
       <KpiRow>

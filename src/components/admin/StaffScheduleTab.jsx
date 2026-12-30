@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, BellRing, Bus, CalendarDays, CalendarPlus, Clock, Gauge, Printer, X, Minus, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert, Users } from "lucide-react";
+import { BarChart3, BellRing, Bus, CalendarDays, CalendarPlus, Clock, Gauge, Printer, X, Minus, Pencil, Plus, Search, Trash2, TriangleAlert, Users } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { EmptyState, PageIntro, Panel, Segmented, StatusChip } from "@/component
 import { clockText, DAY_TYPES, scheduleToday } from "../../../base44/shared/staffSchedule.ts";
 import HotelMonthReport from "@/components/admin/HotelMonthReport";
 
+import RefreshButton from "@/components/RefreshButton";
 // Admin → Routes → Staff schedule: shifts with their pickup and drop-off runs
 // (stop times worked out from the route's learned speed, each adjustable),
 // which shift each staff member works on each weekday, and holidays.
@@ -75,7 +76,7 @@ export default function StaffScheduleTab({ companyId: fixedCompanyId = "" }) {
           {!fixedCompanyId && companies.length > 1 && <select aria-label="Company" className={selectClass + " sm:w-56"} value={companyId} onChange={(e) => { setData(null); setCompanyId(e.target.value); }}>
             {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>}
-          <Button variant="outline" onClick={load}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
+          <RefreshButton onRefresh={load} />
           {data.buses.length > 0 && <Button variant="outline" onClick={() => setPrinting(true)}><Printer className="mr-2 h-4 w-4" />Print timetable</Button>}
           <Button variant="outline" onClick={() => setReporting(true)}><BarChart3 className="mr-2 h-4 w-4" />Monthly report</Button>
           {view === "shifts" && <Button onClick={() => setEditing({})}><Plus className="mr-2 h-4 w-4" />New shift</Button>}

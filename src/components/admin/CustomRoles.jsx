@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
 import { ROLE_SECTIONS } from "../../../base44/shared/accessRoles.ts";
 
+import RefreshButton from "@/components/RefreshButton";
 export default function CustomRoles({ users = [], onChange }) {
  const { toast } = useToast();
  const [roles,setRoles] = useState([]);
@@ -66,7 +67,7 @@ export default function CustomRoles({ users = [], onChange }) {
      <option value="">Remove custom role</option>{roles.filter(role=>role.active!==false).map(role=><option key={role.id} value={role.id}>{role.name}</option>)}
     </select></label>
     <Button disabled={busy || !userId} onClick={assign}>Apply assignment</Button>
-    <Button variant="outline" onClick={load} disabled={busy}>Refresh roles</Button>
+    <RefreshButton onRefresh={load} icon={false}>Refresh roles</RefreshButton>
    </div>
   </div>
  </section>;

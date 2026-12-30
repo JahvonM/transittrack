@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, BellOff, Clock, RefreshCw, Pencil, Bus, Users, Route, MapPin } from "lucide-react";
+import { ArrowLeft, BellOff, Clock, Pencil, Bus, Users, Route, MapPin } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import CompanyEditDialog from "@/components/CompanyEditDialog";
 import ListSkeleton from "@/components/ListSkeleton";
 import PlanPickupsTab from "./PlanPickupsTab";
 
+import RefreshButton from "@/components/RefreshButton";
 const tabs = [["overview","Overview"],["people","People"],["transport","Assigned transport"],["pickups","Pickup planning"]];
 const errorText = e => e?.response?.data?.error || e.message || "Please try again.";
 function Rows({ items, children, empty }) {
@@ -54,7 +55,7 @@ export default function CompanyWorkspace({ company, tab, onTab, onBack, onChange
    {company.logo_url && <img src={company.logo_url} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-xl bg-white object-contain p-1"/>}
    <div className="min-w-0 flex-1"><h2 className="text-xl font-semibold break-words">{company.name}</h2><p className="text-sm text-muted-foreground">{company.phone || "No main phone added"}</p></div>
    <Button variant="outline" onClick={()=>setEditing(true)}><Pencil className="mr-2 h-4 w-4"/>Edit details / workplace</Button>
-   <Button variant="outline" onClick={load} disabled={loading||!!busy} aria-label="Refresh company"><RefreshCw className="h-4 w-4"/></Button>
+   <RefreshButton onRefresh={load} label="Refresh company">{""}</RefreshButton>
   </div>
   <div role="tablist" aria-label="Company sections" className="flex flex-wrap gap-1 rounded-xl bg-muted p-1">
    {tabs.map(([key,label])=><Button key={key} id={"company-tab-"+key} role="tab" aria-selected={tab===key} aria-controls="company-content" variant={tab===key?"default":"ghost"} onClick={()=>onTab(key)}>{label}</Button>)}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Bus, Car, FileText, RefreshCw } from "lucide-react";
+import { AlertTriangle, Bus, Car, FileText } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import BusLoader from "@/components/BusLoader";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import DriverDocumentsDialog, { DOC_KINDS, VEHICLE_DOC_KINDS, VehicleDocumentsDialog } from "@/components/admin/DriverDocuments";
 import { daysUntil, expiryState, grenadaDay } from "../../../base44/shared/documentExpiry.ts";
 
+import RefreshButton from "@/components/RefreshButton";
 // Admin → Vehicles & drivers → Documents: every driver's and bus's papers by
 // expiry date, the ones to renew first. Admins get an email 30 days and 7 days
 // before each date and on the day (maintenanceAlerts, shared/documentExpiry.ts).
@@ -88,7 +89,7 @@ export default function DocumentsTab() {
           { value: "all", label: "All dates" },
           { value: "missing", label: "Missing", count: count("missing") },
         ]} />
-        <Button variant="outline" className="ml-auto" onClick={load}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
+        <RefreshButton className="ml-auto" onRefresh={load} />
       </div>
       {shown.length === 0 ? (
         <EmptyState icon={FileText} title={view === "renew" ? "Nothing to renew in the next 30 days" : view === "missing" ? "Every paper is on file" : "No expiry dates yet"}>

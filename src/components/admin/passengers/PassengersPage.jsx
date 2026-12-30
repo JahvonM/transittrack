@@ -24,10 +24,11 @@ import {
 } from "@/components/admin/cardIssuing";
 import PersonPanel, { TYPE_LABEL, place } from "@/components/admin/passengers/PersonPanel";
 import BackupPanel from "@/components/admin/passengers/BackupPanel";
-import { BellOff, ChevronRight, ClipboardList, Clock, DatabaseBackup, IdCard, ImageIcon, LogIn, LogOut, Nfc, Plus, RefreshCw, Search, ShieldCheck, UserPlus, Users, Usb } from "lucide-react";
+import { BellOff, ChevronRight, ClipboardList, Clock, DatabaseBackup, IdCard, ImageIcon, LogIn, LogOut, Nfc, Plus, Search, ShieldCheck, UserPlus, Users, Usb } from "lucide-react";
 import ListSkeleton from "@/components/ListSkeleton";
 import HowToVideo from "@/components/HowToVideo";
 
+import RefreshButton from "@/components/RefreshButton";
 const KIND_LABEL = { all: "All", staff: "Company passengers", passenger: "Other passengers" };
 // Card status filter: the tiles pick "Card issued" or "No card yet"; the
 // menu also narrows to one card status.
@@ -68,7 +69,7 @@ function TodaySignIns({ rows, loading, onOpenPerson, onOpenLog, onRefresh }) {
       <div className="flex items-center gap-2 border-b px-4 py-3">
         <ClipboardList className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         <h2 id="today-signins" className="flex-1 text-body font-semibold">Today's sign-ins</h2>
-        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onRefresh} aria-label="Refresh sign-ins"><RefreshCw className="h-4 w-4" /></Button>
+        <RefreshButton variant="ghost" size="icon" className="h-8 w-8" onRefresh={onRefresh} label="Refresh sign-ins">{""}</RefreshButton>
       </div>
       {loading ? <ListSkeleton label="Loading…" />
         : rows.length === 0 ? <p className="px-4 py-6 text-center text-body-sm text-muted-foreground">Nobody has signed in yet today.</p>
@@ -439,7 +440,7 @@ export default function PassengersPage({ mode = "directory", refreshTick = 0 }) 
             </div>
             <div className="ml-auto flex items-center gap-2">
               <SendAllToTablets tablets={tablets} vehicles={vehicles} onSent={load} />
-              <Button variant="ghost" size="icon" onClick={load} aria-label="Reload"><RefreshCw className="h-4 w-4" /></Button>
+              <RefreshButton variant="ghost" size="icon" onRefresh={load} label="Reload">{""}</RefreshButton>
             </div>
           </div>
           {toolView === "bulk" && <div className="space-y-3"><ReaderHelp reader={reader} /><BulkTool reader={reader} people={people} vehicles={vehicles} companies={companies} companyName={companyName} initialKeys={bulkKeys} loading={loading} onIssued={load} /></div>}

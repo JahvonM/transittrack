@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { EmptyState, Kpi, KpiRow, PageActions, PageIntro, Panel, Segmented, StatusChip } from "@/components/admin/kit";
 import BusLoader from "@/components/BusLoader";
 
+import RefreshButton from "@/components/RefreshButton";
 const call = async (body) => (await withRateLimitRetry(() => base44.functions.invoke("notificationSettings", body), { attempts: 3 })).data;
 
 const AUDIENCE = { admin: "Admins", company: "Company managers", mechanic: "Mechanics", passenger: "Passengers", driver: "Drivers (phone app)" };
@@ -434,7 +435,7 @@ export default function NotificationsTab() {
       </div>
 
       <Panel className="mt-4" title="All recent notifications" description="What went out, to whom, and whether it arrived."
-        actions={<Button variant="ghost" size="sm" onClick={load}><RefreshCw className="h-4 w-4" /> Refresh</Button>}>
+        actions={<RefreshButton variant="ghost" size="sm" onRefresh={load} />}>
         <RecentList rows={(data.recent || []).slice(0, 50)} types={types} empty="Nothing has been sent since this page was added." />
       </Panel>
     </div>

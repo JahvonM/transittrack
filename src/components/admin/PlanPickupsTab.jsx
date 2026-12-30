@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bus, CheckCircle2, CircleDashed, MapPinOff, Route as RouteIcon, TriangleAlert, Users, UserX, Search, RefreshCw, MapPin } from "lucide-react";
+import { Bus, CheckCircle2, CircleDashed, MapPinOff, Route as RouteIcon, TriangleAlert, Users, UserX, Search, MapPin } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { Link } from "react-router-dom";
 import BusLoader from "@/components/BusLoader";
 import { drawnRoad } from "@/lib/routeRoad";
 
+import RefreshButton from "@/components/RefreshButton";
 const LiteMap = lazy(() => import("@/components/LiteMap"));
 
 // Admin → Plan pickups: put every passenger on the bus that drives past their
@@ -262,7 +263,7 @@ export default function PlanPickupsTab({ companyId: fixedCompanyId = '' }) {
           <SelectTrigger aria-label="Company" className="rounded-xl"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="all">All companies</SelectItem>{companies.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
         </Select></div>}
-        <Button variant="outline" onClick={load} disabled={!!busy}><RefreshCw className="mr-2 h-4 w-4" />Refresh plan</Button>
+        <RefreshButton onRefresh={load}>Refresh plan</RefreshButton>
       </div>
       <KpiRow className="grid-cols-1 sm:grid-cols-3 xl:grid-cols-3">
         <Kpi label="Ready" value={by.ok.length} tone="success" icon={CheckCircle2} detail="On the right bus" />
