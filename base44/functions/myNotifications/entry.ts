@@ -1,9 +1,11 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { NOTIFICATION_TYPES, notificationPolicy } from '../../shared/notificationPolicy.ts';
+import { cleanQuietHours } from '../../shared/quietHours.ts';
 
 // A passenger's own notification choices (Account → Notifications). They can
 // turn off the kinds that are about them; what they can't do is switch on
-// something the administrator has switched off for them.
+// something the administrator has switched off for them. They can also set
+// quiet hours, when chat and request replies don't buzz their phone.
 
 function fail(status, message) { throw Object.assign(new Error(message), { status }); }
 const norm = (value) => String(value || '').trim().toLowerCase();
@@ -36,7 +38,7 @@ async function choices(base44, user) {
     const companyOff = companies.length > 0 && companies.every((id) => policy.blockedCompanies.has(id));
     out.push({
       key: t.key, channel: t.channel, label: t.passengerLabel || t.label, when: t.passengerWhen || t.when,
-      on: !optedOut.has(t.key),
+      on: !optedOut.has(t.key), quiet: !!t.quiet,
       // Switched off by the administrator for everyone, this person, or their company.
       available: policy.enabled && !policy.blocked.has(email) && !companyOff,
     });
@@ -53,7 +55,15 @@ export default async function(req) {
     if (!user || !['staff', 'passenger'].includes(user.role)) return Response.json({ error: 'For passengers only' }, { status: 403 });
     const body = await req.json().catch(() => ({}));
 
-    if (body.action === 'get') return Response.json({ choices: await choices(base44, user) });
+    if (body.action === 'get') return Response.json({ choices: await choices(base44, user), quiet_hours: cleanQuietHours(user.quiet_hours) });
+
+    if (body.action === 'set_quiet') {
+      const quiet = cleanQuietHours(body.quiet_hours);
+      if (quiet.on && !quiet.days.length) fail(400, 'Pick at least one day');
+      if (quiet.on && quiet.from === quiet.to) fail(400, 'Quiet hours need a different start and end time');
+      await base44.asServiceRole.entities.User.update(user.id, { quiet_hours: quiet });
+      return Response.json({ quiet_hours: quiet });
+    }
 
     if (body.action === 'set') {
       if (!PASSENGER_KINDS.some((t) => t.key === body.key)) fail(400, 'Unknown notification');

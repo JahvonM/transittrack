@@ -118,6 +118,10 @@
       },
       "description": "Notifications this person turned off for themselves (Account \u2192 Notifications), by key from base44/shared/notificationPolicy.ts."
     },
+    "quiet_hours": {
+      "type": "object",
+      "description": "This person's quiet hours {on, from, to, days} in Grenada time (shared/quietHours.ts). Chat, request replies and bus-time changes don't go to their phone then; ride alerts and SOS still do."
+    },
     "dashboard_layout": {
       "type": "object",
       "description": "This admin's own dashboard layout (shared/dashboardLayout.ts); empty = their operator's."
