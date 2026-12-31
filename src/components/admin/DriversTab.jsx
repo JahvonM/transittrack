@@ -25,6 +25,7 @@ import { driverKey, driverOwnsBus, normalizeDriverUsername, validDriverUsername 
 import DriverDocumentsDialog, { DocChips } from "@/components/admin/DriverDocuments";
 import DriverAccountActions, { IssuedCredentials, USERNAME_RULE } from "@/components/admin/DriverAccountActions";
 import DriverRequestsPanel from "@/components/admin/DriverRequestsPanel";
+import DriverExpensesPanel from "@/components/admin/DriverExpensesPanel";
 import { Bus, Camera, Car, Loader2, Pencil, Phone, Plus, Search, Smartphone, Timer, Trash2, User as UserIcon, X } from "lucide-react";
 import { EmptyState, FocusNote, PageActions, StatusChip } from "@/components/admin/kit";
 import useAdminFocus from "@/hooks/useAdminFocus";
@@ -582,6 +583,7 @@ export default function DriversTab({ drivers, vehicles, companies, routes, onCha
         <AddDriverDialog companies={companies} vehicles={vehicles} onAdded={onChange} />
       </PageActions>
       <div className="mb-4"><DriverRequestsPanel /></div>
+      <div className="mb-4"><DriverExpensesPanel /></div>
       {focusBus && !busDriver && !driverFocus ? (
         <FocusNote onClear={() => setDriverFocus("", { bus: "" })} clearLabel="Clear">
           <span className="flex flex-wrap items-center gap-2">
