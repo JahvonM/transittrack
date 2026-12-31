@@ -22,7 +22,7 @@ import { JOB_ICONS } from "@/components/jobs/JobTypeIcon";
 import { orderedJobPlaces } from "@/lib/jobPlaces";
 import {
   CURRENCIES, JOB_TYPES, addMinutesToInput, busAvailability, defaultMinutes, findClashes, flightPickupNote, fromLocalInput, isAirportJob,
-  jobTypeOf, jobWindow, pickupFromFlight, toLocalInput,
+  jobTypeOf, jobWindow, listPrice, pickupFromFlight, toLocalInput,
 } from "@/lib/jobs";
 import { copyForm, hasReturnTrip, repeatCopies, repeatDays, returnTripForm } from "@/lib/jobCopies";
 import { STATUS_LABEL } from "@/lib/trip";
@@ -112,15 +112,21 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, prese
   const airportPlace = airport ? { name: airport.name, address: airport.address || "", lat: airport.lat ?? null, lng: airport.lng ?? null, notes: airport.notes || "" } : null;
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
 
+  // The client's price for this kind of job, until someone types their own.
+  const withListPrice = (f, client) => {
+    if (f.price !== "" && !f.priceFromList) return f;
+    const p = listPrice(client, f.job_type);
+    return p == null ? { ...f, price: f.priceFromList ? "" : f.price, priceFromList: false } : { ...f, price: String(p), priceFromList: true };
+  };
   const setType = (job_type) => setForm((f) => {
     const fromFlight = !f.startTouched && pickupFromFlight(job_type, f.flight_time);
     const start = fromFlight || f.start;
-    return {
+    return withListPrice({
       ...f, job_type, start,
       end: f.endTouched || !start ? f.end : addMinutesToInput(start, defaultMinutes(job_type)),
       pickup: f.pickup || (job_type === "airport_pickup" ? airportPlace : null),
       dropoff: f.dropoff || (job_type === "airport_dropoff" ? airportPlace : null),
-    };
+    }, allClients.find((c) => c.id === f.client_id));
   });
   // The airport is filled in for a new airport pickup (also when places load
   // after the form opened). Checked against the form as it is now, not as it
@@ -144,7 +150,7 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, prese
   const setClient = (value) => {
     const client_id = value === NONE ? "" : value;
     const client = allClients.find((c) => c.id === client_id);
-    setForm((f) => ({ ...f, client_id, currency: f.price === "" && client?.currency ? client.currency : f.currency }));
+    setForm((f) => withListPrice({ ...f, client_id, currency: (f.price === "" || f.priceFromList) && client?.currency ? client.currency : f.currency }, client));
   };
 
   const vehicle = vehicles.find((v) => v.id === form.vehicle_id);
@@ -428,7 +434,8 @@ export default function JobDialog({ open, onOpenChange, job, draft = null, prese
             {num("luggage", "Bags", 500)}
             <div className="space-y-1.5">
               <Label htmlFor="job-price">Price</Label>
-              <Input id="job-price" type="number" inputMode="decimal" min={0} step="0.01" value={form.price} onChange={(e) => set({ price: e.target.value })} />
+              <Input id="job-price" type="number" inputMode="decimal" min={0} step="0.01" value={form.price} onChange={(e) => set({ price: e.target.value, priceFromList: false })} aria-describedby={form.priceFromList ? "job-price-from" : undefined} />
+              {form.priceFromList && <p id="job-price-from" className="text-xs text-muted-foreground">From the client's price list</p>}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="job-currency">Currency</Label>

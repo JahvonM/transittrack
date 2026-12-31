@@ -334,6 +334,7 @@ Table `client` · read and changed through entityAccess.
 | `address` | text |  |
 | `currency` | text | Default `"XCD"`. |
 | `notes` | text |  |
+| `prices` | jsonb | This client's price list: a price per kind of job (job_type → amount in the client's currency). The job form fills the price in from it. |
 
 ### ClientError
 

@@ -217,12 +217,16 @@ describe("who can see and change jobs, places, clients and invoices", () => {
   });
 
   it("places and clients are checked", async () => {
-    const { call } = gateway("admin");
+    const { sdk, call } = gateway("admin");
     expect((await call({ entity: "Place", operation: "create", data: { name: "Hotel", kind: "hotel", lat: 12, lng: -61.7 } })).status).toBe(200);
     expect((await call({ entity: "Place", operation: "create", data: { name: "", kind: "hotel" } })).status).toBe(400);
     expect((await call({ entity: "Place", operation: "create", data: { name: "X", lat: 200, lng: 0 } })).status).toBe(400);
     expect((await call({ entity: "Client", operation: "create", data: { name: "Resort", email: "not-an-email" } })).status).toBe(400);
     expect((await call({ entity: "Client", operation: "create", data: { name: "Resort", currency: "USD", email: "acc@test.invalid" } })).status).toBe(200);
+    const priced = await call({ entity: "Client", operation: "create", data: { name: "Priced", prices: { airport_pickup: 60.555, transfer: 0 } } });
+    expect(priced.status).toBe(200);
+    expect(sdk.tables.Client.at(-1).prices).toEqual({ airport_pickup: 60.56, transfer: 0 });
+    for (const prices of [{ rocket: 5 }, { transfer: -1 }, { transfer: "5" }, ["x"]]) expect((await call({ entity: "Client", operation: "create", data: { name: "Bad", prices } })).status).toBe(400);
   });
 });
 

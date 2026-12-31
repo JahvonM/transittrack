@@ -65,7 +65,7 @@ ENTITY_FIELDS.Trip.push('shared_with_company');
 // Saved places, clients and invoices for jobs. None is a company list, so only
 // an administrator can read or change them.
 ENTITY_FIELDS.Place=['company_id','name','kind','address','lat','lng','notes','favorite'];
-ENTITY_FIELDS.Client=['company_id','name','kind','contact_name','email','phone','address','currency','notes'];
+ENTITY_FIELDS.Client=['company_id','name','kind','contact_name','email','phone','address','currency','notes','prices'];
 // Rides asked for on the public website. Only an administrator reads them;
 // they change only through the bookingRequest function, which emails the customer.
 ENTITY_FIELDS.BookingRequest=['service','requested_time','pickup','dropoff','guests','luggage','flight_number','name','phone','email','notes','status','trip_id','decline_reason','handled_by','handled_at','tracking_sent_at','company_id','company_name','requested_by_id'];
@@ -142,6 +142,18 @@ function cleanClient(data,existing) {
  if(data.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) fail(400,'Invalid email');
  if(Object.hasOwn(data,'kind')&&!['hotel','company','tour_operator','person','other'].includes(data.kind)) fail(400,'Invalid kind of client');
  if(Object.hasOwn(data,'currency')&&!CURRENCIES.has(data.currency)) fail(400,'Invalid currency');
+ // Price list: a price per kind of job, 0 to 100,000, two decimals.
+ if(Object.hasOwn(data,'prices')) {
+  const p=data.prices;
+  if(p!==null&&(typeof p!=='object'||Array.isArray(p))) fail(400,'Invalid price list');
+  const out={};
+  for(const [k,v] of Object.entries(p||{})) {
+   if(!JOB_TYPES.has(k)) fail(400,'Invalid price list');
+   if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>100000) fail(400,'Invalid price');
+   out[k]=Math.round(v*100)/100;
+  }
+  data.prices=out;
+ }
 }
 // Bus library. Text is bounded, a source is an https address or nothing, and
 // a manual is a private file uploaded in the app (as the upload's reply gave

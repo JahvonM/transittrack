@@ -41,6 +41,10 @@
     },
     "notes": {
       "type": "string"
+    },
+    "prices": {
+      "type": "object",
+      "description": "This client's price list: a price per kind of job (job_type → amount in the client's currency). The job form fills the price in from it."
     }
   },
   "required": [
