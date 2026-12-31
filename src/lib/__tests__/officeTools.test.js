@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { briefingEmail, briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, cleanPartUse, feedScoreboard, feedStock, feedTimeOff, feedWeek, lateJobs, queueKey, remoteCommand, remoteKeys, remoteWaitMs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
+import { briefingEmail, briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, cleanPartUse, feedScoreboard, feedStock, feedTimeOff, feedWeek, lateJobs, cleanVideo, activeVideo, queueKey, remoteCommand, remoteKeys, remoteWaitMs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
 
 // Monday 21 December 2026, 11:00 in Grenada (UTC-4).
 const NOW = Date.parse("2026-12-21T15:00:00Z");
@@ -268,5 +268,16 @@ describe("the iPad remote's playback buttons and airport boards", () => {
     expect(remoteCommand({ remote_command: { id: "a", name: "web", board: "fr24", at } }, now)).toEqual({ id: "a", name: "web", at, board: "fr24" });
     expect(remoteCommand({ remote_command: { id: "a", name: "web", board: "https://evil.example", at } }, now)).toBeNull();
     expect(remoteCommand({ remote_command: { id: "a", name: "web", at } }, now)).toBeNull();
+  });
+});
+
+describe("how a YouTube video sits with the screen", () => {
+  const now = Date.parse("2026-12-30T12:00:00Z");
+  it("keeps only a known mode, and full screen when none is given", () => {
+    const url = "https://youtu.be/dQw4w9WgXcQ";
+    expect(cleanVideo({ url }, now).mode).toBe("full");
+    for (const mode of ["full", "sound", "corner", "backdrop"]) expect(activeVideo({ video: cleanVideo({ url, mode }, now) }, now).mode).toBe(mode);
+    expect(cleanVideo({ url, mode: "<script>" }, now).mode).toBe("full");
+    expect(activeVideo({ video: { ...cleanVideo({ url }, now), mode: "huge" } }, now).mode).toBe("full");
   });
 });

@@ -99,16 +99,17 @@ export function youtubeFrom(raw: unknown) {
   return { id: YT_ID.test(id) ? id : null, list: YT_LIST.test(list) ? list : null };
 }
 export const VIDEO_HOURS = [1, 2, 4, 8];
+export const VIDEO_MODES = ['full', 'sound', 'corner', 'backdrop'];
 export function cleanVideo(input: any, now = Date.now()) {
   const v = youtubeFrom(input?.url);
   if (!v) fail(400, 'Paste a YouTube link (a video or a playlist).');
   const hours = VIDEO_HOURS.includes(Number(input?.hours)) ? Number(input.hours) : 2;
-  return { id: crypto.randomUUID(), video_id: v.id, list: v.list, sound: input?.sound !== false, until: new Date(now + hours * 3600_000).toISOString() };
+  return { id: crypto.randomUUID(), video_id: v.id, list: v.list, sound: input?.sound !== false, mode: VIDEO_MODES.includes(input?.mode) ? input.mode : 'full', until: new Date(now + hours * 3600_000).toISOString() };
 }
 export function activeVideo(d: any, now = Date.now()) {
   const v = d?.video;
   if (!v || !(Date.parse(v.until) > now) || (!YT_ID.test(v.video_id || '') && !YT_LIST.test(v.list || ''))) return null;
-  return { id: String(v.id || ''), video_id: YT_ID.test(v.video_id || '') ? v.video_id : null, list: YT_LIST.test(v.list || '') ? v.list : null, sound: v.sound !== false, until: v.until };
+  return { id: String(v.id || ''), video_id: YT_ID.test(v.video_id || '') ? v.video_id : null, list: YT_LIST.test(v.list || '') ? v.list : null, sound: v.sound !== false, mode: VIDEO_MODES.includes(v.mode) ? v.mode : 'full', until: v.until };
 }
 // Layouts the timetable can switch to (never the camera layout).
 export const SCHEDULABLE = LAYOUTS.filter((l) => l !== 'cameras');

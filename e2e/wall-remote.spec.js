@@ -301,8 +301,9 @@ test("open an app on the TV and play YouTube from a link", async ({ page }) => {
   await remote.getByRole("button", { name: /^YouTube link/ }).click();
   await remote.getByLabel("YouTube link: a song, a playlist or a video").fill("https://youtu.be/dQw4w9WgXcQ");
   await remote.getByRole("button", { name: "1 hour" }).click();
+  await remote.getByRole("group", { name: "How it shows" }).getByRole("button", { name: "Behind the screens" }).click();
   await remote.getByRole("button", { name: "Play on the TV" }).click();
-  expect(server.calls.find((c) => c.action === "video")).toMatchObject({ url: "https://youtu.be/dQw4w9WgXcQ", hours: 1 });
+  expect(server.calls.find((c) => c.action === "video")).toMatchObject({ url: "https://youtu.be/dQw4w9WgXcQ", hours: 1, mode: "backdrop" });
   await section(page, "Home");
   await expect(remote.getByText(/YouTube is playing on the TV until/)).toBeVisible();
   await remote.getByRole("button", { name: "Stop the video" }).click();

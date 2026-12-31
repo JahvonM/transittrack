@@ -205,9 +205,10 @@
         "video_id": { "type": "string" },
         "list": { "type": "string" },
         "sound": { "type": "boolean" },
+        "mode": { "type": "string", "enum": ["full", "sound", "corner", "backdrop"] },
         "until": { "type": "string", "format": "date-time" }
       },
-      "description": "A YouTube video or playlist playing on the screen until 'until' (from the iPad)."
+      "description": "A YouTube video or playlist playing on the screen until 'until' (from the iPad). mode: full (the whole screen), sound (heard, not seen), corner (a small window over the screen) or backdrop (behind the screens, whose panels turn see-through)."
     },
     "tv_apps": {
       "type": "array",

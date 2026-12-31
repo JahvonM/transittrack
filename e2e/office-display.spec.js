@@ -478,3 +478,34 @@ test("a YouTube video from the iPad plays over the office screen (muted in a bro
   await expect(frame).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("YouTube can play as sound only, in a small corner, or behind the fleet map", async ({ page }) => {
+  const server = displayServer({ layout: "fleet" });
+  await page.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html><body style='background:#000'></body></html>" }));
+  const errors = await open(page, server);
+  const frame = page.locator('iframe[title="YouTube on the office screen"]');
+  const play = async (mode) => {
+    server.state.video = { id: `v-${mode}`, video_id: "dQw4w9WgXcQ", list: null, sound: true, mode, until: new Date(Date.now() + 3_600_000).toISOString() };
+    await page.evaluate(() => window.__ttDisplayRefresh?.());
+    await expect(frame).toHaveCount(1);
+    await expect(page.locator("main")).toHaveAttribute("data-video", mode);
+  };
+  const box = async () => (await frame.evaluate((el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, x: r.x, y: r.y, o: getComputedStyle(el.parentElement).opacity }; }));
+  const vp = page.viewportSize();
+  await play("sound");
+  expect((await box()).o).toBe("0");
+  await expect(page.getByRole("region", { name: "Buses" })).toBeVisible();
+  await play("corner");
+  const c = await box();
+  expect(c.w).toBeLessThan(vp.width * 0.4);
+  expect(c.x + c.w).toBeGreaterThan(vp.width * 0.6);
+  await expect(page.getByRole("region", { name: "Buses" })).toBeVisible();
+  await play("backdrop");
+  const b = await box();
+  expect(b.w).toBeGreaterThanOrEqual(vp.width - 2);
+  await expect(page.locator('main[data-video="backdrop"]')).toBeVisible();
+  // The panels are still on top and readable over it.
+  await expect(page.getByRole("region", { name: "Buses" })).toBeVisible();
+  await page.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/backdrop.png` : "/dev/null" }).catch(() => {});
+  expect(errors).toEqual([]);
+});

@@ -1114,7 +1114,7 @@ An office monitor or TV showing a read-only operations view (Admin → Office di
 | `office_hours` | jsonb | Outside these hours (office clock; days 0 = Sunday) the screen shows nothing and comes back by itself. |
 | `hours_skip_until` | timestamptz | Turned on by hand outside office hours: stays on until then (when the hours would turn it on anyway). |
 | `message` | jsonb | A message from the iPad shown big across the screen until 'until'. |
-| `video` | jsonb | A YouTube video or playlist playing on the screen until 'until' (from the iPad). |
+| `video` | jsonb | A YouTube video or playlist playing on the screen until 'until' (from the iPad). mode: full (the whole screen), sound (heard, not seen), corner (a small window over the screen) or backdrop (behind the screens, whose panels turn see-through). |
 | `tv_apps` | jsonb (list) | Apps on a TV running the McSween TV app (package and name), reported by the TV, so the iPad can open them. |
 | `briefing_minutes` | bigint | Morning briefing: for this many minutes after the office opens (office hours' start) the screen shows the day at a glance. 0: off. |
 | `speak` | boolean | Read messages and late-bus alerts aloud on the TV. |
