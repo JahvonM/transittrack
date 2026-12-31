@@ -56,6 +56,8 @@ android {
     productFlavors {
         kiosk {
             dimension "edition"
+            // No shrinking or renaming on the tablets (proguard-kiosk.pro).
+            proguardFiles 'proguard-kiosk.pro'
             buildConfigField "boolean", "KIOSK", "true"
             buildConfigField "boolean", "DRIVER", "true"
             buildConfigField "boolean", "TV", "false"
@@ -123,8 +125,11 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // R8 shrinks the store apps' library code and writes the mapping file
+            // Google Play uses to decode crash reports (proguard-rules.pro). The
+            // kiosk flavor adds proguard-kiosk.pro, which turns all of that off.
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }
