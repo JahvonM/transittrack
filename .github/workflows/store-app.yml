@@ -132,7 +132,9 @@ jobs:
             echo "::notice::PLAY_SERVICE_ACCOUNT_JSON isn't set: the .aab is in this run's artifacts to upload by hand (docs/releases.md)."
             exit 0
           fi
-          pip install --quiet google-auth requests
+          # Ubuntu 24.04 refuses a plain "pip install" into the system Python
+          # (externally managed); a user install with this flag is the usual fix.
+          python3 -m pip install --quiet --user --break-system-packages google-auth requests
           python3 tools/play/upload.py --package com.mcsweenstransport.driver --aab "$(ls android/app/build/outputs/bundle/storeRelease/*.aab | head -1)" --track internal --mapping android/app/build/outputs/mapping/storeRelease/mapping.txt
   ios:
     if: github.event_name != 'push'
