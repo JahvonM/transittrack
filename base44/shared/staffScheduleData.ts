@@ -6,7 +6,7 @@ import { busRoadStops } from './routeRiders.ts';
 import { placeOnRoad } from './pickupStops.ts';
 import {
   DIRECTIONS, DAY_TYPES, addDays, busRunsOn, dayTypeOf, holidayOn, learnedSpeed, runAnchor, runTimes,
-  scheduleToday, shiftOfRider, assignmentOf, shiftTimes, weekdayOf,
+  scheduleToday, shiftOfRider, assignmentOf, shiftTimes, weekdayOf, cleanWarnPct, loadLevel,
 } from './staffSchedule.ts';
 
 export async function scheduleRows(db, companyId) {
@@ -250,4 +250,44 @@ export function suggestStopTimes({ shift, direction, dayType, road, taps, assign
     const enough = mins.length >= SUGGEST_MIN_TRIPS;
     return { key: s.key, name: s.name, planned: s.minute, auto: s.auto, usual, trips: mins.length, adjust: enough ? Math.max(-60, Math.min(60, usual - s.auto)) : null };
   });
+}
+
+// ---------- bus loads ----------
+
+export const LOAD_DAYS = 14;
+
+// Runs that are full or nearly full over the next `days` days, for one
+// company: each with its date, bus, time, who is booked and the seats. Buses
+// with runs but no seat count are listed apart (`no_seats`). Buses without a
+// road have no stops, so no one can be counted on them: they are left out.
+export async function busLoads(db, company, { from = scheduleToday(), days = LOAD_DAYS, rows = null } = {}) {
+  const companyId = company.id;
+  const pct = cleanWarnPct(company.load_warn_pct);
+  const { shifts, assignments, changes } = rows || await scheduleRows(db, companyId);
+  const active = shifts.filter((s) => s.active !== false);
+  const busIds = [...new Set(active.flatMap((s) => DIRECTIONS.map((d) => s.runs?.[d]?.vehicle_id)).filter(Boolean))].slice(0, 30);
+  const runs = [], noSeats = [];
+  for (const busId of busIds) {
+    const bus = await db.Vehicle.get(busId).catch(() => null);
+    if (!bus || bus.company_id !== companyId) continue;
+    const mine = active.filter((s) => DIRECTIONS.some((d) => s.runs?.[d]?.vehicle_id === bus.id));
+    const road = await busRoad(db, bus);
+    if (!road) continue;
+    const riders = road.stops.flatMap((s) => s.riders);
+    const seats = Number(bus.capacity) > 0 ? Number(bus.capacity) : null;
+    let unseated = false;
+    for (let i = 0; i < days; i++) {
+      const date = addDays(from, i);
+      for (const r of busRunsOn({ shifts: mine, date, changes, busId: bus.id, roadStops: road, speed: road.speed })) {
+        const booked = new Set(riders.filter((x) => r.shift_ids.includes(shiftOfRider(x, date, assignments))).map((x) => x.contact_id || x.user_id || x.name)).size;
+        const level = loadLevel(booked, seats, pct);
+        if (level === 'no_seats') { unseated = true; continue; }
+        if (level === 'ok') continue;
+        runs.push({ date, bus_id: bus.id, bus_name: bus.name || 'Bus', run_id: r.id, direction: r.direction, depart: r.depart, shift_name: r.shift_name, shift_ids: r.shift_ids, booked, seats, level });
+      }
+    }
+    if (unseated) noSeats.push({ bus_id: bus.id, bus_name: bus.name || 'Bus' });
+  }
+  runs.sort((a, b) => a.date.localeCompare(b.date) || (a.depart ?? 0) - (b.depart ?? 0) || a.bus_name.localeCompare(b.bus_name));
+  return { from, days, warn_pct: pct, runs, no_seats: noSeats };
 }

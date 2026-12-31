@@ -36,6 +36,10 @@
       "type": "string",
       "description": "The last month ('YYYY-MM') whose report was emailed by itself, so each month goes once."
     },
+    "load_warn_pct": {
+      "type": "number",
+      "description": "A staff run counts as nearly full from this share of the bus's seats (50-100, default 90; shared/staffSchedule.ts loadLevel)."
+    },
     "staff_home": {
       "type": "array",
       "items": { "type": "object" },

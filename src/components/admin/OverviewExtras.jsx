@@ -50,7 +50,7 @@ export function TodayRunsPanel({ onNavigate, scope = "all" }) {
             <p className="flex items-center justify-between gap-2 font-semibold"><span className="truncate">{b.bus_name}</span><span className="shrink-0 text-caption text-muted-foreground">{b.runs.length} run{b.runs.length === 1 ? "" : "s"}</span></p>
             <p className="flex flex-wrap gap-x-3 gap-y-1 text-body-sm tabular-nums">{b.runs.map((r) => {
               const done = r.depart != null && r.depart + 5 < minute;
-              return <span key={r.id} className={cn(done && "text-muted-foreground line-through", r === next && "font-semibold text-primary")}>{clockText(r.depart)} {r.direction === "to_home" ? "drop-off" : "pickup"} · {r.riders}</span>;
+              return <span key={r.id} className={cn(done && "text-muted-foreground line-through", r === next && "font-semibold text-primary")}>{clockText(r.depart)} {r.direction === "to_home" ? "drop-off" : "pickup"} · {r.riders}{b.seats && r.riders >= b.seats ? <strong className="text-danger">{r.riders > b.seats ? " · over" : " · full"}</strong> : null}</span>;
             })}</p>
           </li>;
         })}</ul>}
