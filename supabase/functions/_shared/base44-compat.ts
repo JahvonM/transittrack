@@ -654,6 +654,17 @@ async function fromScheduler(req: Request) {
   return (await res.json().catch(() => false)) === true;
 }
 
+// The token was just checked with Supabase Auth, so its claims can be read.
+function tokenLevel(token: string) {
+  try {
+    const part = token.split('.')[1] || '';
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='));
+    return String(JSON.parse(json)?.aal || '');
+  } catch { return ''; }
+}
+const hasVerifiedFactor = (account: { factors?: { status?: string }[] }) =>
+  Array.isArray(account?.factors) && account.factors.some((f) => f?.status === 'verified');
+
 export function createClientFromRequest(req: Request) {
   let me: Promise<Row> | null = null;
   const serviceRole = { entities, integrations,
@@ -762,6 +773,10 @@ export function createClientFromRequest(req: Request) {
           if (!res.ok) { await res.body?.cancel().catch(() => {}); throw httpError(401, 'Not signed in'); }
           const account = await res.json();
           if (!account?.id) throw httpError(401, 'Not signed in');
+          // Two-step sign-in (Account → Two-step sign-in): once someone has an
+          // authenticator app set up, only a session that passed its code
+          // (assurance level aal2) counts as signed in.
+          if (hasVerifiedFactor(account) && tokenLevel(token) !== 'aal2') throw httpError(401, 'Enter the code from your authenticator app');
           const rows = await rest(`app_user?auth_user_id=eq.${encodeURIComponent(account.id)}&limit=1`);
           const person = rows?.[0];
           if (!person || person.disabled === true) throw httpError(401, 'Not signed in');
