@@ -55,6 +55,8 @@ export const SCENES = [
   { label: "Busy day", layouts: ["dispatch", "pickups", "fleet", "calendar"], seconds: 60 },
   { label: "Closing", layout: "report" },
 ];
+// How a YouTube video sits with the screen: all of it, sound only, a small window, or behind the panels.
+const VIDEO_MODES = [["full", "Full screen"], ["sound", "Sound only"], ["corner", "Small corner"], ["backdrop", "Behind the screens"]];
 const MINUTES = [5, 15, 60];
 const SECONDS = [30, 60, 120];
 
@@ -298,13 +300,14 @@ export function MessagePanel({ d, busy, onMessage, onDone }) {
 export function VideoPanel({ d, busy, onVideo, onDone }) {
   const [url, setUrl] = useState("");
   const [hours, setHours] = useState(2);
+  const [mode, setMode] = useState("full");
   const paste = async () => { try { const t = await navigator.clipboard.readText(); if (t) setUrl(t.trim().slice(0, 300)); } catch { /* not allowed */ } };
   return (
     <form aria-label="YouTube on the TV" className="mt-3 rounded-2xl border border-border bg-background p-4" onSubmit={async (e) => {
       e.preventDefault();
       if (!url.trim()) return;
       haptics.tap?.();
-      if (await onVideo(d, { url: url.trim(), hours })) { setUrl(""); onDone(); }
+      if (await onVideo(d, { url: url.trim(), hours, mode })) { setUrl(""); onDone(); }
     }}>
       <label htmlFor="tv-video" className="mb-2 block font-semibold">YouTube link: a song, a playlist or a video</label>
       <div className="flex gap-2">
@@ -312,6 +315,12 @@ export function VideoPanel({ d, busy, onVideo, onDone }) {
         <button type="button" onClick={paste} className={cn(BUTTON, "shrink-0")}>Paste</button>
       </div>
       <p className="mt-1 text-caption text-muted-foreground">In YouTube or YouTube Music on this iPad: Share → Copy link, then Paste here. It plays over the office screen, with sound in the McSween TV app.</p>
+      <div role="group" aria-label="How it shows" className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="text-body-sm text-muted-foreground">Show it</span>
+        {VIDEO_MODES.map(([k, label]) => (
+          <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={cn(CHIP, mode === k ? "border-primary bg-primary/10" : "border-border hover:bg-accent")}>{label}</button>
+        ))}
+      </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <span className="text-body-sm text-muted-foreground">For up to</span>
         {[1, 2, 4, 8].map((h) => (

@@ -47,6 +47,33 @@ final class TvRemotePolicy {
         return null;
     }
 
+    /** One line of the alerts floated over another app, with its tone (danger, warning, info). */
+    static final class Line {
+        final String text;
+        final String tone;
+        Line(String text, String tone) { this.text = text; this.tone = tone; }
+    }
+
+    /** Whether the iPad turned the alerts-over-other-apps panel on. */
+    static boolean overlayOn(JSONObject answer) { return answer != null && answer.optBoolean("overlay", false); }
+
+    /** Up to 4 short lines from the "overlay" answer; anything else is dropped. */
+    static java.util.List<Line> overlayLines(JSONObject answer) {
+        java.util.List<Line> out = new java.util.ArrayList<>();
+        org.json.JSONArray rows = answer == null ? null : answer.optJSONArray("overlay");
+        if (rows == null) return out;
+        for (int i = 0; i < rows.length() && out.size() < 4; i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) continue;
+            String text = row.optString("text", "").trim();
+            if (text.isEmpty()) continue;
+            if (text.length() > 80) text = text.substring(0, 80);
+            String tone = row.optString("tone", "info");
+            out.add(new Line(text, "danger".equals(tone) || "warning".equals(tone) ? tone : "info"));
+        }
+        return out;
+    }
+
     /** Any new command id (so a later "front" isn't confused with an old refresh). */
     static String commandId(JSONObject answer) {
         JSONObject c = answer == null ? null : answer.optJSONObject("command");

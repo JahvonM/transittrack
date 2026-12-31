@@ -168,6 +168,11 @@
       },
       "description": "Playback and volume buttons pressed on the iPad remote (play_pause, previous, next, rewind, forward, volume_up, volume_down, mute), oldest first, at most 12, each kept 15 seconds. The McSween TV app carries out each n once."
     },
+    "overlay_until": {
+      "type": "string",
+      "format": "date-time",
+      "description": "While in the future, the McSween TV app floats the office alerts (late buses, buses out, bookings waiting, services due) over other apps such as YouTube. Turned on and off from the iPad remote."
+    },
     "remote_fast_until": {
       "type": "string",
       "format": "date-time",
@@ -205,9 +210,10 @@
         "video_id": { "type": "string" },
         "list": { "type": "string" },
         "sound": { "type": "boolean" },
+        "mode": { "type": "string", "enum": ["full", "sound", "corner", "backdrop"] },
         "until": { "type": "string", "format": "date-time" }
       },
-      "description": "A YouTube video or playlist playing on the screen until 'until' (from the iPad)."
+      "description": "A YouTube video or playlist playing on the screen until 'until' (from the iPad). mode: full (the whole screen), sound (heard, not seen), corner (a small window over the screen) or backdrop (behind the screens, whose panels turn see-through)."
     },
     "tv_apps": {
       "type": "array",

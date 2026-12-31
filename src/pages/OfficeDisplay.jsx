@@ -341,7 +341,7 @@ function DisplayScreen() {
           {banner.map((a) => <Chip key={a.key} tone={a.tone} icon={TriangleAlert} className="text-[1.15rem]">{a.text}</Chip>)}
         </div>
       )}
-      <main className={cn("relative min-h-0 flex-1 px-5 pb-5", display?.density === "compact" && "px-4 pb-4")}>
+      <main data-video={display?.video?.mode || undefined} className={cn("relative min-h-0 flex-1 px-5 pb-5", display?.density === "compact" && "px-4 pb-4", display?.video?.mode === "backdrop" && "isolate")}>
         {flash && !display?.message && (
           <div role="alert" className="absolute inset-x-5 top-0 z-30 flex items-center gap-5 rounded-3xl border-4 border-danger bg-danger p-6 text-danger-foreground shadow-2xl motion-safe:animate-pulse">
             <TriangleAlert className="h-16 w-16 shrink-0" aria-hidden="true" />
@@ -525,6 +525,12 @@ function VideoLayer({ video }) {
     if (video.list) params.set("list", video.list); else params.set("playlist", video.video_id);
     src = `https://www.youtube-nocookie.com/embed/${video.video_id}?${params}`;
   }
+  const frame = (cls) => <iframe key={video.id} title="YouTube on the office screen" src={src} className={cls} allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" />;
+  // Sound only: playing but never seen. Corner: a small window over the screen.
+  // Backdrop: behind the screens, whose panels turn see-through (index.css).
+  if (video.mode === "sound") return <div aria-hidden="true" className="pointer-events-none absolute left-0 top-0 h-[180px] w-[320px] opacity-0">{frame("h-full w-full border-0")}</div>;
+  if (video.mode === "corner") return <div className="absolute bottom-5 right-5 z-20 aspect-video w-[30%] overflow-hidden rounded-2xl border border-border bg-black shadow-2xl">{frame("h-full w-full border-0")}</div>;
+  if (video.mode === "backdrop") return <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-black">{frame("h-full w-full border-0")}</div>;
   return (
     <div className="absolute inset-x-5 inset-y-0 z-10 mb-5 overflow-hidden rounded-3xl bg-black">
       <iframe key={video.id} title="YouTube on the office screen" src={src} className="h-full w-full border-0" allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" />

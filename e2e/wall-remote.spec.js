@@ -45,6 +45,7 @@ function wallServer() {
       case "part_use": { const p = s.parts.find((x) => x.id === body.part_id); if (!p || body.qty > p.qty) return { status: 409, json: { error: `Only ${p?.qty ?? 0} in stock.` } }; p.qty -= body.qty; s.part_uses = [{ id: `u${s.calls.length}`, part: p.name, qty: body.qty, bus: s.assign.buses.find((b) => b.id === body.vehicle_id)?.name || "", note: body.note || "", at: new Date().toISOString() }, ...s.part_uses]; return { json: { ok: true } }; }
       case "part_use_undo": { const u = s.part_uses.find((x) => x.id === body.use_id); s.parts.find((x) => x.name === u.part).qty += u.qty; s.part_uses = s.part_uses.filter((x) => x !== u); return { json: { ok: true } }; }
       case "tv_key": return { json: { ok: true } };
+      case "tv_overlay": d.overlay_until = body.on === false ? null : new Date(Date.now() + body.hours * 3_600_000).toISOString(); return { json: { display: d } };
       case "show": d.layout = body.layout; d.rotate = false; return { json: { display: d } };
       case "command": if (body.command === "next") d.layout = "calendar"; return { json: { display: d } };
 
@@ -301,8 +302,9 @@ test("open an app on the TV and play YouTube from a link", async ({ page }) => {
   await remote.getByRole("button", { name: /^YouTube link/ }).click();
   await remote.getByLabel("YouTube link: a song, a playlist or a video").fill("https://youtu.be/dQw4w9WgXcQ");
   await remote.getByRole("button", { name: "1 hour" }).click();
+  await remote.getByRole("group", { name: "How it shows" }).getByRole("button", { name: "Behind the screens" }).click();
   await remote.getByRole("button", { name: "Play on the TV" }).click();
-  expect(server.calls.find((c) => c.action === "video")).toMatchObject({ url: "https://youtu.be/dQw4w9WgXcQ", hours: 1 });
+  expect(server.calls.find((c) => c.action === "video")).toMatchObject({ url: "https://youtu.be/dQw4w9WgXcQ", hours: 1, mode: "backdrop" });
   await section(page, "Home");
   await expect(remote.getByText(/YouTube is playing on the TV until/)).toBeVisible();
   await remote.getByRole("button", { name: "Stop the video" }).click();
@@ -330,4 +332,21 @@ test("an airport board goes on the TV full screen", async ({ page }) => {
   await expect(boards.getByRole("button")).toHaveCount(4);
   await boards.getByRole("button", { name: /^Flightradar24/ }).click();
   expect(server.calls.find((c) => c.action === "command")).toMatchObject({ command: "web", board: "fr24" });
+});
+
+test("alerts can float over YouTube on the TV, and each airport board can also open on the iPad", async ({ page }) => {
+  const server = wallServer();
+  await open(page, server);
+  const remote = page.getByRole("region", { name: "TV remote" });
+  const tile = remote.getByRole("button", { name: /^Alerts over YouTube/ });
+  await tile.click();
+  await expect(tile).toHaveAttribute("aria-pressed", "true");
+  expect(server.calls.find((c) => c.action === "tv_overlay")).toMatchObject({ on: true, hours: 4 });
+  await tile.click();
+  await expect(tile).toHaveAttribute("aria-pressed", "false");
+  expect(server.calls.filter((c) => c.action === "tv_overlay").at(-1)).toMatchObject({ on: false });
+  await section(page, "Remote");
+  const here = remote.getByRole("link", { name: "Open FlightAware on this iPad" });
+  await expect(here).toHaveAttribute("href", "https://www.flightaware.com/live/airport/TGPY");
+  await expect(here).toHaveAttribute("target", "_blank");
 });

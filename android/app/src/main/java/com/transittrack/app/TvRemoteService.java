@@ -76,10 +76,27 @@ public class TvRemoteService extends Service {
     @Override public void onDestroy() {
         running = false;
         if (worker != null) worker.interrupt();
+        if (overlay != null) overlay.hide();
         super.onDestroy();
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
+
+    // The alerts floated over other apps (YouTube): asked for every 30 s while
+    // the iPad has them on and another app is showing; gone otherwise.
+    private static final long OVERLAY_EVERY_MS = 30_000;
+    private TvOverlay overlay;
+    private long overlayAsked = 0;
+
+    private void floatAlerts(String token, JSONObject answer, boolean showing) {
+        if (overlay == null) overlay = new TvOverlay(this);
+        if (!TvRemotePolicy.overlayOn(answer) || showing) { overlay.hide(); overlayAsked = 0; return; }
+        long now = System.currentTimeMillis();
+        if (now - overlayAsked < OVERLAY_EVERY_MS) return;
+        overlayAsked = now;
+        try { overlay.show(TvRemotePolicy.overlayLines(post(new JSONObject().put("action", "feed").put("display_token", token).put("overlay", true), URL_FEED))); }
+        catch (Exception ignored) { /* keep what is showing; try again later */ }
+    }
 
     private void loop() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -96,6 +113,7 @@ public class TvRemoteService extends Service {
                 try {
                     JSONObject answer = ask(token, prefs.getLong(KEY_LAST_KEY, 0));
                     doKeys(prefs, answer);
+                    floatAlerts(token, answer, true);
                     wait = TvRemotePolicy.nextWait(answer);
                 } catch (Unauthorized e) {
                     prefs.edit().remove(KEY_TOKEN).apply();
@@ -110,6 +128,7 @@ public class TvRemoteService extends Service {
                 try {
                     JSONObject answer = ask(token, prefs.getLong(KEY_LAST_KEY, 0));
                     doKeys(prefs, answer);
+                    floatAlerts(token, answer, false);
                     wait = TvRemotePolicy.nextWait(answer);
                     String last = prefs.getString(KEY_LAST, "");
                     JSONObject cmd = TvRemotePolicy.backgroundCommand(answer, last);
@@ -166,7 +185,13 @@ public class TvRemoteService extends Service {
     static final class Unauthorized extends Exception { }
 
     private static JSONObject ask(String token, long afterKey) throws Exception {
-        HttpsURLConnection c = (HttpsURLConnection) new URL(URL_REMOTE).openConnection();
+        return post(new JSONObject().put("action", "remote").put("display_token", token).put("after_key", afterKey), URL_REMOTE);
+    }
+
+    private static final String URL_FEED = URL_REMOTE;
+
+    private static JSONObject post(JSONObject json, String address) throws Exception {
+        HttpsURLConnection c = (HttpsURLConnection) new URL(address).openConnection();
         try {
             c.setInstanceFollowRedirects(false);
             c.setRequestMethod("POST");
@@ -175,7 +200,7 @@ public class TvRemoteService extends Service {
             c.setDoOutput(true);
             c.setRequestProperty("X-App-Id", APP_ID);
             c.setRequestProperty("Content-Type", "application/json");
-            byte[] body = new JSONObject().put("action", "remote").put("display_token", token).put("after_key", afterKey).toString().getBytes(StandardCharsets.UTF_8);
+            byte[] body = json.toString().getBytes(StandardCharsets.UTF_8);
             c.setFixedLengthStreamingMode(body.length);
             try (OutputStream out = c.getOutputStream()) { out.write(body); }
             int code = c.getResponseCode();

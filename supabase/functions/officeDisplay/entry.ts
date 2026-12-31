@@ -12,7 +12,7 @@ import {
   NOTES_MAX_PER_KIND, NOTE_KINDS, pokeChannel, NOTE_MAX, cameraCapable, cleanSettings, feedNotes, displaySettings, fail, feedOnBoard, feedExceptions, feedJobs, feedMaintenance,
   feedAlerts, feedBookings, feedTimeOff, feedStaff, feedShifts, feedTablets, feedVehicles, inScope, layoutsInUse, localDayStart, normalizeCode, pairingCode,
   publicDisplay, randomToken, sha256Hex, asleep, cleanMessage, ROTATABLE, feedPickups,
-  feedCheckins, upcomingDates, feedExpiry, feedWeek, feedScoreboard, feedFuel, feedStock, feedBriefing, cleanFuel, cleanPartUse, lateJobs, queueKey, remoteKeys, remoteWaitMs, TV_BOARDS, TV_KEYS,
+  feedCheckins, upcomingDates, feedExpiry, feedWeek, feedScoreboard, feedFuel, feedStock, feedBriefing, cleanFuel, cleanPartUse, lateJobs, queueKey, remoteKeys, overlayActive, overlayLines, OVERLAY_HOURS, remoteWaitMs, TV_BOARDS, TV_KEYS,
   cleanTvApps, cleanVideo, APP_ID,
 } from '../_shared/officeDisplay.ts';
 
@@ -41,10 +41,10 @@ const MAX_DISPLAYS = 20;
 const ONLINE_MS = 2 * 60_000;
 const SEEN_WRITE_MS = 45_000;
 const ADMIN_ACTIONS = ['list', 'save', 'delete', 'blank', 'revoke', 'window_open', 'window_renew', 'window_close', 'window_close_all', 'pair_approve', 'camera_start', 'camera_stop', 'show', 'command', 'rotation', 'message', 'video', 'notes_list', 'notes_add', 'notes_update', 'notes_delete', 'remote_pair_approve', 'remote_revoke',
-  'drivers_message', 'job_assign', 'job_done', 'fuel_add', 'part_use', 'part_use_undo', 'tv_key'];
+  'drivers_message', 'job_assign', 'job_done', 'fuel_add', 'part_use', 'part_use_undo', 'tv_key', 'tv_overlay'];
 // What the wall iPad remote may do, for its own screen only. No cameras, no settings.
 const WALL_ACTIONS = ['wall_state', 'show', 'command', 'blank', 'rotation', 'message', 'video', 'notes_add', 'notes_update', 'notes_delete',
-  'drivers_message', 'job_assign', 'job_done', 'fuel_add', 'part_use', 'part_use_undo', 'tv_key'];
+  'drivers_message', 'job_assign', 'job_done', 'fuel_add', 'part_use', 'part_use_undo', 'tv_key', 'tv_overlay'];
 // A wall remote stays paired 90 days from its last use.
 const WALL_TTL_MS = 90 * 24 * 60 * 60_000;
 const DISPLAY_ACTIONS = ['feed', 'remote', 'tv_apps', 'camera_status', 'camera_viewer', 'camera_answer', 'camera_end'];
@@ -313,6 +313,8 @@ export default async function (req: Request) {
         const bookingList = feedBookings(d, requests, now);
         if (needs('fleet', 'dispatch', 'calendar', 'clock', 'drivers', 'report', 'pickups', 'flights')) { out.shifts = feedShifts(d, shifts); out.jobs = jobList; }
         out.alerts = feedAlerts(d, { vehicles: out.vehicles, jobs: jobList, bookings: bookingList, schedules, inspections }, now);
+        // The TV app's small check while it floats alerts over another app.
+        if (body.overlay === true) return json({ overlay: overlayLines(out.alerts) });
         let staffToday: any = null;
         if (needs('staff', 'pickups')) {
           try {
@@ -360,7 +362,7 @@ export default async function (req: Request) {
       }
       // The McSween TV app checks this small call in the background, so the
       // iPad's "Show on TV" can bring it back to the front (src/tv in android/).
-      if (action === 'remote') return json({ command: remoteCommand(d, now), keys: remoteKeys(d, body.after_key, now), blanked: !!d.blanked, next_remote_ms: remoteWaitMs(d, now) });
+      if (action === 'remote') return json({ command: remoteCommand(d, now), keys: remoteKeys(d, body.after_key, now), blanked: !!d.blanked, overlay: overlayActive(d, now), next_remote_ms: remoteWaitMs(d, now) });
       // The McSween TV app says which apps the TV has (package and name), so
       // the iPad can offer "Open YouTube". Written only when the list changes.
       if (action === 'tv_apps') {
@@ -700,6 +702,14 @@ export default async function (req: Request) {
       }
       await audit(admin, `Fuel logged · ${entry.vehicle_name}: ${entry.litres} L`, entry.vehicle_id);
       return json({ ok: true, entry: { id: created?.id, bus: entry.vehicle_name, litres: entry.litres, cost: entry.cost, odometer: entry.odometer, filled_at: entry.filled_at } });
+    }
+    // Alerts floated over other apps on the TV (YouTube), for a few hours or until turned off.
+    if (action === 'tv_overlay') {
+      const hours = OVERLAY_HOURS.includes(Number(body.hours)) ? Number(body.hours) : 4;
+      const overlay_until = body.on === false ? null : iso(now + hours * 3_600_000);
+      await adb.OfficeDisplay.update(d.id, { overlay_until });
+      await audit(admin, `Office display alerts over other apps ${overlay_until ? 'on' : 'off'} · ${d.name}`, d.id);
+      return json({ display: await view({ ...d, overlay_until }) });
     }
     // Playback and volume buttons: the McSween TV app presses them on the TV.
     if (action === 'tv_key') {
