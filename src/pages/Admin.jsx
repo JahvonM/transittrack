@@ -7,6 +7,7 @@ import useFutureAppearance from "@/hooks/useFutureAppearance";
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SupportNumberSetting from "@/components/admin/SupportNumberSetting";
 import BusinessDetailsSetting from "@/components/admin/BusinessDetailsSetting";
+import KeepRecordsSetting from "@/components/admin/KeepRecordsSetting";
 import CustomFieldsSetting from "@/components/admin/CustomFieldsSetting";
 import { Navigate, Link, useParams, useNavigate } from "react-router-dom";
 import { adminPath } from "@/lib/adminMenu";
@@ -618,6 +619,7 @@ export default function Admin() {
               <ProfileInfo />
               <SupportNumberSetting />
               <BusinessDetailsSetting />
+              {mainAdmin && <KeepRecordsSetting />}
               <CustomFieldsSetting />
             </div>
             <section className="rounded-2xl border border-border bg-card" aria-label="Settings">

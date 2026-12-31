@@ -113,6 +113,7 @@ Changing records through entityAccess:
 | [PlatformAlertSetting](#platformalertsetting) | `platform_alert_setting` | server only | — | — | — | — | through other functions |
 | [PlatformBill](#platformbill) | `platform_bill` | server only | — | — | — | — | through other functions |
 | [PushToken](#pushtoken) | `push_token` | entityAccess | — | own | own | own | all |
+| [RetentionSetting](#retentionsetting) | `retention_setting` | server only | — | — | — | — | through other functions |
 | [RideException](#rideexception) | `ride_exception` | server only | — | — | — | — | through other functions |
 | [RoleAssignment](#roleassignment) | `role_assignment` | server only | — | — | — | — | through other functions |
 | [Route](#route) | `route` | entityAccess | — | own company | own company | — | all |
@@ -1443,6 +1444,18 @@ Table `push_token` · read and changed through entityAccess.
 | `device_id` | text | → KioskDevice. KioskDevice id, for driver-tablet tokens (drivers have no login). |
 | `role` | text | Role this token belongs to (admin, company, passenger, driver) — used to target a whole audience, e.g. all admins for SOS. |
 | `company_id` | text | → Company. |
+
+### RetentionSetting
+
+Table `retention_setting` · server functions only.
+
+How long one kind of record is kept before the database removes it (shared/dataRetention.ts). Server-only: changed through the platformSettings function by main admins; read by tt_ops.prune_old_records.
+
+| Field | Type | Notes |
+|---|---|---|
+| `kind` | text | One of: `gps`, `chat`, `driving_events`, `notifications`, `app_errors`, `job_runs`, `audit`. Required. |
+| `keep_days` | double precision | Days to keep; 0 keeps everything. Required. |
+| `updated_by` | text |  |
 
 ### RideException
 
