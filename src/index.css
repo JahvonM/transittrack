@@ -760,6 +760,7 @@ html.tt-passenger-app:is(.light,[data-accent]) .tt-bus-filters [aria-pressed="tr
 .tt-help-contact h2 { font-size:16px; font-weight:700; color:hsl(var(--foreground)); }
 .tt-help-contact > p { margin:4px 0 12px; font-size:14px; color:hsl(var(--muted-foreground)); }
 .tt-help-contact-ways { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+@media(max-width:480px) { .tt-help-contact-ways { grid-template-columns:1fr; } }
 .tt-help-contact-ways a { display:flex; align-items:center; min-height:56px; padding:10px 14px; border:1px solid hsl(var(--border)); border-radius:14px; background:hsl(var(--card)); color:hsl(var(--foreground)); }
 .tt-help-contact-ways a > svg { color:hsl(var(--primary)); margin-right:12px; }
 .tt-help-contact-ways a:hover { border-color:hsl(var(--primary)/.55); }
@@ -820,7 +821,9 @@ html.tt-passenger-app.light .tt-auth-brand-panel { background:#041321; color:#f3
  .tt-auth-form-area { padding:20px 20px 36px; }
  .tt-auth-mobile-hero { display:block; margin-bottom:22px; }
  .tt-auth-mobile-hero .tt-auth-logo { font-size:23px; margin-bottom:8px; }
- .tt-auth-mobile-hero > img { width:100%; height:210px; object-fit:cover; object-position:50% center; border-radius:20px; mask-image:linear-gradient(#000 70%,transparent); }
+ .tt-auth-back { display:inline-flex; align-items:center; gap:6px; min-height:48px; min-width:48px; margin:0 0 4px -6px; padding:0 10px; border:0; background:none; color:hsl(var(--foreground)); font-weight:600; cursor:pointer; }
+ .tt-auth-mobile-hero > img { width:100%; height:clamp(96px,16svh,210px); object-fit:cover; object-position:50% center; border-radius:20px; mask-image:linear-gradient(#000 70%,transparent); }
+ @media(max-height:700px) { .tt-auth-mobile-hero > img, .tt-auth-subtitle { display:none; } }
 }
 @media(max-width:700px) {
  .tt-welcome-header { padding:18px 20px; }
