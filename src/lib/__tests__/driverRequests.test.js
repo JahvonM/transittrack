@@ -83,3 +83,50 @@ describe("answering requests", () => {
     expect(r.status).toBe(403);
   });
 });
+
+describe("cover for a day off", () => {
+  const times = { weekday: { pickup: "06:00", dropoff: "15:00" }, holiday: { pickup: "06:00", dropoff: "15:00" } };
+  const coverSetup = () => {
+    const { sdk } = setup();
+    sdk.tables.Driver.push({ id: "drv3", full_name: "Ola Off", email: "ola@test.invalid", company_id: "a", phone: "+1 473 555 0100" });
+    sdk.tables.Vehicle = [
+      { id: "bus-a", company_id: "a", name: "Bus A", driver_id: "drv" },
+      { id: "bus-c", company_id: "a", name: "Bus C", driver_email: "SAM@test.invalid" },
+    ];
+    sdk.tables.StaffShift = [
+      { id: "s1", company_id: "a", name: "Morning", times, runs: { to_work: { vehicle_id: "bus-a" }, to_home: { vehicle_id: "bus-a" } } },
+      { id: "s2", company_id: "a", name: "Sam's", times, runs: { to_work: { vehicle_id: "bus-c" } } },
+    ];
+    sdk.tables.StaffShiftAssignment = []; sdk.tables.ScheduleHoliday = [];
+    sdk.tables.Trip = [{ id: "t1", company_id: "a", vehicle_id: "bus-a", scheduled_time: `${day(3)}T15:00:00Z`, status: "scheduled", job_type: "airport_pickup", client_name: "Grand Hotel" }];
+    sdk.tables.DriverRequest = [
+      { id: "req", company_id: "a", driver_id: "drv", driver_name: "Dana Driver", kind: "day_off", start_date: day(3), end_date: day(3), status: "pending" },
+      { id: "ola-off", company_id: "a", driver_id: "drv3", kind: "day_off", start_date: day(3), end_date: day(3), status: "approved" },
+    ];
+    return sdk;
+  };
+  it("lists the bus's runs and jobs, and who is free, busy or off", async () => {
+    const sdk = coverSetup();
+    const r = await asAdmin(sdk, { action: "cover", request_id: "req" });
+    expect(r.status).toBe(200);
+    expect(r.body.buses).toEqual(["Bus A"]);
+    const d = r.body.days[0];
+    expect(d.date).toBe(day(3));
+    expect(d.work.map((w) => w.label)).toEqual(["Bus A pickup run 6:00 AM", "Bus A job 11:00 AM (Grand Hotel)", "Bus A drop-off run 3:00 PM"]);
+    // Sam's own bus leaves at 6:00 too, Ola is off.
+    expect(d.free).toEqual([]);
+    expect(d.busy.map((b) => [b.name, b.reason])).toEqual([["Ola Off", "Off that day"], ["Sam Other", "Busy: Bus C pickup run 6:00 AM"]]);
+    // Ola's day off cancelled and Sam's run moved: both free.
+    sdk.tables.DriverRequest[1].status = "cancelled";
+    sdk.tables.StaffShift[1].times = { weekday: { pickup: "18:00", dropoff: "" }, holiday: { pickup: "18:00", dropoff: "" } };
+    const again = await asAdmin(sdk, { action: "cover", request_id: "req" });
+    expect(again.body.days[0].free.map((f) => [f.name, f.own_work, f.phone])).toEqual([["Ola Off", 0, "+1 473 555 0100"], ["Sam Other", 1, ""]]);
+  });
+  it("is for day-off requests the person may answer", async () => {
+    const sdk = coverSetup();
+    sdk.tables.DriverRequest.push({ id: "swap", company_id: "a", driver_id: "drv", kind: "swap", start_date: day(3), status: "pending" });
+    expect((await asAdmin(sdk, { action: "cover", request_id: "swap" })).status).toBe(400);
+    expect((await asAdmin(sdk, { action: "cover", request_id: "nope" })).status).toBe(404);
+    expect((await asAdmin(sdk, { action: "cover", request_id: "req" }, "staff")).status).toBe(403);
+  });
+});

@@ -5,6 +5,9 @@ import { phoneTokensForDriver } from '../_shared/driverPhone.ts';
 import { sendPushToTokens } from '../_shared/fcm.ts';
 import { pushWithPolicy } from '../_shared/notificationPolicy.ts';
 import { expenseLabel, expenseSummary } from '../_shared/driverExpenses.ts';
+import { coverChoices, coverDates, grenadaMinute } from '../_shared/driverCover.ts';
+import { busRunsOn, clockText } from '../_shared/staffSchedule.ts';
+import { scheduleRows } from '../_shared/staffScheduleData.ts';
 
 // Day-off and swap requests from the driver phone app: administrators (and a
 // company's own approved manager, for that company only) see them and answer.
@@ -12,6 +15,9 @@ import { expenseLabel, expenseSummary } from '../_shared/driverExpenses.ts';
 //   action 'expenses': drivers' expenses (shared/driverExpenses.ts);
 //   'decide_expense' { expense_id, decision, note }; 'expense_receipt'
 //   { expense_id }: a one-minute link to the receipt photo.
+//   action 'cover' { request_id }: for a day off, what the driver's bus has to
+//   do each day and which of the company's other drivers are free then
+//   (shared/driverCover.ts). A suggestion only; nothing is reassigned.
 
 function fail(status, message) { throw Object.assign(new Error(message), { status }); }
 function sanitize(value) {
@@ -128,6 +134,51 @@ export default async function(req) {
         }
       } catch { /* the answer is saved; the alert is best effort */ }
       return Response.json({ ok: true, expense: expenseSummary({ ...row, ...updated }) });
+    }
+
+    if (body.action === 'cover') {
+      const row = typeof body.request_id === 'string' ? await db.DriverRequest.get(body.request_id).catch(() => null) : null;
+      if (!row || !allowed(row)) fail(404, 'Request not found');
+      if (row.kind !== 'day_off') fail(400, 'Cover is for day-off requests');
+      const dates = coverDates(row.start_date, row.end_date || row.start_date);
+      if (!dates.length) fail(400, 'This request has no dates');
+      const companyId = row.company_id;
+      const [drivers, vehicles, rows, offs, trips] = await Promise.all([
+        db.Driver.filter({ company_id: companyId }, 'full_name', 500),
+        db.Vehicle.filter({ company_id: companyId }, 'name', 500),
+        scheduleRows(db, companyId),
+        db.DriverRequest.filter({ company_id: companyId, kind: 'day_off', status: 'approved' }, '-created_date', 500).catch(() => []),
+        db.Trip.filter({ company_id: companyId, scheduled_time: { $gte: `${dates[0]}T04:00:00Z`, $lt: new Date(Date.parse(`${dates[dates.length - 1]}T04:00:00Z`) + 86_400_000).toISOString() } }, 'scheduled_time', 1000).catch(() => []),
+      ]);
+      const norm = (v) => String(v || '').trim().toLowerCase();
+      const busesOf = (d) => vehicles.filter((v) => v.company_id === companyId && (v.driver_id === d.id || (!v.driver_id && v.driver_email && norm(v.driver_email) === norm(d.email))));
+      const workOn = (buses, date) => {
+        const out = [];
+        for (const bus of buses) {
+          for (const r of busRunsOn({ shifts: rows.shifts, date, changes: rows.changes, busId: bus.id, roadStops: null })) {
+            if (r.depart == null) continue;
+            out.push({ label: `${bus.name || 'Bus'} ${r.direction === 'to_work' ? 'pickup' : 'drop-off'} run ${clockText(r.depart)}`, start: r.depart, end: (r.arrive ?? r.depart + 60) });
+          }
+          for (const t of trips) {
+            if (t.vehicle_id !== bus.id || ['cancelled', 'completed'].includes(t.status)) continue;
+            const start = grenadaMinute(t.scheduled_time, date);
+            if (start == null) continue;
+            const endAt = grenadaMinute(t.end_time, date);
+            out.push({ label: `${bus.name || 'Bus'} job ${clockText(start)}${t.client_name ? ` (${sanitize(t.client_name).slice(0, 40)})` : ''}`, start, end: endAt != null && endAt > start ? endAt : start + (t.job_type === 'hotel_tour' ? 240 : t.job_type?.startsWith('airport') ? 90 : 60) });
+          }
+        }
+        return out.sort((a, b) => a.start - b.start);
+      };
+      const offOn = (d, date) => offs.some((o) => o.id !== row.id && o.driver_id === d.id && o.start_date <= date && (o.end_date || o.start_date) >= date);
+      const off = drivers.find((d) => d.id === row.driver_id);
+      const myBuses = off ? busesOf(off) : [];
+      const others = drivers.filter((d) => d.id !== row.driver_id && d.company_id === companyId);
+      const days = dates.map((date) => {
+        const work = workOn(myBuses, date);
+        const choices = work.length ? coverChoices(work, others.map((d) => ({ id: d.id, name: sanitize(d.full_name) || 'Driver', phone: sanitize(d.phone), off: offOn(d, date), work: workOn(busesOf(d), date) }))) : { free: [], busy: [] };
+        return { date, work, ...choices };
+      });
+      return Response.json({ driver_name: sanitize(row.driver_name), buses: myBuses.map((b) => sanitize(b.name) || 'Bus'), days });
     }
 
     return Response.json({ error: 'Unknown action' }, { status: 400 });

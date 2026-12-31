@@ -26,7 +26,7 @@ const today = dayKey(new Date());
 const plusDays = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return dayKey(d); };
 
 // Admin → Jobs with the buses and jobs above; saves are recorded, not sent.
-async function open(page, { width = 1440, height = 1000, customFields = null } = {}) {
+async function open(page, { width = 1440, height = 1000, customFields = null, clients = [] } = {}) {
   const saves = [];
   await page.addInitScript(() => {
     localStorage.setItem('sb-localhost-auth-token', JSON.stringify({ access_token: 'isolated-test-session', refresh_token: 'test-refresh-token', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user: { id: 'test-user' } }));
@@ -43,7 +43,7 @@ async function open(page, { width = 1440, height = 1000, customFields = null } =
     if (url.includes('/functions/v1/entityAccess')) {
       if (body.entity === 'User') return r.fulfill({ json: { result: { id: 'admin-test', role: 'admin', full_name: 'Test Admin' } } });
       if (body.entity === 'AdminBootstrap') {
-        const lists = { vehicles: buses, places: [], clients: [], trips, completedTrips: [], routes: [] };
+        const lists = { vehicles: buses, places: [], clients, trips, completedTrips: [], routes: [] };
         return r.fulfill({ json: { result: { datasets: Object.fromEntries(body.datasets.map((k) => [k, lists[k] || []])), errors: {} } } });
       }
       if (body.entity === 'Trip' && ['create', 'update', 'bulkCreate'].includes(body.operation)) {
@@ -231,4 +231,23 @@ test("an admin adds the office's own fields in Settings", async ({ page }) => {
     { id: '', label: 'Room number', type: 'text', place: 'passenger', required: true, options: [] },
     { id: '', label: 'Vehicle size', type: 'list', place: 'job', required: false, options: ['Small', 'Large'] },
   ]);
+});
+
+test("a client's price list fills in the price until one is typed", async ({ page }) => {
+  await open(page, { clients: [{ id: 'grand', name: 'Grand Hotel Group', kind: 'hotel', currency: 'USD', prices: { staff_run: 45, transfer: 30 } }] });
+  await page.getByRole('region', { name: 'Grenville' }).getByRole('button', { name: /Staff run/ }).click();
+  const d = dialog(page);
+  await d.getByRole('combobox', { name: 'Client' }).click();
+  await page.getByRole('option', { name: 'Grand Hotel Group' }).click();
+  await expect(d.getByLabel('Price')).toHaveValue('45');
+  await expect(d.getByText("From the client's price list")).toBeVisible();
+  await d.getByRole('button', { name: 'Transfer', exact: true }).click();
+  await expect(d.getByLabel('Price')).toHaveValue('30');
+  // No price for tours: the list price goes, and a typed price stays.
+  await d.getByRole('button', { name: 'Hotel tour', exact: true }).click();
+  await expect(d.getByLabel('Price')).toHaveValue('');
+  await d.getByLabel('Price').fill('120');
+  await d.getByRole('button', { name: 'Transfer', exact: true }).click();
+  await expect(d.getByLabel('Price')).toHaveValue('120');
+  await expect(d.getByText("From the client's price list")).toHaveCount(0);
 });
