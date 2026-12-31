@@ -1,11 +1,12 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { mainAdminsOnly } from '../_shared/mainAdmin.ts';
 import { cleanBill, cleanAlertSetting, afterPaid, dueStatus, maskPhone } from '../_shared/platformSettings.ts';
+import { cleanKeepDays, retentionView, RETENTION_KINDS } from '../_shared/dataRetention.ts';
 // The Platform page's bills and renewals, and its alert rules and contacts. Main admins only: the tables
 // behind it are server-only, so nothing here is reachable from a record query. Phone numbers never go
 // into the change history (it shows them masked).
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-const OPS = ['list', 'save_bill', 'delete_bill', 'mark_paid', 'save_alert', 'delete_alert'];
+const OPS = ['list', 'save_bill', 'delete_bill', 'mark_paid', 'save_alert', 'delete_alert', 'retention', 'save_retention'];
 const today = () => new Date().toISOString().slice(0, 10);
 const id = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : '');
 export default async function (req: Request) {
@@ -24,6 +25,20 @@ export default async function (req: Request) {
     const audit = (entity: string, record_id: string, summary: string) =>
       db.AuditLog.create({ actor_role: 'admin', actor_email: admin.email || '', action: 'update', entity, record_id, page: '/admin/platform', summary }).catch(() => {});
     const by = admin.email || '';
+
+    // Keep records (shared/dataRetention.ts): how long logs are kept before the
+    // database's daily clean-up removes them.
+    if (b.operation === 'retention') return reply({ settings: retentionView(await db.RetentionSetting.list('-updated_date', 100)) });
+    if (b.operation === 'save_retention') {
+      const kind = RETENTION_KINDS.find((k) => k.id === b.kind);
+      const days = kind ? cleanKeepDays(kind.id, b.keep_days) : null;
+      if (!kind || days == null) return reply({ error: kind ? `Choose Keep, or ${kind.min} days or more` : 'Unknown kind of record' }, 400);
+      const rows = (await db.RetentionSetting.filter({ kind: kind.id }, '-updated_date', 10)).filter((r: any) => r.kind === kind.id);
+      if (rows[0]) await db.RetentionSetting.update(rows[0].id, { keep_days: days, updated_by: by });
+      else await db.RetentionSetting.create({ kind: kind.id, keep_days: days, updated_by: by });
+      await audit('RetentionSetting', kind.id, `${kind.label}: ${days ? `removed after ${days} days` : 'kept'}`);
+      return reply({ settings: retentionView(await db.RetentionSetting.list('-updated_date', 100)) });
+    }
 
     if (b.operation === 'list') {
       const [bills, alerts] = await Promise.all([db.PlatformBill.list('next_due', 200), db.PlatformAlertSetting.list('-created_date', 200)]);

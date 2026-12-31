@@ -8,7 +8,7 @@
 // file, so the rule is the same everywhere.
 
 // Tables without an operator: the app's own logs and the operator list itself.
-export const NO_OPERATOR = new Set(['ClientError', 'JobRun', 'VerificationAttempt', 'OfficeDisplayPairing', 'TransportOperator', 'OwnerCode', 'PlatformBill', 'PlatformAlertSetting']);
+export const NO_OPERATOR = new Set(['ClientError', 'JobRun', 'VerificationAttempt', 'OfficeDisplayPairing', 'TransportOperator', 'OwnerCode', 'PlatformBill', 'PlatformAlertSetting', 'RetentionSetting']);
 // Tables with an operator that are still shared across operators: main admins'
 // areas (change history, front-desk sign-ins), ads (shown to everyone), each
 // person's own push tokens and the one maintenance-settings record.

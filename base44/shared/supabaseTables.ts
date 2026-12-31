@@ -58,6 +58,7 @@ export const SUPABASE_TABLES: Record<string, string> = {
   PlatformAlertSetting: "platform_alert_setting",
   PlatformBill: "platform_bill",
   PushToken: "push_token",
+  RetentionSetting: "retention_setting",
   RideException: "ride_exception",
   RoleAssignment: "role_assignment",
   Route: "route",
