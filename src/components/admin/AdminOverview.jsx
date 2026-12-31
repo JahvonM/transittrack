@@ -2,6 +2,7 @@ import { ChoiceSelect } from "@/components/ui/choice-picker";
 import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Bus, ChevronRight, CircleCheck, Gauge, MapPinOff, OctagonAlert, SatelliteDish, Search, Siren, Smartphone, Plus, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { base44 } from "@/api/base44Client";
 import { computeOccupancyByVehicle } from "@/lib/occupancy";
 import { freshnessOf, formatAge } from "@/components/system/status";
 import RecentActivityFeed from "@/components/admin/RecentActivityFeed";
@@ -102,6 +103,9 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
  const [query,setQuery]=useState("");
  // Needs attention: hidden on this device until the alert changes (never an SOS).
  const attentionHidden=useFeedHidden("needs_attention");
+ // Staff runs full in the next 7 days (staffSchedule bus_loads), asked once.
+ const [loads,setLoads]=useState([]);
+ useEffect(()=>{let live=true;base44.functions.invoke("staffSchedule",{action:"bus_loads",days:7}).then(({data})=>{if(live)setLoads(data?.companies||[]);}).catch(()=>{});return()=>{live=false;};},[]);
  const [now,setNow]=useState(()=>Date.now());
  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),30000);return()=>clearInterval(timer);},[]);
  const fleet=vehicles.filter(v=>scope==="all"||v.company_id===scope);
@@ -137,6 +141,7 @@ export default function AdminOverview({ vehicles=[], routes=[], trips=[], faults
   ...openFaults.map(f=>({id:"fault-"+f.id,vehicle:fleet.find(v=>v.id===f.vehicle_id),icon:OctagonAlert,title:[f.vehicle_name||nameOf(f.vehicle_id),f.title||"Open fault"].filter(Boolean).join(" · "),detail:f.severity ? f.severity+" priority" : "Open fault",go:"faults",action:"Review fault",tone:f.severity==="critical"?"danger":"warning"})),
   ...due.map(m=>({id:"due-"+m.id,vehicle:fleet.find(v=>v.id===m.vehicle_id),icon:Wrench,title:[m.vehicle_name||nameOf(m.vehicle_id),m.service_type||"Maintenance"].filter(Boolean).join(" · "),detail:m.status==="overdue"?"Maintenance overdue":"Maintenance due",go:"schedule",action:"Maintenance",tone:"warning"})),
   ...needsTablets.map(d=>({id:"tablet-"+d.id,icon:Smartphone,title:d.label||d.name||d.vehicle_name||"Tablet",detail:tabletStates[d.id].label,go:"kiosks",action:"View tablet",tone:"warning"})),
+  ...loads.filter(c=>scope==="all"||c.company_id===scope).map(c=>({c,full:c.runs.filter(r=>r.level!=="nearly")})).filter(x=>x.full.length).map(({c,full})=>({id:"loads-"+c.company_id,icon:Bus,title:`${full.length} staff run${full.length===1?"":"s"} full in the next 7 days`,detail:`${c.company_name}: ${full[0].bus_name}, ${new Date(full[0].date+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"})} (${full[0].booked} booked, ${full[0].seats} seats)`,go:"staff-schedule",action:"Staff schedule",tone:"warning"})),
   ...signal.filter(v=>keyOf(v)==="lost").map(v=>({id:"lost-"+v.id,vehicle:v,icon:SatelliteDish,title:v.name+": signal lost",detail:"Last fix "+age(v.last_location_update),go:"fleet",action:"View fleet",tone:"warning"})),
  ];
  const alertKey=a=>[a.id,a.title,a.detail].join("|");

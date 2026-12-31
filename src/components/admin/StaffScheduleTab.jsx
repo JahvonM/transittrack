@@ -85,11 +85,12 @@ export default function StaffScheduleTab({ companyId: fixedCompanyId = "" }) {
           {view === "shifts" && <Button onClick={() => setEditing({})}><Plus className="mr-2 h-4 w-4" />New shift</Button>}
         </div>
       </div>
+      <BusLoads key={data.company.id + ":" + (data.loads?.warn_pct ?? "")} loads={data.loads} call={call} onLoads={(loads) => setData((prev) => ({ ...prev, loads }))} />
       {data.notices?.length > 0 && <TellStaff notices={data.notices} call={call} apply={apply} />}
       {view === "shifts" && (data.shifts.length === 0
         ? <EmptyState icon={Clock} title="No shifts yet" action={<Button onClick={() => setEditing({})}><Plus className="mr-2 h-4 w-4" />New shift</Button>}>Add a shift such as pickup 4:45 AM, drop-off 7:30 PM, then choose the bus for its runs.</EmptyState>
         : <div className="grid items-start gap-4 xl:grid-cols-2">{data.shifts.map((s) => <ShiftCard key={s.id} shift={s} preview={data.previews?.[s.id]} people={data.people} call={call} onEdit={() => setEditing(s)} onDelete={() => deleteShift(s)} onSave={saveShift} />)}</div>)}
-      {view === "staff" && <StaffWeeks data={data} call={call} onSaved={(key, patch, notices) => setData((prev) => ({ ...prev, notices: notices || prev.notices, people: prev.people.map((p) => (p.key === key ? { ...p, ...patch } : p)) }))} />}
+      {view === "staff" && <StaffWeeks data={data} call={call} onSaved={(key, patch, notices, loads) => setData((prev) => ({ ...prev, notices: notices || prev.notices, loads: loads || prev.loads, people: prev.people.map((p) => (p.key === key ? { ...p, ...patch } : p)) }))} />}
       {view === "holidays" && <Holidays data={data} call={call} apply={apply} />}
       {homeLayout && <StaffHomeLayout company={data.company} call={call} onClose={() => setHomeLayout(false)} onSaved={(staff_home) => setData((prev) => ({ ...prev, company: { ...prev.company, staff_home } }))} />}
       {reporting && <HotelMonthReport company={data.company} call={call} onClose={() => setReporting(false)} />}
@@ -222,6 +223,59 @@ function RealLine({ x, minute }) {
 }
 
 // Staff whose bus times changed since they were last told.
+// Runs with as many or more people booked than the bus has seats, or nearly
+// (from the company's level, 90% unless changed), over the next 14 days.
+// Only a warning: nobody is stopped from booking.
+const LOAD_TEXT = { over: "Over", full: "Full", nearly: "Nearly full" };
+const runDay = (d) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(d + "T12:00:00Z"));
+function fullRunsFor(loads, shiftId, match) {
+  return (loads?.runs || []).filter((r) => r.level !== "nearly" && r.shift_ids?.includes(shiftId) && match(r));
+}
+function BusLoads({ loads, call, onLoads }) {
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  const [pct, setPct] = useState(String(loads?.warn_pct ?? 90));
+  const [busy, setBusy] = useState(false);
+  if (!loads) return null;
+  const full = loads.runs.filter((r) => r.level !== "nearly").length;
+  const nearly = loads.runs.length - full;
+  if (!loads.runs.length && !loads.no_seats.length) return null;
+  const saveLevel = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try { const r = await call({ action: "load_settings", warn_pct: Number(pct) }); onLoads(r.loads); toast({ title: `Nearly full now starts at ${r.warn_pct}%` }); }
+    catch (err) { toast({ title: errorText(err, "Couldn't save"), variant: "destructive" }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className={`rounded-xl border p-3 ${full ? "border-danger/40 bg-danger/5" : "border-warning/40 bg-warning/5"}`} aria-label="Bus loads">
+      <div className="flex flex-wrap items-center gap-2">
+        <Bus className={`h-5 w-5 shrink-0 ${full ? "text-danger" : "text-warning"}`} aria-hidden="true" />
+        <p className="min-w-0 flex-1 text-body-sm">
+          {loads.runs.length > 0 && <span className="font-semibold">{[full && `${full} run${full === 1 ? "" : "s"} full`, nearly && `${nearly} nearly full`].filter(Boolean).join(", ")} in the next {loads.days} days.</span>}
+          {loads.no_seats.length > 0 && <span className="block text-caption text-muted-foreground">Add the number of seats for {loads.no_seats.map((b) => b.bus_name).join(", ")} in Vehicles to check {loads.no_seats.length === 1 ? "it" : "them"}.</span>}
+        </p>
+        {loads.runs.length > 0 && <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide" : "Show runs"}</Button>}
+      </div>
+      {open && <>
+        <ul className="mt-2 divide-y text-body-sm">{loads.runs.map((r) => (
+          <li key={r.date + r.bus_id + r.run_id} className="flex flex-wrap items-center gap-2 py-2">
+            <StatusChip tone={r.level === "nearly" ? "warning" : "danger"} dot={false}>{LOAD_TEXT[r.level]}</StatusChip>
+            <span className="min-w-0 flex-1"><span className="font-semibold">{runDay(r.date)} · {r.bus_name} {r.depart == null ? "" : clockText(r.depart)}</span>
+              <span className="block text-caption text-muted-foreground">{DIR_LABEL[r.direction]} · {r.shift_name}</span></span>
+            <span className="tabular-nums">{r.booked} booked, {r.seats} seats</span>
+          </li>))}</ul>
+        <form onSubmit={saveLevel} className="mt-2 flex flex-wrap items-center gap-2 border-t pt-2 text-body-sm">
+          <label htmlFor="load-pct">Nearly full from</label>
+          <Input id="load-pct" inputMode="numeric" className="h-9 w-20" value={pct} onChange={(e) => setPct(e.target.value)} />
+          <span>% of seats</span>
+          <Button type="submit" size="sm" variant="outline" disabled={busy || Number(pct) === loads.warn_pct}>Save</Button>
+        </form>
+      </>}
+    </section>
+  );
+}
+
 function TellStaff({ notices, call, apply }) {
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
@@ -374,8 +428,12 @@ function StaffWeeks({ data, call, onSaved }) {
   const shiftName = useMemo(() => new Map(data.shifts.map((s) => [s.id, s.name])), [data.shifts]);
   const people = data.people.filter((p) => !search || (p.name + " " + p.bus_name).toLowerCase().includes(search.toLowerCase()));
   const save = async (person, days) => {
+    // Warn (not stop) when the new shift's bus is already full on one of those days.
+    const changed = Object.entries(days).filter(([d, id]) => id && person.days?.[d] !== id);
+    const full = changed.flatMap(([d, id]) => fullRunsFor(data.loads, id, (r) => String(new Date(r.date + "T12:00:00Z").getUTCDay()) === d && !(person.dates?.[r.date])));
+    if (full.length && !(await confirmAction({ title: `${full[0].bus_name} is full`, description: `${full.slice(0, 3).map((r) => `${runDay(r.date)}: ${r.booked} booked, ${r.seats} seats`).join("; ")}${full.length > 3 ? ` and ${full.length - 3} more` : ""}. Put ${person.name} on it anyway?`, confirmLabel: "Save anyway" }))) return;
     setSaving(person.key);
-    try { const r = await call({ action: "save_assignment", person_key: person.key, days }); onSaved(person.key, { days: r.days, dates: r.dates || person.dates }, r.notices); }
+    try { const r = await call({ action: "save_assignment", person_key: person.key, days }); onSaved(person.key, { days: r.days, dates: r.dates || person.dates }, r.notices, r.loads); }
     catch (e) { toast({ title: errorText(e, "Couldn't save"), variant: "destructive" }); }
     finally { setSaving(""); }
   };
@@ -405,7 +463,7 @@ function StaffWeeks({ data, call, onSaved }) {
           })}</tbody>
         </table>
       </div>
-      {datesFor && <PersonDates person={data.people.find((p) => p.key === datesFor)} shifts={data.shifts} call={call} onSaved={(dates, notices) => onSaved(datesFor, { dates }, notices)} onClose={() => setDatesFor(null)} />}
+      {datesFor && <PersonDates person={data.people.find((p) => p.key === datesFor)} shifts={data.shifts} loads={data.loads} call={call} onSaved={(dates, notices, loads) => onSaved(datesFor, { dates }, notices, loads)} onClose={() => setDatesFor(null)} />}
     </Panel>
   );
 }
@@ -427,7 +485,7 @@ function ShiftOptions({ shifts, busId, busName, kind, current }) {
 // They win over the usual week for that date only.
 const DATE_TEXT = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const dateText = (d) => DATE_TEXT.format(new Date(d + "T12:00:00Z"));
-function PersonDates({ person, shifts, call, onSaved, onClose }) {
+function PersonDates({ person, shifts, loads, call, onSaved, onClose }) {
   const { toast } = useToast();
   const [date, setDate] = useState("");
   const [shiftId, setShiftId] = useState(shifts[0]?.id || "off");
@@ -437,8 +495,10 @@ function PersonDates({ person, shifts, call, onSaved, onClose }) {
   const name = new Map(shifts.map((s) => [s.id, s.name]));
   const usual = (d) => name.get(person.days?.[String(new Date(d + "T12:00:00Z").getUTCDay())]) || "Off";
   const send = async (body, done) => {
+    const full = body.shift_id && body.shift_id !== "off" ? fullRunsFor(loads, body.shift_id, (r) => r.date === body.date) : [];
+    if (full.length && !(await confirmAction({ title: `${full[0].bus_name} is full that day`, description: `${full[0].booked} booked, ${full[0].seats} seats. Put ${person.name} on it anyway?`, confirmLabel: "Save anyway" }))) return;
     setBusy(true);
-    try { const r = await call({ action: "save_date", person_key: person.key, ...body }); onSaved(r.dates || {}, r.notices); done?.(); }
+    try { const r = await call({ action: "save_date", person_key: person.key, ...body }); onSaved(r.dates || {}, r.notices, r.loads); done?.(); }
     catch (e) { toast({ title: errorText(e, "Couldn't save"), variant: "destructive" }); }
     finally { setBusy(false); }
   };

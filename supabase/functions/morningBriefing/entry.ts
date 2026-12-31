@@ -1,6 +1,8 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { emailWithPolicy } from '../_shared/notificationPolicy.ts';
 import { forOperatorId, operatorAdmins, operatorsToRun } from '../_shared/operators.ts';
+import { busLoads } from '../_shared/staffScheduleData.ts';
+import { clockText } from '../_shared/staffSchedule.ts';
 import {
   briefingEmail, feedAlerts, feedBookings, feedBriefing, feedCheckins, feedExpiry, feedJobs, feedVehicles, localDayStart, upcomingDates,
 } from '../_shared/officeDisplay.ts';
@@ -50,7 +52,14 @@ export async function operatorBriefing(db: any, now = Date.now()) {
   const checkins = feedCheckins(d, { drivers, shifts, trips, vehicles }, now);
   const dates = upcomingDates({ events, holidays }, now, 30);
   const expiry = feedExpiry(d, { docs, schedules, inspections }, now);
-  return { briefing: feedBriefing({ jobs, checkins, alerts, dates, expiry, todos: todos.length }, now), jobs };
+  // Staff runs today with more people booked than seats (or exactly full).
+  const fullRuns: string[] = [];
+  const withShifts = new Set((await safe(() => db.StaffShift.filter(inCompanies, 'created_date', 500))).filter((s: any) => s.active !== false).map((s: any) => s.company_id));
+  for (const company of companies.filter((c: any) => withShifts.has(c.id)).slice(0, 20)) {
+    const loads = await busLoads(db, company, { days: 1 }).catch(() => null);
+    for (const r of loads?.runs || []) if (r.level !== 'nearly') fullRuns.push(`${r.bus_name} ${r.depart == null ? '' : clockText(r.depart) + ' '}${r.direction === 'to_work' ? 'pickup' : 'drop-off'} run: ${r.booked} booked, ${r.seats} seats`);
+  }
+  return { briefing: { ...feedBriefing({ jobs, checkins, alerts, dates, expiry, todos: todos.length }, now), full_runs: fullRuns }, jobs };
 }
 
 export default async function (req: Request) {

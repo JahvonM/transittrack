@@ -315,3 +315,23 @@ export function currentRun(runs: any[] = [], minute: number) {
   if (live) return live;
   return runs.find((r) => r.depart != null && r.depart >= minute && r.depart - minute <= RUN_LEAD_MIN) || null;
 }
+
+// ---------- bus loads ----------
+
+// How full a run is: staff booked on it (their shift that day, their stop on
+// the bus's road) against the bus's seats. "Nearly" from the company's
+// warning level (90% unless changed). Only the office is warned; nobody is
+// stopped from booking.
+export const NEARLY_FULL_PCT = 90;
+export function cleanWarnPct(value: any) {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) && n >= 50 && n <= 100 ? n : NEARLY_FULL_PCT;
+}
+export function loadLevel(booked: number, seats: any, pct: any = NEARLY_FULL_PCT) {
+  const s = Number(seats);
+  if (!(s > 0)) return booked > 0 ? 'no_seats' : 'ok';
+  if (booked > s) return 'over';
+  if (booked === s) return 'full';
+  if (booked >= Math.ceil((s * cleanWarnPct(pct)) / 100)) return 'nearly';
+  return 'ok';
+}
