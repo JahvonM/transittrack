@@ -133,7 +133,7 @@ jobs:
             exit 0
           fi
           pip install --quiet google-auth requests
-          python3 tools/play/upload.py --package com.mcsweenstransport.driver --aab "$(ls android/app/build/outputs/bundle/storeRelease/*.aab | head -1)" --track internal
+          python3 tools/play/upload.py --package com.mcsweenstransport.driver --aab "$(ls android/app/build/outputs/bundle/storeRelease/*.aab | head -1)" --track internal --mapping android/app/build/outputs/mapping/storeRelease/mapping.txt
   ios:
     if: github.event_name != 'push'
     runs-on: macos-15
