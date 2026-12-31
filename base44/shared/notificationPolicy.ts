@@ -53,6 +53,8 @@ export const NOTIFICATION_TYPES = [
   { key: 'walkaround_problem', channel: 'push', label: 'Walk-around problem', when: 'A driver\'s walk-around check finds something wrong.', audiences: ['admin'], perCompany: true },
   { key: 'driver_request', channel: 'push', label: 'Day-off and swap requests', when: 'A driver asks for a day off or a shift swap.', audiences: ['admin'], perCompany: true },
   { key: 'request_decision', channel: 'push', label: 'Request answered', when: 'A day-off or swap request is approved or declined. Goes to that driver\'s phone.', audiences: ['driver'], perCompany: true },
+  { key: 'driver_expense', channel: 'push', label: 'Driver expenses', when: 'A driver sends an expense (fuel, toll, parking…) from the driver phone app.', audiences: ['admin'], perCompany: true },
+  { key: 'expense_decision', channel: 'push', label: 'Expense answered', when: 'An expense is approved or declined. Goes to that driver\'s phone.', audiences: ['driver'], perCompany: true },
   { key: 'crash_alert', channel: 'email', label: 'Crash alert', when: 'A screen in the app crashes. At most five emails an hour.', audiences: ['admin'] },
   { key: 'platform_alert', channel: 'email', label: 'IT dashboard alerts', when: 'The owner\'s IT dashboard finds a problem (quiet tablets, error spikes, a service down, a bill due) or sends its weekly summary. Goes only to main admins and IT support.', audiences: ['admin'] },
   { key: 'hotel_report', channel: 'email', label: 'Monthly hotel report', when: 'A hotel\'s month of staff transport (rides, runs on time, no-shows, SOS and problems), sent from Staff schedule → Monthly report, or by itself on the 1st to hotels set to Send every month.', audiences: [], perCompany: true },

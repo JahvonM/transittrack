@@ -1,0 +1,76 @@
+{
+  "name": "DriverExpense",
+  "type": "object",
+  "properties": {
+    "operator_id": {
+      "type": "string",
+      "description": "The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app."
+    },
+    "company_id": {
+      "type": "string"
+    },
+    "company_name": {
+      "type": "string"
+    },
+    "driver_id": {
+      "type": "string"
+    },
+    "driver_name": {
+      "type": "string"
+    },
+    "driver_email": {
+      "type": "string"
+    },
+    "vehicle_id": {
+      "type": "string"
+    },
+    "vehicle_name": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["fuel", "toll", "parking", "repair", "cleaning", "other"],
+      "description": "What the money was spent on (shared/driverExpenses.ts)."
+    },
+    "amount": {
+      "type": "number"
+    },
+    "currency": {
+      "type": "string",
+      "default": "XCD"
+    },
+    "spent_on": {
+      "type": "string",
+      "description": "The day the money was spent, YYYY-MM-DD (Grenada)."
+    },
+    "note": {
+      "type": "string"
+    },
+    "receipt_uri": {
+      "type": "string",
+      "description": "Private file of the receipt photo; admins open it through a short-lived link."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["pending", "approved", "declined", "cancelled"],
+      "default": "pending"
+    },
+    "decided_by_name": {
+      "type": "string"
+    },
+    "decided_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "decision_note": {
+      "type": "string"
+    }
+  },
+  "required": ["driver_id", "kind", "amount"],
+  "rls": {
+    "read": { "user_condition": { "role": "admin" } },
+    "create": { "user_condition": { "role": "admin" } },
+    "update": { "user_condition": { "role": "admin" } },
+    "delete": { "user_condition": { "role": "admin" } }
+  }
+}

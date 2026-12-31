@@ -18,6 +18,7 @@ export const SUPABASE_TABLES: Record<string, string> = {
   DeviceCredential: "device_credential",
   Driver: "driver",
   DriverDocument: "driver_document",
+  DriverExpense: "driver_expense",
   DriverPinCredential: "driver_pin_credential",
   DriverRequest: "driver_request",
   DriverShift: "driver_shift",

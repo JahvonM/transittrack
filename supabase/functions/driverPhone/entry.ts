@@ -14,6 +14,7 @@ import { patternSkips } from '../_shared/ridePattern.ts';
 import { busSchedule } from '../_shared/staffScheduleData.ts';
 import { JOB_STEPS, jobForBus, jobStepTime, tabletTrip } from '../_shared/jobSignature.ts';
 import { notifyJobProgress } from '../_shared/jobNotifications.ts';
+import { cleanExpense, expenseLabel, expenseSummary } from '../_shared/driverExpenses.ts';
 
 // The driver phone app. Drivers sign in with the username account an
 // administrator made for them (driverAccounts); every request checks that
@@ -818,6 +819,52 @@ export default async function(req) {
         if (row.status !== 'pending') fail(409, 'This request has already been answered');
         const updated = await db.DriverRequest.update(row.id, { status: 'cancelled' });
         return Response.json({ ok: true, request: requestSummary({ ...row, ...updated }) });
+      }
+
+      // Expenses: fuel, tolls, parking… with a photo of the receipt. The office
+      // approves or declines them (driverRequests decide_expense).
+      case 'expenses': {
+        const rows = (await db.DriverExpense.filter({ driver_id: driver.id }, '-created_date', 50)).filter((r) => r.company_id === companyId);
+        return Response.json({ expenses: rows.map(expenseSummary) });
+      }
+
+      case 'add_expense': {
+        const { expense, error } = cleanExpense(body, localDay(Date.now()));
+        if (error) fail(400, error);
+        const pending = (await db.DriverExpense.filter({ driver_id: driver.id, status: 'pending' }, '-created_date', 30)).filter((r) => r.company_id === companyId);
+        if (pending.length >= 20) fail(429, 'You have 20 expenses waiting. Wait for the office first.');
+        let receiptUri = '';
+        if (body.receipt != null) {
+          const p = body.receipt;
+          if (!p || typeof p.data_base64 !== 'string' || !PHOTO_TYPES.includes(p.mime_type)) fail(400, 'The receipt must be a JPEG, PNG or WebP photo');
+          if (p.data_base64.length > Math.ceil(MAX_PHOTO_BYTES / 3) * 4) fail(413, 'The receipt photo is too large');
+          let bytes;
+          try { bytes = base64ToBytes(p.data_base64); } catch { fail(400, 'The receipt photo could not be read'); }
+          const ext = p.mime_type.split('/')[1].replace('jpeg', 'jpg');
+          // Private: only the office can open it, through a short-lived link.
+          const uploaded = await base44.asServiceRole.integrations.Core.UploadPrivateFile({ file: new File([bytes], `receipt-${Date.now()}.${ext}`, { type: p.mime_type }) });
+          if (!uploaded?.file_uri) fail(502, 'The receipt photo could not be uploaded');
+          receiptUri = uploaded.file_uri;
+        }
+        const { bus } = await pickBus(base44, driver, body.vehicle_id).catch(() => ({ bus: null }));
+        const row = await db.DriverExpense.create({
+          company_id: companyId, company_name: driver.company_name || '', driver_id: driver.id, driver_name: sanitize(driver.full_name), driver_email: email,
+          vehicle_id: bus?.id || '', vehicle_name: bus?.name || '', ...expense, receipt_uri: receiptUri, status: 'pending',
+        });
+        await notify(base44, 'driver_expense', 'dispatch', companyId, {
+          title: `Expense · ${sanitize(driver.full_name) || 'Driver'}`,
+          body: `${expenseLabel(expense.kind)}: ${expense.currency} ${expense.amount.toFixed(2)}${expense.note ? ` (${expense.note.slice(0, 80)})` : ''}`,
+          data: { type: 'driver_expense', expense_id: row.id },
+        });
+        return Response.json({ ok: true, expense: expenseSummary(row) });
+      }
+
+      case 'cancel_expense': {
+        const row = typeof body.expense_id === 'string' ? await db.DriverExpense.get(body.expense_id).catch(() => null) : null;
+        if (!row || row.driver_id !== driver.id || row.company_id !== companyId) fail(404, 'Expense not found');
+        if (row.status !== 'pending') fail(409, 'The office has already answered this');
+        const updated = await db.DriverExpense.update(row.id, { status: 'cancelled' });
+        return Response.json({ ok: true, expense: expenseSummary({ ...row, ...updated }) });
       }
 
       case 'documents': {

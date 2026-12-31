@@ -4,10 +4,14 @@ import { secrets } from 'base44:runtime';
 import { phoneTokensForDriver } from '../../shared/driverPhone.ts';
 import { sendPushToTokens } from '../../shared/fcm.ts';
 import { pushWithPolicy } from '../../shared/notificationPolicy.ts';
+import { expenseLabel, expenseSummary } from '../../shared/driverExpenses.ts';
 
 // Day-off and swap requests from the driver phone app: administrators (and a
 // company's own approved manager, for that company only) see them and answer.
 // The driver hears the answer on their phone.
+//   action 'expenses': drivers' expenses (shared/driverExpenses.ts);
+//   'decide_expense' { expense_id, decision, note }; 'expense_receipt'
+//   { expense_id }: a one-minute link to the receipt photo.
 
 function fail(status, message) { throw Object.assign(new Error(message), { status }); }
 function sanitize(value) {
@@ -86,6 +90,44 @@ export default async function(req) {
         }
       } catch { /* the answer is saved; the alert is best effort */ }
       return Response.json({ ok: true, request: summary({ ...row, ...updated }) });
+    }
+
+    if (body.action === 'expenses') {
+      const rows = await db.DriverExpense.list('-created_date', 300).catch(() => []);
+      return Response.json({ expenses: rows.filter(allowed).map(expenseSummary) });
+    }
+
+    if (body.action === 'expense_receipt') {
+      const row = typeof body.expense_id === 'string' ? await db.DriverExpense.get(body.expense_id).catch(() => null) : null;
+      if (!row || !allowed(row)) fail(404, 'Expense not found');
+      if (!row.receipt_uri) fail(404, 'No receipt photo');
+      const signed = await base44.asServiceRole.integrations.Core.CreateFileSignedUrl({ file_uri: row.receipt_uri, expires_in: 60 });
+      if (!signed?.signed_url) fail(502, 'The receipt could not be opened');
+      return Response.json({ url: signed.signed_url });
+    }
+
+    if (body.action === 'decide_expense') {
+      const decision = body.decision === 'approved' ? 'approved' : body.decision === 'declined' ? 'declined' : '';
+      if (!decision) fail(400, 'Approve or decline');
+      const row = typeof body.expense_id === 'string' ? await db.DriverExpense.get(body.expense_id).catch(() => null) : null;
+      if (!row || !allowed(row)) fail(404, 'Expense not found');
+      if (row.status !== 'pending') fail(409, row.status === 'cancelled' ? 'The driver cancelled this expense' : 'This expense was already answered');
+      const note = sanitize(body.note).slice(0, 300);
+      const updated = await db.DriverExpense.update(row.id, { status: decision, decided_by_name: sanitize(user.full_name || user.email), decided_at: new Date().toISOString(), decision_note: note });
+      try {
+        const serviceAccountJson = secrets.get('FIREBASE_SERVICE_ACCOUNT');
+        const driver = await db.Driver.get(row.driver_id).catch(() => null);
+        if (serviceAccountJson && driver && driver.company_id === row.company_id) {
+          const payload = {
+            title: `Expense ${decision}`,
+            body: `${expenseLabel(row.kind)} ${row.currency || 'XCD'} ${Number(row.amount).toFixed(2)}${note ? `: ${note.slice(0, 160)}` : ''}`,
+            data: { type: 'driver_expense', expense_id: row.id, status: decision },
+          };
+          await pushWithPolicy(base44, 'expense_decision', await phoneTokensForDriver(base44, driver), payload,
+            (list) => sendPushToTokens(serviceAccountJson, list, payload, '/driver-phone/expenses'), { companyId: row.company_id });
+        }
+      } catch { /* the answer is saved; the alert is best effort */ }
+      return Response.json({ ok: true, expense: expenseSummary({ ...row, ...updated }) });
     }
 
     return Response.json({ error: 'Unknown action' }, { status: 400 });
