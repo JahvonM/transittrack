@@ -76,6 +76,12 @@ class UploadTest(unittest.TestCase):
         self.assertFalse(any("deobfuscationFiles" in u for _, u, _ in seen))
         self.assertIn("No mapping file", out)
 
+    def test_bad_secret_says_so_instead_of_crashing(self):
+        code, out, seen = self.run_main({"PLAY_SERVICE_ACCOUNT_JSON": "not json"}, lambda *a: {})
+        self.assertEqual(code, 1)
+        self.assertIn("isn't valid JSON", out)
+        self.assertEqual(seen, [])
+
     def test_unpublished_app_gets_a_draft(self):
         def calls(method, url, body, n):
             if url.endswith("/edits"):

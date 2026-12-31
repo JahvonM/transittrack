@@ -104,7 +104,16 @@ def main(argv=None):
         print("::notice::PLAY_SERVICE_ACCOUNT_JSON isn't set, so nothing was sent to Google Play. "
               "The .aab is still in this run's artifacts. See docs/releases.md.")
         return 0
-    tok = token(json.loads(raw))
+    try:
+        info = json.loads(raw)
+    except ValueError:
+        print("::error::PLAY_SERVICE_ACCOUNT_JSON isn't valid JSON. Paste the whole .json key file into the GitHub secret again.")
+        return 1
+    try:
+        tok = token(info)
+    except Exception as e:  # missing library, bad key, no network
+        print(f"::error::Couldn't sign in to Google Play with the service account: {type(e).__name__}: {str(e)[:300]}")
+        return 1
     try:
         try:
             code = release(tok, a.package, a.aab, a.track, "completed", mapping)
