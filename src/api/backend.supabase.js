@@ -322,6 +322,44 @@ export function createBackend() {
       if (handoff) await sb().auth.setSession({ access_token: handoff[1], refresh_token: handoff[2] });
       // A bare access token (e.g. from verifyOtp) is already the current session.
     },
+    // Two-step sign-in (Account → Two-step sign-in): a code from an
+    // authenticator app on top of the password. Supabase Auth keeps the app's
+    // secret; once one is set up, the server only accepts sessions that
+    // passed the code (functions' auth.me).
+    async twoStepLevel() {
+      const { data, error } = await sb().auth.mfa.getAuthenticatorAssuranceLevel();
+      if (error || !data) return null;
+      return { current: data.currentLevel, next: data.nextLevel, needsCode: data.currentLevel === 'aal1' && data.nextLevel === 'aal2' };
+    },
+    async twoStepFactors() {
+      const { data, error } = await sb().auth.mfa.listFactors();
+      if (error) throw authError(error);
+      return (data?.totp || []).filter((f) => f.status === 'verified').map((f) => ({ id: f.id, name: f.friendly_name || 'Authenticator app', created_at: f.created_at || null }));
+    },
+    async twoStepEnroll() {
+      // Leftovers from a set-up that was never finished are cleared first.
+      const { data: list } = await sb().auth.mfa.listFactors();
+      for (const f of list?.all || []) if (f.status !== 'verified') await sb().auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
+      const { data, error } = await sb().auth.mfa.enroll({ factorType: 'totp', friendlyName: `Authenticator app ${new Date().toISOString().slice(0, 16)}` });
+      if (error) throw authError(error);
+      return { id: data.id, qr: data.totp?.qr_code || '', secret: data.totp?.secret || '' };
+    },
+    async twoStepVerify(factorId, code) {
+      const { error } = await sb().auth.mfa.challengeAndVerify({ factorId, code: String(code || '').replace(/\D/g, '') });
+      if (error) throw authError(error);
+    },
+    async twoStepSignIn(code) {
+      const { data, error } = await sb().auth.mfa.listFactors();
+      if (error) throw authError(error);
+      const factor = (data?.totp || []).find((f) => f.status === 'verified');
+      if (!factor) throw apiError(400, { error: 'No authenticator app is set up' }, 'No factor');
+      const done = await sb().auth.mfa.challengeAndVerify({ factorId: factor.id, code: String(code || '').replace(/\D/g, '') });
+      if (done.error) throw authError(done.error);
+    },
+    async twoStepRemove(factorId) {
+      const { error } = await sb().auth.mfa.unenroll({ factorId });
+      if (error) throw authError(error);
+    },
     async loginViaEmailPassword(email, password) {
       const { data, error } = await sb().auth.signInWithPassword({ email: String(email || '').trim(), password });
       if (error) throw authError(error);

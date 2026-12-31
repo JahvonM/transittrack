@@ -4,6 +4,7 @@ import { useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import JourneyLoading from '@/components/JourneyLoading';
 import AccessRecovery from '@/components/system/AccessRecovery';
+import TwoStepCode from "@/components/TwoStepCode";
 
 const DefaultFallback = () => (
   <JourneyLoading label="Checking your account…" onRetry={() => window.location.reload()} />
@@ -28,6 +29,7 @@ export default function ProtectedRoute({ fallback = <DefaultFallback />, unauthe
     if (authError.type === 'user_not_registered') {
       return <UserNotRegisteredError />;
     }
+    if (authError.type === 'two_step') return <TwoStepCode />;
     if (authError.type === 'auth_required') return unauthenticatedElement;
     return <AccessRecovery onRetry={checkUserAuth} />;
   }

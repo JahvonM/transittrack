@@ -43,6 +43,10 @@ function fake({ rows = () => [], env = {} } = {}) {
     if (u.pathname === "/auth/v1/user") {
       const token = (init.headers?.Authorization || "").replace("Bearer ", "");
       if (token === "good" || token === "off") return Response.json({ id: "auth-" + token });
+      // Two-step sign-in: an account with an authenticator app, signed in with
+      // (aal2) or without (aal1) its code.
+      const jwt = (aal) => `x.${btoa(JSON.stringify({ aal })).replace(/=+$/, "")}.y`;
+      if (token === jwt("aal1") || token === jwt("aal2")) return Response.json({ id: "auth-good", factors: [{ id: "f1", factor_type: "totp", status: "verified" }] });
       return Response.json({ msg: "bad jwt" }, { status: 401 });
     }
     if (u.pathname === "/storage/v1/object/sign/private") {
@@ -268,6 +272,14 @@ describe("the signed-in person", () => {
     const authCall = calls.find((c) => c.url.pathname === "/auth/v1/user");
     expect(authCall.headers.Authorization).toBe("Bearer good");
     expect((await client({ Authorization: "Bearer off" }).auth.me().catch((e) => e)).status).toBe(401);
+  });
+  it("needs the authenticator code for an account that set one up", async () => {
+    const { client } = fake({ rows: () => [{ id: "u1", email: "a@b.c", role: "admin", auth_user_id: "auth-good" }] });
+    const jwt = (aal) => `x.${btoa(JSON.stringify({ aal })).replace(/=+$/, "")}.y`;
+    const without = await client({ Authorization: `Bearer ${jwt("aal1")}` }).auth.me().catch((e) => e);
+    expect(without.status).toBe(401);
+    expect(without.message).toMatch(/authenticator app/);
+    expect((await client({ Authorization: `Bearer ${jwt("aal2")}` }).auth.me()).id).toBe("u1");
   });
 });
 

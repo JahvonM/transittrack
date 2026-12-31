@@ -15,6 +15,7 @@ import { useOperator } from "@/hooks/useOperator";
 import useAppTheme from "@/hooks/useAppTheme";
 import { themeById } from "@/lib/appThemes";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import TwoStepSetting from "@/components/TwoStepSetting";
 
 const DRIVER_LINKS = [
   { to: "/driver-schedule", label: "My shifts", hint: "Today's and upcoming trips", icon: CalendarClock },
@@ -55,6 +56,7 @@ export default function Account() {
           </Card>
         )}
         <ChangePassword />
+        {['admin', 'company', 'mechanic'].includes(user?.role) && <TwoStepSetting />}
         </div>
         <div className="space-y-4">
         {['staff', 'passenger'].includes(user?.role) && <MyNotifications />}
