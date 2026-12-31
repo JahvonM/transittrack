@@ -723,7 +723,7 @@ html.tt-passenger-app:is(.light,[data-accent]) .tt-bus-filters [aria-pressed="tr
 /* Public welcome: the app's own tokens, so light mode and the colour themes
    apply on the front door exactly as they do inside the app. */
 .tt-welcome { background:hsl(var(--background)); color:hsl(var(--foreground)); }
-.tt-welcome-header { max-width:1280px; margin:auto; padding:20px 28px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.tt-welcome-header { max-width:1280px; margin:auto; padding:20px 28px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 16px; }
 .tt-welcome-main { max-width:1280px; margin:auto; padding:0 28px; width:100%; }
 .tt-welcome-hero { position:relative; overflow:hidden; min-height:500px; display:flex; align-items:center; border-radius:28px; border:1px solid hsl(var(--border)); background:hsl(var(--card)); }
 /* The van photo fills the right of the welcome card; its front faces the words on the left. */

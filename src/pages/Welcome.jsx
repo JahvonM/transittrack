@@ -31,7 +31,7 @@ export default function Welcome() {
       <Link to="/" className="flex min-h-12 items-center gap-2 font-bold text-xl"><Logo /><span>McSween <span className="text-primary">Transport</span></span></Link>
       <div className="flex items-center gap-3">
         <div className="hidden sm:flex items-center gap-4"><WeatherWidget variant="chip" /><LiveClock className="text-xs text-muted-foreground" /></div>
-        <Button asChild variant="outline" className="h-12 rounded-xl sm:hidden"><Link to="/login">Sign in <ChevronRight className="w-4 h-4" /></Link></Button>
+        <Button asChild variant="outline" className="h-auto min-h-12 shrink-0 whitespace-nowrap rounded-xl sm:hidden"><Link to="/login">Sign in <ChevronRight className="w-4 h-4" /></Link></Button>
       </div>
     </header>
     <main className="tt-welcome-main flex-1">

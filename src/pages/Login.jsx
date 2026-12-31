@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { BACKEND } from "tt-backend";
@@ -34,6 +34,9 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  // The message sits above the form; on a small phone the button is below it, so bring it into view.
+  const errorRef = useRef(null);
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, [error]);
   const [loading, setLoading] = useState(false);
   // Signed up but never typed the emailed code: offer a new one, then the
   // code screen (codeSentTo) to finish.
@@ -228,7 +231,7 @@ export default function Login() {
         </div>
       )}
       {error && (
-        <div role="alert" className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
+        <div role="alert" ref={errorRef} className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
           {error}
           {unconfirmed && (
             <Button type="button" variant="outline" className="mt-3 h-11 w-full bg-card font-medium text-foreground" onClick={sendNewCode} disabled={sendingCode}>
