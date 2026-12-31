@@ -111,6 +111,9 @@ test.describe('admin',()=>{
    if(url.includes('/functions/v1/driverRequests')) {
     const body=route.request().postDataJSON();
     if(body.action==='decide'){ decisions.push(body); requests=requests.map(r=>r.id===body.request_id?{...r,status:body.decision,decision_note:body.note}:r); }
+    if(body.action==='cover') return route.fulfill({json:{driver_name:'Dana Driver',buses:['Bus A'],days:[
+     {date:iso(5),work:[{label:'Bus A pickup run 6:00 AM',start:360,end:420},{label:'Bus A job 11:00 AM (Grand Hotel)',start:660,end:750}],free:[{id:'d3',name:'Ola Off',phone:'+14735550100',own_work:0}],busy:[{id:'d2',name:'Sam Other',reason:'Busy: Bus C pickup run 6:00 AM'}]},
+     {date:iso(6),work:[],free:[],busy:[]}]}});
     return route.fulfill({json:{requests}});
    }
    if(url.includes('/functions/v1/entityAccess')) {
@@ -140,6 +143,19 @@ test.describe('admin',()=>{
   await page.getByRole('button',{name:'Approve'}).first().click();
   await expect(page.getByText('1 waiting')).toBeVisible();
   expect(decisions).toEqual([{action:'decide',request_id:'r1',decision:'approved',note:'Enjoy the wedding'}]);
+ });
+
+ test('finds who could cover a day off',async({page})=>{
+  await admin(page,{requests:[{id:'r1',company_id:'a',company_name:'Coyaba Transport',driver_name:'Dana Driver',kind:'day_off',start_date:iso(5),end_date:iso(6),status:'pending'}]});
+  await page.goto('/admin/drivers');
+  await page.getByRole('button',{name:'Find cover'}).click();
+  const d=page.getByRole('dialog',{name:'Cover for Dana Driver'});
+  await expect(d).toContainText('Bus A pickup run 6:00 AM to 7:00 AM');
+  await expect(d.getByRole('list',{name:/^Free on/}).first()).toContainText('Ola Off');
+  await expect(d.getByRole('link',{name:'Call Ola Off'})).toHaveAttribute('href','tel:+14735550100');
+  await expect(d).toContainText('Not free: Sam Other (Bus C pickup run 6:00 AM)');
+  await expect(d).toContainText('Nothing on the schedule.');
+  await shot(page,'s3-05-cover');
  });
 
  test('switches a bus to the driver\'s phone for GPS and back',async({page})=>{
