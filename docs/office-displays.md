@@ -101,6 +101,7 @@ layout tile to show it straight away, or use the buttons under the tiles.
 | Playback and volume pad (wall iPad: **Remote** section) | Play/pause, previous, next, rewind, fast-forward, volume up/down and mute, pressed on the TV through its media keys, so they work inside YouTube, music and other apps. Needs the McSween TV app (a copy built after this was added). The TV app checks every second for two minutes after a press, otherwise every 4 s, so allow about a second. **Arrow keys and OK inside another app can't be pressed**: Android doesn't let one app do that. Use the TV's own remote for menus. |
 | Airport boards (wall iPad **Remote**, and Admin → Office displays → Live airport boards) | **Show on TV** opens Flightradar24, FlightAware or FlightStats full screen in the McSween TV app's own web view (their sites refuse to be framed inside the office screen). Back on the TV remote closes it; it also closes itself after 2 hours and reloads every 2 minutes. The app holds the addresses; the iPad sends only the board's id. |
 | YouTube link → **Show it** | Full screen (default), **Sound only** (plays unseen while the map stays up), **Small corner** (a small window over the screen) or **Behind the screens** (the video fills the screen and the panels turn see-through; the map itself stays solid). Sound needs the McSween TV app; a browser plays muted. |
+| Alerts over YouTube (wall iPad **Home** → Quick controls) | For 4 hours (or until turned off) the McSween TV app floats a small panel in the top-right corner over other apps, with late buses, buses out, bookings waiting and services due. It never takes focus or touches, so the TV remote keeps working the other app. It checks every 30 s, and hides itself when the office screen is showing. Needs the "Display over other apps" permission the app already asks for, and a TV app built after this was added. |
 | Low stock tile | Workshop parts at or under their minimum (set the minimum on the part), empty ones first, with bin and supplier. Prices are never sent. |
 | Refresh TV | Reloads the page on the TV once, within about 15 s. |
 | Show on TV | The McSween TV app comes back to the front, even if someone opened YouTube or another input app on the TV. Only for a TV running the McSween TV app (below). |
@@ -224,7 +225,7 @@ service; it goes to that bus's dispatch chat on the driver tablet), **Fuel**
 it comes off the stock and is kept as a `PartUse` record; **Undo** on the list
 of recent uses puts it back; it can't take more than is on the shelf).
 All of these are wall actions (`drivers_message`, `job_assign`, `job_done`,
-`fuel_add`, `part_use`, `part_use_undo`, `tv_key`), checked on the server against the screen's companies and buses.
+`fuel_add`, `part_use`, `part_use_undo`, `tv_key`, `tv_overlay`), checked on the server against the screen's companies and buses.
 
 The wall iPad is laid out like a smart-home app: a bar along the bottom with
 **Home** (what the TV shows now, Back/Next, screen on/off, scenes, quick

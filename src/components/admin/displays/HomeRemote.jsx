@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
-  AppWindow, ChevronLeft, ChevronRight, FastForward, Home as HomeIcon, House, LayoutGrid, Megaphone, Mic, MicOff, Moon, MonitorUp, Pause, Play,
-  Plane, Power, Repeat, Rewind, RotateCw, SkipBack, SkipForward, SlidersHorizontal, Sunrise, Radio, Volume1, Volume2, VolumeX, Wand2, Youtube, Briefcase,
+  AppWindow, BellRing, ChevronLeft, ChevronRight, FastForward, Home as HomeIcon, House, LayoutGrid, Megaphone, Mic, MicOff, Moon, MonitorUp, Pause, Play,
+  ExternalLink, Plane, Power, Repeat, Rewind, RotateCw, SkipBack, SkipForward, SlidersHorizontal, Sunrise, Radio, Volume1, Volume2, VolumeX, Wand2, Youtube, Briefcase,
 } from "lucide-react";
 import { favourites } from "@/lib/tvCatalogue";
 import { LIVE_BOARDS } from "@/lib/liveBoards";
@@ -79,12 +79,13 @@ const Section = ({ title, children, className }) => (
   </section>
 );
 
-export default function HomeRemote({ d, busy, onShow, onCommand, onBlank, onRotation, onMessage, onVideo, onKey, office, onTab }) {
+export default function HomeRemote({ d, busy, onShow, onCommand, onBlank, onRotation, onMessage, onVideo, onKey, onOverlay, office, onTab }) {
   const { toast } = useToast();
   const [tab, setTab] = useState("home");
   const [panel, setPanel] = useState("");
   useEffect(() => { onTab?.(tab); }, [tab]);
   const off = d.blanked || !!d.asleep;
+  const overlayOn = Date.parse(d.overlay_until || "") > Date.now();
   const hasTimetable = (d.auto_schedule || []).length > 0;
   const timed = hasTimetable && d.auto_on !== false;
   const rotating = d.rotate && (d.rotate_layouts || []).length >= 2;
@@ -156,6 +157,10 @@ export default function HomeRemote({ d, busy, onShow, onCommand, onBlank, onRota
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 <Tile label="Show on TV" detail="Bring McSween TV forward" icon={MonitorUp} disabled={busy} onPress={() => onCommand(d, "front")} />
                 <Tile label="TV home" detail="The TV's own home screen" icon={House} disabled={busy} onPress={() => onCommand(d, "home")} />
+                {onOverlay && (
+                  <Tile label="Alerts over YouTube" detail={overlayOn ? `On until ${clock(d.overlay_until)}` : "Late buses over other apps"} icon={BellRing} on={overlayOn} pressed={overlayOn} disabled={busy}
+                    onPress={() => onOverlay(d, overlayOn ? { on: false } : { on: true, hours: 4 })} />
+                )}
                 <Tile label="Refresh TV" detail="Reload the office screen" icon={RotateCw} disabled={busy || off} onPress={() => onCommand(d, "refresh")} />
                 {speechSupported() && (
                   <SpeakRemote d={d} run={run} off={off} labels={labels} hasCameras={false} hasTimetable={hasTimetable} toast={toast}>
@@ -239,10 +244,16 @@ export default function HomeRemote({ d, busy, onShow, onCommand, onBlank, onRota
             <Section title="Airport boards">
               <div role="group" aria-label="Airport boards on the TV" className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 {LIVE_BOARDS.map((b) => (
-                  <Tile key={b.id} label={b.name} detail={b.detail} icon={Plane} disabled={busy} onPress={() => onCommand(d, "web", { board: b.id, label: b.name })} />
+                  <div key={b.id} className="flex flex-col gap-2">
+                    <Tile label={b.name} detail={b.detail} icon={Plane} disabled={busy} className="flex-1" onPress={() => onCommand(d, "web", { board: b.id, label: b.name })} />
+                    <a href={b.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${b.name} on this iPad`}
+                      className="flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-border bg-card px-3 text-body-sm font-semibold active:scale-[0.97]">
+                      <ExternalLink className="h-4 w-4" aria-hidden="true" />Open here
+                    </a>
+                  </div>
                 ))}
               </div>
-              <p className="mt-2 px-1 text-caption text-muted-foreground">Shows the live board full screen on the TV. Press Back on the TV's own remote to close it.</p>
+              <p className="mt-2 px-1 text-caption text-muted-foreground">The tile shows the live board full screen on the TV (Back on the TV's own remote closes it). Open here opens it on this iPad.</p>
             </Section>
           </>
         )}

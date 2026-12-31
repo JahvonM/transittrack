@@ -510,7 +510,7 @@ describe('the iPad remote and the McSween TV app', () => {
     const small = await call({action: 'remote', display_token: token}, null);
     expect(small.status).toBe(200);
     expect(small.body.command.id).toBe(sent.id);
-    expect(Object.keys(small.body).sort()).toEqual(['blanked', 'command', 'keys', 'next_remote_ms']);
+    expect(Object.keys(small.body).sort()).toEqual(['blanked', 'command', 'keys', 'next_remote_ms', 'overlay']);
     vi.setSystemTime(NOW + 3 * MIN);
     expect((await call({action: 'remote', display_token: token}, null)).body.command).toBeNull();
     expect((await feed(token)).body.display.remote_command).toBeNull();
@@ -891,6 +891,25 @@ describe('office tools from the wall iPad', () => {
     expect((await call({action: 'remote', display_token: token}, null)).body.next_remote_ms).toBe(4000);
     // A display credential can't press them.
     expect((await call({action: 'tv_key', key: 'mute', display_token: token}, null)).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('alerts over other apps: the iPad turns them on for a few hours, the TV app is told, and asks only for short lines', async () => {
+    const d = await addDisplay();
+    const wallToken = await pairWall(d);
+    const token = await openWindow(d.id);
+    expect((await call({action: 'remote', display_token: token}, null)).body.overlay).toBe(false);
+    expect((await wall(wallToken, {action: 'tv_overlay', on: true, hours: 99})).status).toBe(200);
+    const until = Date.parse(c.tables.OfficeDisplay.find((x) => x.id === d.id).overlay_until);
+    expect(until - Date.now()).toBeGreaterThan(3.9 * 3600_000);
+    expect(until - Date.now()).toBeLessThanOrEqual(4 * 3600_000 + 1000);
+    expect((await call({action: 'remote', display_token: token}, null)).body.overlay).toBe(true);
+    const lines = (await call({action: 'feed', display_token: token, overlay: true}, null)).body;
+    expect(Object.keys(lines)).toEqual(['overlay']);
+    expect(Array.isArray(lines.overlay)).toBe(true);
+    expect(JSON.stringify(lines)).not.toMatch(/phone|email|plate/i);
+    expect((await wall(wallToken, {action: 'tv_overlay', on: false})).status).toBe(200);
+    expect((await call({action: 'remote', display_token: token}, null)).body.overlay).toBe(false);
+    expect((await call({action: 'tv_overlay', display_token: token, on: true}, null)).status).toBeGreaterThanOrEqual(400);
   });
 });
 

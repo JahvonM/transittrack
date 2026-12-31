@@ -1110,6 +1110,7 @@ An office monitor or TV showing a read-only operations view (Admin → Office di
 | `blanked` | boolean |  |
 | `remote_command` | jsonb | The iPad remote's last one-off command for this screen: refresh (reload the page), front (the McSween TV app comes back to the front), home (the McSween TV app shows its home screen) open_app (it opens the app 'app' on the TV) or web (the McSween TV app shows the airport board 'board' full screen). The screen runs each id once; ignored after 2 minutes. |
 | `remote_keys` | jsonb (list) | Playback and volume buttons pressed on the iPad remote (play_pause, previous, next, rewind, forward, volume_up, volume_down, mute), oldest first, at most 12, each kept 15 seconds. The McSween TV app carries out each n once. |
+| `overlay_until` | timestamptz | While in the future, the McSween TV app floats the office alerts (late buses, buses out, bookings waiting, services due) over other apps such as YouTube. Turned on and off from the iPad remote. |
 | `remote_fast_until` | timestamptz | While in the future, the McSween TV app checks for remote buttons every second instead of every 4 seconds. |
 | `office_hours` | jsonb | Outside these hours (office clock; days 0 = Sunday) the screen shows nothing and comes back by itself. |
 | `hours_skip_until` | timestamptz | Turned on by hand outside office hours: stays on until then (when the hours would turn it on anyway). |

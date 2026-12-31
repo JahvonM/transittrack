@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { briefingEmail, briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, cleanPartUse, feedScoreboard, feedStock, feedTimeOff, feedWeek, lateJobs, cleanVideo, activeVideo, queueKey, remoteCommand, remoteKeys, remoteWaitMs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
+import { briefingEmail, briefingNow, cleanFuel, cleanMessage, displaySettings, feedBriefing, feedCheckins, feedExpiry, feedFuel, cleanPartUse, feedScoreboard, feedStock, feedTimeOff, feedWeek, lateJobs, cleanVideo, activeVideo, overlayActive, overlayLines, queueKey, remoteCommand, remoteKeys, remoteWaitMs, upcomingDates } from "../../../base44/shared/officeDisplay.ts";
 
 // Monday 21 December 2026, 11:00 in Grenada (UTC-4).
 const NOW = Date.parse("2026-12-21T15:00:00Z");
@@ -279,5 +279,23 @@ describe("how a YouTube video sits with the screen", () => {
     for (const mode of ["full", "sound", "corner", "backdrop"]) expect(activeVideo({ video: cleanVideo({ url, mode }, now) }, now).mode).toBe(mode);
     expect(cleanVideo({ url, mode: "<script>" }, now).mode).toBe("full");
     expect(activeVideo({ video: { ...cleanVideo({ url }, now), mode: "huge" } }, now).mode).toBe("full");
+  });
+});
+
+describe("alerts floated over other apps on the TV", () => {
+  const now = Date.parse("2026-12-31T12:00:00Z");
+  it("is on only until its time", () => {
+    expect(overlayActive({ overlay_until: new Date(now + 60_000).toISOString() }, now)).toBe(true);
+    expect(overlayActive({ overlay_until: new Date(now - 60_000).toISOString() }, now)).toBe(false);
+    expect(overlayActive({}, now)).toBe(false);
+  });
+  it("makes a few short lines from the alerts, most urgent first, and nothing when there are none", () => {
+    expect(overlayLines(null)).toEqual([]);
+    expect(overlayLines({ late: [], late_jobs: 0, buses_out_count: 0, bookings_waiting: 0, maintenance_overdue_count: 0, inspections_failed_count: 0 })).toEqual([]);
+    const lines = overlayLines({ late: [{ bus: "Bus 3", minutes_late: 20 }], buses_out_count: 2, bookings_waiting: 1, maintenance_overdue: ["Bus 4"], maintenance_overdue_count: 1, inspections_failed: ["Bus 5"], inspections_failed_count: 1 });
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toEqual({ tone: "danger", text: "Bus 3 is 20 min late" });
+    expect(lines.map((l) => l.text)).toContain("2 buses out of service");
+    expect(overlayLines({ late: [{ bus: "", minutes_late: 12 }, {}], late_jobs: 0 })[0].text).toBe("2 buses late for pickup");
   });
 });

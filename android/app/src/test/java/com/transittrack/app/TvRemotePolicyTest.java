@@ -79,4 +79,23 @@ public class TvRemotePolicyTest {
         assertEquals(0, TvRemotePolicy.keys(null, 0).size());
         assertEquals(0, TvRemotePolicy.keys(new JSONObject(), 0).size());
     }
+
+    @Test public void readsTheAlertsFloatedOverOtherApps() throws Exception {
+        assertFalse(TvRemotePolicy.overlayOn(null));
+        assertFalse(TvRemotePolicy.overlayOn(new JSONObject()));
+        assertTrue(TvRemotePolicy.overlayOn(new JSONObject().put("overlay", true)));
+        org.json.JSONArray rows = new org.json.JSONArray()
+            .put(new JSONObject().put("text", "Bus 3 is 20 min late").put("tone", "danger"))
+            .put(new JSONObject().put("text", "   ").put("tone", "danger"))
+            .put(new JSONObject().put("text", "x".repeat(200)).put("tone", "<b>"))
+            .put(new JSONObject().put("text", "2 booking requests waiting").put("tone", "info"))
+            .put(new JSONObject().put("text", "four").put("tone", "warning"))
+            .put(new JSONObject().put("text", "five").put("tone", "warning"));
+        java.util.List<TvRemotePolicy.Line> lines = TvRemotePolicy.overlayLines(new JSONObject().put("overlay", rows));
+        assertEquals(4, lines.size());
+        assertEquals("danger", lines.get(0).tone);
+        assertEquals(80, lines.get(1).text.length());
+        assertEquals("info", lines.get(1).tone);
+        assertEquals(0, TvRemotePolicy.overlayLines(null).size());
+    }
 }

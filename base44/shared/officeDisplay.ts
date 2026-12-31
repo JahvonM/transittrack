@@ -22,6 +22,23 @@ export const REMOTE_COMMANDS = ['refresh', 'front', 'home', 'open_app', 'web'];
 export const TV_BOARDS = ['fr24', 'flightaware', 'flightstats-arr', 'flightstats-dep'];
 // Playback and volume buttons the iPad remote can press on the TV.
 export const TV_KEYS = ['play_pause', 'previous', 'next', 'rewind', 'forward', 'volume_up', 'volume_down', 'mute'];
+// Alerts floated over other apps on the TV (YouTube) until this time.
+export const OVERLAY_HOURS = [1, 2, 4, 8];
+export const overlayActive = (d: any, now = Date.now()) => Date.parse(d?.overlay_until || '') > now;
+// The few short lines the TV app floats over another app: the same alerts as the banner.
+export function overlayLines(alerts: any) {
+  if (!alerts) return [];
+  const n = (c: number, one: string, many: string) => `${c} ${c === 1 ? one : many}`;
+  const lines: { text: string; tone: string }[] = [];
+  const late = Array.isArray(alerts.late) ? alerts.late : [];
+  if (late.length) lines.push({ tone: 'danger', text: late.length === 1 ? `${late[0].bus || 'A bus'} is ${late[0].minutes_late} min late` : `${late.length} buses late for pickup` });
+  else if (alerts.late_jobs > 0) lines.push({ tone: 'warning', text: `${n(alerts.late_jobs, 'job is', 'jobs are')} past time and not started` });
+  if (alerts.buses_out_count > 0) lines.push({ tone: 'warning', text: `${n(alerts.buses_out_count, 'bus', 'buses')} out of service` });
+  if (alerts.bookings_waiting > 0) lines.push({ tone: 'info', text: `${n(alerts.bookings_waiting, 'booking request', 'booking requests')} waiting` });
+  if (alerts.maintenance_overdue_count > 0) lines.push({ tone: 'warning', text: `Service overdue: ${(alerts.maintenance_overdue || []).slice(0, 3).join(', ') || n(alerts.maintenance_overdue_count, 'bus', 'buses')}` });
+  if (alerts.inspections_failed_count > 0) lines.push({ tone: 'danger', text: `Failed inspection: ${(alerts.inspections_failed || []).slice(0, 3).join(', ') || n(alerts.inspections_failed_count, 'bus', 'buses')}` });
+  return lines.slice(0, 4).map((l) => ({ tone: l.tone, text: l.text.slice(0, 80) }));
+}
 export const KEY_TTL_MS = 15_000;
 export const KEYS_FAST_MS = 120_000;
 export const REMOTE_SLOW_MS = 4_000;
@@ -311,7 +328,7 @@ export function publicDisplay(d: any, now = Date.now()) {
     paired_at: d.paired_at || null, last_seen_at: d.last_seen_at || null,
     office_hours: cleanOfficeHours(d.office_hours), asleep: asleep(d, now),
     briefing_minutes: BRIEFING_MINUTES.includes(d.briefing_minutes) ? d.briefing_minutes : 0, speak: d.speak === true,
-    message: activeMessage(d, now), video: activeVideo(d, now), tv_apps: cleanTvApps(d.tv_apps),
+    message: activeMessage(d, now), video: activeVideo(d, now), overlay_until: overlayActive(d, now) ? d.overlay_until : null, tv_apps: cleanTvApps(d.tv_apps),
     wall_remote: d.remote_credential_hash && Date.parse(d.remote_credential_expires_at) > now
       ? { paired_at: d.remote_paired_at || null, last_seen_at: d.remote_last_seen_at || null } : null,
   };
@@ -327,7 +344,7 @@ export function displaySettings(d: any, now = Date.now()) {
     theme: p.theme, text_size: p.text_size, density: p.density, blanked: p.blanked,
     show_driver_names: p.show_driver_names, show_client_names: p.show_client_names, show_guest_names: p.show_guest_names, show_alerts: p.show_alerts, show_weather: p.show_weather, auto_schedule: p.auto_schedule, auto_on: brief ? false : p.auto_on,
     remote_command: remoteCommand(d),
-    message: p.message, video: p.video, speak: p.speak, briefing: brief,
+    message: p.message, video: p.video, overlay_until: p.overlay_until, speak: p.speak, briefing: brief,
   };
 }
 

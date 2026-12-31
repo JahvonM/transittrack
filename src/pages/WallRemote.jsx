@@ -266,6 +266,7 @@ function WallScreen({ token, onEnded }) {
           onCommand={(x, command, extra = {}) => send("command", { command, ...(extra.app ? { app: extra.app } : {}), ...(extra.board ? { board: extra.board } : {}) }, {
             title: { next: "Next screen", previous: "Previous screen", refresh: "Refreshing the TV", front: "Bringing McSween TV to the front", home: "Going to the TV's home screen", open_app: `Opening ${extra.label || "the app"} on the TV`, web: `Showing ${extra.label || "the airport board"} on the TV` }[command] || "Done",
           })}
+          onOverlay={(x, opts) => send("tv_overlay", opts, { title: opts.on === false ? "Alerts over YouTube turned off" : "Alerts over YouTube turned on", description: opts.on === false ? "" : "Late buses and other alerts float over other apps on the TV." })}
           onVideo={(x, opts) => send("video", opts, { title: opts.clear ? "Video stopped" : "Playing on the TV" })}
           onBlank={(x, blanked) => send("blank", { blanked }, { title: blanked ? "Screen turned off" : "Screen turned on" })}
           onRotation={(x, opts) => send("rotation", opts, { title: opts.on === false ? "Stopped taking turns" : "Taking turns", description: opts.layouts ? opts.layouts.map((l) => LABELS[l] || l).join(", ") : undefined })}
