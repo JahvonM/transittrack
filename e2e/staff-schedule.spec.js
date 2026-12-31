@@ -56,9 +56,9 @@ function adminData() {
   };
 }
 
-async function admin(page) {
+async function admin(page, extra = {}) {
   const calls = [];
-  const data = adminData();
+  const data = { ...adminData(), ...extra };
   await page.clock.setFixedTime(NOW);
   await page.addInitScript(() => { localStorage.setItem('sb-localhost-auth-token', JSON.stringify({ access_token: 'mock-authenticated-session', refresh_token: 'test-refresh-token', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user: { id: 'test-user' } })); });
   await page.route('https://api.mapbox.com/**', (r) => r.fulfill({ status: 404, body: '' }));
@@ -300,6 +300,15 @@ test('staff see their bus times for the week in My rides', async ({ page }) => {
   await expect(today).toContainText('3:10 PM (planned)');
   await times.scrollIntoViewIfNeeded();
   await shot(page, 'schedule-staff-bus-times');
+  const download = page.waitForEvent('download');
+  await times.getByRole('button', { name: 'Add to my calendar' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('my-bus-times.ics');
+  const chunks = [];
+  for await (const c of await file.createReadStream()) chunks.push(c);
+  const text = Buffer.concat(chunks).toString('utf8');
+  expect(text).toContain('BEGIN:VEVENT');
+  expect(text).toContain('SUMMARY:Bus to work');
 });
 
 // ---------- driver tablet ----------
@@ -430,4 +439,30 @@ test('the hotel lays out its staff app home', async ({ page }) => {
   const saved = calls.find((c) => c.action === 'home_layout').sections;
   expect(saved.map((s) => s.id)).toEqual(['notice', 'map', 'journey', 'flags', 'alerts', 'message', 'quick']);
   expect(saved.find((s) => s.id === 'flags').hidden).toBe(true);
+});
+
+test('full and nearly full buses are flagged, and putting someone on a full bus asks first', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const run = { bus_id: 'bus-2', bus_name: 'Blue bus', run_id: 'to_work:14:15', direction: 'to_work', depart: 855, shift_name: 'Evening', shift_ids: ['s2'] };
+  const calls = await admin(page, { loads: { from: '2026-12-14', days: 14, warn_pct: 90, no_seats: [{ bus_id: 'bus-1', bus_name: 'White bus' }], runs: [
+    { ...run, date: '2026-12-15', booked: 14, seats: 15, level: 'nearly' },
+    { ...run, date: '2026-12-21', booked: 15, seats: 15, level: 'full' },
+  ] } });
+  await page.goto('/admin/staff-schedule');
+  const panel = page.getByRole('region', { name: 'Bus loads' });
+  await expect(panel).toContainText('1 run full, 1 nearly full in the next 14 days.');
+  await expect(panel).toContainText('Add the number of seats for White bus in Vehicles');
+  await panel.getByRole('button', { name: 'Show runs' }).click();
+  await expect(panel.getByRole('listitem')).toHaveCount(2);
+  await expect(panel.getByRole('listitem').nth(1)).toContainText('Full');
+  await expect(panel.getByRole('listitem').nth(1)).toContainText('15 booked, 15 seats');
+  await shot(page, 'schedule-bus-loads', false);
+  // Dev on Evening for Mondays: the 21st is a Monday with the bus full.
+  await page.getByRole('button', { name: /^Staff/ }).first().click();
+  await page.getByLabel('Dev Persaud, Mon').selectOption({ label: 'Evening' });
+  const ask = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+  await expect(ask).toContainText('Blue bus is full');
+  await expect(ask).toContainText('15 booked, 15 seats');
+  await ask.getByRole('button', { name: 'Save anyway' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'save_assignment')).toMatchObject({ person_key: 'user:dev', days: { 1: 's2' } });
 });

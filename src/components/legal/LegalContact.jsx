@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { NO_BUSINESS, loadBusinessDetails, loadSupportNumber, phoneText } from "@/lib/appSupport";
 
+import BreakableEmail from "@/components/BreakableEmail";
 // How to reach McSween Transport, for the Terms and the Privacy Policy. The
 // details come from Admin -> Settings -> Business details (and the support
 // WhatsApp number); anything not set there is left out, never made up.
@@ -19,7 +20,7 @@ export function useBusinessContact() {
 export default function LegalContact({ details, whatsapp }) {
   const tel = (v) => v.replace(/[^\d+]/g, "");
   const items = [
-    details.contact_email && <li key="email">Email: <a className="font-semibold text-primary hover:underline" href={`mailto:${details.contact_email}`}>{details.contact_email}</a></li>,
+    details.contact_email && <li key="email">Email: <a className="font-semibold text-primary hover:underline" href={`mailto:${details.contact_email}`}><BreakableEmail email={details.contact_email} /></a></li>,
     details.contact_phone && <li key="phone">Phone: <a className="font-semibold text-primary hover:underline" href={`tel:${tel(details.contact_phone)}`}>{details.contact_phone}</a></li>,
     whatsapp && <li key="wa">WhatsApp: <a className="font-semibold text-primary hover:underline" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer">{phoneText(whatsapp)}</a></li>,
     details.business_address && <li key="address">Address: {details.business_address}</li>,

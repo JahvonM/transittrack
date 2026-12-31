@@ -10,7 +10,7 @@ export default function LegalLayout({ title, children }) {
     <div className="tt-app-shell min-h-screen bg-background">
       <header className="safe-area-top sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-3xl items-center gap-3 px-4 sm:px-6">
-          <Link to="/" className="flex items-center gap-2.5 font-heading text-title-sm font-bold">
+          <Link to="/" className="flex min-h-12 items-center gap-2.5 font-heading text-title-sm font-bold">
             <Logo className="h-8 w-8" />
             <span>
               McSween <span className="text-primary">Transport</span>
@@ -18,7 +18,7 @@ export default function LegalLayout({ title, children }) {
           </Link>
           <Link
             to="/"
-            className="ml-auto inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-body-sm font-semibold text-muted-foreground hover:text-foreground"
+            className="ml-auto inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-lg px-2 text-body-sm font-semibold text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
           </Link>

@@ -73,6 +73,7 @@ Changing records through entityAccess:
 | [DeviceCredential](#devicecredential) | `device_credential` | server only | — | — | — | — | through other functions |
 | [Driver](#driver) | `driver` | entityAccess | — | — | own company | — | all |
 | [DriverDocument](#driverdocument) | `driver_document` | entityAccess | — | — | own company | — | all |
+| [DriverExpense](#driverexpense) | `driver_expense` | server only | — | — | — | — | through other functions |
 | [DriverPinCredential](#driverpincredential) | `driver_pin_credential` | server only | — | — | — | — | through other functions |
 | [DriverRequest](#driverrequest) | `driver_request` | server only | — | — | — | — | through other functions |
 | [DriverShift](#drivershift) | `driver_shift` | entityAccess | — | — | own company | — | all |
@@ -113,6 +114,7 @@ Changing records through entityAccess:
 | [PlatformAlertSetting](#platformalertsetting) | `platform_alert_setting` | server only | — | — | — | — | through other functions |
 | [PlatformBill](#platformbill) | `platform_bill` | server only | — | — | — | — | through other functions |
 | [PushToken](#pushtoken) | `push_token` | entityAccess | — | own | own | own | all |
+| [RetentionSetting](#retentionsetting) | `retention_setting` | server only | — | — | — | — | through other functions |
 | [RideException](#rideexception) | `ride_exception` | server only | — | — | — | — | through other functions |
 | [RoleAssignment](#roleassignment) | `role_assignment` | server only | — | — | — | — | through other functions |
 | [Route](#route) | `route` | entityAccess | — | own company | own company | — | all |
@@ -334,6 +336,7 @@ Table `client` · read and changed through entityAccess.
 | `address` | text |  |
 | `currency` | text | Default `"XCD"`. |
 | `notes` | text |  |
+| `prices` | jsonb | This client's price list: a price per kind of job (job_type → amount in the client's currency). The job form fills the price in from it. |
 
 ### ClientError
 
@@ -363,7 +366,7 @@ Table `client_error` · read and changed through entityAccess.
 
 Table `company` · read and changed through entityAccess.
 
-**Linked from:** [Advertisement](#advertisement).company_id, [BookingRequest](#bookingrequest).company_id, [Broadcast](#broadcast).company_id, [CardHolder](#cardholder).company_id, [Client](#client).company_id, [CompanyAccessGrant](#companyaccessgrant).company_id, [CompanyMembership](#companymembership).company_id, [Contact](#contact).company_id, [DeviceCredential](#devicecredential).company_id, [Driver](#driver).company_id, [DriverDocument](#driverdocument).company_id, [DriverPinCredential](#driverpincredential).company_id, [DriverRequest](#driverrequest).company_id, [DriverShift](#drivershift).company_id, [DrivingEvent](#drivingevent).company_id, [Fault](#fault).company_id, [FuelEntry](#fuelentry).company_id, [GroupMessage](#groupmessage).company_id, [Incident](#incident).company_id, [Inspection](#inspection).company_id, [InspectionResult](#inspectionresult).company_id, [InspectionTemplate](#inspectiontemplate).company_id, [Invoice](#invoice).company_id, [KioskDevice](#kioskdevice).company_id, [LocationPing](#locationping).company_id, [LostItemReport](#lostitemreport).company_id, [MaintenanceSchedule](#maintenanceschedule).company_id, [NfcCard](#nfccard).company_id, [NotificationLog](#notificationlog).company_id, [Part](#part).company_id, [PartUse](#partuse).company_id, [PassengerAccessCredential](#passengeraccesscredential).company_id, [PassengerCase](#passengercase).company_id, [PassengerOneTimeCredential](#passengeronetimecredential).company_id, [PhoneUnlock](#phoneunlock).company_id, [Place](#place).company_id, [PushToken](#pushtoken).company_id, [RideException](#rideexception).company_id, [Route](#route).company_id, [RouteTravelTimes](#routetraveltimes).company_id, [ScheduleHoliday](#scheduleholiday).company_id, [SignupDay](#signupday).company_id, [SignupDayPerson](#signupdayperson).company_id, [SignupHelp](#signuphelp).company_id, [StaffCheckIn](#staffcheckin).company_id, [StaffShift](#staffshift).company_id, [StaffShiftAssignment](#staffshiftassignment).company_id, [TabletRecordingSession](#tabletrecordingsession).company_id, [TabletSupportSession](#tabletsupportsession).company_id, [Trip](#trip).company_id, [User](#user).company_id, [Vehicle](#vehicle).company_id, [VehicleDataPlan](#vehicledataplan).company_id, [VehicleDataUsage](#vehicledatausage).company_id, [VehicleDocument](#vehicledocument).company_id, [VerificationGrant](#verificationgrant).company_id, [Workplace](#workplace).company_id.
+**Linked from:** [Advertisement](#advertisement).company_id, [BookingRequest](#bookingrequest).company_id, [Broadcast](#broadcast).company_id, [CardHolder](#cardholder).company_id, [Client](#client).company_id, [CompanyAccessGrant](#companyaccessgrant).company_id, [CompanyMembership](#companymembership).company_id, [Contact](#contact).company_id, [DeviceCredential](#devicecredential).company_id, [Driver](#driver).company_id, [DriverDocument](#driverdocument).company_id, [DriverExpense](#driverexpense).company_id, [DriverPinCredential](#driverpincredential).company_id, [DriverRequest](#driverrequest).company_id, [DriverShift](#drivershift).company_id, [DrivingEvent](#drivingevent).company_id, [Fault](#fault).company_id, [FuelEntry](#fuelentry).company_id, [GroupMessage](#groupmessage).company_id, [Incident](#incident).company_id, [Inspection](#inspection).company_id, [InspectionResult](#inspectionresult).company_id, [InspectionTemplate](#inspectiontemplate).company_id, [Invoice](#invoice).company_id, [KioskDevice](#kioskdevice).company_id, [LocationPing](#locationping).company_id, [LostItemReport](#lostitemreport).company_id, [MaintenanceSchedule](#maintenanceschedule).company_id, [NfcCard](#nfccard).company_id, [NotificationLog](#notificationlog).company_id, [Part](#part).company_id, [PartUse](#partuse).company_id, [PassengerAccessCredential](#passengeraccesscredential).company_id, [PassengerCase](#passengercase).company_id, [PassengerOneTimeCredential](#passengeronetimecredential).company_id, [PhoneUnlock](#phoneunlock).company_id, [Place](#place).company_id, [PushToken](#pushtoken).company_id, [RideException](#rideexception).company_id, [Route](#route).company_id, [RouteTravelTimes](#routetraveltimes).company_id, [ScheduleHoliday](#scheduleholiday).company_id, [SignupDay](#signupday).company_id, [SignupDayPerson](#signupdayperson).company_id, [SignupHelp](#signuphelp).company_id, [StaffCheckIn](#staffcheckin).company_id, [StaffShift](#staffshift).company_id, [StaffShiftAssignment](#staffshiftassignment).company_id, [TabletRecordingSession](#tabletrecordingsession).company_id, [TabletSupportSession](#tabletsupportsession).company_id, [Trip](#trip).company_id, [User](#user).company_id, [Vehicle](#vehicle).company_id, [VehicleDataPlan](#vehicledataplan).company_id, [VehicleDataUsage](#vehicledatausage).company_id, [VehicleDocument](#vehicledocument).company_id, [VerificationGrant](#verificationgrant).company_id, [Workplace](#workplace).company_id.
 
 **Everyone except admins and company managers gets only:** `name`, `phone`, `logo_url`, `service_types`, `description`.
 
@@ -376,6 +379,7 @@ Table `company` · read and changed through entityAccess.
 | `report_email` | text | Where the hotel's monthly staff transport report goes on the 1st (functions hotelReports). Set in Staff schedule → Monthly report. Not sent to the browser. |
 | `report_auto` | boolean | Send last month's report to report_email on the 1st of each month. Not sent to the browser. |
 | `report_sent_month` | text | The last month ('YYYY-MM') whose report was emailed by itself, so each month goes once. Not sent to the browser. |
+| `load_warn_pct` | double precision | A staff run counts as nearly full from this share of the bus's seats (50-100, default 90; shared/staffSchedule.ts loadLevel). Not sent to the browser. |
 | `staff_home` | jsonb (list) | The cards on this company's staff app home, in order, each {id, hidden} (shared/staffHome.ts). Empty = the default. Not sent to the browser. |
 | `signup_approval` | boolean | Every sign-up on the hotel's iPads waits for the desk to approve it. Not sent to the browser. |
 | `name` | text | Required. |
@@ -475,7 +479,7 @@ Table `driver` · belongs to a company through `company_id` · read and changed 
 
 **Links to:** [Company](#company) (`company_id`).
 
-**Linked from:** [DriverDocument](#driverdocument).driver_id, [DriverRequest](#driverrequest).driver_id, [DriverRequest](#driverrequest).swap_with_driver_id, [DriverShift](#drivershift).driver_id, [KioskDevice](#kioskdevice).driver_id, [PhoneUnlock](#phoneunlock).driver_id, [Vehicle](#vehicle).driver_id.
+**Linked from:** [DriverDocument](#driverdocument).driver_id, [DriverExpense](#driverexpense).driver_id, [DriverRequest](#driverrequest).driver_id, [DriverRequest](#driverrequest).swap_with_driver_id, [DriverShift](#drivershift).driver_id, [KioskDevice](#kioskdevice).driver_id, [PhoneUnlock](#phoneunlock).driver_id, [Vehicle](#vehicle).driver_id.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -513,6 +517,33 @@ Table `driver_document` · belongs to a company through `driver_id`, then `compa
 | `notes` | text |  |
 | `alert_stage` | text | The last expiry warning sent for expiry_date: 30, 7 or expired (shared/documentExpiry.ts). Not sent to the browser. |
 | `alert_for` | text | The expiry_date alert_stage was sent for; a new date starts the warnings again. Not sent to the browser. |
+
+### DriverExpense
+
+Table `driver_expense` · server functions only.
+
+**Links to:** [Company](#company) (`company_id`), [Driver](#driver) (`driver_id`), [Vehicle](#vehicle) (`vehicle_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `operator_id` | text | The transport operator this belongs to (TransportOperator). Set by the server and the database (tt_fill_operator), never by the app. |
+| `company_id` | text | → Company. |
+| `company_name` | text |  |
+| `driver_id` | text | → Driver. Required. |
+| `driver_name` | text |  |
+| `driver_email` | text |  |
+| `vehicle_id` | text | → Vehicle. |
+| `vehicle_name` | text |  |
+| `kind` | text | What the money was spent on (shared/driverExpenses.ts). One of: `fuel`, `toll`, `parking`, `repair`, `cleaning`, `other`. Required. |
+| `amount` | double precision | Required. |
+| `currency` | text | Default `"XCD"`. |
+| `spent_on` | text | The day the money was spent, YYYY-MM-DD (Grenada). |
+| `note` | text |  |
+| `receipt_uri` | text | Private file of the receipt photo; admins open it through a short-lived link. |
+| `status` | text | One of: `pending`, `approved`, `declined`, `cancelled`. Default `"pending"`. |
+| `decided_by_name` | text |  |
+| `decided_at` | timestamptz |  |
+| `decision_note` | text |  |
 
 ### DriverPinCredential
 
@@ -1444,6 +1475,18 @@ Table `push_token` · read and changed through entityAccess.
 | `role` | text | Role this token belongs to (admin, company, passenger, driver) — used to target a whole audience, e.g. all admins for SOS. |
 | `company_id` | text | → Company. |
 
+### RetentionSetting
+
+Table `retention_setting` · server functions only.
+
+How long one kind of record is kept before the database removes it (shared/dataRetention.ts). Server-only: changed through the platformSettings function by main admins; read by tt_ops.prune_old_records.
+
+| Field | Type | Notes |
+|---|---|---|
+| `kind` | text | One of: `gps`, `chat`, `driving_events`, `notifications`, `app_errors`, `job_runs`, `audit`. Required. |
+| `keep_days` | double precision | Days to keep; 0 keeps everything. Required. |
+| `updated_by` | text |  |
+
 ### RideException
 
 Table `ride_exception` · server functions only.
@@ -1971,7 +2014,7 @@ Table `vehicle` · belongs to a company through `driver_id`, then `company_id` �
 
 **Links to:** [Driver](#driver) (`driver_id`), [Company](#company) (`company_id`), [Route](#route) (`route_id`).
 
-**Linked from:** [Broadcast](#broadcast).vehicle_id, [CatalogueGroup](#cataloguegroup).vehicle_id, [CompanyMembership](#companymembership).vehicle_id, [Contact](#contact).vehicle_id, [DeviceCredential](#devicecredential).vehicle_id, [DriverPinCredential](#driverpincredential).vehicle_id, [DriverShift](#drivershift).vehicle_id, [DrivingEvent](#drivingevent).vehicle_id, [Fault](#fault).vehicle_id, [FuelEntry](#fuelentry).vehicle_id, [GroupMessage](#groupmessage).vehicle_id, [Incident](#incident).vehicle_id, [Inspection](#inspection).vehicle_id, [InspectionResult](#inspectionresult).vehicle_id, [KioskDevice](#kioskdevice).vehicle_id, [LocationPing](#locationping).vehicle_id, [MaintenanceSchedule](#maintenanceschedule).vehicle_id, [PartUse](#partuse).vehicle_id, [PassengerCase](#passengercase).vehicle_id, [PhoneUnlock](#phoneunlock).vehicle_id, [RideException](#rideexception).vehicle_id, [SignupDayPerson](#signupdayperson).vehicle_id, [StaffCheckIn](#staffcheckin).vehicle_id, [TabletRecordingSession](#tabletrecordingsession).vehicle_id, [TabletSupportSession](#tabletsupportsession).vehicle_id, [Trip](#trip).vehicle_id, [VehicleDataPlan](#vehicledataplan).vehicle_id, [VehicleDataUsage](#vehicledatausage).vehicle_id, [VehicleDocument](#vehicledocument).vehicle_id, [VerificationGrant](#verificationgrant).vehicle_id, [WorkshopJob](#workshopjob).vehicle_id.
+**Linked from:** [Broadcast](#broadcast).vehicle_id, [CatalogueGroup](#cataloguegroup).vehicle_id, [CompanyMembership](#companymembership).vehicle_id, [Contact](#contact).vehicle_id, [DeviceCredential](#devicecredential).vehicle_id, [DriverExpense](#driverexpense).vehicle_id, [DriverPinCredential](#driverpincredential).vehicle_id, [DriverShift](#drivershift).vehicle_id, [DrivingEvent](#drivingevent).vehicle_id, [Fault](#fault).vehicle_id, [FuelEntry](#fuelentry).vehicle_id, [GroupMessage](#groupmessage).vehicle_id, [Incident](#incident).vehicle_id, [Inspection](#inspection).vehicle_id, [InspectionResult](#inspectionresult).vehicle_id, [KioskDevice](#kioskdevice).vehicle_id, [LocationPing](#locationping).vehicle_id, [MaintenanceSchedule](#maintenanceschedule).vehicle_id, [PartUse](#partuse).vehicle_id, [PassengerCase](#passengercase).vehicle_id, [PhoneUnlock](#phoneunlock).vehicle_id, [RideException](#rideexception).vehicle_id, [SignupDayPerson](#signupdayperson).vehicle_id, [StaffCheckIn](#staffcheckin).vehicle_id, [TabletRecordingSession](#tabletrecordingsession).vehicle_id, [TabletSupportSession](#tabletsupportsession).vehicle_id, [Trip](#trip).vehicle_id, [VehicleDataPlan](#vehicledataplan).vehicle_id, [VehicleDataUsage](#vehicledatausage).vehicle_id, [VehicleDocument](#vehicledocument).vehicle_id, [VerificationGrant](#verificationgrant).vehicle_id, [WorkshopJob](#workshopjob).vehicle_id.
 
 **Everyone except admins, company managers and mechanics gets only:** `name`, `type`, `company_id`, `company_name`, `capacity`, `route_id`, `current_lat`, `current_lng`, `speed`, `heading`, `status`, `driver_name`, `image_url`, `model_3d`, `tracking_active`, `last_location_update`, `trip_direction`, `return_pickup_state`, `road_next_stop`.
 

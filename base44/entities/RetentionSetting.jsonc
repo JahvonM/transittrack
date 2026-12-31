@@ -1,0 +1,25 @@
+{
+  "name": "RetentionSetting",
+  "type": "object",
+  "description": "How long one kind of record is kept before the database removes it (shared/dataRetention.ts). Server-only: changed through the platformSettings function by main admins; read by tt_ops.prune_old_records.",
+  "required": ["kind", "keep_days"],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": ["gps", "chat", "driving_events", "notifications", "app_errors", "job_runs", "audit"]
+    },
+    "keep_days": {
+      "type": "number",
+      "description": "Days to keep; 0 keeps everything."
+    },
+    "updated_by": {
+      "type": "string"
+    }
+  },
+  "rls": {
+    "read": { "user_condition": { "role": "__server_only__" } },
+    "create": { "user_condition": { "role": "__server_only__" } },
+    "update": { "user_condition": { "role": "__server_only__" } },
+    "delete": { "user_condition": { "role": "__server_only__" } }
+  }
+}

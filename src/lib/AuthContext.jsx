@@ -12,6 +12,8 @@ import { noteSignIn } from '@/lib/signInDevice';
 
 const AuthContext = createContext();
 
+const needsTwoStepCode = (error) => httpStatus(error) === 401 && /authenticator app/i.test(errorData(error).error || error?.message || '');
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -147,6 +149,14 @@ export const AuthProvider = ({ children }) => {
           return;
         } catch (error) {
           if (epoch !== authEpoch.current) return;
+          // Two-step sign-in: the server wants the authenticator code for this
+          // session. Show the code screen (App.jsx, ProtectedRoute), keep the session.
+          if (needsTwoStepCode(error)) {
+            setAuthError({ type: 'two_step', message: 'Enter the code from your authenticator app' });
+            setIsLoadingAuth(false);
+            setAuthChecked(true);
+            return;
+          }
           if (sessionRejected(error)) { endSession(); return; }
           if (errorData(error).extra_data?.reason === 'user_not_registered') {
             setAuthError({ type: 'user_not_registered', message: error.message });

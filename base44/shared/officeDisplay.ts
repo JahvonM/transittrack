@@ -878,6 +878,7 @@ export function briefingEmail(b: any, jobs: any[] = [], now = Date.now()) {
     b.documents_soon ? `${s(b.documents_soon, 'driver document')} expiring this week` : '',
     a.bookings_waiting ? `${s(a.bookings_waiting, 'booking request')} waiting for an answer` : '',
     b.open_todos ? `${s(b.open_todos, 'open to-do')} on the office list` : '',
+    ...(b.full_runs || []).slice(0, 6).map((r: string) => `Full bus: ${text(r, 120)}`),
   ].filter(Boolean);
   lines.push('', 'NEEDS ATTENTION');
   if (attention.length) lines.push(...attention.map((t) => `• ${t}`));

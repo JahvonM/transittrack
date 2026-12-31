@@ -18,6 +18,23 @@ export const defaultMinutes = (type) => (BY_ID[type] || BY_ID.transfer).minutes;
 
 export const ACTIVE_JOB_STATUSES = ["scheduled", "on_the_way", "arrived"];
 export const CURRENCIES = ["XCD", "USD"];
+
+// A client's price list: a price per kind of job (Client.prices). The job
+// form fills the price in from it until someone types their own.
+export function listPrice(client, jobType) {
+  const v = client?.prices?.[jobType];
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+}
+export function cleanPrices(input) {
+  const out = {};
+  for (const t of JOB_TYPES) {
+    const raw = input?.[t.id];
+    if (raw === "" || raw == null) continue;
+    const n = Math.round(Number(raw) * 100) / 100;
+    if (Number.isFinite(n) && n >= 0 && n <= 100000) out[t.id] = n;
+  }
+  return out;
+}
 const CURRENCY_SIGN = { XCD: "EC$", USD: "US$" };
 
 export function formatMoney(amount, currency = "XCD") {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findClashes, formatMoney, jobVersion, jobWindow, jobTypeOf, toLocalInput, fromLocalInput } from "../jobs";
+import { cleanPrices, findClashes, formatMoney, jobVersion, jobWindow, jobTypeOf, listPrice, toLocalInput, fromLocalInput } from "../jobs";
 import { applyStep, withPendingSteps } from "../driverJobs";
 
 describe("jobs", () => {
@@ -97,5 +97,15 @@ describe("who confirms a pickup or drop-off", () => {
     expect(defaultSigner({ job_type: "hotel_tour" }, "dropoff")).toBe("reception");
     expect(defaultSigner({ job_type: "staff_run" }, "pickup")).toBe("guest");
     expect(defaultSigner({}, "dropoff")).toBe("guest");
+  });
+});
+
+describe("client price lists", () => {
+  it("keeps a price per known kind of job, and finds it for the form", () => {
+    expect(cleanPrices({ airport_pickup: "60", hotel_tour: "149.999", transfer: "", rocket: 5, staff_run: "-1" })).toEqual({ airport_pickup: 60, hotel_tour: 150 });
+    expect(listPrice({ prices: { airport_pickup: 60 } }, "airport_pickup")).toBe(60);
+    expect(listPrice({ prices: { airport_pickup: 0 } }, "airport_pickup")).toBe(0);
+    expect(listPrice({ prices: {} }, "airport_pickup")).toBeNull();
+    expect(listPrice(null, "transfer")).toBeNull();
   });
 });

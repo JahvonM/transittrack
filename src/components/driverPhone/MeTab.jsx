@@ -1,13 +1,13 @@
 import TextSizePicker from "@/components/TextSizePicker";
 import React, { useEffect, useState } from "react";
-import { Bell, BellOff, CalendarOff, ChevronRight, Clock, FileText, Loader2, LogOut, Mail, Phone, Trash2 } from "lucide-react";
+import { Bell, BellOff, CalendarOff, ChevronRight, Clock, FileText, Loader2, LogOut, Mail, Phone, Receipt, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { expiryState, hoursText, weekHours } from "@/lib/driverPhone";
 
 const KIND = { license: "Driving licence", badge: "Taxi / PSV badge", insurance: "Insurance" };
 const TONE = { success: "text-success", warning: "text-warning", danger: "text-danger", neutral: "text-muted-foreground" };
 
-export default function MeTab({ me, documents, docsLoaded, onLoadDocs, shifts, onLoadHours, onOpenRequests, notifications, onEnableNotifications, onSignOut, onDeleteAccount }) {
+export default function MeTab({ me, documents, docsLoaded, onLoadDocs, shifts, onLoadHours, onOpenRequests, onOpenExpenses, notifications, onEnableNotifications, onSignOut, onDeleteAccount }) {
   const [opening, setOpening] = useState("");
   const [enabling, setEnabling] = useState(false);
   useEffect(() => { onLoadDocs(); onLoadHours?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -78,6 +78,17 @@ export default function MeTab({ me, documents, docsLoaded, onLoadDocs, shifts, o
           <span className="min-w-0 flex-1">
             <span className="block text-title-sm font-bold">Days off and swaps</span>
             <span className="block text-body-sm text-muted-foreground">Ask for a day off or to swap a shift</span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </button>
+      )}
+
+      {onOpenExpenses && (
+        <button type="button" onClick={onOpenExpenses} className="flex min-h-[64px] items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left hover:bg-accent">
+          <Receipt className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-title-sm font-bold">Expenses</span>
+            <span className="block text-body-sm text-muted-foreground">Fuel, tolls or parking you paid for, with the receipt</span>
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>

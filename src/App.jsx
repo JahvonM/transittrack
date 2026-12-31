@@ -34,6 +34,7 @@ import Login from '@/pages/Login';
 import Register from '@/pages/Register';
 import ForgotPassword from '@/pages/ForgotPassword';
 import ResetPassword from '@/pages/ResetPassword';
+import TwoStepCode from "@/components/TwoStepCode";
 
 // Route-level pages are lazily loaded for code-splitting / performance
 const loadRoleWorkspace = () => import('@/pages/RoleWorkspace');
@@ -177,6 +178,7 @@ const AuthenticatedApp = () => {
   // Login and paired tablets must still open when an account token expires.
   if (authError && !publicPage && !tabletPage) {
     if (authError.type === 'user_not_registered') return <UserNotRegisteredError />;
+    if (authError.type === 'two_step') return <TwoStepCode />;
     if (authError.type === 'auth_required') {
       return <Navigate to={'/login?returnTo=' + encodeURIComponent(location.pathname + location.search)} replace />;
     }

@@ -34,6 +34,7 @@ export default function KioskCodeSignIn({ onSignedIn }) {
   return (
     <form onSubmit={submit} className="space-y-2 rounded-xl border border-border p-3">
       <Label htmlFor="kiosk-code">Sign-up code</Label>
+      <p className="text-sm text-muted-foreground">Your supervisor or the office gives you this code. It is not the same as the company QR code.</p>
       <Input id="kiosk-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="K7QM-4P2X"
         autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="one-time-code" className="h-12 font-mono tracking-widest" required />
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

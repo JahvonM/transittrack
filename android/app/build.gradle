@@ -56,6 +56,8 @@ android {
     productFlavors {
         kiosk {
             dimension "edition"
+            // No shrinking or renaming on the tablets (proguard-kiosk.pro).
+            proguardFiles 'proguard-kiosk.pro'
             buildConfigField "boolean", "KIOSK", "true"
             buildConfigField "boolean", "DRIVER", "true"
             buildConfigField "boolean", "TV", "false"
@@ -72,6 +74,9 @@ android {
         }
         store {
             dimension "edition"
+            // Google Play's automatic protection needs Android 7 (SDK 24) or newer;
+            // Play refused a bundle with SDK 22. The kiosk tablets keep the lower minimum.
+            minSdkVersion 24
             applicationId "com.mcsweenstransport.driver"
             // Store builds number themselves (STORE_VERSION_CODE, from the workflow run)
             // so every Play upload is higher than the last.
@@ -85,6 +90,9 @@ android {
         }
         passenger {
             dimension "edition"
+            // Google Play's automatic protection needs Android 7 (SDK 24) or newer;
+            // Play refused a bundle with SDK 22. The kiosk tablets keep the lower minimum.
+            minSdkVersion 24
             applicationId "com.mcsweenstransport.app"
             versionCode((System.getenv("STORE_VERSION_CODE") ?: "1").toInteger())
             versionName(System.getenv("STORE_VERSION_NAME") ?: "1.0")
@@ -97,6 +105,9 @@ android {
         }
         tv {
             dimension "edition"
+            // Google Play's automatic protection needs Android 7 (SDK 24) or newer;
+            // Play refused a bundle with SDK 22. The kiosk tablets keep the lower minimum.
+            minSdkVersion 24
             // McSween TV: the office screen (/display) on an Android TV, put on
             // the TV from a link (docs/office-displays.md, "McSween TV app").
             applicationId "com.mcsweenstransport.tv"
@@ -114,8 +125,11 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // R8 shrinks the store apps' library code and writes the mapping file
+            // Google Play uses to decode crash reports (proguard-rules.pro). The
+            // kiosk flavor adds proguard-kiosk.pro, which turns all of that off.
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }

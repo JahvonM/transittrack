@@ -27,6 +27,8 @@ async function phone(page,{today=TODAY,requests=[]}={}) {
    }
    if(body.action==='cancel_request') { state.requests=state.requests.map(r=>r.id===body.request_id?{...r,status:'cancelled'}:r); return route.fulfill({json:{ok:true}}); }
    if(body.action==='backup_location') return route.fulfill({json:{ok:true,driving_event:null}});
+   if(body.action==='expenses') return route.fulfill({json:{expenses:state.expenses||[]}});
+   if(body.action==='add_expense') { const x={id:'x1',kind:body.kind,amount:body.amount,currency:body.currency,spent_on:body.spent_on,note:body.note,has_receipt:!!body.receipt,status:'pending'}; state.expenses=[x,...(state.expenses||[])]; return route.fulfill({json:{ok:true,expense:x}}); }
    const reply={me:ME,today,messages:{messages:[]},documents:{documents:[]},hours:{shifts:[]},register_push:{ok:true}}[body.action];
    return route.fulfill({json:reply||{error:'Unknown action'}});
   }
@@ -43,6 +45,27 @@ async function phone(page,{today=TODAY,requests=[]}={}) {
 
 test.describe('phone',()=>{
  test.use({viewport:{width:412,height:915},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+
+ test('sends an expense with a receipt photo',async({page})=>{
+  const calls=await phone(page);
+  await page.goto('/driver-phone/me');
+  await page.getByRole('button',{name:/^Expenses/}).click();
+  await expect(page.getByRole('form',{name:'New expense'})).toBeVisible();
+  await page.getByLabel('What for',{exact:true}).click();
+  await page.getByRole('option',{name:'Fuel'}).click();
+  await page.getByLabel('Amount').fill('85.50');
+  await page.getByLabel(/Note/).fill('Diesel at Grand Anse');
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
+  await page.getByLabel('Receipt photo').setInputFiles({name:'receipt.png',mimeType:'image/png',buffer:png});
+  await expect(page.getByRole('img',{name:'Receipt'})).toBeVisible();
+  await shot(page,'s3-06-expense-form');
+  await page.getByRole('button',{name:'Send expense'}).click();
+  await expect(page.getByText("Sent. You'll get a notification when the office answers.")).toBeVisible();
+  const sent=calls.find(c=>c.action==='add_expense');
+  expect(sent).toMatchObject({kind:'fuel',amount:85.5,currency:'XCD',note:'Diesel at Grand Anse',vehicle_id:'bus-a'});
+  expect(sent.receipt.mime_type).toMatch(/^image\//);
+  await expect(page.getByRole('region',{name:'Your expenses'})).toContainText('Fuel · XCD 85.50');
+ });
 
  test('asks for days off and a swap, and cancels one',async({page})=>{
   const calls=await phone(page,{requests:[{id:'old',kind:'day_off',start_date:iso(-20),end_date:iso(-20),status:'approved',decision_note:'Enjoy'}]});
@@ -102,7 +125,7 @@ test.describe('phone',()=>{
 
 test.describe('admin',()=>{
  test.use({viewport:{width:1280,height:900}});
- async function admin(page,{vehicles=[],requests=[]}={}) {
+ async function admin(page,{vehicles=[],requests=[],expenses=[]}={}) {
   const updates=[],decisions=[];
   await page.addInitScript(()=>{ localStorage.setItem('sb-localhost-auth-token',JSON.stringify({access_token:'mock-authenticated-session',refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:4102444800,user:{id:'test-user'}})); localStorage.setItem('tt-map-engine','basic'); });
   await page.route('https://api.mapbox.com/**',r=>r.fulfill({status:404,body:''}));
@@ -110,7 +133,12 @@ test.describe('admin',()=>{
    const url=route.request().url();
    if(url.includes('/functions/v1/driverRequests')) {
     const body=route.request().postDataJSON();
+    if(body.action==='expenses') return route.fulfill({json:{expenses}});
+    if(body.action==='decide_expense'){ decisions.push(body); expenses=expenses.map(x=>x.id===body.expense_id?{...x,status:body.decision}:x); return route.fulfill({json:{ok:true}}); }
     if(body.action==='decide'){ decisions.push(body); requests=requests.map(r=>r.id===body.request_id?{...r,status:body.decision,decision_note:body.note}:r); }
+    if(body.action==='cover') return route.fulfill({json:{driver_name:'Dana Driver',buses:['Bus A'],days:[
+     {date:iso(5),work:[{label:'Bus A pickup run 6:00 AM',start:360,end:420},{label:'Bus A job 11:00 AM (Grand Hotel)',start:660,end:750}],free:[{id:'d3',name:'Ola Off',phone:'+14735550100',own_work:0}],busy:[{id:'d2',name:'Sam Other',reason:'Busy: Bus C pickup run 6:00 AM'}]},
+     {date:iso(6),work:[],free:[],busy:[]}]}});
     return route.fulfill({json:{requests}});
    }
    if(url.includes('/functions/v1/entityAccess')) {
@@ -140,6 +168,31 @@ test.describe('admin',()=>{
   await page.getByRole('button',{name:'Approve'}).first().click();
   await expect(page.getByText('1 waiting')).toBeVisible();
   expect(decisions).toEqual([{action:'decide',request_id:'r1',decision:'approved',note:'Enjoy the wedding'}]);
+ });
+
+ test('approves a driver expense',async({page})=>{
+  const {decisions}=await admin(page,{expenses:[{id:'x1',company_id:'a',company_name:'Coyaba Transport',driver_name:'Dana Driver',vehicle_name:'Bus 12',kind:'fuel',amount:85.5,currency:'XCD',spent_on:iso(-1),note:'Diesel',has_receipt:true,status:'pending'}]});
+  await page.goto('/admin/drivers');
+  const panel=page.getByRole('region',{name:'Driver expenses'});
+  await expect(panel).toContainText('Dana Driver: Fuel · XCD 85.50');
+  await expect(panel).toContainText('1 waiting · XCD 85.50');
+  await expect(panel.getByRole('button',{name:'See receipt'})).toBeVisible();
+  await shot(page,'s3-07-admin-expenses');
+  await panel.getByRole('button',{name:'Approve'}).click();
+  await expect.poll(()=>decisions.find(d=>d.action==='decide_expense')).toMatchObject({expense_id:'x1',decision:'approved'});
+ });
+
+ test('finds who could cover a day off',async({page})=>{
+  await admin(page,{requests:[{id:'r1',company_id:'a',company_name:'Coyaba Transport',driver_name:'Dana Driver',kind:'day_off',start_date:iso(5),end_date:iso(6),status:'pending'}]});
+  await page.goto('/admin/drivers');
+  await page.getByRole('button',{name:'Find cover'}).click();
+  const d=page.getByRole('dialog',{name:'Cover for Dana Driver'});
+  await expect(d).toContainText('Bus A pickup run 6:00 AM to 7:00 AM');
+  await expect(d.getByRole('list',{name:/^Free on/}).first()).toContainText('Ola Off');
+  await expect(d.getByRole('link',{name:'Call Ola Off'})).toHaveAttribute('href','tel:+14735550100');
+  await expect(d).toContainText('Not free: Sam Other (Bus C pickup run 6:00 AM)');
+  await expect(d).toContainText('Nothing on the schedule.');
+  await shot(page,'s3-05-cover');
  });
 
  test('switches a bus to the driver\'s phone for GPS and back',async({page})=>{

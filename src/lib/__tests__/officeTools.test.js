@@ -192,6 +192,8 @@ describe("the morning briefing email", () => {
   });
   it("says so on a quiet day", () => {
     const { text } = briefingEmail({ jobs_today: 0, jobs_left: 0, guests_today: 0, buses_working: 0, first_pickup: null, drivers: null, today: [], documents_soon: 0, services_overdue: 0, open_todos: 0, alerts: {} }, [], NOW);
+    const full = briefingEmail({ jobs_today: 0, jobs_left: 0, guests_today: 0, buses_working: 0, first_pickup: null, drivers: null, today: [], documents_soon: 0, services_overdue: 0, open_todos: 0, alerts: {}, full_runs: ["St.George 4:45 AM pickup run: 32 booked, 30 seats"] }, [], NOW);
+    expect(full.text).toContain("• Full bus: St.George 4:45 AM pickup run: 32 booked, 30 seats");
     expect(text).toContain("Jobs today: 0");
     expect(text).toContain("Nothing waiting. A quiet start.");
     expect(text).not.toContain("TODAY'S JOBS");

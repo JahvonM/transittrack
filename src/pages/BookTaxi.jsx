@@ -7,9 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MobileSelect } from "@/components/ui/mobile-select";
 import ListSkeleton from "@/components/ListSkeleton";
+import useFutureAppearance from "@/hooks/useFutureAppearance";
 import { ArrowLeft, Car, CheckCircle2, MapPin } from "lucide-react";
 
 export default function BookTaxi() {
+  // Follow the phone's Light/Dark setting like the rest of the passenger app (a tester got a white page in dark mode).
+  useFutureAppearance(true, "tt-passenger-app");
   const [companies, setCompanies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({
@@ -76,8 +79,8 @@ export default function BookTaxi() {
             </span>
             Book a taxi
           </Link>
-          <Link to="/" className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
-            <ArrowLeft className="w-4 h-4" />Home
+          <Link to="/" className="text-sm text-muted-foreground hover:text-foreground inline-flex min-h-12 items-center gap-1 px-2">
+            <ArrowLeft className="w-4 h-4" />Back
           </Link>
         </div>
       </header>

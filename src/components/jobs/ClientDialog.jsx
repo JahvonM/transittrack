@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Segmented } from "@/components/admin/kit";
 import { useToast } from "@/components/ui/use-toast";
-import { CURRENCIES } from "@/lib/jobs";
+import { CURRENCIES, JOB_TYPES, cleanPrices } from "@/lib/jobs";
 import { errorData } from "@/lib/requestError";
 
 export const CLIENT_KINDS = [
@@ -17,7 +17,7 @@ export const CLIENT_KINDS = [
   { value: "person", label: "Person" },
   { value: "other", label: "Other" },
 ];
-const EMPTY = { name: "", kind: "hotel", contact_name: "", email: "", phone: "", address: "", currency: "XCD", notes: "" };
+const EMPTY = { name: "", kind: "hotel", contact_name: "", email: "", phone: "", address: "", currency: "XCD", notes: "", prices: {} };
 
 // Who a job is for and who gets the invoice.
 export default function ClientDialog({ open, onOpenChange, client, onSaved }) {
@@ -27,7 +27,7 @@ export default function ClientDialog({ open, onOpenChange, client, onSaved }) {
 
   useEffect(() => {
     if (!open) return;
-    setForm(client ? { ...EMPTY, ...Object.fromEntries(Object.keys(EMPTY).map((k) => [k, client[k] ?? EMPTY[k]])) } : EMPTY);
+    setForm(client ? { ...EMPTY, ...Object.fromEntries(Object.keys(EMPTY).map((k) => [k, client[k] ?? EMPTY[k]])), prices: Object.fromEntries(Object.entries(client.prices || {}).map(([k, v]) => [k, String(v)])) } : EMPTY);
   }, [open, client]);
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
@@ -40,7 +40,7 @@ export default function ClientDialog({ open, onOpenChange, client, onSaved }) {
   const save = async () => {
     setSaving(true);
     try {
-      const data = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]));
+      const data = { ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v])), prices: cleanPrices(form.prices) };
       const row = client ? await base44.entities.Client.update(client.id, data) : await base44.entities.Client.create(data);
       onSaved?.(row);
       onOpenChange(false);
@@ -71,6 +71,19 @@ export default function ClientDialog({ open, onOpenChange, client, onSaved }) {
             <Label>Currency</Label>
             <Segmented label="Currency" value={form.currency} onChange={(currency) => set({ currency })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} size="sm" />
           </div>
+          <fieldset className="space-y-2 rounded-xl border p-3">
+            <legend className="px-1 text-sm font-semibold">Price list ({form.currency})</legend>
+            <p className="text-xs text-muted-foreground">New jobs for this client get these prices. Leave a kind of job empty to type the price each time.</p>
+            <div className="grid grid-cols-2 gap-2">
+              {JOB_TYPES.map((t) => (
+                <div key={t.id} className="space-y-1">
+                  <Label htmlFor={`client-price-${t.id}`} className="text-xs">{t.label}</Label>
+                  <Input id={`client-price-${t.id}`} type="number" inputMode="decimal" min={0} step="0.01" value={form.prices[t.id] ?? ""}
+                    onChange={(e) => set({ prices: { ...form.prices, [t.id]: e.target.value } })} />
+                </div>
+              ))}
+            </div>
+          </fieldset>
           <div className="space-y-1.5">
             <Label htmlFor="client-notes">Notes (optional)</Label>
             <Textarea id="client-notes" value={form.notes} onChange={(e) => set({ notes: e.target.value })} maxLength={2000} rows={2} />

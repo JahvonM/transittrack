@@ -5,10 +5,11 @@ Used by the Store app and Passenger app workflows after a merge to main, so a
 new build reaches Play without anyone downloading and uploading it by hand.
 
     PLAY_SERVICE_ACCOUNT_JSON='{...}' python3 tools/play/upload.py \
-        --package com.mcsweenstransport.app --aab app.aab [--track internal]
+        --package com.mcsweenstransport.app --aab app.aab [--track internal] [--mapping mapping.txt]
 
 Talks to the Google Play Developer API (androidpublisher v3) directly:
-open an edit, upload the bundle, put its version on the track, commit.
+open an edit, upload the bundle (and R8's mapping file, so Play can decode
+crash reports for that version), put its version on the track, commit.
 Google requires the first bundle of a new app to be uploaded by hand in Play
 Console; until then this stops with a message saying so.
 """
@@ -69,12 +70,18 @@ def explain(err, package):
     return None
 
 
-def release(tok, package, aab, track, status):
+def release(tok, package, aab, track, status, mapping=None):
     edit = call("POST", f"{API}/{package}/edits", tok, body={})["id"]
     with open(aab, "rb") as f:
         bundle = call("POST", f"{UPLOAD}/{package}/edits/{edit}/bundles?uploadType=media", tok,
                       data=f.read(), content_type="application/octet-stream")
     code = bundle["versionCode"]
+    if mapping:
+        # The "deobfuscation file" Play asks for: decodes R8's short names in
+        # crash reports for this version.
+        with open(mapping, "rb") as f:
+            call("POST", f"{UPLOAD}/{package}/edits/{edit}/deobfuscationFiles/{code}/proguard?uploadType=media",
+                 tok, data=f.read(), content_type="application/octet-stream")
     call("PUT", f"{API}/{package}/edits/{edit}/tracks/{track}", tok,
          body={"track": track, "releases": [{"versionCodes": [str(code)], "status": status}]})
     call("POST", f"{API}/{package}/edits/{edit}:commit", tok)
@@ -86,7 +93,11 @@ def main(argv=None):
     p.add_argument("--package", required=True)
     p.add_argument("--aab", required=True)
     p.add_argument("--track", default="internal")
+    p.add_argument("--mapping", default="", help="R8 mapping.txt for this bundle (optional)")
     a = p.parse_args(argv)
+    mapping = a.mapping if a.mapping and os.path.isfile(a.mapping) else None
+    if a.mapping and not mapping:
+        print(f"::warning::No mapping file at {a.mapping}; sending the bundle without it.")
 
     raw = os.environ.get("PLAY_SERVICE_ACCOUNT_JSON", "").strip()
     if not raw:
@@ -96,12 +107,12 @@ def main(argv=None):
     tok = token(json.loads(raw))
     try:
         try:
-            code = release(tok, a.package, a.aab, a.track, "completed")
+            code = release(tok, a.package, a.aab, a.track, "completed", mapping)
         except PlayError as e:
             # An app that has never been published only accepts draft releases.
             if "draft" not in e.text.lower():
                 raise
-            code = release(tok, a.package, a.aab, a.track, "draft")
+            code = release(tok, a.package, a.aab, a.track, "draft", mapping)
             print(f"::notice::{a.package} isn't published yet, so version {code} went to {a.track} as a draft. "
                   "Roll it out in Play Console once the store listing is done.")
             return 0
@@ -111,7 +122,8 @@ def main(argv=None):
         if hint:
             print(str(e), file=sys.stderr)
         return 1
-    print(f"::notice::{a.package} version {code} is on the {a.track} track in Google Play.")
+    print(f"::notice::{a.package} version {code} is on the {a.track} track in Google Play"
+          + (" with its mapping file." if mapping else "."))
     return 0
 
 

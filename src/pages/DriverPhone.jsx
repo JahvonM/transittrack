@@ -22,6 +22,7 @@ import DrivingScreen from "@/components/driverPhone/DrivingScreen";
 import StartShift from "@/components/driverPhone/StartShift";
 import Walkaround from "@/components/driverPhone/Walkaround";
 import Requests from "@/components/driverPhone/Requests";
+import Expenses from "@/components/driverPhone/Expenses";
 import { confirmAction } from "@/components/ConfirmHost";
 import { base44 } from "@/api/base44Client";
 import { MARKS, markNote } from "@/lib/rideMarks";
@@ -67,8 +68,8 @@ export default function DriverPhone() {
   const { tab: tabParam } = useParams();
   const [searchParams] = useSearchParams();
   // Start shift and the walk-around are screens of their own under Today.
-  const screen = ["start", "walkaround", "requests"].includes(tabParam) ? tabParam : null;
-  const tab = TABS.some((t) => t.id === tabParam) ? tabParam : screen === "requests" ? "me" : "today";
+  const screen = ["start", "walkaround", "requests", "expenses"].includes(tabParam) ? tabParam : null;
+  const tab = TABS.some((t) => t.id === tabParam) ? tabParam : screen === "requests" || screen === "expenses" ? "me" : "today";
   const [shifts, setShifts] = useState(null);
   const [startAfterWalk, setStartAfterWalk] = useState(false);
   // Opens with the bus, pickups and messages this driver saw last time (up to
@@ -394,6 +395,10 @@ export default function DriverPhone() {
           <Requests load={() => callDriverPhone("requests")} onCreate={(body) => callDriverPhone("request", body)}
             onCancel={(id) => callDriverPhone("cancel_request", { request_id: id })} onBack={() => navigate("/driver-phone/me")} />
         )}
+        {screen === "expenses" && (
+          <Expenses load={() => callDriverPhone("expenses")} onCreate={(body) => callDriverPhone("add_expense", { ...body, vehicle_id: today?.bus?.id })}
+            onCancel={(id) => callDriverPhone("cancel_expense", { expense_id: id })} onBack={() => navigate("/driver-phone/me")} />
+        )}
         {!screen && tab === "today" && (
           <PullToRefresh onRefresh={loadToday}><TodayTab onDirectionChange={async (direction) => {
             const vehicleId = today?.bus?.id;
@@ -407,7 +412,7 @@ export default function DriverPhone() {
         {tab === "messages" && <PullToRefresh onRefresh={loadMessages}><MessagesTab messages={messages} loaded={messagesLoaded} hasBus={!!today?.bus} onSend={send} seen={seen} /></PullToRefresh>}
         {tab === "report" && <ReportTab busName={today?.bus?.name} onSend={report} />}
         {tab === "me" && (
-          <MeTab me={me} documents={documents} docsLoaded={docsLoaded} onLoadDocs={loadDocs} shifts={shifts} onLoadHours={loadHours} onOpenRequests={() => navigate("/driver-phone/requests")}
+          <MeTab me={me} documents={documents} docsLoaded={docsLoaded} onLoadDocs={loadDocs} shifts={shifts} onLoadHours={loadHours} onOpenRequests={() => navigate("/driver-phone/requests")} onOpenExpenses={() => navigate("/driver-phone/expenses")}
             notifications={notifications} onEnableNotifications={enableNotifications} onSignOut={signOut} onDeleteAccount={deleteAccount} />
         )}
       </main>

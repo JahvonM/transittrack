@@ -1,8 +1,8 @@
 import { createClientFromRequest } from '../_shared/base44-compat.ts';
 import { forOperator } from '../_shared/operators.ts';
 import { riderMembershipLive } from '../_shared/routeRiders.ts';
-import { addDays, clockText, cleanDates, cleanDays, cleanShift, DAY_TYPES, DIRECTIONS, grenadaHolidays, holidaysFor, scheduleToday, validDate } from '../_shared/staffSchedule.ts';
-import { busRoad, busSchedule, busWeek, changedDays, changeLine, daySignature, NOTICE_DAYS, riderDays, riderWeek, scheduleRows, shiftPreviews, suggestStopTimes } from '../_shared/staffScheduleData.ts';
+import { addDays, clockText, cleanDates, cleanDays, cleanShift, cleanWarnPct, DAY_TYPES, DIRECTIONS, grenadaHolidays, holidaysFor, scheduleToday, validDate } from '../_shared/staffSchedule.ts';
+import { busLoads, busRoad, busSchedule, busWeek, changedDays, changeLine, daySignature, NOTICE_DAYS, riderDays, riderWeek, scheduleRows, shiftPreviews, suggestStopTimes } from '../_shared/staffScheduleData.ts';
 import { sendPushToTokens } from '../_shared/fcm.ts';
 import { pushWithPolicy } from '../_shared/notificationPolicy.ts';
 import { secrets } from '../_shared/base44-compat.ts';
@@ -33,6 +33,10 @@ import { cleanStaffHome } from '../_shared/staffHome.ts';
 //    address on the 1st of every month (functions hotelReports).
 //  action 'home_layout' { sections }: the cards on this hotel's staff app
 //    home, in order, each shown or hidden (shared/staffHome.ts).
+//  action 'load_settings' { warn_pct }: when a run counts as nearly full.
+//  action 'bus_loads' { days }: full and nearly full runs across the companies
+//    this person manages (Admin → Overview's Needs attention).
+//    load, save_assignment and save_date also return the company's `loads`.
 //  action 'mine' (staff / passenger): their next 7 days: shift, pickup time
 //    and stop, drop-off time. Only their own stop, never anyone else's.
 
@@ -111,7 +115,8 @@ async function load(db, companyId) {
   const year = Number(scheduleToday().slice(0, 4));
   const shiftIds = new Set(rows.shifts.map((s) => s.id));
   return {
-    company: { id: company.id, name: company.name || 'Company', staff_home: cleanStaffHome(company.staff_home) },
+    company: { id: company.id, name: company.name || 'Company', staff_home: cleanStaffHome(company.staff_home), load_warn_pct: cleanWarnPct(company.load_warn_pct) },
+    loads: await busLoads(db, company, { rows }).catch(() => null),
     shifts: rows.shifts,
     previews: await shiftPreviews(db, rows.shifts, myBuses),
     people: people.map((p) => {
@@ -165,9 +170,24 @@ export default async function(req) {
         if (!bus || !wanted.includes(bus.company_id)) continue;
         const day = await busSchedule(db, bus).catch(() => null);
         if (!day?.runs?.length) continue;
-        out.push({ bus_id: bus.id, bus_name: bus.name || 'Bus', company_id: bus.company_id, runs: day.runs.map((r) => ({ id: r.id, direction: r.direction, depart: r.depart, arrive: r.arrive, shift_name: r.shift_name, shift_ids: r.shift_ids, riders: r.refs.length })) });
+        out.push({ bus_id: bus.id, bus_name: bus.name || 'Bus', company_id: bus.company_id, seats: Number(bus.capacity) > 0 ? Number(bus.capacity) : null, runs: day.runs.map((r) => ({ id: r.id, direction: r.direction, depart: r.depart, arrive: r.arrive, shift_name: r.shift_name, shift_ids: r.shift_ids, riders: r.refs.length })) });
       }
       return Response.json({ date: scheduleToday(), buses: out.sort((a, b) => a.bus_name.localeCompare(b.bus_name)) });
+    }
+
+    // Full and nearly full runs in every company this person manages.
+    if (body.action === 'bus_loads') {
+      const days = Math.min(14, Math.max(1, Math.round(Number(body.days) || 7)));
+      const ids = allowed || (await db.Company.list('name', 1000)).map((c) => c.id);
+      const shifts = (await db.StaffShift.list('created_date', 1000).catch(() => [])).filter((s) => ids.includes(s.company_id) && s.active !== false);
+      const out = [];
+      for (const id of [...new Set(shifts.map((s) => s.company_id))].slice(0, 20)) {
+        const company = await db.Company.get(id).catch(() => null);
+        if (!company) continue;
+        const loads = await busLoads(db, company, { days }).catch(() => null);
+        if (loads) out.push({ company_id: id, company_name: company.name || 'Company', ...loads });
+      }
+      return Response.json({ companies: out });
     }
 
     let companyId = body.company_id || '';
@@ -262,7 +282,7 @@ export default async function(req) {
       else await db.StaffShiftAssignment.create(row);
       const after = await scheduleRows(db, companyId);
       const everyone = await companyPeople(db, companyId, buses.filter((b) => b.company_id === companyId));
-      return Response.json({ ok: true, days, dates, notices: noticeList(await pendingNotices(db, companyId, everyone, after)) });
+      return Response.json({ ok: true, days, dates, notices: noticeList(await pendingNotices(db, companyId, everyone, after)), loads: await busLoads(db, company, { rows: after }).catch(() => null) });
     }
 
     if (body.action === 'notify_staff') {
@@ -327,6 +347,13 @@ export default async function(req) {
       const saved = await db.Company.update(company.id, { report_email: email, report_auto: auto });
       await db.AuditLog.create({ action: 'update', entity: 'Company', record_id: company.id, page: '/admin/staff-schedule', actor_email: user.email || '', actor_name: user.display_name || user.full_name || '', actor_role: user.role, summary: auto ? `${company.name || 'The company'}'s monthly transport report now goes to ${email}` : `Stopped ${company.name || 'the company'}'s monthly transport report email` }).catch(() => {});
       return Response.json({ settings: hotelReportSettings(saved) });
+    }
+
+    if (body.action === 'load_settings') {
+      const pct = cleanWarnPct(body.warn_pct);
+      if (Math.round(Number(body.warn_pct)) !== pct) fail(400, 'Choose a level between 50% and 100%');
+      const saved = await db.Company.update(company.id, { load_warn_pct: pct });
+      return Response.json({ warn_pct: pct, loads: await busLoads(db, { ...company, ...saved, load_warn_pct: pct }) });
     }
 
     if (body.action === 'home_layout') {

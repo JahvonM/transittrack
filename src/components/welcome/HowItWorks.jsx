@@ -1,9 +1,9 @@
 import React from "react";
 
 const STEPS = [
-  ["1", "Book or be added", "Request a ride from the website, or your company adds you to a staff bus."],
+  ["1", "Book or be added", "Request a ride here in the app or on our website, or your company adds you to a staff bus."],
   ["2", "Choose your pickup", "Pick the stop nearest you — your bus is matched to it."],
-  ["3", "Track and board", "Follow the bus on the map, then show your boarding pass or tap your card as you get on."],
+  ["3", "Track and board", "Follow the bus on the map, then show your boarding pass or tap your staff or boarding card as you get on."],
 ];
 
 export default function HowItWorks() {
