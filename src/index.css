@@ -789,7 +789,7 @@ html.tt-passenger-app:is(.light,[data-accent]) .tt-bus-filters [aria-pressed="tr
 .tt-auth-form-area { display:flex; align-items:center; justify-content:center; padding:48px 32px; }
 .tt-auth-mobile-hero { display:none; }
 /* Small text links sized for a finger (48 px tall), without moving the text. */
-.tt-tap-link { display:inline-flex; align-items:center; min-height:48px; }
+.tt-tap-link { display:inline-flex; align-items:center; justify-content:center; min-height:48px; min-width:48px; }
 .tt-auth-staff summary { cursor:pointer; display:flex; align-items:center; justify-content:center; min-height:48px; padding:0 12px; font-weight:600; color:hsl(var(--foreground)); }
 .tt-auth-staff summary:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; border-radius:12px; }
 /* A <details> heading's arrow (the browser's own marker is hidden by flex). */

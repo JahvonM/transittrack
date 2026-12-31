@@ -475,7 +475,7 @@
 .mcs-time select:focus { outline: none; border-color: var(--sea); box-shadow: 0 0 0 3px rgba(28, 93, 138, 0.25); }
 .mcs-colon { font-weight: 700; font-size: 1.2rem; color: var(--muted); }
 .mcs-half { display: inline-flex; padding: 0.25rem; border: 1.5px solid #b3c3cf; border-radius: 14px; background: var(--paper); }
-.mcs-half button { min-height: 2.6rem; min-width: 3.4rem; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: 650 1rem/1 var(--font); cursor: pointer; }
+.mcs-half button { min-height: 3rem; min-width: 3.4rem; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: 650 1rem/1 var(--font); cursor: pointer; }
 .mcs-half button[aria-pressed="true"] { background: var(--ink); color: #fff; }
 .mcs-cal {
   position: absolute; z-index: 20; top: 5.6rem; right: 0; width: min(20rem, 100%); padding: 0.9rem;

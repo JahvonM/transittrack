@@ -38,7 +38,7 @@ export function ScanCompanyQrDialog({ open, onOpenChange, onCode }) {
           </Suspense>
         )}
         {error && <p role="alert" className="text-center text-body-sm text-danger">{error}</p>}
-        <Button type="button" variant="outline" className="w-full" onClick={() => onOpenChange(false)}>Cancel</Button>
+        <Button type="button" variant="outline" className="h-12 w-full" onClick={() => onOpenChange(false)}>Cancel</Button>
       </DialogContent>
     </Dialog>
   );
