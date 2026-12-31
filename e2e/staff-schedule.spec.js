@@ -300,6 +300,15 @@ test('staff see their bus times for the week in My rides', async ({ page }) => {
   await expect(today).toContainText('3:10 PM (planned)');
   await times.scrollIntoViewIfNeeded();
   await shot(page, 'schedule-staff-bus-times');
+  const download = page.waitForEvent('download');
+  await times.getByRole('button', { name: 'Add to my calendar' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('my-bus-times.ics');
+  const chunks = [];
+  for await (const c of await file.createReadStream()) chunks.push(c);
+  const text = Buffer.concat(chunks).toString('utf8');
+  expect(text).toContain('BEGIN:VEVENT');
+  expect(text).toContain('SUMMARY:Bus to work');
 });
 
 // ---------- driver tablet ----------

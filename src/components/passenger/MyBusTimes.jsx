@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { Bus, Clock } from "lucide-react";
+import { Bus, CalendarPlus, Clock } from "lucide-react";
+import { downloadBusCalendar } from "@/lib/busCalendar";
+import { Button } from "@/components/ui/button";
 import { base44 } from "@/api/base44Client";
 import { clockText } from "../../../base44/shared/staffSchedule.ts";
 
@@ -53,7 +55,8 @@ export default function MyBusTimes({ days }) {
           </li>
         ))}
       </ol>
-      <p className="px-ride-note">Times are planned; the bus can be a few minutes early or late. Your company sets your shifts.</p>
+      <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => downloadBusCalendar(days)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Add to my calendar</Button>
+      <p className="px-ride-note">Times are planned; the bus can be a few minutes early or late. Your company sets your shifts. If your times change, add them again: the events update, they don't double.</p>
     </section>
   );
 }
