@@ -208,7 +208,7 @@ test("a live airport board can be put on the TV, or opened here", async ({ page 
   await expect(page.getByText("Screen paired", { exact: true })).toBeVisible();
   const boards = page.getByRole("region", { name: "Live airport boards" });
   await boards.getByRole("button", { name: "Show FlightAware on the TV" }).click();
-  await expect(page.getByText("Showing FlightAware on Lobby TV")).toBeVisible();
+  await expect(page.getByText("Showing FlightAware on Lobby TV", { exact: true })).toBeVisible();
   expect(server.calls.find((c) => c.action === "command" && c.command === "web")).toMatchObject({ board: "flightaware" });
 });
 
